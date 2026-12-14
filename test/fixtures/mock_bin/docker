@@ -59,10 +59,24 @@
 #   $DOCKER_VOLUME_EXIT_CODE : `docker volume` (default: falls through)
 #   $DOCKER_CP_EXIT_CODE     : `docker cp`     (default: falls through)
 #   $DOCKER_CREATE_EXIT_CODE : `docker create` (default: falls through)
+#
+#   DOCKER_STUB_HINTS_LOG=<file>
+#     Opt-in. Appends one line per call: the value of DOCKER_CLI_HINTS the
+#     call saw (the word <unset> when it had none), a tab, the subcommand.
+#
+#   DOCKER_STUB_DELAY=<seconds>
+#     Opt-in. Every call answers that much later (sleep takes a fraction), so a
+#     reader of cleat's output has time to leave between two of its writes.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # Record the call (always, for observability)
 echo "docker $*" >> "${DOCKER_CALLS:-/dev/null}"
+if [[ -n "${DOCKER_STUB_HINTS_LOG:-}" ]]; then
+  printf '%s\t%s\n' "${DOCKER_CLI_HINTS-<unset>}" "${1-}" >> "$DOCKER_STUB_HINTS_LOG"
+fi
+if [[ -n "${DOCKER_STUB_DELAY:-}" ]]; then
+  sleep "$DOCKER_STUB_DELAY"
+fi
 
 _mock() {
   local f="${DOCKER_MOCK_DIR:-}/$1"

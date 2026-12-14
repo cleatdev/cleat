@@ -504,6 +504,8 @@ They all run before anything is created. Several run again before every cleat co
 - **HOME is the sandbox.** HOME, TMPDIR and `XDG_CONFIG_HOME` must sit under the sandbox root
   when cleat is called. `CLEAT_NO_IDLE_SWEEP=1` must be set too. Without that switch a session
   verb sweeps gateways across the daemon. Your `~/.config/cleat` is never read or written.
+  Every sandbox counts the release news of the CLI under test as seen three times, so no
+  launch at a terminal waits for a key at the first showing of the news.
 - **The sandbox root is the script's own.** It must be new, empty or carry the mark an earlier
   run left, because it is wiped between runs.
 - **Nothing of an earlier run is left.** If it is, the script names it and stops.
@@ -536,7 +538,8 @@ They all run before anything is created. Several run again before every cleat co
   two sentences that tell the agent what to ask for. `cleat egress test` agrees with what the
   box sees. `cleat egress log` and `why` name the host. Capitals and a trailing dot move
   nothing. The session-end report, called with the mark a session takes, counts that session
-  alone, shows three hosts and keeps a refused handshake apart.
+  alone, shows three hosts, keeps a refused handshake apart and says how to allow a host no
+  pack carries.
 - **E30 to E49, every way round.** As box root with no session environment: direct IP, DNS,
   UDP, raw sockets, a new network namespace, another port, plain http, other proxy methods,
   SOCKS, a NUL or a CR in the request, a Host header that differs from the CONNECT name, a TLS
@@ -897,8 +900,8 @@ leaves it. Where the python3 of the host has its venv module the forward runs th
 venv outside the project whose site directory holds the `.pth` line an editable install writes,
 which names the project (the case says which legs it ran). No such file may appear on the host
 and the sign-in must end as L02 does. Its two bite rows take `-I` and `-S` out of the python
-forward and must each end FAIL. What the case cannot show is a version manager shim that stands for
-python3, which is why the forward also runs from `/`: the unit tests hold that.
+forward and must each end FAIL. What the case cannot show is a host tool that reads files of its working
+directory, which is why the forward also runs from `/`: the unit tests hold that.
 
 What a run leaves under the home directory: `~/.cleat-e2e-login` (the logs of every run and
 the copy of the CLI) and, after the bite script, `~/.cleat-e2e-login-bites`. No teardown
@@ -1029,7 +1032,11 @@ run in every CI run of the release branch from the second on.
   bottle (lint, real, facts) and the engine cases in that bottle. It installs socat before the
   sign-in step. It has been green from the fourth run on. The Claude step should stay advisory
   for as long as the image does not pin Claude Code: a new Claude Code can turn it red or blind
-  with no change in the repository.
+  with no change in the repository. Its last step prints the case log of every failed case of
+  the engine, owned, Claude and sign-in layers whole, each line cut at 260 columns, found by its
+  `.fail` file: the engine's in `engine-evidence/` that `check.sh` copies out of the bottle, the
+  others under the runner's home. It prints "no failed case left a log" when there is none and
+  never fails the job (added 2026-12-08, after G09 failed once with its evidence in the bottle).
 
 The suite legs install tmux, which the screen tests need. The maintainer ruled on 2026-11-29
 that this project may run Docker Desktop in CI under its free terms.

@@ -16,6 +16,13 @@ CLIEOF
 
   # Copy installer into fake repo (it uses BASH_SOURCE to find bin/cleat)
   cp "$PROJECT_ROOT/install.sh" "$FAKE_REPO/install.sh"
+  # The scan for other installs reads the two Homebrew prefixes whatever PATH
+  # says. A keg of the developer's own there (/opt/homebrew/bin on a Mac with
+  # Apple Silicon) refused every install of these tests. The copy scans PATH,
+  # /usr/local/bin and the test's own ~/.local/bin. That mends a keg that is
+  # not on PATH only. A cleat on a PATH directory other than /usr/local/bin,
+  # a keg on PATH among them, still fails twelve tests of this file.
+  sed -i.bak -e '/^\/opt\/homebrew\/bin$/d' -e '/^\/home\/linuxbrew\/\.linuxbrew\/bin$/d' "$FAKE_REPO/install.sh" && rm -f "$FAKE_REPO/install.sh.bak"
 
   # Override BIN_DIR to a writable temp location (avoid needing sudo)
   FAKE_BIN="$TEST_TEMP/bin"
@@ -325,7 +332,8 @@ _plant_git_install() {
 # suggests python3 where it is missing. A note, never an error.
 
 # A PATH that holds every program of this one but python3, or with a stand-in
-# python3 when $2 is given.
+# python3 when $2 is given. Never cleat: an installed one would be a second
+# install to the installer under test, which then stops before its end.
 _nopy_path() {                           # <dir> [with-python3]
   local farm="$1" d f IFS=:
   mkdir -p "$farm"
@@ -333,6 +341,7 @@ _nopy_path() {                           # <dir> [with-python3]
     [ -d "$d" ] || continue
     for f in "$d"/*; do
       [ -x "$f" ] || continue
+      [ "${f##*/}" != cleat ] || continue
       [ -e "$farm/${f##*/}" ] || ln -s "$f" "$farm/${f##*/}"
     done
   done
@@ -407,4 +416,40 @@ _nopy_path() {                           # <dir> [with-python3]
   run latest_tag_from_remote "$TEST_TEMP/real-remote"
   cd "$TEST_TEMP"
   assert_output "0.5.0"
+}
+
+# ── The installer stands in / for everything it starts ──────────────────────
+# Run in a project a box writes, the installer started git and every other
+# tool there, so a host tool that reads files of its working directory read
+# the box's files. It finds its own folder first and then changes to /.
+@test "installer: no tool it starts stands in the folder it was run in" {
+  _create_fake_install "$TEST_TEMP/real-remote" v0.5.0
+  _patch_installer "$TEST_TEMP/dot-cleat"
+  sed -i.bak "s|^REPO=.*|REPO=\"$TEST_TEMP/real-remote\"|" "$FAKE_REPO/install.sh" && rm -f "$FAKE_REPO/install.sh.bak"
+  local proj="$TEST_TEMP/box-project"
+  mkdir -p "$proj"
+  standin_setup git sed grep cut ln mkdir rm chmod readlink dirname uname id head tr sort ls cat
+  standin_plant "$proj"
+  cd "$proj"
+  run env PATH="$STANDIN_BIN:$PATH" bash "$FAKE_REPO/install.sh"
+  cd "$TEST_TEMP"
+  assert_success
+  run test -x "$TEST_TEMP/dot-cleat/bin/cleat"
+  assert_success
+  run grep -E '^git	' "$STANDIN_LOG"
+  assert_success
+  run standin_none_in "$proj"
+  assert_success
+}
+
+@test "installer --local: a relative name still finds its own folder" {
+  local patched="$TEST_TEMP/install_patched.sh"
+  sed 's|BIN_DIR="/usr/local/bin"|BIN_DIR="'"$FAKE_BIN"'"|' "$FAKE_REPO/install.sh" > "$patched"
+  cp "$patched" "$FAKE_REPO/install.sh"
+  cd "$FAKE_REPO"
+  run bash install.sh --local
+  cd "$TEST_TEMP"
+  assert_success
+  run readlink "$FAKE_BIN/cleat"
+  assert_output "$FAKE_REPO/bin/cleat"
 }

@@ -235,19 +235,40 @@ desktop() {
   assert_line "    https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md"
 }
 
+# Every kind _egress_engine_words names, the fallback last.
+_ALL_KINDS="desktop-macos desktop-windows engine-linux desktop-linux rootless vm-backend wsl-in-distro npipe-endpoint remote-endpoint windows-containers api-too-old unknown"
+# The words of a text in their order, one space between them.
+_words_of() { _plain_refusal "$1" | tr -s ' \n' '  '; }
+
 @test "egress engine: no line of either refusal is wider than 78 columns" {
   # The URL is 69 columns, so it cannot stand beside its label. The engine
-  # words of both kinds here are short: the line under test is the URL's.
-  local out
-  out="$(_egress_engine_refusal desktop-windows 2>&1)"
-  run _wide_lines "$out"
-  assert_output ""
-  out="$(_egress_engine_refusal rootless 2>&1)"
-  run _wide_lines "$out"
-  assert_output ""
+  # words of a VM engine made the Engine line 82: it is folded to the window
+  # at the column of its value. Every kind is read at a window of 80. So is
+  # every kind with two validated engines, where the validated line is 97.
+  local k out whole set
+  for set in "desktop-macos" "desktop-macos engine-linux"; do
+    _EGRESS_VALIDATED_ENGINES="$set"
+    for k in $_ALL_KINDS; do
+      _is_tty() { return 1; }
+      whole="$(_egress_engine_refusal "$k" 2>&1)"
+      _is_tty() { return 0; }
+      _term_size() { printf '24 80'; }
+      out="$(_egress_engine_refusal "$k" 2>&1)"
+      run _wide_lines "$out"
+      assert_output ""
+      # Folded, never cut: every word is there in its order.
+      run _words_of "$out"
+      assert_output "$(_words_of "$whole")"
+    done
+  done
   # Both refusals were read: each names the record.
   run _plain_refusal "$out"
   assert_line "    https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md"
+  _EGRESS_VALIDATED_ENGINES="desktop-macos"
+  out="$(_egress_engine_refusal vm-backend 2>&1)"
+  run _plain_refusal "$out"
+  assert_line "    Engine:  a Docker engine inside a VM (Colima, Lima, OrbStack, Rancher"
+  assert_line "             Desktop)"
 }
 
 @test "egress engine: the Needed line follows the validated set" {

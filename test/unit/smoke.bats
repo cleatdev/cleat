@@ -3211,6 +3211,35 @@ WRAP
   refute_output --partial "syntax error"
 }
 
+@test "smoke: every docker call of a session verb and of cleat login goes without Docker Desktop's hint" {
+  # The user's own shell asks for the hint. cleat turns it off for itself.
+  mkdir -p "$TEST_TEMP/project"
+  local cname
+  cname="$(_compute_cname "$TEST_TEMP/project")"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  export DOCKER_CLI_HINTS=true
+  export DOCKER_STUB_HINTS_LOG="$TEST_TEMP/hints.log"
+  export CLEAT_NO_CLIPBOARD_IMAGE=1
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 10 start
+  refute_output --partial "unbound variable"
+  run grep -c $'^false\trun$' "$DOCKER_STUB_HINTS_LOG"
+  assert_success
+  run grep -vc $'^false\t' "$DOCKER_STUB_HINTS_LOG"
+  assert_output "0"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  : > "$DOCKER_STUB_HINTS_LOG"
+  run cleat_bin_timeout 10 login
+  refute_output --partial "unbound variable"
+  run grep -c $'^false\texec$' "$DOCKER_STUB_HINTS_LOG"
+  assert_success
+  run grep -vc $'^false\t' "$DOCKER_STUB_HINTS_LOG"
+  assert_output "0"
+}
+
 @test "smoke: cleat login on a pinned box harvests the new login under strict mode" {
   # The pin read, the store override, the staging, the exec and the harvest all
   # run under set -euo pipefail here. Store and staged share a refreshToken (the
@@ -3297,6 +3326,10 @@ _smoke_resolve() {
 
   local rundir="$XDG_CONFIG_HOME/cleat/run/$cname"
   mkdir -p "$rundir"
+  # The release news was seen three times: its first showing would wait for
+  # a key on this pty, which nobody types here.
+  mkdir -p "$XDG_CONFIG_HOME/cleat/state"
+  printf '%s 3\n' "$(sed -n 's/^RELEASE_HIGHLIGHT_NEWS_ID="\(.*\)"$/\1/p' "$CLI")" > "$XDG_CONFIG_HOME/cleat/state/last_seen_version"
   cat > "$TEST_TEMP/exec.sh" <<SH
 #!/usr/bin/env bash
 flat="\$(printf '%s ' "\$@" | tr '\n' ' ')"
@@ -4042,9 +4075,11 @@ _dk_run() {                              # <PATH> <args...>
 # cleat names the folder as written with the line of its own.
 @test "smoke: docker behind a PATH entry written with a tilde is named as written, never called not installed" {
   _dk_setup
-  mkdir -p "$HOME/dkt"
+  mkdir -p "$HOME/dkt" "$HOME/proj"
   cp "$DK/bin/docker" "$HOME/dkt/docker"
-  cd "$TEST_TEMP"
+  # A project folder under HOME: TEST_TEMP holds HOME. cleat refuses to
+  # start a box of a folder that holds the home folder.
+  cd "$HOME/proj"
   run _dk_run "~/dkt:$DK_FARM" ps
   assert_line --index 0 --partial "cleat cannot reach Docker: its folder is left out of cleat's PATH."
   assert_line --index 1 --partial "    "$'\e'"[2m~/dkt"$'\e'
@@ -4063,14 +4098,17 @@ _dk_run() {                              # <PATH> <args...>
   run _dk_run "~:$DK_FARM" ps
   assert_line --index 1 --partial "    "$'\e'"[2m~"$'\e'
   assert_line --index 2 --partial "Only bash reads a tilde in PATH. Write the folder as a full path."
-  # A HOME that is not absolute is no home a tilde could stand for: no
-  # tilde note, even where a folder of that relative name holds a docker.
+  # A HOME that is not absolute stops cleat before any PATH is read, even
+  # where a folder of that relative name holds a docker. The tilde read of
+  # such a HOME is held on the function in regressions.bats.
   mkdir -p "$TEST_TEMP/dk-rel/relhome/dkt"
   cp "$DK/bin/docker" "$TEST_TEMP/dk-rel/relhome/dkt/docker"
   cd "$TEST_TEMP/dk-rel"
   run _portable_timeout 30 env PATH="~/dkt:$DK_FARM" HOME=relhome XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 "$CLI" ps
   cd "$TEST_TEMP"
+  assert_failure 1
+  assert_output --partial "HOME is not an absolute path"
   refute_output --partial "Only bash reads a tilde"
   refute_output --partial "cannot reach Docker"
   run test -e "$TEST_TEMP/dk-docker.ran"
@@ -4127,4 +4165,334 @@ _dk_run() {                              # <PATH> <args...>
   refute_output --partial "cannot reach Docker"
   run grep -c '^docker ps' "$DOCKER_CALLS"
   assert_success
+}
+
+# ── No tool of any verb stands in the project ───────────────────────────────
+# cleat leaves the folder the command was typed in before any program starts,
+# so no host tool it starts reads files the box wrote there. Every verb runs
+# here as the real binary from the project with a stand-in tool that records
+# where it was started (standin_* in setup.bash) under the name of every tool
+# a verb may start. A file in the project is what a stand-in started there
+# would read. Each verb also shows it still acts on this project: its box's
+# name is in the docker calls or in what it printed, or the project's path is.
+
+# The names a stand-in takes: the tools of every verb.
+_SMOKE_WD_TOOLS="docker jq perl timeout gtimeout git bash python3 curl date sleep mkdir rm cat awk sed grep stat id readlink dirname basename uname head tail tr cksum md5sum md5 mv cp chmod touch wc cut sort mktemp ps env ls find du df od tput stty socat openssl"
+
+_smoke_wd_setup() {
+  local cname
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/fakes"
+  printf '[caps]\ngit\n\n[setup]\ntrue\n' > "$TEST_TEMP/project/.cleat"
+  cname="$(_compute_cname "$TEST_TEMP/project")"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  # No verb reaches the network: git and curl answer nothing here.
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_TEMP/fakes/git"
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_TEMP/fakes/curl"
+  chmod +x "$TEST_TEMP/fakes/git" "$TEST_TEMP/fakes/curl"
+  standin_setup $_SMOKE_WD_TOOLS
+  standin_plant "$TEST_TEMP/project"
+  STANDIN_PATH="$TEST_TEMP/fakes:$PATH"
+  SMOKE_WD_CNAME="$cname"
+  # The clipboard and browser watchers start only where a tool of their kind
+  # is found: one of each that does nothing, on every runner, behind a
+  # stand-in. One host hook and the hooks cap, so the hook bridge starts too.
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/fakes/xclip"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/fakes/xdg-open"
+  chmod +x "$TEST_TEMP/fakes/xclip" "$TEST_TEMP/fakes/xdg-open"
+  ln -sf "$TEST_DIR/fixtures/standin_tool" "$STANDIN_BIN/xclip"
+  ln -sf "$TEST_DIR/fixtures/standin_tool" "$STANDIN_BIN/xdg-open"
+  printf '[caps]\ngit\nhooks\n\n[setup]\ntrue\n' > "$TEST_TEMP/project/.cleat"
+  mkdir -p "$HOME/.claude"
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
+  # The docker of a session waits, bounded, until the helpers have started
+  # tools: three more starts of sleep after it began, their poll loops. A
+  # helper that stood in the project has by then logged a start there. It
+  # records where it was started like the stand-in it replaces and runs
+  # only tools named by absolute paths, so it logs no start of its own.
+  local _grep _sleep
+  _grep="$(command -v grep)"
+  _sleep="$(command -v sleep)"
+  rm -f "$STANDIN_BIN/docker"
+  cat > "$STANDIN_BIN/docker" << EOF
+#!/bin/sh
+here=\$(pwd -P 2>/dev/null) || here="?"
+printf 'docker\t%s\n' "\$here" >> "\$STANDIN_LOG"
+case " \$* " in
+  *" exec -it "*)
+    n0=\$("$_grep" -c '^sleep	' "\$STANDIN_LOG")
+    i=0
+    while :; do
+      n=\$("$_grep" -c '^sleep	' "\$STANDIN_LOG")
+      [ "\$n" -ge \$((n0 + 3)) ] && break
+      i=\$((i + 1))
+      if [ "\$i" -ge 150 ]; then
+        printf '%s\n' "\$*" >> "$TEST_TEMP/helpers-not-seen"
+        break
+      fi
+      "$_sleep" 0.1
+    done
+    ;;
+esac
+exec "$MOCK_BIN/docker" "\$@"
+EOF
+  chmod +x "$STANDIN_BIN/docker"
+}
+
+# _smoke_wd_verb NAMES ARGS...: runs one verb from the project. NAMES is 1
+# when the verb acts on a project and must show it did, ~TEXT when what it
+# prints must hold TEXT and 0 for a verb of no project.
+_smoke_wd_verb() {
+  local names="$1"
+  shift
+  : > "$DOCKER_CALLS"
+  : > "$STANDIN_LOG"
+  cd "$TEST_TEMP/project"
+  run standin_cleat 20 "$@" < "${SMOKE_WD_IN:-/dev/null}"
+  local out="$output" st="$status"
+  cd "$TEST_TEMP"
+  if [ "$st" -eq 124 ] || [ "$st" -eq 142 ]; then
+    echo "cleat $* did not end in 20 seconds"
+    return 1
+  fi
+  if ! standin_none_in "$TEST_TEMP/project"; then
+    echo "cleat $*: a tool stood in the project"
+    return 1
+  fi
+  if [ ! -s "$STANDIN_LOG" ]; then
+    echo "cleat $*: no stand-in started, so the check proves nothing"
+    return 1
+  fi
+  if [ -e "$TEST_TEMP/helpers-not-seen" ]; then
+    echo "cleat $*: the helpers of its session started no tool"
+    return 1
+  fi
+  if [ "${names#\~}" != "$names" ] && [[ "$out" != *"${names#\~}"* ]]; then
+    echo "cleat $*: it did not print ${names#\~}. It printed:"
+    printf '%s\n' "$out"
+    return 1
+  fi
+  if [ "$names" = 1 ]; then
+    if ! grep -qF "$SMOKE_WD_CNAME" "$DOCKER_CALLS" \
+      && [[ "$out" != *"$SMOKE_WD_CNAME"* ]] && [[ "$out" != *"$TEST_TEMP/project"* ]]; then
+      echo "cleat $*: nothing names this project. It printed:"
+      printf '%s\n' "$out"
+      return 1
+    fi
+  fi
+  return 0
+}
+
+@test "smoke: no verb starts a tool in the project folder and each still acts on it" {
+  _smoke_wd_setup
+  run _smoke_wd_verb 0 version
+  assert_success
+  run _smoke_wd_verb 0 help
+  assert_success
+  run _smoke_wd_verb 1 start
+  assert_success
+  run _smoke_wd_verb 1 resume
+  assert_success
+  run _smoke_wd_verb 1 run
+  assert_success
+  run _smoke_wd_verb 1 claude
+  assert_success
+  run _smoke_wd_verb 1 shell
+  assert_success
+  run _smoke_wd_verb 1 login
+  assert_success
+  run _smoke_wd_verb 1 logs
+  assert_success
+  run _smoke_wd_verb 1 status
+  assert_success
+  run _smoke_wd_verb 1 status "$TEST_TEMP/project"
+  assert_success
+  run _smoke_wd_verb 0 describe main wd-probe
+  assert_success
+  run grep -rlF wd-probe "$CLEAT_CONFIG_DIR/boxes"
+  assert_output --partial "$SMOKE_WD_CNAME"
+  run _smoke_wd_verb "~/projects/project-" session
+  assert_success
+  run _smoke_wd_verb 0 account
+  assert_success
+  # A stopped box takes the switch at once.
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  run _smoke_wd_verb 0 account work
+  assert_success
+  printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_a_output"
+  run cat "$CLEAT_CONFIG_DIR/box-accounts/$SMOKE_WD_CNAME"
+  assert_line "work"
+  run _smoke_wd_verb 1 egress status
+  assert_success
+  run _smoke_wd_verb 1 config --project --list
+  assert_success
+  # The list names the kit this project's box has.
+  mkdir -p "$CLEAT_CONFIG_DIR/kits"
+  printf 'plan-big-execute-small\n' > "$CLEAT_CONFIG_DIR/kits/$SMOKE_WD_CNAME"
+  run _smoke_wd_verb "~main:" kit list
+  assert_success
+  # A kit turned on and off for this project's box, made later: its
+  # selection file is the box's, written and then removed.
+  rm -f "$CLEAT_CONFIG_DIR/kits/$SMOKE_WD_CNAME"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'y\n' > "$TEST_TEMP/yes"
+  SMOKE_WD_IN="$TEST_TEMP/yes" run _smoke_wd_verb 0 kit plan-big-execute-small
+  assert_success
+  run cat "$CLEAT_CONFIG_DIR/kits/$SMOKE_WD_CNAME"
+  assert_output --partial "plan-big-execute-small"
+  SMOKE_WD_IN="$TEST_TEMP/yes" run _smoke_wd_verb 0 kit off
+  assert_success
+  run test -e "$CLEAT_CONFIG_DIR/kits/$SMOKE_WD_CNAME"
+  assert_failure
+  printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_a_output"
+  # Egress turned off for this project's caged box, which is stopped: the
+  # box is made again for this project.
+  mkdir -p "$CLEAT_CONFIG_DIR/egress-boxes"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_CONFIG_DIR/egress-boxes/$SMOKE_WD_CNAME"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  run _smoke_wd_verb 1 egress off --yes
+  assert_success
+  run grep -E "^docker run .*--name $SMOKE_WD_CNAME .*-v $TEST_TEMP/project:/workspace" "$DOCKER_CALLS"
+  assert_success
+  printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_output"
+  run _smoke_wd_verb 0 fork
+  assert_success
+  run _smoke_wd_verb 1 setup
+  assert_success
+  run _smoke_wd_verb 1 trust
+  assert_success
+  run _smoke_wd_verb 1 untrust
+  assert_success
+  run _smoke_wd_verb 1 upgrade-claude
+  assert_success
+  run _smoke_wd_verb 0 ps
+  assert_success
+  run _smoke_wd_verb 0 storage
+  assert_success
+  run _smoke_wd_verb 0 browser origins
+  assert_success
+  run _smoke_wd_verb 0 clean
+  assert_success
+  run _smoke_wd_verb 0 prune
+  assert_success
+  run _smoke_wd_verb 0 build
+  assert_success
+  run _smoke_wd_verb 0 update
+  assert_success
+  run _smoke_wd_verb 1 stop
+  assert_success
+  run _smoke_wd_verb 1 rm
+  assert_success
+  run _smoke_wd_verb 0 stop-all
+  assert_success
+}
+
+# A folder cleat cannot tell: PWD unset and the folder gone. Every verb of a
+# project says so and stops. None goes on to name the box of an empty
+# project, cleat--d41d8cd9 (the hash of nothing), or to write a file of it.
+@test "smoke: with no folder it can tell no verb of a project goes on with an empty project" {
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  mkdir -p "$TEST_TEMP/gone"
+  cd "$TEST_TEMP/gone"
+  rmdir "$TEST_TEMP/gone"
+  local v
+  while IFS= read -r v; do
+    : > "$DOCKER_CALLS"
+    echo "cleat $v"
+    # shellcheck disable=SC2086
+    run _portable_timeout 20 env -u PWD PATH="$MOCK_BIN:$PATH" HOME="$HOME" \
+      XDG_CONFIG_HOME="$XDG_CONFIG_HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+      DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$BASH" "$CLI" $v < /dev/null
+    assert_failure 1
+    assert_output --partial "cleat cannot tell which folder it was started in."
+    run grep -F 'cleat--d41d8cd9' "$DOCKER_CALLS"
+    assert_failure
+  done << 'VERBS'
+start
+run
+shell
+login
+logs
+status
+describe main x
+session
+account
+egress
+egress status
+egress why example.com
+egress off --yes
+config
+config --project --list
+kit list
+kit off
+fork path
+setup
+trust
+untrust
+upgrade-claude
+stop
+rm
+VERBS
+  run find "$XDG_CONFIG_HOME" -name '*d41d8cd9*'
+  assert_output ""
+  cd "$TEST_TEMP"
+}
+
+@test "smoke: from the home folder cleat and cleat shell refuse and cleat stop stops its box" {
+  local cname
+  cname="$(_compute_cname "$HOME")"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  cd "$HOME"
+  run cleat_bin_timeout 20
+  assert_failure 1
+  assert_output --partial "Not starting a box of your home folder: it would write every file in it."
+  assert_output --partial "Remove the box that is there with:"
+  run cleat_bin_timeout 20 shell
+  assert_failure 1
+  assert_output --partial "Not starting a box of your home folder: it would write every file in it."
+  run grep -E '^docker (run|create|start|exec) ' "$DOCKER_CALLS"
+  assert_failure
+  run cleat_bin_timeout 20 stop
+  cd "$TEST_TEMP"
+  assert_success
+  run grep -E "^docker stop .*$cname" "$DOCKER_CALLS"
+  assert_success
+  # The folder that holds it, written with a doubled leading slash.
+  cd "/$TEST_TEMP"
+  run cleat_bin_timeout 20 run
+  cd "$TEST_TEMP"
+  assert_failure 1
+  assert_output --partial "Not starting a box of a folder that holds your home folder."
+  run grep -E '^docker (run|create|start|exec) ' "$DOCKER_CALLS"
+  assert_failure
+}
+
+@test "smoke: from a folder that is gone stop still finds its box and run refuses" {
+  local cname
+  mkdir -p "$TEST_TEMP/gone"
+  cname="$(_compute_cname "$TEST_TEMP/gone")"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  standin_setup docker
+  cd "$TEST_TEMP/gone"
+  rmdir "$TEST_TEMP/gone"
+  run standin_cleat 20 stop
+  run grep -F "$cname" "$DOCKER_CALLS"
+  assert_success
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  : > "$DOCKER_CALLS"
+  run standin_cleat 20 run
+  cd "$TEST_TEMP"
+  assert_failure
+  run grep -c '^docker run ' "$DOCKER_CALLS"
+  assert_output "0"
 }

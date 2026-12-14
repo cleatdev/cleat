@@ -857,6 +857,9 @@ BREWSTUB
 
 # ── On-start offer: parity between a keg and a git checkout ─────────────────
 
+# Output with its colour codes removed.
+_plain_upd() { printf '%s' "$1" | LC_ALL=C sed $'s/\033\\[[0-9;]*m//g'; }
+
 _keg_prompt_setup() {
   REPO_DIR="$TEST_TEMP"
   UPDATE_CHECK_FILE="$TEST_TEMP/update_check"
@@ -925,6 +928,81 @@ _keg_prompt_setup() {
   # The declined version is remembered in field 3, exactly as on a git install.
   run cat "$UPDATE_CHECK_FILE"
   assert_output --partial "99.0.0 99.0.0"
+}
+
+@test "update: a keg upgrade Homebrew refuses points at brew's words, does not restart and is not offered again" {
+  _keg_prompt_setup
+  _apply_brew_update() { echo "BREW_APPLY"; return 1; }
+  run _maybe_prompt_cli_update <<< ""
+  assert_success
+  assert_output --partial "BREW_APPLY"
+  refute_output --partial "REEXEC"
+  refute_output --partial "Updated to"
+  run _plain_upd "$output"
+  assert_output --partial "  ! Update failed. Continuing on v${VERSION}.
+    Homebrew said why in its own lines above.
+    To upgrade by hand:  brew upgrade cleatdev/tap/cleat
+    Cleat will not offer v99.0.0 again when it starts."
+  # Recorded as a decline is: the same line in the same file.
+  run cat "$UPDATE_CHECK_FILE"
+  assert_output --regexp '^[0-9]+ 99\.0\.0 99\.0\.0$'
+  # The next start offers nothing for that version.
+  run _maybe_prompt_cli_update <<< ""
+  assert_success
+  assert_output ""
+  # A newer version is offered again.
+  export GIT_LS_REMOTE_OUTPUT="abc123	refs/tags/v99.1.0"
+  run _maybe_prompt_cli_update <<< "n"
+  assert_output --partial "Cleat update available"
+  assert_output --partial "99.1.0"
+}
+
+@test "update: a real brew that exits 1 goes through the apply and the record of the failure" {
+  _keg_prompt_setup
+  # The real apply and the real probe of brew, the stand-in on PATH.
+  eval "$(sed -n '/^_apply_brew_update() {$/,/^}$/p' "$CLI")"
+  eval "$(grep '^_brew_present() ' "$CLI")"
+  cat > "$TEST_TEMP/bin/brew" << 'BREWSTUB'
+#!/usr/bin/env bash
+echo "Error: Refusing to upgrade a formula of an untrusted tap."
+exit 1
+BREWSTUB
+  chmod +x "$TEST_TEMP/bin/brew"
+  CLAUDE_CHECK_FILE="$TEST_TEMP/claude_check"
+  run _maybe_prompt_cli_update <<< "y"
+  assert_success
+  assert_output --partial "Error: Refusing to upgrade a formula of an untrusted tap."
+  assert_output --partial "Homebrew said why in its own lines above."
+  refute_output --partial "REEXEC"
+  run cat "$UPDATE_CHECK_FILE"
+  assert_output --regexp '^[0-9]+ 99\.0\.0 99\.0\.0$'
+}
+
+@test "update: a failed apply of a git install keeps its one line and records nothing" {
+  _keg_prompt_setup
+  mkdir -p "$TEST_TEMP/.git"
+  _is_brew_managed() { return 1; }
+  _repo_is_clean() { return 0; }
+  _apply_cli_update() { echo "GIT_APPLY"; return 1; }
+  run _maybe_prompt_cli_update <<< "y"
+  assert_success
+  assert_output --partial "GIT_APPLY"
+  refute_output --partial "REEXEC"
+  run _plain_upd "$output"
+  # The mark of a warning written by a variable: a test line that starts with
+  # it reads as a negated command to the suite's check for bare checks.
+  local bang='!'
+  assert_output --partial "GIT_APPLY
+  ${bang} Update failed. Continuing on v${VERSION}."
+  # That line is the last.
+  run tail -n 1 <<< "$output"
+  assert_output "  ! Update failed. Continuing on v${VERSION}."
+  run _plain_upd "$output"
+  refute_output --partial "Homebrew"
+  refute_output --partial "will not offer"
+  # The lookup's own line, with no version declined.
+  run cat "$UPDATE_CHECK_FILE"
+  assert_output --regexp '^[0-9]+ 99\.0\.0 $'
 }
 
 @test "update: a keg treats redirected stdin as a decline" {

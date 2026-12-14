@@ -412,7 +412,8 @@ st_2_1() {
   cl --as cleatu -- egress status
   first_lines 3
   expect_contains "status: not available on this engine" "✖ Egress control is not available on $ENGINE_WORDS"   # bin/cleat:14475
-  expect_contains "status: boxes with a policy refuse, cleat egress off named" "Boxes with a policy refuse to start here.  Run without it:  cleat egress off"   # bin/cleat:14476
+  expect_contains "status: boxes with a policy refuse" "Boxes with a policy refuse to start here."   # bin/cleat:14476
+  expect_contains "status: cleat egress off named on a line of its own" "    Run without it:  cleat egress off"   # bin/cleat:14477
   clt --as cleatu -T 300 -- run
   expect_rc "cleatu run exits 1" 1
   expect_contains "the refusal headline" "✖ Egress control is not validated on this Docker engine yet"   # bin/cleat:10973
@@ -1495,6 +1496,7 @@ st_2_13a() {
   sp=$(xquiet rz); bytes="${sp%% *}"
   expect_eq "nothing redraws on the resize itself (bytes in the second after it)" "$bytes" "0"
   expect_contains "the next key drops to the typed form" "A host name adds it."   # bin/cleat:17545
+  expect_contains "a line says why before the typed form" "The window is too small to draw this screen. Its plain form follows."
   expect_contains "q in the typed form: Cancelled" "▸ Cancelled."                     # bin/cleat:17593
   check_note "the redraw waits for a key after a resize"
   p30_item_end 9
@@ -1631,8 +1633,8 @@ Never save in this pass: never Enter on the list." "The cursor stops when you le
     "Does the containers pane read clearly?"
   while :; do
     t_run t1 eg-smoke "cleat egress"
-    ask editor-resize T1 "Click T1 (the editor is open at 24 rows) and drag the window shorter than 22 rows. Nothing redraws yet: a resize only sets a flag. Press the down arrow (never q, Esc, Enter or space here). The typed form appears. Type q and press Enter." \
-      "The typed list, which ends with: done saves. q leaves. Then after q: ▸ Cancelled." "Did it drop to the typed form and leave with Cancelled?"
+    ask editor-resize T1 "Click T1 (the editor is open at 24 rows) and drag the window shorter than 22 rows. Nothing redraws yet: the editor measures the window at the next key. Press the down arrow (never q, Esc, Enter or space here). The typed form appears. Type q and press Enter." \
+      "The line: ▸ The window is too small to draw this screen. Its plain form follows. Under it the typed list, which ends with: done saves. q leaves. Then after q: ▸ Cancelled." "Did it drop to the typed form and leave with Cancelled?"
     r=$?
     p30_t1_size 24 80 || say_do T1 "Drag T1 back to 24 rows (stty size prints 24 80)."
     [ "$r" = 5 ] || break

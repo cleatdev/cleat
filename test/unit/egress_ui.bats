@@ -2598,6 +2598,194 @@ allow = extra.example.com"
   assert_output --regexp "\[✔\] github"
 }
 
+@test "egress picker: a window too small says so once before the typed picker, at open and when it becomes too small while the editor stands" {
+  # Until 2026-12 the typed picker came with no word and read as a crash.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  local size
+  # At open: rows too few, then columns too few.
+  for size in "10 110" "40 59"; do
+    _rows_of $size
+    _keys QUIT
+    _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 1
+    # Under one blank line, with the mark of a note, then the typed
+    # picker's own blank line and its title.
+    run sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' "$TEST_TEMP/out"
+    assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+    assert_line --index 1 "  Cleat egress (what every box may reach)"
+  done
+  # While the list stands: once, after the frame was erased.
+  _rows_of 30
+  _keys DOWN OTHER DOWN
+  _ui_key() {
+    _UI_KEY="$(ui_keys_next)"
+    if [ "$_UI_KEY" = OTHER ]; then _rows_of 15; fi
+  }
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 1
+  run grep -c $'\r\033\[1A\033\[J\033\[?25h$' "$TEST_TEMP/out"
+  assert_output 1
+  run awk '/\033\[1A\033\[J/ { e = NR } /The window is too small/ { s = NR } /Cleat egress/ { h = NR } END { print (e < s && s < h) }' "$TEST_TEMP/out"
+  assert_output 1
+  # While a typed field stands: the field ends, then the editor finds no
+  # room, erases its frame and says so once.
+  _rows_of 30
+  _keys DOWN SPACE
+  eval "$(declare -f _ui_field_echo | sed '1s/_ui_field_echo/_eg_echo_real/')"
+  _ui_field_echo() { _rows_of 15; _eg_echo_real; }
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< $'g\nq'
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 1
+  run grep -c 'Find a pack >' "$TEST_TEMP/out"
+  assert_output 1
+  # A screen that closes for another reason says nothing.
+  _rows_of 30
+  _keys QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 0
+}
+
+@test "egress picker: where the terminal is why no editor is drawn nothing is said and the typed picker is the same bytes" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _rows_of 10 59
+  _egress_picker_text "" > "$TEST_TEMP/plain.out" <<< "q"
+  local why
+  for why in pipe dumb unsized; do
+    ui_not_drawn_for "$why"
+    _keys QUIT
+    _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 0
+    run cmp "$TEST_TEMP/plain.out" "$TEST_TEMP/out"
+    assert_success
+  done
+}
+
+@test "egress picker: enter after a search with nothing to save keeps the editor and says how a row is ticked, in the flat list and the grouped one" {
+  # Enter in the field shows the matches. A second Enter, meant to pick
+  # one, is the save key of the list: with nothing to save it closed the
+  # editor (the Mac sitting of 2026-12-08). With a search standing it now
+  # keeps the frame and says so on the status line for one frame.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  # A policy on disk that the editor loads as it is: nothing to save.
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  local how
+  for how in flat grouped; do
+    _rows_of 40
+    if [ "$how" = flat ]; then
+      _keys DOWN SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" > "$TEST_TEMP/out" <<< "git"
+    else
+      _keys DOWN DOWN DOWN ENTER UP SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" "" front > "$TEST_TEMP/out" <<< "git"
+    fi
+    # The frame stood: every key was read and q closed the editor.
+    run cat "$TEST_TEMP/kp"
+    assert_output "$(( $(wc -l < "$TEST_TEMP/keys") ))"
+    run grep -c "Nothing to save yet. Space ticks a row." "$TEST_TEMP/out"
+    assert_output 1
+    run _plain "$(cat "$TEST_TEMP/out")"
+    refute_output --partial "  ▸ Nothing to save."
+    assert_output --partial "  ▸ Cancelled."
+    # The line stood for the frame after the Enter alone: the next frame
+    # carries the On save line again.
+    run awk '/Nothing to save yet/ { s = NR } /On save:/ { o = NR } END { print (o > s) }' "$TEST_TEMP/out"
+    assert_output 1
+    # Nothing was written.
+    run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+    assert_success
+  done
+}
+
+@test "egress picker: enter after a search that matches no row says only that nothing is to save, in the flat list and the grouped one" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  local how
+  for how in flat grouped; do
+    _rows_of 40
+    if [ "$how" = flat ]; then
+      _keys DOWN SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" > "$TEST_TEMP/out" <<< "zzzz"
+    else
+      _keys DOWN DOWN DOWN ENTER UP SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" "" front > "$TEST_TEMP/out" <<< "zzzz"
+    fi
+    # The frame stood and q closed the editor.
+    run cat "$TEST_TEMP/kp"
+    assert_output "$(( $(wc -l < "$TEST_TEMP/keys") ))"
+    run grep -c "Nothing to save yet\." "$TEST_TEMP/out"
+    assert_output 1
+    run grep -c "Space ticks a row" "$TEST_TEMP/out"
+    assert_output 0
+    run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+    assert_success
+  done
+}
+
+@test "egress picker: enter after a search that matches no pack says Space ticks a row where a host row of the file stands" {
+  # A host of the file is a row under any search and Space ticks or unticks
+  # it. The line named Space only where a pack row was shown.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\nallow = a.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  _rows_of 40
+  _keys DOWN SPACE ENTER OTHER QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "zzzz"
+  run cat "$TEST_TEMP/kp"
+  assert_output "$(( $(wc -l < "$TEST_TEMP/keys") ))"
+  run grep -c "a.example.com" "$TEST_TEMP/out"
+  refute_output "0"
+  run grep -c "Nothing to save yet. Space ticks a row." "$TEST_TEMP/out"
+  assert_output 1
+  run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+  assert_success
+}
+
+@test "egress picker: enter after a search with something to save brings the review, with no search the screen closes as before" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  _rows_of 40
+  # A match ticked: Enter brings the review as it always did. A no keeps it.
+  _keys DOWN SPACE SPACE ENTER QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< $'git\nn'
+  run grep -c "Nothing to save yet" "$TEST_TEMP/out"
+  assert_output 0
+  run grep -c "Save? \[Y/n\]" "$TEST_TEMP/out"
+  assert_output 1
+  run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+  assert_success
+  # In the grouped list Esc clears the search, then Enter with nothing to
+  # save closes the editor with the line it always printed.
+  _keys DOWN DOWN DOWN ENTER UP SPACE ESC ENTER
+  _egress_picker_tui "" "" front > "$TEST_TEMP/out" <<< "git"
+  run grep -c "Nothing to save yet" "$TEST_TEMP/out"
+  assert_output 0
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "  ▸ Nothing to save."
+  run cat "$TEST_TEMP/kp"
+  assert_output 8
+  # The hosts of a pack opened from the matches are not the list: Enter
+  # there with nothing to save closes the editor as before.
+  _keys DOWN SPACE RIGHT ENTER
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "git"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "  ▸ Nothing to save."
+  refute_output --partial "Nothing to save yet"
+  assert_output --partial "Hosts (space toggles)"
+  # No search at all: the same.
+  _keys ENTER
+  _egress_picker_tui "" > "$TEST_TEMP/out"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "  ▸ Nothing to save."
+  refute_output --partial "Nothing to save yet"
+}
+
 @test "egress picker: a resize is measured at the next key, with no signal to say so" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
@@ -4493,12 +4681,14 @@ c|Files|Files of anyone|pypi aws maven"
   run _plain "$output"
   assert_line "    2  Development tools"
   refute_output --partial "the usual registries"
-  # Not asked for the choices, the typed picker starts as it always did.
+  # Not asked for the choices, the typed picker starts as it always did,
+  # under the line that says the window is too small (since 2026-12-08).
   run _egress_picker_tui "" <<< "q"
   assert_success
   refute_output --partial "Choose 1"
   run _plain "$output"
-  assert_line --index 0 "  Cleat egress (what every box may reach)"
+  assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+  assert_line --index 1 "  Cleat egress (what every box may reach)"
 }
 
 @test "egress typed choices: a typed number saves the same bytes as the same row of the drawn editor" {
@@ -5262,7 +5452,10 @@ objects.githubusercontent.com"
       esac
       assert_success
       assert_output --partial "Save what"
-      all+="$output"$'\n'
+      # The line of a window too small before the typed choices is no line
+      # of the review. Off a terminal, as here, it is printed whole. A
+      # terminal that told its size gets it folded (ui_kit.bats holds that).
+      all+="$(grep -vF "$UI_SMALL_LINE" <<< "$output")"$'\n'
     done
     # A question's row also holds what is printed after the answer, which a
     # terminal puts on the next row once enter is pressed. The question
@@ -5986,6 +6179,22 @@ mode = strict"
   # The line on the core pack was removed before the release (2026-12-02).
   refute_output --partial "validated against a real Claude Code session"
   assert_output --partial "pypi.org (shared)"
+}
+
+@test "egress status and list: with enforcement off the amber sentence has a blank line under it" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _EGRESS_ENFORCING=0
+  printf '[egress]\nmode = strict\npack = pypi\n' > "$CLEAT_GLOBAL_CONFIG"
+  local out
+  # The x keeps the blank lines at the end, which a command substitution drops.
+  out="$(cmd_egress status 2>&1; printf x)"
+  run _plain "$out"
+  assert_output --partial $'Policy saved. Enforcement lands in a later release.\n\n'
+  refute_output --partial $'\n\n\n'
+  out="$(cmd_egress --list 2>&1; printf x)"
+  run _plain "$out"
+  assert_output --partial $'Policy saved. Enforcement lands in a later release.\n\nx'
+  refute_output --partial $'\n\n\n'
 }
 
 @test "egress list: a box's list says which file set the mode" {
@@ -7401,13 +7610,13 @@ plain() { run _plain "$output"; }
   _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf 'cleat-a-11111111\ncleat-b-22222222\ncleat-c-33333333\ncleat-gw-0123456789ab\n' > "$DOCKER_MOCK_DIR/ps_a_output"
-  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}'
-  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat"
+  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}'
+  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat|$CLEAT_RUN_DIR/cleat-a-11111111/home\n"
   # A named box's row names that box, whatever box this verb is for.
-  mock_docker_inspect_field cleat-b-22222222 "$fmt" "||/work/b|api|cleat"
+  mock_docker_inspect_field cleat-b-22222222 "$fmt" "||/work/b|api|cleat|$CLEAT_RUN_DIR/cleat-b-22222222/home\n"
   # A box already caged, and a gateway, are not in the list.
-  mock_docker_inspect_field cleat-c-33333333 "$fmt" "|HASH|/work/c|main|cleat"
-  mock_docker_inspect_field cleat-gw-0123456789ab "$fmt" "ROLE=gateway||||ghcr.io/cleatdev/cleat-gw@sha256:1111"
+  mock_docker_inspect_field cleat-c-33333333 "$fmt" "|HASH|/work/c|main|cleat|$CLEAT_RUN_DIR/cleat-c-33333333/home\n"
+  mock_docker_inspect_field cleat-gw-0123456789ab "$fmt" "ROLE=gateway||||ghcr.io/cleatdev/cleat-gw@sha256:1111|$CLEAT_RUN_DIR/cleat-gw-0123456789ab/home\n"
   _egress_editor_load ""
   run _egress_save_screen 1
   run _plain "$output"
@@ -7426,10 +7635,10 @@ plain() { run _plain "$output"; }
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
   printf 'cleat-a-11111111\ncleat-b-22222222\ncleat-c-33333333\n' > "$DOCKER_MOCK_DIR/ps_a_output"
-  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}'
-  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat"
-  mock_docker_inspect_field cleat-b-22222222 "$fmt" "||/work/b|main|cleat"
-  mock_docker_inspect_field cleat-c-33333333 "$fmt" "||/work/c|main|cleat"
+  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}'
+  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat|$CLEAT_RUN_DIR/cleat-a-11111111/home\n"
+  mock_docker_inspect_field cleat-b-22222222 "$fmt" "||/work/b|main|cleat|$CLEAT_RUN_DIR/cleat-b-22222222/home\n"
+  mock_docker_inspect_field cleat-c-33333333 "$fmt" "||/work/c|main|cleat|$CLEAT_RUN_DIR/cleat-c-33333333/home\n"
   # Two of the three still run: the policy reaches neither until it stops.
   # A running box that is not in the list is not counted.
   printf 'cleat-a-11111111\ncleat-b-22222222\ncleat-z-99999999\n' > "$DOCKER_MOCK_DIR/ps_output"
@@ -7464,6 +7673,43 @@ plain() { run _plain "$output"; }
   refute_output --partial "running"
   refute_output --partial "keeps its full network"
   refute_output --partial "not caged"
+}
+
+@test "egress save: the boxes another config directory made are neither named nor printed" {
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _egress_engine_kind() { printf desktop-macos; }
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'cleat-a-11111111\ncleat-o-22222222\ncleat-h-33333333\ncleat-m-44444444\n' > "$DOCKER_MOCK_DIR/ps_a_output"
+  : > "$DOCKER_MOCK_DIR/ps_output"
+  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}'
+  local other="$TEST_TEMP/other-xdg/cleat/run"
+  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat|$CLEAT_RUN_DIR/cleat-a-11111111/home\n$CLEAT_RUN_DIR/cleat-a-11111111/auth\n"
+  # Made under another XDG_CONFIG_HOME: its run directory is that config's.
+  mock_docker_inspect_field cleat-o-22222222 "$fmt" "||/work/private-o|main|cleat|$other/cleat-o-22222222/home\n$other/cleat-o-22222222/auth\n"
+  # Docker Desktop reports every source under /host_mnt, or some of them.
+  mock_docker_inspect_field cleat-h-33333333 "$fmt" "||/host_mnt/work/h|main|cleat|/host_mnt$CLEAT_RUN_DIR/cleat-h-33333333/home\n/host_mnt$CLEAT_RUN_DIR/cleat-h-33333333/auth\n"
+  mock_docker_inspect_field cleat-m-44444444 "$fmt" "||/work/m|main|cleat|$HOME/.gitconfig\n/host_mnt$CLEAT_RUN_DIR/cleat-m-44444444/home\n"
+  run _egress_refusing_boxes_note
+  run _plain "$output"
+  assert_output --partial "3 boxes were created without egress control. Each refuses to start"
+  assert_output --partial "cleat-a-11111111   cleat rm && cleat   /work/a"
+  assert_output --partial "cleat-h-33333333   cleat rm && cleat   /work/h"
+  assert_output --partial "cleat-m-44444444   cleat rm && cleat   /work/m"
+  refute_output --partial "cleat-o-22222222"
+  refute_output --partial "private-o"
+  # The same rule for the boxes made under a policy that egress off lists. A
+  # run directory whose name only begins like the box's is not its own.
+  fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}'
+  mock_docker_ps_filter "$(printf 'cleat-b-55555555\ncleat-p-66666666\ncleat-q-77777777\ncleat-x-88888888')" "name=^cleat-" "label=sh.cleat.egress-hash"
+  mock_docker_inspect_field cleat-b-55555555 "$fmt" "|/work/b|/host_mnt$CLEAT_RUN_DIR/cleat-b-55555555/home\n"
+  mock_docker_inspect_field cleat-p-66666666 "$fmt" "|/work/private-p|$other/cleat-p-66666666/home\n"
+  mock_docker_inspect_field cleat-q-77777777 "$fmt" "|/work/q|$CLEAT_RUN_DIR/cleat-q-77777777-old/home\n"
+  mock_docker_inspect_field cleat-x-88888888 "$fmt" "|/work/x|/etc/hosts\n$CLEAT_RUN_DIR/cleat-x-88888888/auth\n"
+  run _egress_caged_boxes
+  assert_output "cleat-b-55555555 strict /work/b
+cleat-x-88888888 strict /work/x"
 }
 
 @test "egress save: a box save to a running box made without egress control says it keeps its network" {
@@ -7672,7 +7918,10 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   # The refused host is never in the policy list and never beside allow.
   run bash -c 'printf "%s\n" "$1" | sed -n "/destination/,\$p"' _ "$(_plain "$output")"
   refute_output --partial "raw.pastebin.example"
+  # The block of the refusals offers no allow. The policy block below names
+  # cleat egress allow <host> for the host no pack carries, never this one.
   run _maybe_report_egress_denials "$CN" 1 0
+  run bash -c 'printf "%s\n" "$1" | sed -n "1,/destination/p"' _ "$(_plain "$output")"
   refute_output --partial "allow"
   # Anything but sni is the gateway's own checks.
   report_box "$(deny_row 1 address internal.example)$(deny_row 2 sni a.example sni-mismatch)"
@@ -7680,6 +7929,158 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   run _plain "$output"
   assert_output --partial "✖ 2 connections were refused by the gateway's own checks, not your policy"
   refute_output --partial "destination"
+}
+
+@test "egress report: a denied host no pack carries is told where it may come from and how to allow it" {
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy mcp.example.dev)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  assert_success
+  run _plain "$output"
+  # The amber block keeps every line it had, the three lines come under the
+  # line that names the log, after a blank line.
+  assert_output --partial "! 2 destinations were denied by egress policy this session
+      registry.npmjs.org                           pack npm   contained
+      mcp.example.dev                              no pack      unaudited
+
+    cleat egress log     every denial with timestamps
+
+    cleat egress allow <host>   lets one of them through
+    A host you never asked for can be an MCP server of your Claude config.
+    Claude Code calls each at every start."
+  run awk 'length($0) > 78' <<< "$(_plain "$output")"
+  assert_output ""
+  # Bold command, dim words.
+  local esc
+  esc="$(printf '\033')"
+  run _maybe_report_egress_denials "$CN" 1 0
+  assert_line "    ${esc}[1mcleat egress allow <host>${esc}[0m   ${esc}[2mlets one of them through${esc}[0m"
+  assert_line "    ${esc}[2mA host you never asked for can be an MCP server of your Claude config.${esc}[0m"
+  assert_line "    ${esc}[2mClaude Code calls each at every start.${esc}[0m"
+  # With a host of the tools denied too, the log line is the tools' block's
+  # to name: the three lines stand under the rows, after a blank line.
+  report_box "$(deny_row 1 policy mcp.example.dev)$(deny_row 2 policy downloads.claude.ai)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      mcp.example.dev                              no pack      unaudited
+
+    cleat egress allow <host>   lets one of them through"
+  assert_output --partial "Claude Code calls each at every start.
+
+  ▸ 1 destination the tools in the box call by themselves was denied"
+}
+
+@test "egress report: the lines on an unlisted host stay away when every denied host has a pack or only the tools were denied" {
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 2 destinations were denied by egress policy this session"
+  refute_output --partial "cleat egress allow"
+  refute_output --partial "MCP server"
+  report_box "$(deny_row 1 policy downloads.claude.ai)$(deny_row 2 policy cafe.github.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "destinations the tools in the box call by themselves were denied"
+  refute_output --partial "cleat egress allow"
+  refute_output --partial "MCP server"
+  # Refusals on a port name no host.
+  report_box "$(deny_row 1 port a.example - 80)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  refute_output --partial "MCP server"
+}
+
+@test "egress report: the lines on an unlisted host count a host hidden under and N more" {
+  # Three hosts with a pack fill the rows. The one no pack carries is fourth.
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)$(deny_row 3 policy api.github.com)$(deny_row 4 policy mcp.example.dev)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      and 1 more"
+  refute_output --partial "mcp.example.dev"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
+  assert_output --partial "A host you never asked for can be an MCP server of your Claude config."
+  # A hidden host whose name was cut has no pack either.
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)$(deny_row 3 policy api.github.com)"'2026-09-28T14:31:09Z code=policy sub=- origin=box host=cut.example port=443 trunc=1\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      and 1 more"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
+  # Four hosts with a pack, one of them hidden: no lines.
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)$(deny_row 3 policy api.github.com)$(deny_row 4 policy github.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      and 1 more"
+  refute_output --partial "cleat egress allow"
+}
+
+@test "egress report: the hosts under and N more are looked at for the lines on an unlisted host up to a bound" {
+  # A box can have the gateway deny thousands of distinct hosts. Each one
+  # past the shown rows cost a lookup in bash (4 seconds for 11,000 under
+  # bash 3.2), so at most 200 of them are looked at. The counts stay exact.
+  # Every host has a pack but one. Every lookup is counted.
+  local rows="" i
+  _egress_host_pack() {
+    echo x >> "$TEST_TEMP/lookups"
+    if [ "$1" = "$UNLISTED" ]; then return 0; fi
+    printf 'npm'
+  }
+  i=1
+  while [ "$i" -le 300 ]; do rows="$rows$(deny_row 1 policy "h$i.example")"; i=$((i + 1)); done
+  # The unlisted host is the 250th: beyond the bound, so the three lines on
+  # an unlisted host are not printed. That is the price of the bound.
+  UNLISTED=h250.example
+  : > "$TEST_TEMP/lookups"
+  report_box "$rows"
+  _maybe_report_egress_denials "$CN" 1 0 > "$TEST_TEMP/out"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "! 300 destinations were denied by egress policy this session"
+  assert_output --partial "      and 297 more"
+  refute_output --partial "cleat egress allow <host>"
+  # Three for the shown rows, 200 for the hosts under and N more.
+  run wc -l < "$TEST_TEMP/lookups"
+  assert_output --regexp '^ *203$'
+  # The 150th is inside the bound: the lines are there.
+  UNLISTED=h150.example
+  : > "$TEST_TEMP/lookups"
+  _maybe_report_egress_denials "$CN" 1 0 > "$TEST_TEMP/out"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
+  run wc -l < "$TEST_TEMP/lookups"
+  assert_output --regexp '^ *150$'
+}
+
+@test "egress report: a host the policy denies by name is never told it was not asked for" {
+  # The policy of the session, resolved after the box is set up: the report
+  # reads what the launch resolved.
+  _deny_report() {                       # <rows> <global policy> [box policy]
+    report_box "$1"
+    printf '%b' "$2" > "$CLEAT_GLOBAL_CONFIG"
+    rm -f "$_EGRESS_BOXES_DIR/$CN"
+    if [ -n "${3:-}" ]; then mkdir -p "$_EGRESS_BOXES_DIR"; printf '%b' "$3" > "$_EGRESS_BOXES_DIR/$CN"; fi
+    _egress_resolve "$CN"
+  }
+  _deny_report "$(deny_row 1 policy tracker.example.dev)" '[egress]\nmode = open\ndeny = tracker.example.dev\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --regexp "tracker\.example\.dev +no pack      unaudited"
+  refute_output --partial "cleat egress allow"
+  refute_output --partial "MCP server"
+  # Hidden under and N more, the same.
+  _deny_report "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)$(deny_row 3 policy api.github.com)$(deny_row 4 policy tracker.example.dev)" '[egress]\nmode = open\ndeny = tracker.example.dev\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      and 1 more"
+  refute_output --partial "cleat egress allow"
+  # A box's own file denies by name too.
+  _deny_report "$(deny_row 1 policy box.example.dev)" '[egress]\nmode = open\n' '[egress]\ndeny = box.example.dev\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "box.example.dev"
+  refute_output --partial "cleat egress allow"
+  # Beside a host nobody named, the lines stand.
+  _deny_report "$(deny_row 1 policy box.example.dev)$(deny_row 2 policy mcp.example.dev)" '[egress]\nmode = open\n' '[egress]\ndeny = box.example.dev\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
 }
 
 @test "egress report: port refusals are counted on their own line" {
@@ -8006,4 +8407,178 @@ SH
   PATH="$TEST_TEMP/bsdtr:$PATH" LANG=en_US.UTF-8 run _egress_origin_is_ssh "$PROJECT"
   assert_equal "$status" 0
   refute_output --partial "Illegal byte"
+}
+
+# ── cleat egress off a terminal: one write ───────────────────────────────────
+
+@test "egress print whole: --list into head exits 0 with nothing on stderr" {
+  # No docker call stands between the lines of the list, so it is long: head
+  # has left long before the last host is written.
+  local i
+  { printf '[egress]\nmode = strict\n'
+    for i in $(seq 1 150); do printf 'allow = h%s.example.com\n' "$i"; done
+  } > "$TEST_TEMP/xdg-config"
+  mkdir -p "$TEST_TEMP/xdg/cleat"
+  mv "$TEST_TEMP/xdg-config" "$TEST_TEMP/xdg/cleat/config"
+  run egress_real_into_head egress --list
+  assert_success
+  run cat "$TEST_TEMP/pipe.err"
+  assert_output ""
+  run cat "$TEST_TEMP/pipe.out"
+  assert_output ""
+  run wc -l < "$TEST_TEMP/pipe.out"
+  assert_output --regexp '^ *1$'
+  PIPE_IGNORED=1 run egress_real_into_head egress --list
+  assert_success
+  run cat "$TEST_TEMP/pipe.err"
+  assert_output ""
+}
+
+@test "egress print whole: status, --list and the bare verb print the same bytes through a pipe as into a file" {
+  mkdir -p "$TEST_TEMP/xdg/cleat"
+  printf '[egress]\nmode = strict\npack = github\n' > "$TEST_TEMP/xdg/cleat/config"
+  local form
+  for form in "egress status" "egress --list" "egress"; do
+    # shellcheck disable=SC2086
+    run egress_real_file_and_pipe $form
+    assert_success
+    run cmp "$TEST_TEMP/whole.file" "$TEST_TEMP/whole.pipe"
+    assert_success
+    run test -s "$TEST_TEMP/whole.file"
+    assert_success
+  done
+  # The bare verb off a terminal ends with the line that says why.
+  run tail -n 1 "$TEST_TEMP/whole.pipe"
+  assert_output --partial "The egress editor needs a terminal"
+}
+
+@test "egress print whole: off a terminal every byte and the status of the function are kept" {
+  _pw_lines() { printf 'one\n\ntwo\n\n\n'; return 3; }
+  _pw_lines > "$TEST_TEMP/direct" || true
+  run _egress_print_whole _pw_lines
+  assert_equal "$status" 3
+  _egress_print_whole _pw_lines > "$TEST_TEMP/whole" || true
+  run cmp "$TEST_TEMP/direct" "$TEST_TEMP/whole"
+  assert_success
+}
+
+@test "egress print whole: the status render and the list are the same bytes whole as line by line" {
+  printf '[egress]\nmode = strict\npack = github\nallow = extra.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  local cn
+  cn="$(_egress_target_cname main)"
+  _egress_status_render "$cn" > "$TEST_TEMP/direct" 2>/dev/null || true
+  _egress_print_whole _egress_status_render "$cn" > "$TEST_TEMP/whole" 2>/dev/null || true
+  run cmp "$TEST_TEMP/direct" "$TEST_TEMP/whole"
+  assert_success
+  _egress_cmd_list "" > "$TEST_TEMP/direct" 2>/dev/null || true
+  _egress_print_whole _egress_cmd_list "" > "$TEST_TEMP/whole" 2>/dev/null || true
+  run cmp "$TEST_TEMP/direct" "$TEST_TEMP/whole"
+  assert_success
+  run tail -c 2 "$TEST_TEMP/whole"
+  assert_output ""
+}
+
+# ── The words of an engine, folded at a window of 80 ─────────────────────────
+
+_EG_KINDS="desktop-macos desktop-windows engine-linux desktop-linux rootless vm-backend wsl-in-distro npipe-endpoint remote-endpoint windows-containers api-too-old unknown"
+# Lines of <text> from the first that holds <from> to the first after it that
+# holds <to>, both kept, wider than 78 columns. A glyph is one column: awk
+# counts bytes under C, so the continuation bytes of UTF-8 are taken off.
+_eg_wide() {                             # <text> <from> <to>
+  _plain "$1" | LC_ALL=C awk -v f="$2" -v t="$3" '
+    index($0, f) { on = 1 }
+    on { s = $0; c = gsub(/[\200-\277]/, "", s); if (length($0) - c > 78) print "too wide: " $0 }
+    on && index($0, t) { on = 0 }'
+}
+_eg_words() { _plain "$1" | tr -s ' \n' '  '; }
+
+@test "egress status: the lines that name a refused engine fold inside 78 columns with every word kept" {
+  local k out whole
+  status_caged
+  for k in $_EG_KINDS; do
+    _egress_engine_validated "$k" && continue
+    eval "_egress_engine_kind() { printf '%s' '$k'; }"
+    _is_tty() { return 1; }
+    whole="$(_egress_status_render "$CN" 2>&1)"
+    _is_tty() { return 0; }
+    _term_size() { printf '24 80'; }
+    out="$(_egress_status_render "$CN" 2>&1)"
+    run _eg_wide "$out" "Egress control is not available" "Run without it"
+    assert_output ""
+    run _eg_words "$out"
+    assert_output "$(_eg_words "$whole")"
+    # The remedy stands on a line of its own under the head.
+    run _plain "$out"
+    assert_line "    Boxes with a policy refuse to start here."
+    assert_line "    Run without it:  cleat egress off"
+  done
+  # A VM engine: the head goes on at the column of its text.
+  _egress_engine_kind() { printf vm-backend; }
+  run _egress_status_render "$CN"
+  run _plain "$output"
+  assert_line "  ✖ Egress control is not available on a Docker engine inside a VM (Colima,"
+  assert_line "    Lima, OrbStack, Rancher Desktop)"
+}
+
+@test "egress status: the dim line of a box whose own file turned it off folds and stays dim on every row" {
+  local k out whole esc
+  esc="$(printf '\033')"
+  status_caged
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  printf '[egress]\nmode = off\n' > "$_EGRESS_BOXES_DIR/$CN"
+  rm -rf "$DOCKER_MOCK_DIR/inspect"
+  F_HASH="" caged_box
+  for k in $_EG_KINDS; do
+    _egress_engine_validated "$k" && continue
+    eval "_egress_engine_kind() { printf '%s' '$k'; }"
+    _is_tty() { return 1; }
+    whole="$(_egress_status_render "$CN" 2>&1)"
+    _is_tty() { return 0; }
+    _term_size() { printf '24 80'; }
+    out="$(_egress_status_render "$CN" 2>&1)"
+    run _eg_wide "$out" "This engine is not validated" "Full network egress"
+    assert_output ""
+    run _eg_words "$out"
+    assert_output "$(_eg_words "$whole")"
+  done
+  # Its rows: the first opens the dim, the last closes it, none between.
+  run grep -c "This engine is not validated" <<< "$out"
+  assert_output "1"
+  run awk -v e="$esc" 'index($0, "This engine is not validated") { on = 1 }
+    on { n++; if (index($0, e "[0m")) { print n; exit } }' <<< "$out"
+  assert_output "2"
+  run grep -c "^    ${esc}\[2mThis engine is not validated" <<< "$out"
+  assert_output "1"
+}
+
+@test "egress editor: the typed head of a refused engine folds inside 78 columns and stays amber" {
+  local k out esc
+  esc="$(printf '\033')"
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  for k in $_EG_KINDS; do
+    _egress_engine_validated "$k" && continue
+    eval "_egress_engine_kind() { printf '%s' '$k'; }"
+    _EGE_FILE=""
+    _EGE_ENGINE=""
+    _is_tty() { return 0; }
+    _term_size() { printf '24 80'; }
+    out="$(_egress_picker_text "" 2>&1 <<< $'q')"
+    run _eg_wide "$out" "A caged box will not start" "Mode "
+    assert_output ""
+    run _plain "$out"
+    assert_output --partial "! A caged box will not start on this engine:"
+  done
+  # The VM engine's words are the longest. Its head takes two rows: the
+  # first opens the amber, the second closes it.
+  _egress_engine_kind() { printf vm-backend; }
+  _EGE_FILE=""
+  _EGE_ENGINE=""
+  out="$(_egress_picker_text "" 2>&1 <<< $'q')"
+  run grep -n "A caged box will not start" <<< "$out"
+  assert_output --regexp ":  ${esc}\[38;5;214m! A caged box"
+  run _plain "$out"
+  assert_line "  ! A caged box will not start on this engine: a Docker engine inside a VM"
+  assert_line "    (Colima, Lima, OrbStack, Rancher Desktop)"
 }

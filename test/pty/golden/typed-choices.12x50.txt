@@ -1,23 +1,27 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    typed-choices
-about    A window too small for the drawn editor: the typed choices, the review of one, a no and q.
+about    A window too small for the drawn editor: the line that says so, the typed choices, the review of one, a no and q.
 command  cleat egress
 window   12x50 (rows x columns)
 setup    no policy on disk
 steps    at:or q to cancel: snap:choices key:2<ENTER> at:Save? [Y/n] snap:review key:n<ENTER> wait:Not saved. at:or q to cancel: snap:not-saved key:q<ENTER> exit
 ended    exit 0, terminal sane
 
-=== choices: main screen, cursor at row 7 col 34
+=== choices: main screen, cursor at row 10 col 34
   1|
-  2|  Cleat egress (what every box may reach)
-  3|    1  No limits
-  4|    2  Development tools
-  5|    3  Claude only
-  6|    4  Custom
-  7|  Choose 1 to 4, or q to cancel:
+  2|  ▸ The window is too small to draw this screen.
+  3|    Its plain form follows.
+  4|
+  5|  Cleat egress (what every box may reach)
+  6|    1  No limits
+  7|    2  Development tools
+  8|    3  Claude only
+  9|    4  Custom
+ 10|  Choose 1 to 4, or q to cancel:
 --- colour
-  2 3-14 bold: Cleat egress
-  2 16-41 dim: (what every box may reach)
+  2 3-3 fg=blue: ▸
+  5 3-14 bold: Cleat egress
+  5 16-41 dim: (what every box may reach)
 
 === review: main screen, cursor at row 12 col 17
   1|    Allowed   49 hosts, HTTPS only. Was no

@@ -1,6 +1,6 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    config-small
-about    cleat config in a window of 18 rows, one too few for the drawn editor: its typed form under the same title, a capability ticked by its name, then q.
+about    cleat config in a window of 18 rows, one too few for the drawn editor: the line that says so, which the typed form pushes out of the window, then the typed form under the same title, a capability ticked by its name, then q.
 command  cleat config
 window   18x80 (rows x columns)
 setup    no policy on disk

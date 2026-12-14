@@ -17,7 +17,7 @@ ended    exit 0, terminal sane
   7|
   8|    Run your session on Fable 5.2: it
   9|    plans and reviews while worker and
- 10|    scout subagents (Sonnet 5 by
+ 10|    scout subagents (Sonnet 5.5 by
  11|    default) execute and explore, each
  12|    in its own context window so the
  13|    main session stays lean. Flagship
@@ -35,7 +35,7 @@ ended    exit 0, terminal sane
   6 32-34 dim: now
   8 5-37 dim: Run your session on Fable 5.2: it
   9 5-38 dim: plans and reviews while worker and
- 10 5-32 dim: scout subagents (Sonnet 5 by
+ 10 5-34 dim: scout subagents (Sonnet 5.5 by
  11 5-38 dim: default) execute and explore, each
  12 5-36 dim: in its own context window so the
  13 5-37 dim: main session stays lean. Flagship
@@ -103,7 +103,7 @@ ended    exit 0, terminal sane
   7|
   8|    Run your session on Fable 5.2: it
   9|    plans and reviews while worker and
- 10|    scout subagents (Sonnet 5 by
+ 10|    scout subagents (Sonnet 5.5 by
  11|    default) execute and explore, each
  12|    in its own context window so the
  13|    main session stays lean. Flagship
@@ -121,7 +121,7 @@ ended    exit 0, terminal sane
   6 32-34 dim: now
   8 5-37 dim: Run your session on Fable 5.2: it
   9 5-38 dim: plans and reviews while worker and
- 10 5-32 dim: scout subagents (Sonnet 5 by
+ 10 5-34 dim: scout subagents (Sonnet 5.5 by
  11 5-38 dim: default) execute and explore, each
  12 5-36 dim: in its own context window so the
  13 5-37 dim: main session stays lean. Flagship
@@ -138,7 +138,7 @@ ended    exit 0, terminal sane
   7|
   8|    Run your session on Fable 5.2: it
   9|    plans and reviews while worker and
- 10|    scout subagents (Sonnet 5 by
+ 10|    scout subagents (Sonnet 5.5 by
  11|    default) execute and explore, each
  12|    in its own context window so the
  13|    main session stays lean. Flagship
@@ -158,7 +158,7 @@ ended    exit 0, terminal sane
   6 32-34 dim: now
   8 5-37 dim: Run your session on Fable 5.2: it
   9 5-38 dim: plans and reviews while worker and
- 10 5-32 dim: scout subagents (Sonnet 5 by
+ 10 5-34 dim: scout subagents (Sonnet 5.5 by
  11 5-38 dim: default) execute and explore, each
  12 5-36 dim: in its own context window so the
  13 5-37 dim: main session stays lean. Flagship

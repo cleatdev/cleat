@@ -452,6 +452,113 @@ _run_of() {                              # <n> <character>
   assert_failure
 }
 
+@test "screen kit: a window too small is said once and only where the size is why no screen is drawn" {
+  # The real check, from the file, with a stand-in for stty: test/setup.bash
+  # answers yes for every other test.
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p; /^_term_cols() {$/,/^}$/p; /^_term_rows() {$/,/^}$/p' "$CLI")"
+  _is_interactive() { return 0; }
+  stty() { echo "24 80"; }
+  TERM=xterm-256color
+  # Rows too few, then columns too few: the line once, then nothing.
+  local ask
+  for ask in "60 25" "81 10"; do
+    _ui_can_draw $ask || true
+    _ui_too_small > "$TEST_TEMP/out"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 1
+    run _ui_too_small
+    assert_output ""
+  done
+  # Under one blank line, with the mark of a note.
+  _ui_can_draw 60 25 || true
+  run _ui_too_small
+  assert_equal "${output:0:1}" $'\n'
+  assert_line --index 0 "  $(printf '%b' "$BLUE")▸$(printf '%b' "$RESET") $UI_SMALL_LINE"
+  # A yes: a screen that stands falls to its plain form only for a window
+  # made too small, which is said once too.
+  _ui_can_draw 60 10
+  _ui_too_small > "$TEST_TEMP/out"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 1
+  # Where the terminal is the reason nothing is said, in a window too small
+  # and in one large enough alike: a pipe on either side, a terminal that
+  # takes no escape sequence, one with no TERM, one that told no size.
+  local why
+  for why in pipe dumb empty unsized; do
+    _is_interactive() { return 0; }
+    stty() { echo "24 80"; }
+    TERM=xterm-256color
+    case "$why" in
+      pipe) _is_interactive() { return 1; } ;;
+      dumb) TERM=dumb ;;
+      empty) TERM="" ;;
+      unsized) stty() { echo "0 0"; } ;;
+    esac
+    for ask in "60 25" "60 10"; do
+      _ui_can_draw $ask || true
+      run _ui_too_small
+      assert_output ""
+    done
+  done
+}
+
+@test "screen kit: the line of a window too small is folded to a window of 30 columns at its spaces and never cut" {
+  _is_tty() { return 0; }
+  _term_size() { printf '24 30'; }
+  _UI_SAY_SMALL=1
+  _ui_too_small > "$TEST_TEMP/out"
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/out"
+  # Every row ends before the last column, the rows after the first stand
+  # under the words of the first and all the words are there in order.
+  local l m=0 words=""
+  while IFS= read -r l; do
+    _ui_width "$l"
+    if [ "$_UI_T" -gt "$m" ]; then m="$_UI_T"; fi
+    words="$words ${l#  }"
+  done <<< "$output"
+  assert [ "$m" -le 29 ]
+  assert [ "${#lines[@]}" -ge 3 ]
+  local i=1
+  while [ "$i" -lt "${#lines[@]}" ]; do
+    assert_regex "${lines[$i]}" '^    [^ ]'
+    i=$(( i + 1 ))
+  done
+  words="$(printf '%s' "$words" | tr -s ' ')"
+  assert_equal "$words" " ▸ $UI_SMALL_LINE"
+}
+
+@test "screen kit: a row of a plain list may take the window less one where a terminal told its size and is whole elsewhere" {
+  # The real size readers and the real check of a terminal, from the file:
+  # this file's setup pins the window and says yes for the terminal.
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p; /^_term_cols() {$/,/^}$/p; /^_term_rows() {$/,/^}$/p' "$CLI")"
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
+  TERM=xterm-256color
+  _term_size() { printf '24 30'; }
+  _ui_room
+  assert_equal "$_UI_T" 29
+  _term_size() { printf '24 120'; }
+  _ui_room
+  assert_equal "$_UI_T" 119
+  # No size told: whole.
+  _term_size() { :; }
+  _ui_room
+  assert_equal "$_UI_T" 0
+  # A terminal that takes no escape sequence: whole.
+  _term_size() { printf '24 30'; }
+  TERM=dumb
+  _ui_room
+  assert_equal "$_UI_T" 0
+  TERM=""
+  _ui_room
+  assert_equal "$_UI_T" 0
+  TERM=xterm-256color
+  # Off a terminal: whole.
+  _is_interactive() { return 1; }
+  _ui_room
+  assert_equal "$_UI_T" 0
+}
+
 @test "screen kit: the window is held as the terminal told it, so a screen that asks for 40 columns is refused in a window of 39, as it opens and after a resize" {
   # Through the real size readers, from the file, with a stand-in for stty:
   # this file's setup pins the window by replacing them, with numbers the

@@ -1699,6 +1699,7 @@ reaper	Recreate it now\?	n<enter>		7001
 start-fresh	Remove container and start fresh\? \[Y/n\]	n<enter>		22816
 prune	Prune them now\?	n<enter>		24379
 docker-gate	to launch anyway	<enter>	note	24676
+news-hold	Press any key to go on\.	<space>	note	26268
 trust-caps	Trust this project('s \.cleat)?\?	n<enter>		5281 5306
 trust-setup	Run this project's setup commands\?	n<enter>		5376
 env-scaffold	Create \.cleat\.env in 	n<enter>		33745
@@ -1934,12 +1935,14 @@ mt__xrun_finish() {
       fi ;;
   esac
   [ "$jto" = 1 ] && [ -n "$end" ] && mt__check_add TIMEOUT "command timed out after $total s: $(head -1 "$base.cmd")" "" "" "$CMDREF"
-  # Every docker gate held and every unnamed offer answered n is a NOTE with its line.
+  # Every docker gate held, every hold of the release news and every unnamed offer answered n
+  # is a NOTE with its line.
   if [ -f "$base.status" ]; then
     while IFS= read -r line; do
       k="${line%%=*}"; v="${line#*=}"
       case "$k" in
         firedline.docker-gate.*) check_note "Docker config gate held the launch (Enter sent): $v" ;;
+        firedline.news-hold.*) check_note "the first showing of the release news held the launch (Space sent): $v" ;;
         firedline.unnamed-Yn.*|firedline.unnamed-yN.*) check_note "an offer no step names was answered n: $v" ;;
       esac
     done < "$base.status"
@@ -4645,9 +4648,11 @@ _daemon_up || exit 0
 _egress_engine_validated "$(_egress_engine_kind)" || exit 0
 docker ps -a --filter "name=^cleat-" --format '{{.Names}}' 2>/dev/null | while IFS= read -r n; do
   [ -n "$n" ] || continue
-  meta="$(docker inspect --format '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}' "$n" 2>/dev/null)" || continue
+  meta="$(docker inspect --format '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$n" 2>/dev/null)" || continue
   role="${meta%%|*}"; meta="${meta#*|}"
   lbl="${meta%%|*}"; meta="${meta#*|}"
+  srcs="${meta##*|}"; meta="${meta%|*}"
+  _egress_box_of_this_config "$n" "$srcs" || continue
   img="${meta##*|}"
   case "$img" in "$IMAGE_NAME"|"$IMAGE_NAME":*|"$REGISTRY_BASE"|"$REGISTRY_BASE":*|"$REGISTRY_BASE"@*) ;; *) continue ;; esac
   case "$role" in ROLE=|ROLE=box|"") ;; *) continue ;; esac

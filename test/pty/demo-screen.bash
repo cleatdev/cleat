@@ -381,14 +381,17 @@ demo_trust_pick() {
   # frame leaves one row of what was above it. Fifty-four columns hold the
   # widest key hints, which must never be cut: they end in the key that
   # leaves. The kit keeps that number while the region is open, so a window
-  # narrowed under it ends the loop below as one too short does.
+  # narrowed under it ends the loop below as one too short does. Where the
+  # size is why no frame is drawn, the kit says so before the typed form.
   if ! _ui_can_draw 54 16; then
+    _ui_too_small
     _trustpick_text
     return 0
   fi
   _ui_open trust || return 1
   if ! _ui_loop _trustpick_frame _trustpick_key; then
     _ui_close erase                              # the window got too small
+    _ui_too_small
     _trustpick_text
     return 0
   fi

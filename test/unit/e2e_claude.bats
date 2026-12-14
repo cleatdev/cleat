@@ -340,16 +340,25 @@ report_of() {                            # <the report's lines>
       and 2 more
       1 connection on a port other than 443 was refused.
 
-    cleat egress log     every denial with timestamps"
+    cleat egress log     every denial with timestamps
+
+    cleat egress allow <host>   lets one of them through
+    A host you never asked for can be an MCP server of your Claude config.
+    Claude Code calls each at every start."
   assert_success
   assert_output "count=[5] hosts=[registry.npmjs.org sentry.io example.org] more=[2] tools=[] of=[]"
 }
 
 @test "egress-claude: the block of the calls the tools make is read apart from the amber block" {
-  # Both blocks: the amber one has no log line of its own then.
+  # Both blocks: the amber one has no log line of its own then. The lines on
+  # a host no pack carries end it.
   report_of "
   BANG 1 destination was denied by egress policy this session
       example.org                                  no pack      unaudited
+
+    cleat egress allow <host>   lets one of them through
+    A host you never asked for can be an MCP server of your Claude config.
+    Claude Code calls each at every start.
 
   ▸ 2 destinations the tools in the box call by themselves were denied
       downloads.claude.ai                          Claude Code at start

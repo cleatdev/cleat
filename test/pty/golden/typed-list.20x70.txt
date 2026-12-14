@@ -7,37 +7,40 @@ setup    no policy on disk
 steps    at:or q to cancel: key:4<ENTER> wait:done saves. q leaves. at:> snap:list key:github<ENTER> wait:[✔] github at:> snap:ticked key:not a host<ENTER> wait:✖ at:> snap:refused key:done<ENTER> exit
 ended    exit 0, terminal sane
 
-=== list: main screen, cursor at row 18 col 5
-  1|
-  2|  Cleat egress (what every box may reach)
-  3|    1  No limits
-  4|    2  Development tools
-  5|    3  Claude only
-  6|    4  Custom
-  7|  Choose 1 to 4, or q to cancel: 4
-  8|
-  9|  Cleat egress (what every box may reach)
- 10|  Claude Code's own 5 hosts are always allowed.
- 11|  ! A caged box will not start on this engine: an engine cleat could n
- 12|ot identify
- 13|
- 14|  Mode strict (only the hosts ticked below)
- 15|  A service name ticks it. A host name adds it.
- 16|  -name drops either. mode strict or mode off sets the mode.
- 17|  done saves. q leaves.
- 18|  >
+=== list: main screen, cursor at row 20 col 5
+  1|  ▸ The window is too small to draw this screen. Its plain form
+  2|    follows.
+  3|
+  4|  Cleat egress (what every box may reach)
+  5|    1  No limits
+  6|    2  Development tools
+  7|    3  Claude only
+  8|    4  Custom
+  9|  Choose 1 to 4, or q to cancel: 4
+ 10|
+ 11|  Cleat egress (what every box may reach)
+ 12|  Claude Code's own 5 hosts are always allowed.
+ 13|  ! A caged box will not start on this engine: an engine cleat could
+ 14|    not identify
+ 15|
+ 16|  Mode strict (only the hosts ticked below)
+ 17|  A service name ticks it. A host name adds it.
+ 18|  -name drops either. mode strict or mode off sets the mode.
+ 19|  done saves. q leaves.
+ 20|  >
 --- colour
-  2 3-14 bold: Cleat egress
-  2 16-41 dim: (what every box may reach)
-  9 3-14 bold: Cleat egress
-  9 16-41 dim: (what every box may reach)
- 10 3-47 dim: Claude Code's own 5 hosts are always allowed.
- 11 3-70 fg=214: ! A caged box will not start on this engine: an engine cleat could n
- 12 1-11 fg=214: ot identify
- 14 15-43 dim: (only the hosts ticked below)
- 15 3-47 dim: A service name ticks it. A host name adds it.
- 16 3-60 dim: -name drops either. mode strict or mode off sets the mode.
- 17 3-23 dim: done saves. q leaves.
+  1 3-3 fg=blue: ▸
+  4 3-14 bold: Cleat egress
+  4 16-41 dim: (what every box may reach)
+ 11 3-14 bold: Cleat egress
+ 11 16-41 dim: (what every box may reach)
+ 12 3-47 dim: Claude Code's own 5 hosts are always allowed.
+ 13 3-68 fg=214: ! A caged box will not start on this engine: an engine cleat could
+ 14 5-16 fg=214: not identify
+ 16 15-43 dim: (only the hosts ticked below)
+ 17 3-47 dim: A service name ticks it. A host name adds it.
+ 18 3-60 dim: -name drops either. mode strict or mode off sets the mode.
+ 19 3-23 dim: done saves. q leaves.
 
 === ticked: main screen, cursor at row 20 col 5
   1|    4  Custom
@@ -45,8 +48,8 @@ ended    exit 0, terminal sane
   3|
   4|  Cleat egress (what every box may reach)
   5|  Claude Code's own 5 hosts are always allowed.
-  6|  ! A caged box will not start on this engine: an engine cleat could n
-  7|ot identify
+  6|  ! A caged box will not start on this engine: an engine cleat could
+  7|    not identify
   8|
   9|  Mode strict (only the hosts ticked below)
  10|  A service name ticks it. A host name adds it.
@@ -64,8 +67,8 @@ ended    exit 0, terminal sane
   4 3-14 bold: Cleat egress
   4 16-41 dim: (what every box may reach)
   5 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  6 3-70 fg=214: ! A caged box will not start on this engine: an engine cleat could n
-  7 1-11 fg=214: ot identify
+  6 3-68 fg=214: ! A caged box will not start on this engine: an engine cleat could
+  7 5-16 fg=214: not identify
   9 15-43 dim: (only the hosts ticked below)
  10 3-47 dim: A service name ticks it. A host name adds it.
  11 3-60 dim: -name drops either. mode strict or mode off sets the mode.

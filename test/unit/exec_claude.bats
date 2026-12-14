@@ -285,6 +285,28 @@ teardown() { _common_teardown; }
   assert_output "6"                          # not "0"
 }
 
+@test "session end: on a terminal the clean end erases to the end of the screen before Session ended" {
+  # Claude Code 2.1.339 prints its resume hint under the row the reclaim
+  # takes back. The reclaim erases from there to the end of the screen.
+  local pre before
+  _is_tty() { return 0; }
+  pre="$(success X)"
+  pre="${pre%%X*}"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  before="${output%%Session ended*}"
+  run printf '%s' $'\033[A'"${before##*$'\033[A'}"
+  assert_output $'\033[A\033[2K\r\n\033[2K\033[J'"$pre"
+  # Off a terminal none of those bytes.
+  _is_tty() { return 1; }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  assert_output --partial "Session ended"
+  refute_output --partial $'\033[A'
+  refute_output --partial $'\033[2K'
+  refute_output --partial $'\033[J'
+}
+
 @test "fork exhaustion: the advisory is emitted AFTER the session-end reclaim" {
   # Placement guard: on rc=0 the success path runs a `\033[A\033[2K` reclaim that
   # erases the line just above it. The advisory must print AFTER that reclaim, or

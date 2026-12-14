@@ -208,6 +208,7 @@ _common_teardown() {
   # teardown return non-zero, which bats reports as the TEST failing. A leftover
   # temp dir is not a test result, so never let it decide one.
   rm -rf "$TEST_TEMP.mock_bin" 2>/dev/null || true
+  rm -rf "$TEST_TEMP.standin" 2>/dev/null || true
   rm -rf "$TEST_TEMP" 2>/dev/null
   if [[ -d "$TEST_TEMP" ]]; then
     chmod -R u+rwX "$TEST_TEMP" 2>/dev/null || true
@@ -443,6 +444,33 @@ STUB
     PATH="$TEST_TEMP/tty-bin:$PATH"
   fi
   if [ -n "$1" ]; then printf '%s\n' "$1" > "$TEST_TEMP/tty-size"; else : > "$TEST_TEMP/tty-size"; fi
+}
+
+# The line a screen says before its plain form when the window is too small
+# to draw it (_ui_too_small), as a terminal shows it after the mark.
+UI_SMALL_LINE="The window is too small to draw this screen. Its plain form follows."
+
+# How many times a walk's output holds that line whole: ui_small_count <file>.
+ui_small_count() {                       # <file>
+  grep -c -F "$UI_SMALL_LINE" "$1" || true
+}
+
+# A terminal where the terminal itself is why no screen is drawn, for a test
+# that holds the line of a window too small away from it: ui_not_drawn_for
+# pipe (stdin or stdout no terminal), dumb (TERM=dumb) or unsized (no size
+# told). setup says yes for every sourced test (_ui_terminal), so the real
+# check is taken from the file first. The other two are said to hold.
+ui_not_drawn_for() {                     # <pipe|dumb|unsized>
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p' "$CLI")"
+  _is_interactive() { return 0; }
+  _term_measured() { return 0; }
+  TERM=xterm-256color
+  case "$1" in
+    pipe) _is_interactive() { return 1; } ;;
+    dumb) TERM=dumb ;;
+    unsized) _term_measured() { return 1; } ;;
+    *) echo "ui_not_drawn_for: no such reason: $1" >&2; return 1 ;;
+  esac
 }
 
 # For a test whose DEBUG trap records every fork a key costs. The kit reads
@@ -755,4 +783,100 @@ assert_docker_exec_has() {
     grep "^docker exec" "$DOCKER_CALLS" >&2 || true
     exit 1
   fi
+}
+
+# ── A stand-in tool that records where it was started ─────────────────────
+# cleat stands in / while it runs, so no host tool it or a helper of a
+# session starts stands in the project, whose files the box writes. These
+# helpers check that from outside: test/fixtures/standin_tool is linked under
+# the names of host tools into a folder beside TEST_TEMP (outside every
+# project, so the rebuilt PATH keeps it), put first on the PATH a test gives
+# cleat. Each start is logged with its folder. The stand-in also stands for a
+# tool that reads files of its working directory: a file standin_plant puts
+# in a project makes it exit 97 and leave a mark instead of running.
+#
+# standin_setup NAME...: the folder STANDIN_BIN with one stand-in per NAME
+# that names a tool on the test's PATH (a name with none is left out, so cleat
+# never finds a stand-in with nothing behind it). Sets and exports
+# STANDIN_LOG, STANDIN_MARK and STANDIN_HIJACKED.
+standin_setup() {
+  local _n
+  STANDIN_BIN="$TEST_TEMP.standin/bin"
+  mkdir -p "$STANDIN_BIN"
+  for _n in "$@"; do
+    command -v "$_n" > /dev/null 2>&1 || continue
+    ln -sf "$TEST_DIR/fixtures/standin_tool" "$STANDIN_BIN/$_n"
+  done
+  STANDIN_LOG="$TEST_TEMP/standin.log"
+  : > "$STANDIN_LOG"
+  STANDIN_MARK="standin-mark-$$-$RANDOM"
+  STANDIN_HIJACKED="$TEST_TEMP/standin.hijacked"
+  rm -f "$STANDIN_HIJACKED"
+  export STANDIN_BIN STANDIN_LOG STANDIN_MARK STANDIN_HIJACKED
+}
+
+# standin_plant DIR: the file in DIR a stand-in started there or below reads.
+standin_plant() {
+  printf '%s\n' "$STANDIN_MARK" > "$1/.standin-steer"
+}
+
+# standin_farm NAME...: a folder of links to every tool on the test's PATH
+# but NAME..., printed. A PATH of it and the stand-ins has no such tool.
+standin_farm() {
+  local _farm="$TEST_TEMP.standin/farm" _d _n _oldifs="$IFS"
+  mkdir -p "$_farm"
+  IFS=:
+  set -- "$@" -- $PATH
+  IFS="$_oldifs"
+  local _drop=()
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do _drop+=("$1"); shift; done
+  shift
+  for _d in "$@"; do
+    [ -d "$_d" ] || continue
+    ln -s "$_d"/* "$_farm"/ 2> /dev/null || true
+  done
+  for _n in ${_drop[@]+"${_drop[@]}"}; do rm -f "$_farm/$_n"; done
+  printf '%s' "$_farm"
+}
+
+# standin_starts: the log, one "<name> <folder>" line per start.
+standin_starts() {
+  cat "$STANDIN_LOG"
+}
+
+# standin_none_in DIR: prints each logged start in the physical DIR or below
+# it and fails when there is one or when a stand-in found the planted file.
+# Physical on both sides, so the /private of a Mac's TMPDIR cannot make two
+# names of one folder look apart.
+standin_none_in() {
+  local _p _n _w _bad=0
+  _p="$(cd -P "$1" && pwd -P)" || { echo "no folder $1" >&2; return 1; }
+  while IFS=$'\t' read -r _n _w; do
+    case "$_w" in
+      "$_p" | "$_p"/*) printf 'started in the project: %s in %s\n' "$_n" "$_w"; _bad=1 ;;
+    esac
+  done < "$STANDIN_LOG"
+  if [ -e "$STANDIN_HIJACKED" ]; then
+    printf 'a stand-in read the planted file: %s\n' "$(cat "$STANDIN_HIJACKED")"
+    _bad=1
+  fi
+  return "$_bad"
+}
+
+# standin_cleat SECS ARGS...: the real binary, run by the bash of the test
+# by its absolute path (a stand-in named bash would otherwise take the
+# shebang's lookup in the test's folder), with the stand-ins first on PATH
+# and the docker stub behind them (no stand-ins before standin_setup).
+# STANDIN_PATH, when set, is the PATH behind them in place of the test's.
+standin_cleat() {
+  local _secs="$1"
+  shift
+  _portable_timeout "$_secs" env \
+    PATH="${STANDIN_BIN:+$STANDIN_BIN:}$MOCK_BIN:${STANDIN_PATH:-$PATH}" \
+    HOME="$HOME" \
+    ${XDG_CONFIG_HOME:+XDG_CONFIG_HOME="$XDG_CONFIG_HOME"} \
+    DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
+    DOCKER_EXIT_CODE="${DOCKER_EXIT_CODE:-0}" \
+    "$BASH" "$CLI" "$@"
 }

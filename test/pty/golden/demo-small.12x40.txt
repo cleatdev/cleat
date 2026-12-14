@@ -1,28 +1,30 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    demo-small
-about    The demo in a window too small for it: its typed form under the same title, a number that takes a tick off, then done. Then the same in a window of 30 columns, narrower than any screen of cleat asks for, where the typed form cuts and folds its lines and wraps none.
+about    The demo in a window too small for it: the line that says so, then its typed form under the same title, a number that takes a tick off, then done. Then the same in a window of 30 columns, narrower than any screen of cleat asks for, where the typed form cuts and folds its lines and wraps none.
 command  test/pty/demo-screen.bash
 window   12x40 (rows x columns)
 setup    made-up projects, no file read
 steps    at:> snap:typed-form key:1<ENTER> wait:[·] api-server at:> snap:unticked key:done<ENTER> exit
 ended    exit 0, terminal sane
 
-=== typed-form: main screen, cursor at row 10 col 5
-  1|
-  2|  Cleat trust (projects whose .cleat y…
-  3|   1 [✔] api-server  ~/work/api-server
-  4|   2 [✔] web         ~/work/web
-  5|   3 [✔] docs        ~/work/docs
-  6|   4 [✖] old-site    ~/work/old-site
-  7|   5 [✔] infra       ~/work/infra
-  8|  A number ticks or unticks a row.
-  9|  done saves. q leaves.
- 10|  >
+=== typed-form: main screen, cursor at row 12 col 5
+  1|    this screen. Its plain form
+  2|    follows.
+  3|
+  4|  Cleat trust (projects whose .cleat y…
+  5|   1 [✔] api-server  ~/work/api-server
+  6|   2 [✔] web         ~/work/web
+  7|   3 [✔] docs        ~/work/docs
+  8|   4 [✖] old-site    ~/work/old-site
+  9|   5 [✔] infra       ~/work/infra
+ 10|  A number ticks or unticks a row.
+ 11|  done saves. q leaves.
+ 12|  >
 --- colour
-  2 3-13 bold: Cleat trust
-  2 15-39 dim: (projects whose .cleat y…
-  8 3-34 dim: A number ticks or unticks a row.
-  9 3-23 dim: done saves. q leaves.
+  4 3-13 bold: Cleat trust
+  4 15-39 dim: (projects whose .cleat y…
+ 10 3-34 dim: A number ticks or unticks a row.
+ 11 3-23 dim: done saves. q leaves.
 
 === unticked: main screen, cursor at row 12 col 5
   1|  A number ticks or unticks a row.

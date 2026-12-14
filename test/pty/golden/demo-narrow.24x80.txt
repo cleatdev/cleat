@@ -1,6 +1,6 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    demo-narrow
-about    The demo in a window made too narrow for it with rows to spare: 24x80 made 24x53, one column under the 54 its key hints need. The next key draws no frame there: the frame is erased and the typed form goes on under the blank line.
+about    The demo in a window made too narrow for it with rows to spare: 24x80 made 24x53, one column under the 54 its key hints need. The next key draws no frame there: the frame is erased, a line says so and the typed form goes on under it.
 command  test/pty/demo-screen.bash
 window   24x80 (rows x columns)
 setup    made-up projects, no file read
@@ -51,38 +51,46 @@ ended    exit 0, terminal sane
  18 3-10 dim: On save:
  19 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
 
-=== typed-form: main screen, cursor at row 10 col 5
+=== typed-form: main screen, cursor at row 13 col 5
   1|
-  2|  Cleat trust (projects whose .cleat you approved)
-  3|   1 [✔] api-server  ~/work/api-server
-  4|   2 [✔] web         ~/work/web
-  5|   3 [✔] docs        ~/work/docs
-  6|   4 [✖] old-site    ~/work/old-site
-  7|   5 [✔] infra       ~/work/infra
-  8|  A number ticks or unticks a row.
-  9|  done saves. q leaves.
- 10|  >
+  2|  ▸ The window is too small to draw this screen. Its
+  3|    plain form follows.
+  4|
+  5|  Cleat trust (projects whose .cleat you approved)
+  6|   1 [✔] api-server  ~/work/api-server
+  7|   2 [✔] web         ~/work/web
+  8|   3 [✔] docs        ~/work/docs
+  9|   4 [✖] old-site    ~/work/old-site
+ 10|   5 [✔] infra       ~/work/infra
+ 11|  A number ticks or unticks a row.
+ 12|  done saves. q leaves.
+ 13|  >
 --- colour
-  2 3-13 bold: Cleat trust
-  2 15-50 dim: (projects whose .cleat you approved)
-  8 3-34 dim: A number ticks or unticks a row.
-  9 3-23 dim: done saves. q leaves.
+  2 3-3 fg=blue: ▸
+  5 3-13 bold: Cleat trust
+  5 15-50 dim: (projects whose .cleat you approved)
+ 11 3-34 dim: A number ticks or unticks a row.
+ 12 3-23 dim: done saves. q leaves.
 
-=== end: main screen, cursor at row 12 col 1
+=== end: main screen, cursor at row 15 col 1
   1|
-  2|  Cleat trust (projects whose .cleat you approved)
-  3|   1 [✔] api-server  ~/work/api-server
-  4|   2 [✔] web         ~/work/web
-  5|   3 [✔] docs        ~/work/docs
-  6|   4 [✖] old-site    ~/work/old-site
-  7|   5 [✔] infra       ~/work/infra
-  8|  A number ticks or unticks a row.
-  9|  done saves. q leaves.
- 10|  > q
- 11|  ▸ Cancelled.
+  2|  ▸ The window is too small to draw this screen. Its
+  3|    plain form follows.
+  4|
+  5|  Cleat trust (projects whose .cleat you approved)
+  6|   1 [✔] api-server  ~/work/api-server
+  7|   2 [✔] web         ~/work/web
+  8|   3 [✔] docs        ~/work/docs
+  9|   4 [✖] old-site    ~/work/old-site
+ 10|   5 [✔] infra       ~/work/infra
+ 11|  A number ticks or unticks a row.
+ 12|  done saves. q leaves.
+ 13|  > q
+ 14|  ▸ Cancelled.
 --- colour
-  2 3-13 bold: Cleat trust
-  2 15-50 dim: (projects whose .cleat you approved)
-  8 3-34 dim: A number ticks or unticks a row.
-  9 3-23 dim: done saves. q leaves.
- 11 3-3 fg=blue: ▸
+  2 3-3 fg=blue: ▸
+  5 3-13 bold: Cleat trust
+  5 15-50 dim: (projects whose .cleat you approved)
+ 11 3-34 dim: A number ticks or unticks a row.
+ 12 3-23 dim: done saves. q leaves.
+ 14 3-3 fg=blue: ▸

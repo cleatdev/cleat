@@ -406,6 +406,16 @@ cli_eval() {                             # <code> [args...]
 }
 
 # ── The sandbox environment ──────────────────────────────────────────────────
+# The release news of the CLI under test, counted as seen three times. Its
+# first showing at a terminal holds the launch for a key and no case types one.
+seed_news_seen() {                       # <the cleat whose news is counted>
+  local id
+  id="$(sed -n 's/^RELEASE_HIGHLIGHT_NEWS_ID="\(.*\)"$/\1/p' "$1")"
+  [ -n "$id" ] || return 0
+  mkdir -p "$XDG_CONFIG_HOME/cleat/state" \
+    && printf '%s 3\n' "$id" > "$XDG_CONFIG_HOME/cleat/state/last_seen_version"
+}
+
 enter_sandbox() {
   local v
   mkdir -p "$SBX_HOME" "$SBX_TMP" "$SBX_BIN" || die "cannot create the sandbox under $ROOT"
@@ -975,6 +985,9 @@ mkdir -p "$SBX_HOME" "$SBX_TMP" "$PROJ" "$PROJ_PLAIN" "$PROJ_SETUP" "$PROJ_REF" 
 for _d in "$PROJ" "$PROJ_PLAIN" "$PROJ_SETUP" "$PROJ_REF"; do
   [ -f "$_d/README.md" ] || printf '# cleat e2e scratch project\n' > "$_d/README.md"
 done
+# The sandbox was made again above: the news of the CLI under test is counted
+# as seen in it before any case runs.
+seed_news_seen "$CLEAT_SRC" || die "cannot write the state of the release news under $XDG_CONFIG_HOME"
 
 say "cleat egress, real engine"
 say "  cli under test   $CLEAT_SRC ($CLI_VERSION, image spec $CLI_SPEC, enforcing=$ENFORCING)"
@@ -1417,7 +1430,7 @@ c_E23() {
 # Claude itself.
 c_E24() {
   local old="old-$RUN_ID.example.org" a="a-$RUN_ID.example.org" b="b-$RUN_ID.example.org" c="c-$RUN_ID.example.org"
-  local gen off h packhost
+  local gen off h packhost refusal policy
   packhost="$(cli_eval '_egress_pack_hosts rust')"
   packhost="${packhost%%$'\n'*}"
   [ -n "$packhost" ] || { OUT=""; fail "the CLI under test has no rust pack to take an unlisted pack host from"; return 0; }
@@ -1451,7 +1464,20 @@ c_E24() {
   want_has "cleat egress log --refused" "the report does not name the log of refusals"
   want_has "1 connection on a port other than 443 was refused." "the report does not count the refused port on its own line"
   want_has "cleat egress log     every denial with timestamps" "the report does not name cleat egress log"
-  want_not "cleat egress allow" "the report offers to allow something"
+  # The block of the refused handshake is everything above the amber line of
+  # the policy denials. It offers no allow and the refused host never stands
+  # in the policy block. Two hosts no pack carries were denied, so the policy
+  # block says how to allow one and where such a host may come from.
+  refusal="${OUT%%destinations were denied by egress policy this session*}"
+  policy="${OUT#*destinations were denied by egress policy this session}"
+  case "$refusal" in *allow*) fail "the block of the refused handshake offers to allow something" ;; esac
+  case "$policy" in *"sni-$RUN_ID.example.org"*) fail "the refused handshake stands in the block of the policy denials" ;; esac
+  case "$policy" in
+    *"    cleat egress allow <host>   lets one of them through
+    A host you never asked for can be an MCP server of your Claude config.
+    Claude Code calls each at every start."*) ;;
+    *) fail "the policy block does not say how to allow a host no pack carries and where it may come from" ;;
+  esac
   want_not "Shim not listening" "the report blames a relay that is working"
 }
 

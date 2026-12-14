@@ -1455,6 +1455,16 @@ _acct_count() { wc -l < "$1" | tr -d ' '; }
 # paint ends (its erase below the frame and the return to column 1), then no
 # escape sequence and no carriage return left. Each frame's lines stand on
 # lines of their own, the first after the way up of the paint before it.
+# Widest line of a file by the kit's own budget of columns (_ui_width).
+_acct_rows_widest() {   # $1 = a file of plain lines
+  local l m=0
+  while IFS= read -r l; do
+    _ui_width "$l"
+    if [ "$_UI_T" -gt "$m" ]; then m="$_UI_T"; fi
+  done < "$1"
+  echo "$m"
+}
+
 _acct_shown() {   # $1 = the file a walk wrote into
   sed $'s/\033\\[J\r\033\\[[0-9]*A/\\\n/g' "$1" | sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | tr -d '\r'
 }
@@ -2254,6 +2264,7 @@ Use"
   refute_output --partial $'\033[31m'
   run _acct_menu_text 1 0
   assert_line --index 1 '  a\101b\\c[31m@example.com'
+  _ui_terminal() { return 1; }
   run _accounts_picker_text main "$CN"
   assert_output --partial 'a\101b\\c[31m@example.com'
   assert_output --partial 'Org\n\x41'
@@ -2580,6 +2591,128 @@ Use"
   run _acct_shown "$TEST_TEMP/tui.out"
   assert_line "  ↑/↓ move  ⏎ choose  esc back  q close"
   refute_output --partial "Switch with cleat account"
+}
+
+@test "account: a window too small says so once before the plain list, at open and when it becomes too small while the list stands" {
+  # Until 2026-12 the plain list came with no word and read as a crash.
+  _mk_account one
+  local size
+  # At open: too few rows, then too few columns.
+  for size in "9 100" "24 43"; do
+    _acct_window ${size% *} ${size#* }
+    _acct_keys QUIT
+    _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+    run ui_small_count "$TEST_TEMP/tui.out"
+    assert_output 1
+    # Under one blank line, with the mark of a note, before the title.
+    run _acct_shown "$TEST_TEMP/tui.out"
+    assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+    assert_line --index 1 "  Claude accounts (box main)"
+  done
+  # While the list stands and while the menu stands: once, after the frame
+  # was erased and before the title of the plain list.
+  for size in "DOWN RESIZE:24x43" "DOWN ENTER RESIZE:24x43"; do
+    _acct_window 24 100
+    _acct_keys_resizing $size DOWN QUIT
+    _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+    run ui_small_count "$TEST_TEMP/tui.out"
+    assert_output 1
+    run grep -c $'\r\033\[1A\033\[J\033\[?25h$' "$TEST_TEMP/tui.out"
+    assert_output 1
+    run awk '/\033\[1A\033\[J/ { e = NR } /The window is too small/ { s = NR } /Claude accounts/ { h = NR } END { print (e < s && s < h) }' "$TEST_TEMP/tui.out"
+    assert_output 1
+  done
+  # A screen that closes for another reason says nothing.
+  _acct_window 24 100
+  _acct_keys QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run ui_small_count "$TEST_TEMP/tui.out"
+  assert_output 0
+}
+
+@test "account: where the terminal is why no list is drawn nothing is said and the plain list is the same bytes" {
+  _mk_account one
+  _acct_window 9 43
+  # The plain form as a script gets it: setup says yes for the terminal,
+  # where the rows would be cut to the window.
+  _ui_terminal() { return 1; }
+  _accounts_picker_text main "$CN" > "$TEST_TEMP/plain.out"
+  local why
+  for why in pipe dumb unsized; do
+    ui_not_drawn_for "$why"
+    _acct_keys QUIT
+    _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+    run ui_small_count "$TEST_TEMP/tui.out"
+    assert_output 0
+    run cmp "$TEST_TEMP/plain.out" "$TEST_TEMP/tui.out"
+    assert_success
+  done
+}
+
+@test "account: on a terminal the rows of the plain list are cut to the window by columns, off one they are whole" {
+  ui_utf8
+  _mk_account lab-a
+  _account_meta_set lab-a who "a-login-name-that-goes-on-for-a-long-while@example.com"
+  _account_meta_set lab-a org "組織の名前はとても長いのでこの窓には収まりません"
+  _account_meta_set lab-a plan "Max"
+  _box_account_write "$CN" lab-a
+  local plain=$'s/\033\\[[0-9;]*m//g'
+  # The real check of a terminal, from the file: setup says yes for it.
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p' "$CLI")"
+  _term_size() { printf '24 30'; }
+  TERM=xterm-256color
+  # Off a terminal: whole, as before.
+  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
+  _accounts_picker_text main "$CN" > "$TEST_TEMP/whole.out"
+  run sed "$plain" "$TEST_TEMP/whole.out"
+  assert_line "   • lab-a         ok         a-login-name-that-goes-on-for-a-long-while@example.com"
+  assert_line "      what every box uses until you pin it to a named account"
+  # A terminal that told its size but takes no escape sequence (TERM dumb
+  # or empty) gets the rows in the same bytes as off one: no row is cut.
+  # The rows of the accounts only, from the title to the blank under them:
+  # the lines below are folded on any terminal that told its size, as they
+  # were before the rows were cut.
+  local rows_of='/Claude accounts/ { f = 1; next } f && /^$/ { n++ } f && n == 1 && !/^$/'
+  awk "$rows_of" "$TEST_TEMP/whole.out" > "$TEST_TEMP/whole.rows"
+  run wc -l < "$TEST_TEMP/whole.rows"
+  assert_output --regexp '^ *6$'
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
+  local term
+  for term in dumb ""; do
+    TERM="$term"
+    _accounts_picker_text main "$CN" > "$TEST_TEMP/dumb.out"
+    awk "$rows_of" "$TEST_TEMP/dumb.out" > "$TEST_TEMP/dumb.rows"
+    run cmp "$TEST_TEMP/whole.rows" "$TEST_TEMP/dumb.rows"
+    assert_success
+  done
+  TERM=xterm-256color
+  # On a terminal that told its size: the rows of each account, three
+  # lines each, end before the last column by the columns the kit budgets.
+  local cols
+  for cols in 60 43 30 20; do
+    _term_size() { printf '24 %s' "$cols"; }
+    _accounts_picker_text main "$CN" > "$TEST_TEMP/plain.out"
+    sed "$plain" "$TEST_TEMP/plain.out" | awk '/^  Claude accounts/ { f = 1; next } f && /^$/ { n++ } f && n == 1 && !/^$/' > "$TEST_TEMP/rows.out"
+    run wc -l < "$TEST_TEMP/rows.out"
+    assert_output --regexp '^ *6$'
+    run _acct_rows_widest "$TEST_TEMP/rows.out"
+    assert [ "$output" -le $(( cols - 1 )) ]
+    run grep -c '…$' "$TEST_TEMP/rows.out"
+    assert [ "$output" -ge 2 ]
+    # The mark of the account the box uses keeps its colour.
+    run grep -c $'\033\[0;32m•' "$TEST_TEMP/plain.out"
+    assert_output 1
+  done
+  # A list whose rows fit is the same bytes on a terminal as off one.
+  _term_size() { printf '24 200'; }
+  _accounts_picker_text main "$CN" > "$TEST_TEMP/on.out"
+  _is_interactive() { return 1; }
+  _is_tty() { return 1; }
+  _accounts_picker_text main "$CN" > "$TEST_TEMP/off.out"
+  run cmp "$TEST_TEMP/on.out" "$TEST_TEMP/off.out"
+  assert_success
 }
 
 @test "account: a terminal that takes no escape sequence gets the plain list" {
@@ -3624,6 +3757,8 @@ _acct_plain() { sed $'s/\033\\[[0-9;]*m//g' "$1"; }
   # the mark of the account the box uses, a name longer than its column
   # still followed by its state and a state of two words. Until 2026-11-20
   # no test read more of a row than the name and the login.
+  # What a script gets: no terminal, so no row is cut.
+  _ui_terminal() { return 1; }
   _mk_three_accounts
   _box_account_write "$CN" lab-a
   local want jq_line=""

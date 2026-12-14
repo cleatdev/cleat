@@ -1,0 +1,51 @@
+#!/bin/sh
+# A stand-in tool that records where it was started.
+#
+# Linked under the name of a host tool into a folder that a test puts first
+# on the PATH it gives cleat (standin_setup in test/setup.bash). Each start
+# appends one line to $STANDIN_LOG: the name it was started by, a tab and the
+# physical folder it was started in. It then stands for a host tool that
+# reads files of its working directory: from that folder up to / it looks
+# for a file .standin-steer whose first line is $STANDIN_MARK. When it finds
+# one it creates $STANDIN_HIJACKED and exits 97 without running anything.
+# Else it runs the next tool of its name on PATH with the same arguments.
+#
+# Builtins only, so a stand-in never starts another stand-in. Its shebang
+# is /bin/sh by an absolute path, so a stand-in named bash does not find
+# itself.
+set -f
+name=${0##*/}
+here=$(pwd -P 2>/dev/null) || here=""
+[ -n "$here" ] || here="?"
+if [ -n "${STANDIN_LOG:-}" ]; then
+  printf '%s\t%s\n' "$name" "$here" >> "$STANDIN_LOG"
+fi
+if [ -n "${STANDIN_MARK:-}" ] && [ "$here" != "?" ]; then
+  d=$here
+  while :; do
+    if [ -f "$d/.standin-steer" ]; then
+      line=""
+      IFS= read -r line < "$d/.standin-steer" || true
+      if [ "$line" = "$STANDIN_MARK" ]; then
+        if [ -n "${STANDIN_HIJACKED:-}" ]; then
+          printf '%s\t%s\n' "$name" "$here" >> "$STANDIN_HIJACKED"
+        fi
+        exit 97
+      fi
+    fi
+    [ "$d" = / ] && break
+    d=${d%/*}
+    [ -n "$d" ] || d=/
+  done
+fi
+oldifs=$IFS
+IFS=:
+for p in $PATH; do
+  IFS=$oldifs
+  [ -n "$p" ] || continue
+  if [ -f "$p/$name" ] && [ -x "$p/$name" ] && ! [ "$p/$name" -ef "$0" ]; then
+    exec "$p/$name" "$@"
+  fi
+done
+printf '%s: no tool of this name after the stand-in\n' "$name" >&2
+exit 127

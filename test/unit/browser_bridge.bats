@@ -1490,6 +1490,9 @@ EOF
   local dir="$TEST_TEMP/clip"; mkdir -p "$dir"
   _extract_callback_port() { echo "5555"; return 0; }
   _auth_callback_proxy() { touch "$TEST_TEMP/proxy_started"; }
+  # The port is the fixture's, never the host's: a process of Docker Desktop
+  # listens on 5555 of a Mac's loopback, where the real check says taken.
+  _port_in_use() { return 1; }
   _browser_watcher "$dir" "true" "mybox" "auto" "1" >/dev/null 2>&1 &
   local wpid=$!
   sleep 0.7
@@ -2207,7 +2210,7 @@ PY
 # socket.py the box wrote there ran on the host. -I takes the directory off the
 # path. -S keeps python from importing site, so no .pth file of the site
 # directory of that python3 can put the project back on the path. The cd to /
-# keeps a version manager shim from reading files there.
+# keeps a host tool that reads files of its working directory out of there.
 
 # A stand-in for $1 (python3 or socat) that keeps its arguments and its
 # working directory and reads its stdin to the end.

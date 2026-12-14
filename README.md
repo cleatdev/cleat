@@ -947,7 +947,7 @@ where scratch files go, that a server Claude starts is reached with
 `cleat` commands run on your machine, not in the box. It lists what of your
 machine the box holds: your git identity, SSH keys, SSH agent, GitHub CLI
 login, Docker engine and project variables, each only when the box has it. A box under an egress policy is told so. The section is about 2 KB,
-roughly 500 to 700 tokens a session. `cleat kit` and an egress change reuse
+roughly 400 to 700 tokens a session. `cleat kit` and an egress change reuse
 the text of the last launch.
 
 To turn it off, put this in `~/.config/cleat/config`:

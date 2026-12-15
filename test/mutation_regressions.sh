@@ -33587,48 +33587,59 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "k3_kit_mounts_kept" "section: a launch writes it from the mounts its check of the kit mask read" "$CLI" "$KITS_BATS"
 
-# ── Round K: the work folder .cleat.work/ (B4) ──────────────────────────────
+# ── Round K: the work folder .cleat.work/ (B4), re-anchored in round L ─────
 # The heal writes * into a .gitignore the folder lacks.
 cat > "$SED_TMP" << 'SED'
-s@^  ( set -C; printf "\*\\n" > "[$]w/.gitignore" ) 2>/dev/null$@  ( set -C; printf "" > "$w/.gitignore" ) 2>/dev/null@
+s@ && printf "\*\\n" > .gitignore ) 2>/dev/null || :$@ \&\& printf "" > .gitignore ) 2>/dev/null || :@
 SED
 try "k5_heal_writes_star" "work heal: a .cleat.work with no .gitignore gets one holding" "$CLI" "$EXEC_CLAUDE_BATS"
 
 # A .gitignore the folder has keeps its bytes (noclobber and the test of it).
 cat > "$SED_TMP" << 'SED'
-s@^if \[ -d "[$]w" \] && \[ ! -L "[$]w" \] && \[ ! -e "[$]w/.gitignore" \] && \[ ! -L "[$]w/.gitignore" \]; then$@if [ -d "$w" ] \&\& [ ! -L "$w" ]; then@
-s@^  ( set -C; printf "\*\\n" > "[$]w/.gitignore" ) 2>/dev/null$@  ( printf "*\\n" > "$w/.gitignore" ) 2>/dev/null@
+s@ && \[ ! -e .gitignore \] && \[ ! -L .gitignore \] && set -C && @ \&\& @
 SED
 try "k5_heal_keeps_bytes" "work heal: a .gitignore of the folder keeps its bytes" "$CLI" "$EXEC_CLAUDE_BATS"
 
 # Never through a link named .gitignore.
 cat > "$SED_TMP" << 'SED'
-s@^if \[ -d "[$]w" \] && \[ ! -L "[$]w" \] && \[ ! -e "[$]w/.gitignore" \] && \[ ! -L "[$]w/.gitignore" \]; then$@if [ -d "$w" ] \&\& [ ! -L "$w" ]; then@
-s@^  ( set -C; printf "\*\\n" > "[$]w/.gitignore" ) 2>/dev/null$@  ( printf "*\\n" > "$w/.gitignore" ) 2>/dev/null@
+s@ && \[ ! -e .gitignore \] && \[ ! -L .gitignore \] && set -C && @ \&\& @
 SED
 try "k5_heal_no_gitignore_link" "work heal: a link named .gitignore is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
 
-# Never through a link named .cleat.work.
+# Never through a link named .cleat.work: the folder entered is the work
+# folder of the workspace, by its physical path.
 cat > "$SED_TMP" << 'SED'
-s@^if \[ -d "[$]w" \] && \[ ! -L "[$]w" \] && @if [ -d "$w" ] \&\& @
+s@ && \[ "[$](pwd -P)" = "[$](cd -P /workspace && pwd -P)/.cleat.work" \]@@
 SED
 try "k5_heal_no_folder_link" "work heal: a link named .cleat.work is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
 
+# Y15: a link swapped in as the heal enters the folder leads it nowhere.
+cat > "$SED_TMP" << 'SED'
+s@ && \[ "[$](pwd -P)" = "[$](cd -P /workspace && pwd -P)/.cleat.work" \]@@
+SED
+try "l6_heal_enter_swap" "work heal: a folder swapped for a link as the heal enters it is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Y15: the heal of round K, a write by the folder's name after its look.
+cat > "$SED_TMP" << 'SED'
+s@^  ( cd -P -- .*$@  [ ! -e "$w/.gitignore" ] \&\& [ ! -L "$w/.gitignore" ] \&\& ( set -C; printf "*\\n" > "$w/.gitignore" ) 2>/dev/null@
+SED
+try "l6_heal_by_path" "work heal: a folder swapped for a link after the heal looked at it is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
+
 # A FIFO named .gitignore is never opened.
 cat > "$SED_TMP" << 'SED'
-s@ && \[ ! -e "[$]w/.gitignore" \] && \[ ! -L "[$]w/.gitignore" \]; then$@; then@
+s@ && \[ ! -e .gitignore \] && \[ ! -L .gitignore \] && set -C && @ \&\& set -C \&\& @
 SED
 try "k5_heal_no_fifo" "work heal: a FIFO named .gitignore is never opened" "$CLI" "$EXEC_CLAUDE_BATS"
 
 # Only where the folder exists: nothing is made.
 cat > "$SED_TMP" << 'SED'
-s@^if \[ -d "[$]w" \] && \[ ! -L "[$]w" \] && @mkdir -p "$w"; if [ -d "$w" ] \&\& [ ! -L "$w" ] \&\& @
+s@^if \[ -d "[$]w" \]; then$@mkdir -p "$w"; if [ -d "$w" ]; then@
 SED
 try "k5_heal_makes_nothing" "work heal: no folder, nothing made" "$CLI" "$EXEC_CLAUDE_BATS"
 
 # Silent when it fails.
 cat > "$SED_TMP" << 'SED'
-s@^  ( set -C; printf "\*\\n" > "[$]w/.gitignore" ) 2>/dev/null$@  ( set -C; printf "*\\n" > "$w/.gitignore" )@
+s@ > .gitignore ) 2>/dev/null || :$@ > .gitignore ) || :@
 SED
 try "k5_heal_silent" "work heal: a folder it cannot write is left as it is, with nothing said" "$CLI" "$EXEC_CLAUDE_BATS"
 

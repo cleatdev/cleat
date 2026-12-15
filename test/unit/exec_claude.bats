@@ -1514,6 +1514,55 @@ _heal_in() {                             # <root>
   assert_failure
 }
 
+# The swap a box can make while the heal runs, made to land every time. The
+# heal runs with a stand-in defined before it in the same shell: one for cd
+# (the swap lands as the heal enters the folder) and one for [ (it lands at
+# the heal's last look before its write, at the test of a name .gitignore).
+# Each swap moves the folder aside and puts a link to a folder outside in
+# its place. A heal that writes by a path through the folder's name writes
+# outside.
+_heal_swap() {                           # <root> cd|look
+  local r="$1" sw
+  mkdir -p "$TEST_TEMP/healwd" "$TEST_TEMP/outside"
+  sw="_sw() { [ -e '$TEST_TEMP/swapped' ] && return 0; : > '$TEST_TEMP/swapped'; mv '$r/.cleat.work' '$r/.cleat.work.orig'; ln -s '$TEST_TEMP/outside' '$r/.cleat.work'; }"
+  if [ "$2" = cd ]; then
+    sw="$sw
+cd() { case \"\${*}\" in *'$r/.cleat.work') _sw ;; esac; builtin cd \"\$@\"; }"
+  else
+    sw="$sw
+[() { case \"\${*}\" in *.gitignore' ]') _sw ;; esac; builtin [ \"\$@\"; }"
+  fi
+  ( cd "$TEST_TEMP/healwd" && _portable_timeout 10 bash -c "$sw
+${_WORK_HEAL_SH//\/workspace/$r}" )
+}
+
+@test "work heal: a folder swapped for a link as the heal enters it is never written through" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  run _heal_swap "$r" cd
+  assert_output ""
+  run test -e "$TEST_TEMP/swapped"
+  assert_success
+  run ls -A "$TEST_TEMP/outside"
+  assert_output ""
+  run ls -A "$TEST_TEMP/healwd"
+  assert_output ""
+}
+
+@test "work heal: a folder swapped for a link after the heal looked at it is never written through" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  run _heal_swap "$r" look
+  assert_output ""
+  run test -e "$TEST_TEMP/swapped"
+  assert_success
+  run ls -A "$TEST_TEMP/outside"
+  assert_output ""
+  # The write landed in the folder the heal stood in.
+  run cat "$r/.cleat.work.orig/.gitignore"
+  assert_output "*"
+}
+
 @test "work heal: a FIFO named .gitignore is never opened" {
   local r="$TEST_TEMP/ws"
   mkdir -p "$r/.cleat.work"
@@ -1541,9 +1590,9 @@ _heal_in() {                             # <root>
   run exec_claude "test-ctr" --dangerously-skip-permissions
   run assert_docker_exec_has 'w=/workspace/.cleat.work'
   assert_success
-  run assert_docker_exec_has '( set -C; printf "*\n" > "$w/.gitignore" ) 2>/dev/null'
+  run assert_docker_exec_has 'set -C && printf "*\n" > .gitignore ) 2>/dev/null'
   assert_success
-  run awk '/set -C; printf/ { h = NR } /^ *claude "[$]@"$/ { c = NR } END { exit !(h && c && h < c) }' "$DOCKER_CALLS"
+  run awk '/set -C && printf/ { h = NR } /^ *claude "[$]@"$/ { c = NR } END { exit !(h && c && h < c) }' "$DOCKER_CALLS"
   assert_success
 }
 

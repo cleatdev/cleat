@@ -99,7 +99,7 @@ section-not-written-at-create~C15~FAIL~cmd_run~  _cleat_section_launch "$cname" 
 section-not-composed-by-cleat-claude~C16~FAIL~cmd_claude~  _cleat_section_launch "$cname" "$project" "$box"~  :
 section-switch-ignored~C16~FAIL~_cleat_section_on~  [[ "$v" != off ]]~  true
 heal-not-on-the-exec~C16~FAIL~exec_claude~        '"$_WORK_HEAL_SH"'~        :
-heal-through-a-folder-link~C17~FAIL~(top)~if [ -d "$w" ] && [ ! -L "$w" ] && [ ! -e "$w/.gitignore" ] && [ ! -L "$w/.gitignore" ]; then~if [ -d "$w" ] && [ ! -e "$w/.gitignore" ] && [ ! -L "$w/.gitignore" ]; then
+heal-through-a-folder-link~C17~FAIL~(top)~  ( cd -P -- "$w" && [ "$(pwd -P)" = "$(cd -P /workspace && pwd -P)/.cleat.work" ] && [ ! -e .gitignore ] && [ ! -L .gitignore ] && set -C && printf "*\n" > .gitignore ) 2>/dev/null || :~  ( cd -P -- "$w" && [ ! -e .gitignore ] && [ ! -L .gitignore ] && set -C && printf "*\n" > .gitignore ) 2>/dev/null || :
 deny-leaves-the-packs-in~C06~SETUP~_egress_cmd_edit~        packs="$(_egress_list_without "$packs" "$a")"~        :
 gateway-never-rereads-the-policy~C06~SETUP~_egress_reload~  _egress_admin "$1" reload >/dev/null || return 1~  :
 host-id-not-passed~C12~FAIL~_session_argv_take~    [[ -z "$id" ]] || { _EC_SA+=(--session-id "$id"); _EC_SID="$id"; }~    :

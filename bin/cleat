@@ -6404,17 +6404,22 @@ _cleat_section_launch() {                # <cname> <project> <box>
 # it to. Cleat writes one thing there, the .gitignore of the folder holding
 # the line *. It writes it only from INSIDE the box: this script runs as the
 # box user in the wrapper of exec_claude, before claude starts. Only where
-# the folder exists, is no link and has no .gitignore at all (a link, a FIFO
-# or a file of any kind is left as it is). noclobber, so the write never goes
-# through a name that appeared since the test. Silent when it fails. It
-# starts nothing that outlives it. The host never stats, reads, writes, runs
+# the folder exists and has no .gitignore at all (a link, a FIFO or a file of
+# any kind is left as it is). It enters the folder by its physical path in a
+# subshell of its own and writes only when that path is the work folder of
+# the workspace: a .cleat.work that is a link, planted before or swapped in
+# after its look, leads it nowhere. It writes into the folder it stands in,
+# by a name with no folder in it. noclobber, so the write never goes through
+# a name that appeared since the test. Silent when it fails, status 0. It
+# starts nothing that outlives it and leaves the working folder of the
+# wrapper as it was. The host never stats, reads, writes, runs
 # or deletes anything under that folder (concept/41, rule 5). The source
 # guard test/fixtures/workdir_guard.awk holds that by the name of the folder:
 # outside a here-document and a comment only this constant and the refusal
 # of a setup script in _build_setup_payload may name it.
 _WORK_HEAL_SH='w=/workspace/.cleat.work
-if [ -d "$w" ] && [ ! -L "$w" ] && [ ! -e "$w/.gitignore" ] && [ ! -L "$w/.gitignore" ]; then
-  ( set -C; printf "*\n" > "$w/.gitignore" ) 2>/dev/null
+if [ -d "$w" ]; then
+  ( cd -P -- "$w" && [ "$(pwd -P)" = "$(cd -P /workspace && pwd -P)/.cleat.work" ] && [ ! -e .gitignore ] && [ ! -L .gitignore ] && set -C && printf "*\n" > .gitignore ) 2>/dev/null || :
 fi'
 
 # In-box operational notes composed into EVERY box's ~/.claude/CLAUDE.md

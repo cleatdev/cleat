@@ -2527,12 +2527,12 @@ _ui_page() {                             # <text>
 # default only when a person pressed Enter. Without that a redirected stdin
 # said yes to an upgrade and to a rebuild with nobody there.
 #
-# A question that follows a screen first drops what was typed at that
-# screen (_UI_DRAIN, set by the screen as it gives way): a key pressed
-# before a question is on the screen is no answer to it. Enter twice on the
-# save key of cleat config answered Create .cleat.env? with its default,
-# which is yes. Off a terminal nothing is dropped, so a piped answer is
-# kept.
+# Every question first drops what was typed before it is drawn (P3 of
+# round Q): a key pressed before a question is on the screen is no answer
+# to it. Enter twice on the save key of cleat config answered Create
+# .cleat.env? with its default, which is yes. An Enter typed during a long
+# launch answered the next question unread and put the default word on a
+# wrong row. Off a terminal nothing is dropped, so a piped answer is kept.
 #
 # The question is written as echo -e writes it: a colour by its name works
 # in it and a text from a file is made safe first, as for any printed line.
@@ -2550,7 +2550,7 @@ _ui_ask() {                              # <y|n> <question>
   local d="[y/N]" a="" q shown
   if [ "${1:-n}" = y ]; then d="[Y/n]"; fi
   _restore_terminal save
-  if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
+  _ui_drain
   q="$(echo -en "    ${2:-} ${d}"; printf .)"
   _ui_refold "${q%.}" 4
   shown="$_UI_T"

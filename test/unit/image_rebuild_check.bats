@@ -427,7 +427,9 @@ box_launch_plain() {
 @test "box image: a key typed before the question is no answer to it" {
   box_setup
   # The drain takes what waits before the question: here the first line.
-  _ui_drain() { local _typed; IFS= read -r _typed || true; }
+  # The question drains once more as it is drawn (P3 of round Q), with
+  # nothing typed since: the stand-in takes a line at its first call only.
+  _ui_drain() { local _typed; [ -z "${_IR_DRAINED:-}" ] || return 0; _IR_DRAINED=1; IFS= read -r _typed || true; }
   run box_launch_plain <<< $'y\nn'
   assert_success
   run docker_calls

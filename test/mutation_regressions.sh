@@ -21161,7 +21161,7 @@ try "vnext_ui_nothing_to_save_before_frame_goes" "a save closes the region first
 # test is gone: it would be this sed and this test a second time.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_ui_drain_before_save_question" "a key typed before the save question is on the screen does not answer it"
@@ -21183,6 +21183,9 @@ try "vnext_ui_drain_before_pause_ui" "a frame gives way to printed lines erased"
 cat > "$SED_TMP" << 'SED'
 /^_ui_page()/,/^}$/{
   /^      _UI_DRAIN=1$/d
+}
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_ui_drain_after_pause" "a key typed before the pause of a long review is on the screen does not page on"
@@ -23006,12 +23009,15 @@ cat > "$SED_TMP" << 'SED'
 /^_config_picker_tui()/,/^}$/{
   s@^  _UI_DRAIN=1$@  _UI_DRAIN=0@
 }
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
 SED
 try "vnext_config_question_drain_set" "Enter twice in cleat config answered the question its save asks"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  /^  if \[ "[$]_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_config_question_drains" "Enter twice in cleat config answered the question its save asks"
@@ -24203,6 +24209,9 @@ try "vnext_kit_prekit_asked" "TUI enter on a kit of a box made before kits ends 
 cat > "$SED_TMP" << 'SED'
 /^_kit_picker_tui()/,/^}$/{
   /^      _UI_DRAIN=1$/d
+}
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_kit_prekit_drain" "TUI enter on a kit of a box made before kits ends the screen with the offer" "$CLI" "$KITS_BATS"
@@ -26489,7 +26498,7 @@ try "vnext_ask_half_line" "EOF / redirected stdin yields decline" "$CLI" "$TERMI
 # question and before a typed line.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_ask_drains" "a question and a typed line drop what was typed at a screen that gave way" "$CLI" "$UI_KIT_BATS"
@@ -26702,6 +26711,9 @@ try "vnext_sessions_delete_asks_sourced" "a delete from the menu asks first and 
 cat > "$SED_TMP" << 'SED'
 /^_kit_picker_tui()/,/^}$/{
   /^      _UI_DRAIN=1$/d
+}
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_kit_prekit_drain_walked" "a y typed before the rebuild question of cleat kit was on the screen answered it"
@@ -30263,6 +30275,9 @@ cat > "$SED_TMP" << 'SED'
 /^_open_list()/,/^}$/{
   /^    _UI_DRAIN=1$/d
 }
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
 SED
 try "open_ask_drains_first" "what was typed while the box was asked is dropped before the question" "$CLI" "$OPEN_BATS"
 
@@ -31781,9 +31796,13 @@ s@^    -v "\$_workspace":/workspace$@&\
 SED
 try "c_store_mounted" "no -v source of a box, under any capability or in a fork, reaches the store" "$CLI" "$TRUST_BATS"
 
-# The drain before each question taken out (J5).
+# The drain before each question taken out (J5). Since P3 of round Q every
+# question drains in the kit as well, so each mutant takes that out too.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_ask_p()/,/^}$/{
+  /^  _ui_drain$/d
+}
+/^_ui_ask()/,/^}$/{
   /^  _ui_drain$/d
 }
 SED
@@ -31791,6 +31810,9 @@ try "c_drain_p" "question P: a key typed before it is drained first" "$CLI" "$TR
 
 cat > "$SED_TMP" << 'SED'
 /^_cfg_ask_s()/,/^}$/{
+  /^  _ui_drain$/d
+}
+/^_ui_ask()/,/^}$/{
   /^  _ui_drain$/d
 }
 SED
@@ -31802,11 +31824,17 @@ cat > "$SED_TMP" << 'SED'
 /^_cfg_ask_p()/,/^}$/{
   /^  _ui_drain$/d
 }
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
 SED
 try "c_drain_p_pty" "question P: a y typed ahead of a launch in a real terminal is drained" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_cfg_ask_s()/,/^}$/{
+  /^  _ui_drain$/d
+}
+/^_ui_ask()/,/^}$/{
   /^  _ui_drain$/d
 }
 SED
@@ -31816,12 +31844,18 @@ cat > "$SED_TMP" << 'SED'
 /^_trust_revert()/,/^}$/{
   /^    _ui_drain$/d
 }
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
 SED
 try "c_drain_revert" "revert: at a terminal it drains, asks default no" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_trust_approve()/,/^}$/{
   /^    _ui_drain$/d
+}
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
 }
 SED
 try "c_drain_trust" "cmd_trust: at a terminal it shows everything, drains, asks" "$CLI" "$TRUST_BATS"
@@ -32612,6 +32646,9 @@ try "h2_drift_yes_clears_the_read" "box image: a declined drift question holds i
 
 cat > "$SED_TMP" << 'SED'
 /^_box_image_branch()/,/^}$/{
+  /^  _ui_drain$/d
+}
+/^_ui_ask()/,/^}$/{
   /^  _ui_drain$/d
 }
 SED
@@ -33878,6 +33915,17 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "q_p5_gate_config_folder_ws_only" "regression vNEXT: the egress gate judged the config folder against the workspace alone" "$CLI" "$REGRESSIONS"
+
+
+# P3 of round Q: every question drains what was typed before it is drawn,
+# not only one after a screen that gave way. The mutant drains only when a
+# screen marked it, as before.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s/^  _ui_drain$/  if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi/
+}
+SED
+try "q_p3_every_question_drains" "egress pty: every question drains what was typed before it is drawn, also with no screen before it" "$CLI" "$EGRESS_PTY_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

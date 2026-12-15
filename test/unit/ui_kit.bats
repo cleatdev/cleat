@@ -2592,24 +2592,29 @@ _widest_plain() {
   assert_output $'    Recreate \033[1mbox\033[0m now? \033[2m(a\\b)\033[0m [y/N] '
 }
 
-@test "screen kit: a question and a typed line drop what was typed at a screen that gave way, once. Neither drops anything where no screen did" {
+@test "screen kit: a question and a typed line drop what was typed at a screen that gave way. A question drains where no screen did too, a typed line does not" {
+  # P3 of round Q: every question drains before it is drawn (the drain
+  # itself does nothing off a terminal, so a piped answer is kept). A typed
+  # line drains only after a screen that gave way.
   _ui_drain() { echo drained >> "$TEST_TEMP/drains"; _UI_DRAIN=0; }
   : > "$TEST_TEMP/drains"
   _UI_DRAIN=0
-  _ui_ask y "Sure?" <<< "y" >/dev/null
   _ui_ask_line "New name:" <<< "x" >/dev/null
   run cat "$TEST_TEMP/drains"
   assert_output ""
-  _UI_DRAIN=1
-  _ui_ask y "Sure?" <<< "y" >/dev/null
-  assert_equal "$_UI_DRAIN" 0
   _ui_ask y "Sure?" <<< "y" >/dev/null
   run cat "$TEST_TEMP/drains"
   assert_output "drained"
   _UI_DRAIN=1
+  _ui_ask y "Sure?" <<< "y" >/dev/null
+  assert_equal "$_UI_DRAIN" 0
+  _ui_ask y "Sure?" <<< "y" >/dev/null
+  run grep -c drained "$TEST_TEMP/drains"
+  assert_output 3
+  _UI_DRAIN=1
   _ui_ask_line "New name:" <<< "x" >/dev/null
   run grep -c drained "$TEST_TEMP/drains"
-  assert_output 2
+  assert_output 4
   # The drop comes before the question is on the screen, never after it.
   _ui_drain() { echo "DRAIN"; _UI_DRAIN=0; }
   _UI_DRAIN=1

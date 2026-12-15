@@ -1516,6 +1516,32 @@ SH
   assert_output "exit 0, terminal sane"
 }
 
+@test "egress pty: every question drains what was typed before it is drawn, also with no screen before it" {
+  # P3 of round Q. An Enter typed during a long launch waited in the queue
+  # and answered the next question unread, its default word written on a
+  # wrong row. No screen gave way here, so nothing marked a drain: the
+  # question drains on its own. A small program on the kit reads one key so
+  # the rest of that write waits in the queue, then asks.
+  _pty_setup
+  cat > "$TEST_TEMP/kit-ask-drain" <<SH
+source "$CLI"
+printf 'one> '
+IFS= read -rsn1 k
+printf '\n'
+_UI_DRAIN=0
+if _ui_ask n "Go on?"; then printf 'ANSWER-yes\n'; else printf 'ANSWER-no\n'; fi
+SH
+  PTY_CLI=bash
+  run pty_walk 24x80 "$TEST_TEMP/kit-ask-drain" -- "at:one>" asks "raw:x<ENTER>" "at:Go on? [y/N]" asks snap:ask "key:y<ENTER>" "wait:ANSWER-yes" exit
+  assert_success
+  # The queued Enter wrote no default word: the question waited.
+  run pty_frame ask
+  refute_line --partial "ANSWER-"
+  refute_line --partial "[y/N] no"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
 @test "egress pty: the drain of typed-ahead keys asks for echo off in the change to key mode, before it reads the queue" {
   # A BSD terminal driver that goes from key mode to line mode with input
   # waiting marks it to be put through the line discipline again (PENDIN).

@@ -25,8 +25,10 @@ ended    exit 0, terminal sane
  15|    Save? [Y/n]
 --- colour
   2 3-32 bold: Save what every box may reach?
-  9 3-3 fg=214: !
- 10 3-3 fg=214: !
+  9 3-78 fg=214: ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10 3-67 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com,
+ 11 5-44 fg=214: release-assets.githubusercontent.com and
+ 12 5-42 fg=214: github-releases.githubusercontent.com.
  14 5-40 dim: No box can read or change this file.
 
 === not-saved: main screen, cursor hidden
@@ -55,7 +57,9 @@ ended    exit 0, terminal sane
  23|  Not saved. Your changes are still here.
  24|  ↑/↓ move  → open  ⏎ save  q cancel
 --- colour
-  1 3-3 fg=214: !
+  1 3-67 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com,
+  2 5-44 fg=214: release-assets.githubusercontent.com and
+  3 5-42 fg=214: github-releases.githubusercontent.com.
   5 5-40 dim: No box can read or change this file.
   7 3-3 fg=blue: ▸
   9 3-14 bold: Cleat egress
@@ -96,7 +100,9 @@ ended    exit 0, terminal sane
  15|    No box can read or change this file.
  16|    Save? [Y/n]
 --- colour
-  1 3-3 fg=214: !
+  1 3-67 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com,
+  2 5-44 fg=214: release-assets.githubusercontent.com and
+  3 5-42 fg=214: github-releases.githubusercontent.com.
   5 5-40 dim: No box can read or change this file.
   7 3-3 fg=blue: ▸
   9 3-32 bold: Save what every box may reach?
@@ -123,7 +129,9 @@ ended    exit 0, terminal sane
  18|    Saved. Boxes on this machine will refuse to start until you switch engine
  19|    or run cleat egress off. Validated: Docker Desktop on macOS.
 --- colour
-  1 3-3 fg=214: !
+  1 3-67 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com,
+  2 5-44 fg=214: release-assets.githubusercontent.com and
+  3 5-42 fg=214: github-releases.githubusercontent.com.
   5 5-40 dim: No box can read or change this file.
   7 3-3 fg=blue: ▸
   9 3-32 bold: Save what every box may reach?

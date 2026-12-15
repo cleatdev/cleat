@@ -446,7 +446,7 @@ ended    exit 0, terminal sane
  12|    Save? [Y/n]
 --- colour
   2 3-32 bold: Save what every box may reach?
-  9 3-3 fg=214: !
+  9 3-34 fg=214: ! Cleat has not checked docs.rs.
  11 5-40 dim: No box can read or change this file.
 
 === declined: main screen, cursor hidden
@@ -519,6 +519,6 @@ ended    exit 0, terminal sane
  14|    Applies to the next box you start.
 --- colour
   2 3-32 bold: Save what every box may reach?
-  9 3-3 fg=214: !
+  9 3-34 fg=214: ! Cleat has not checked docs.rs.
  11 5-40 dim: No box can read or change this file.
  13 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config

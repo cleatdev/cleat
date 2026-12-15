@@ -196,8 +196,8 @@ ended    exit 0, terminal sane
  13|    Save? [Y/n]
 --- colour
   2 3-31 bold: Save what box main may reach?
-  9 3-3 fg=214: !
- 10 3-3 fg=214: !
+  9 3-59 fg=214: ! apt-debian also reaches other sites on the same server.
+ 10 3-34 fg=214: ! Anyone can upload to homebrew.
  12 5-40 dim: No box can read or change this file.
 
 === end: main screen, cursor at row 17 col 1
@@ -219,8 +219,8 @@ ended    exit 0, terminal sane
  16|    or run cleat egress off. Validated: Docker Desktop on macOS.
 --- colour
   2 3-31 bold: Save what box main may reach?
-  9 3-3 fg=214: !
- 10 3-3 fg=214: !
+  9 3-59 fg=214: ! apt-debian also reaches other sites on the same server.
+ 10 3-34 fg=214: ! Anyone can upload to homebrew.
  12 5-40 dim: No box can read or change this file.
  14 3-79 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000
  15 5-77 fg=214: Saved. Boxes on this machine will refuse to start until you switch engine

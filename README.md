@@ -688,7 +688,7 @@ For a project, `cleat config` shows what is in force: the approved copy. A proje
 | Command | Description |
 |---|---|
 | `cleat trust [path]` | Show everything the project's `.cleat` asks for, then ask once. Off a terminal it approves only with `--yes` |
-| `cleat trust --show [path]` | Print the approved `.cleat`, what waits in the file and the approved `[setup]` as it runs |
+| `cleat trust --show [path]` | Print what `cleat trust` would ask about in full (every box and every setup line) without asking, then the approved `.cleat`, what waits in the file and the approved `[setup]` as it runs |
 | `cleat trust --revert [path]` | Write the version you approved back over `.cleat`. Asks first (default no), needs `--yes` off a terminal |
 | `cleat trust --list` | List the projects with an approved `.cleat` (yellow = the file has changes that wait) |
 | `cleat untrust [path]` | Remove the project's approved `.cleat` |
@@ -1153,7 +1153,7 @@ Each switch approves its own class and nothing of the other. While `CLEAT_TRUST_
 ```bash
 cleat trust                  # review the current dir's .cleat and approve it
 cleat trust ~/proj           # the same for a specific project
-cleat trust --show           # the approved .cleat, what waits and the approved setup (box text made safe, piped too)
+cleat trust --show           # what cleat trust asks about in full, the approved .cleat and setup (box text made safe)
 cleat trust --revert         # write the approved version back over .cleat
 cleat trust --list           # show all projects with an approved .cleat
 cleat untrust ~/proj         # remove a project's approval (and its rows in trust.migrated)

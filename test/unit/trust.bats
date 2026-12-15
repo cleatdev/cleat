@@ -2426,6 +2426,34 @@ _v160() {
   refute_output --partial "$rlo"
 }
 
+@test "show: every payload line a launch does not show is in cleat trust --show" {
+  local p="$TEST_TEMP/shlong" i f
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20; do
+    printf 'echo line%s\n' "$i" >> "$p/setup.sh"
+  done
+  printf '[caps]\ngit\ndocker\n[setup]\nscript ./setup.sh\n' > "$p/.cleat"
+  # The launch shows fifteen and counts the rest.
+  f="$TEST_TEMP/shlong.canon"
+  _cfg_snapshot "$p"
+  _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$f"
+  _cfg_payloads "$_CFG_SNAP" "$p"
+  _cfg_snap_drop
+  run _cfg_ask "$p" launch changed "$f" "$(_project_caps_file "$p")"
+  assert_output --partial "more lines are not shown"
+  refute_output --partial "echo line20"
+  run cmd_trust --show "$p"
+  assert_success
+  assert_output --partial "docker (breaks isolation)"
+  for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20; do
+    assert_output --partial "echo line$i"
+  done
+  refute_output --partial "not shown"
+  refute_output --partial "[y/N]"
+}
+
 @test "show: a tab of the file reaches no terminal" {
   local p="$TEST_TEMP/shtab"
   mkdir -p "$p"

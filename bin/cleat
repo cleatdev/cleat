@@ -9335,14 +9335,16 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
   fi
 }
 
-# The one question (B-19, B-22). <where> is launch or trust: a launch shows
-# at most _CFG_FRAME_LIMIT payload lines and asks only what fits the window
-# (J3), cleat trust shows everything. rc 0 on a yes, 1 on a no, 2 when it was
-# not asked: one line names cleat trust. The question sets _LAUNCH_ASKED, so
-# no other question of the launch stands beside it.
-_cfg_ask() {                             # <project> <launch|trust> <first|changed> <prop> <copy> <env file name> <names> <approved names>
+# The one question (B-19, B-22). <where> is launch, trust or show: a launch
+# shows at most _CFG_FRAME_LIMIT payload lines and asks only what fits the
+# window (J3), cleat trust shows everything. show prints the frame of cleat
+# trust and asks nothing (cleat trust --show, Q13). rc 0 on a yes, 1 on a
+# no, 2 when it was not asked: at a launch one line names cleat trust. The
+# question sets _LAUNCH_ASKED, so no other question of the launch stands
+# beside it.
+_cfg_ask() {                             # <project> <launch|trust|show> <first|changed> <prop> <copy> <env file name> <names> <approved names>
   local how="$3" limit="$_CFG_FRAME_LIMIT" head xlist bare text cons q
-  [[ "$2" != trust ]] || limit=0
+  [[ "$2" == launch ]] || limit=0
   _cfg_frame_rows "$1" "$4" "$5" "$how" "$6" "$7" "$8" "$limit"
   if [[ "$how" == first ]]; then
     head="This project's .cleat asks for more than a plain box"
@@ -9363,7 +9365,11 @@ _cfg_ask() {                             # <project> <launch|trust> <first|chang
   if [[ -n "$_CFG_ROWS" ]]; then text+=$'\n'"${_CFG_ROWS%$'\n'}"; fi
   _ui_refold "    $cons"
   text+=$'\n'"$_UI_T"
-  if [[ "$2" != trust ]]; then
+  if [[ "$2" == show ]]; then
+    printf '%s\n' "$text"
+    return 2
+  fi
+  if [[ "$2" == launch ]]; then
     if [[ $_CFG_FRAME_MORE -gt 0 ]]; then
       printf '%s\n' "$text"
       _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
@@ -45919,8 +45925,33 @@ _trust_print_lines() {                   # <indent> <text>
 # for a terminal (escapes, controls and direction marks), whether or not
 # stdout is one.
 _trust_show() {                          # <project>
-  local project="$1" copy prop="" i
+  local project="$1" copy prop="" i envf envb names="" okn="" pf how box="${_BOX:-main}"
   copy="$(_project_caps_file "$project")"
+  # First the frame of cleat trust in full, every box and every payload
+  # line, asking nothing: the lines a launch counted as not shown are here.
+  if _cfg_snapshot "$project"; then
+    envf="$(_project_env_file "$project" "$box")"
+    envb="${envf##*/}"
+    _project_env_view "$envf" "$box"
+    if _cfg_env_gate "$box" "$_CFG_SNAP" "$copy" || [[ -n "$_PENV_BARE" ]]; then
+      names="$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"
+      okn="$(printf '%s\n' "$_PENV_OKN" | _canonical_caps)"
+    else
+      envb=""
+    fi
+    _cfg_payloads "$_CFG_SNAP" "$project"
+    if [[ "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" != "$(_cfg_canon "$copy" "$copy")" || "$_CFG_PL_H" != "$(_cfg_store_setup "$project")" || "$names" != "$okn" ]]; then
+      pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
+      if [[ -n "$pf" ]]; then
+        _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$pf" 2>/dev/null || true
+        how=first
+        [[ -f "$copy" ]] && how=changed
+        _cfg_ask "$project" show "$how" "$pf" "$copy" "$envb" "$names" "$okn" || true
+        rm -f "$pf" 2>/dev/null || true
+      fi
+    fi
+    _cfg_snap_drop
+  fi
   echo ""
   _ui_path "$project"
   if [[ -f "$copy" ]]; then

@@ -34045,6 +34045,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "qf1_fits_by_width" "question: the rows of a launch are counted by the columns they take" "$CLI" "$TRUST_BATS"
 
+# Round Q fix 1 (side b F7): cleat trust --show prints the frame of cleat
+# trust in full, so every line the amber row of a launch counts is there.
+# The mutant prints only the copy and the file as before.
+cat > "$SED_TMP" << 'SED'
+/^_trust_show()/,/^}$/{
+  s@^        _cfg_ask "[$]project" show .*@        :@
+}
+SED
+try "qf1_show_prints_frame" "show: every payload line a launch does not show is in cleat trust --show" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

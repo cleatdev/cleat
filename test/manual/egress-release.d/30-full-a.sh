@@ -1118,9 +1118,9 @@ st_2_11a() {
   printf '[setup]\nenv > /tmp/mt-setup-env\nsudo apt-get update\nsudo apt-get install -y sl\n' > .cleat
   clt -T 300 -- egress allow apt-debian
   expect_match "allow apt-debian saves the pack" '^ +pack apt-debian$'   # bin/cleat:14222
-  clt --answer trust-setup=y -t 600 -T 1200 -- run
-  expect_match "the setup prompt names the network" "▸ Project .* wants to run [0-9]+ command\\(s\\) in the box as coder \\(network limited to this box's egress policy\\)"   # bin/cleat:5354,5357
-  if [ "${DRY:-0}" != 1 ]; then expect_eq "the setup question was answered once (y)" "$(xfired trust-setup)" "1"; fi
+  clt --answer cleat-config=y -t 600 -T 1200 -- run
+  expect_match "the setup row names the network" "Setup +runs once in the box as coder, network limited to this box's egress policy"   # bin/cleat:9108
+  if [ "${DRY:-0}" != 1 ]; then expect_eq "the question of the project config was answered once (y)" "$(xfired cleat-config)" "1"; fi
   expect_not_contains "no Setup failed line" "Setup failed"
   expect_contains "Setup applied" "Setup applied"   # bin/cleat:19237
   expect_not_contains "the [setup] lines run with sudo print no sudo: unable to resolve host (F3)" "unable to resolve host"   # docker/entrypoint.sh:50 to 53
@@ -1147,7 +1147,7 @@ st_2_11b() {
     check_note "apt-debian is no longer in the policy (an earlier attempt removed it): no deny, which would deny its hosts instead"
   fi
   printf '[setup]\nsudo apt-get update\nsudo apt-get install -y cowsay\n' > .cleat
-  clt --answer trust-setup=y -t 600 -T 900 -- setup
+  clt --answer cleat-config=y -t 600 -T 900 -- setup
   expect_match "the setup fails as policy: exit code 100" 'Setup failed with exit code 100( |$)'   # bin/cleat:19239
   expect_not_match "never exit code 1 (sudo refused)" 'Setup failed with exit code 1( |$)'
   expect_not_contains "the [setup] lines run with sudo print no sudo: unable to resolve host (F3)" "unable to resolve host"   # docker/entrypoint.sh:50 to 53
@@ -1176,7 +1176,7 @@ st_2_11_repo2() {
   expect_match "allow apt-debian" '^ +pack apt-debian$'
   # docker-buildx-plugin, not docker-ce-cli: the image ships docker-ce-cli (see the header).
   printf '[setup]\nsudo apt-get update\nsudo apt-get install -y docker-buildx-plugin\n' > .cleat
-  clt --answer trust-setup=y -t 600 -T 1200 -- run
+  clt --answer cleat-config=y -t 600 -T 1200 -- run
   expect_match "the second repository fails as policy: exit code 100" 'Setup failed with exit code 100( |$)'
   expect_not_match "never exit code 1" 'Setup failed with exit code 1( |$)'
   expect_not_contains "the [setup] lines run with sudo print no sudo: unable to resolve host (F3)" "unable to resolve host"

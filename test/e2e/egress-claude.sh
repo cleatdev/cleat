@@ -1411,9 +1411,17 @@ transcripts_two() {
   d="$(sessions_dir_two)"
   for f in "$d"/*.jsonl; do [ -f "$f" ] && printf '%s\n' "${f##*/}"; done | LC_ALL=C sort
 }
-# The id the running claude of box two was started with, read off its argv.
-argv_session_id() {
-  docker top "$CN2" -eo args 2>/dev/null | sed -n 's/.* --session-id \([0123456789abcdef-]*\).*/\1/p' | head -n 1
+# The id the host gave the running session of box two: the sid line of the
+# host-only marker of that session (the process title of claude hides its
+# argv from docker top). Only the host writes the marker. That Claude Code
+# then names the transcript by that id proves the exec carried it.
+marker_session_id() {
+  local rd m
+  rd="$( cd "$ROOT" && bash -c 'source "$1"; printf "%s" "$CLEAT_RUN_DIR"' _ "$CLEAT_SRCABLE" </dev/null 2>/dev/null )"
+  for m in "$rd/$CN2"/.attached.*; do
+    [ -f "$m" ] || continue
+    sed -n 's/^sid=\([0123456789abcdef-]*\)$/\1/p' "$m" | head -n 1
+  done | head -n 1
 }
 # The id of the resume command the end of the session printed.
 end_id() { printf '%s\n' "$S_END" | sed -n 's/.*cleat resume two --id \([0123456789abcdef-]*\).*/\1/p' | head -n 1; }
@@ -1438,14 +1446,14 @@ EOF
       "line:/exit" "wait:Session ended" "exit" > "$LOGS/$CASE_ID.t1.out" 2>&1 </dev/null ) &
   bg=$!
   while [ -z "$u" ] && [ "$i" -lt 180 ] && kill -0 "$bg" 2>/dev/null; do
-    u="$(argv_session_id)"
+    u="$(marker_session_id)"
     [ -n "$u" ] || sleep 0.5
     i=$((i + 1))
   done
   i=0
   while [ -n "$u" ] && [ ! -f "$kd/$u.jsonl" ] && [ "$i" -lt 120 ] && kill -0 "$bg" 2>/dev/null; do sleep 0.5; i=$((i + 1)); done
   if [ -z "$u" ]; then
-    fail "the claude of the session carries no --session-id in its argv"
+    fail "the marker of the session names no id the host gave it"
   else
     case "$u" in
       [0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef]-[0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef]-4[0123456789abcdef][0123456789abcdef][0123456789abcdef]-[89ab][0123456789abcdef][0123456789abcdef][0123456789abcdef]-[0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef]) ;;

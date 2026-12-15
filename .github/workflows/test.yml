@@ -301,7 +301,13 @@ jobs:
     # 2026-11-30: shard 0 of 4 was cut at 75 with nothing printed. It held the
     # eight heaviest files, dealt by their place in the list. Six shards now,
     # dealt by weight (test/lib/shard.sh).
-    timeout-minutes: 75
+    # 2026-12-15: shard 0 holds egress_ui.bats alone, and that one file took
+    # 44 minutes on 2026-12-10 (run 48534950871), 60 on 2026-12-14 (run
+    # 49352773839, 333 tests in 3618 s) and was cut at the 65-minute step cap
+    # with one test to go the day after (run 49423722877). No number of shards
+    # helps a single file, so the caps rise to 90 for the step and 100 for
+    # the job until the file is split or made faster under bash 3.2.
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       # At most four of the six shards at a time. With six the workflow asked
@@ -346,7 +352,7 @@ jobs:
           # and the macOS leg exists to cover the polling fallback instead.
           TEST_MAX_SKIPPED: '1'
           TEST_SHOW_TIMES: '1'
-        timeout-minutes: 65
+        timeout-minutes: 90
         run: |
           rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" /bin/bash ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"

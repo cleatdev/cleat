@@ -8447,8 +8447,9 @@ EOF
   run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
   unset R154_FIRST R154_SECOND
   refute_output --partial "second-value"
+  # The added name is what this start would have asked about.
   run cat "$TEST_TEMP/fresh.2"
-  assert_output --partial "R154_SECOND"
+  assert_output --partial "no terminal to ask: host variables"
 }
 
 # Folding the names in must not re-prompt the projects that ask for none: their

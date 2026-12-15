@@ -272,6 +272,42 @@ MOCK
   assert_output --partial "caution: something happened"
 }
 
+# Round L (B-56): a warning is amber from its mark to its end.
+_tx_colours() { AMBER='\033[38;5;214m'; RESET='\033[0m'; BOLD='\033[1m'; DIM='\033[2m'; }
+
+@test "warn: the mark and the whole text are amber, a reset inside the text turns amber on again" {
+  _tx_colours
+  run warn "Run ${BOLD}cleat rm${RESET} first ${DIM}(it keeps the sessions)${RESET}"
+  assert_output $'  \033[38;5;214m! Run \033[1mcleat rm\033[0m\033[38;5;214m first \033[2m(it keeps the sessions)\033[0m\033[38;5;214m\033[0m'
+  # With the colours empty no escape at all.
+  AMBER=''; RESET=''; BOLD=''; DIM=''
+  run warn "Run ${BOLD}cleat rm${RESET} first"
+  assert_output "  ! Run cleat rm first"
+  run warn ""
+  assert_output "  ! "
+}
+
+@test "warn: warn_sandbox writes the same bytes as warn" {
+  _tx_colours
+  local a
+  a="$(warn "Docker socket mounted. ${DIM}(full host control)${RESET}")"
+  run warn_sandbox "Docker socket mounted. ${DIM}(full host control)${RESET}"
+  assert_output "$a"
+}
+
+@test "warn: text of the box made safe cannot switch the colour of a warning" {
+  _tx_colours
+  local t
+  t="$(_sanitize_repo_str $'x\\033[0my')"
+  run warn "Section [${t}] in .cleat is ignored ${DIM}(aside)${RESET}"
+  # Two amber escapes: the mark, and after the reset of the aside. None
+  # where the section name spells a reset as text.
+  run grep -o $'\033\\[38;5;214m' <<< "$output"
+  assert_equal "${#lines[@]}" 2
+  run warn "Section [${t}] in .cleat is ignored"
+  assert_output --partial 'x\033[0my'
+}
+
 @test "warn_sandbox: the whole line is amber, matching the sandbox cap" {
   # A sandbox-break warning must read as loud as the docker cap: the message
   # text (not just the `!`) is amber. The substring asserts the amber code is

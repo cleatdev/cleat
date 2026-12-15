@@ -1118,7 +1118,7 @@ _open_refused_as() {
   _open_at_terminal() { return 0; }
   export TERM_PROGRAM=iTerm.app
   ui_window "24 80"
-  c80="  ${e}[38;5;214m!${e}[0m Port $bp is taken on this machine. Using $hp.
+  c80="  ${e}[38;5;214m! Port $bp is taken on this machine. Using $hp.${e}[0m
   ${e}[38;5;214m! Box \"main\" is caged. Its page runs in your browser, outside the cage.${e}[0m
   ${e}[0;32m✔ ${e}]8;;$url${e}\\$url${e}]8;;${e}\\ → port $bp in box \"main\"${e}[0m
     ${e}[2mOpened in your browser.${e}[0m
@@ -1132,8 +1132,8 @@ _open_refused_as() {
   # Folded to a window of 40: each line under its own words, the colour of
   # a line still on in its rows, the URL plain where its line folds.
   ui_window "24 40"
-  c40="  ${e}[38;5;214m!${e}[0m Port $bp is taken on this
-    machine. Using $hp.
+  c40="  ${e}[38;5;214m! Port $bp is taken on this
+    machine. Using $hp.${e}[0m
   ${e}[38;5;214m! Box \"main\" is caged. Its page runs
     in your browser, outside the cage.${e}[0m
   ${e}[0;32m✔ $url → port $bp

@@ -15,8 +15,8 @@ ended    exit 0, terminal sane
   5|    cleat account restore work
   6|    Remove it? [y/N]
 --- colour
-  2 3-3 fg=214: !
-  2 38-41 bold: work
+  2 3-36 fg=214: ! This removes the login stored as
+  2 38-41 fg=214 bold: work
   3 5-17 dim: b@example.com
   4 5-55 dim: It moves to the trash, recoverable for 30 days with
   5 5-30 bold dim: cleat account restore work
@@ -42,8 +42,8 @@ ended    exit 0, terminal sane
  18|  → trash (1)
  19|  ↑/↓ move  ⏎ switch or edit  q close
 --- colour
-  2 3-3 fg=214: !
-  2 38-41 bold: work
+  2 3-36 fg=214: ! This removes the login stored as
+  2 38-41 fg=214 bold: work
   3 5-17 dim: b@example.com
   4 5-55 dim: It moves to the trash, recoverable for 30 days with
   5 5-30 bold dim: cleat account restore work
@@ -81,8 +81,8 @@ ended    exit 0, terminal sane
  17|  Trash: 1 account, kept 30 days
  18|  ↑/↓ move  ⏎ restore  esc back  q close
 --- colour
-  2 3-3 fg=214: !
-  2 38-41 bold: work
+  2 3-36 fg=214: ! This removes the login stored as
+  2 38-41 fg=214 bold: work
   3 5-17 dim: b@example.com
   4 5-55 dim: It moves to the trash, recoverable for 30 days with
   5 5-30 bold dim: cleat account restore work
@@ -119,8 +119,8 @@ ended    exit 0, terminal sane
  17|  Trash: 1 account, kept 30 days
  18|  ↑/↓ move  ⏎ restore  esc back  q close
 --- colour
-  2 3-3 fg=214: !
-  2 38-41 bold: work
+  2 3-36 fg=214: ! This removes the login stored as
+  2 38-41 fg=214 bold: work
   3 5-17 dim: b@example.com
   4 5-55 dim: It moves to the trash, recoverable for 30 days with
   5 5-30 bold dim: cleat account restore work

@@ -30,9 +30,9 @@ ended    exit 0, terminal sane
  20|  Trash: 3 items, kept 30 days
  21|  ↑/↓ move  ⏎ restore  q close
 --- colour
-  2 3-3 fg=214: !
-  2 26-33 bold: 33333333
-  2 35-49 dim: (9 MB apparent)
+  2 3-24 fg=214: ! This removes session
+  2 26-33 fg=214 bold: 33333333
+  2 35-49 fg=214 dim: (9 MB apparent)
   3 5-30 dim: Title: Title 3 of the walk
   4 5-75 dim: The conversation, its subagent transcripts and its tool results all go.
   5 5-55 dim: It moves to the trash, recoverable for 30 days with
@@ -78,9 +78,9 @@ ended    exit 0, terminal sane
  21|  Trash: 2 items, kept 30 days
  22|  ↑/↓ move  ⏎ restore  esc back  q close
 --- colour
-  2 3-3 fg=214: !
-  2 26-33 bold: 33333333
-  2 35-49 dim: (9 MB apparent)
+  2 3-24 fg=214: ! This removes session
+  2 26-33 fg=214 bold: 33333333
+  2 35-49 fg=214 dim: (9 MB apparent)
   3 5-30 dim: Title: Title 3 of the walk
   4 5-75 dim: The conversation, its subagent transcripts and its tool results all go.
   5 5-55 dim: It moves to the trash, recoverable for 30 days with
@@ -126,9 +126,9 @@ ended    exit 0, terminal sane
  20|  1 session  → trash (2)
  21|  ↑/↓ move  ⏎ rename or delete  q close
 --- colour
-  2 3-3 fg=214: !
-  2 26-33 bold: 33333333
-  2 35-49 dim: (9 MB apparent)
+  2 3-24 fg=214: ! This removes session
+  2 26-33 fg=214 bold: 33333333
+  2 35-49 fg=214 dim: (9 MB apparent)
   3 5-30 dim: Title: Title 3 of the walk
   4 5-75 dim: The conversation, its subagent transcripts and its tool results all go.
   5 5-55 dim: It moves to the trash, recoverable for 30 days with
@@ -173,9 +173,9 @@ ended    exit 0, terminal sane
  20|  1 session  → trash (2)
  21|  ↑/↓ move  ⏎ rename or delete  q close
 --- colour
-  2 3-3 fg=214: !
-  2 26-33 bold: 33333333
-  2 35-49 dim: (9 MB apparent)
+  2 3-24 fg=214: ! This removes session
+  2 26-33 fg=214 bold: 33333333
+  2 35-49 fg=214 dim: (9 MB apparent)
   3 5-30 dim: Title: Title 3 of the walk
   4 5-75 dim: The conversation, its subagent transcripts and its tool results all go.
   5 5-55 dim: It moves to the trash, recoverable for 30 days with

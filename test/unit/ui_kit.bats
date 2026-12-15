@@ -2774,8 +2774,10 @@ _widest_plain() {
   assert_line --index 0 $'  \033[0;34m▸\033[0m Your shared login is not a stored account, so there is nothing to rename or'
   assert_line --index 1 "    remove."
   run _ui_say warn "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"
-  assert_line --index 0 $'  \033[38;5;214m!\033[0m one two three four five six seven eight nine ten eleven twelve thirteen'
-  assert_line --index 1 "    fourteen fifteen sixteen"
+  # A warning is amber from its mark to its end, its folded rows too: the
+  # colour holds across the break the fold puts in.
+  assert_line --index 0 $'  \033[38;5;214m! one two three four five six seven eight nine ten eleven twelve thirteen'
+  assert_line --index 1 $'    fourteen fifteen sixteen\033[0m'
   # A line that ends in the last column but one is whole and one character
   # more folds it. The codes around its words take no column.
   local w79 w80

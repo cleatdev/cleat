@@ -1123,8 +1123,12 @@ try "v0.13.0_testsh_stdin_isolation" "test runner isolates bats stdin from the t
 # line in amber, not just the `!`, so the docker-socket caution matches the
 # sandbox cap. Revert it to the marker-only form; the terminal_ux test that
 # asserts the amber code runs straight into the message must fail.
+# Re-anchored in round L, where warn itself became amber to its end and
+# warn_sandbox writes warn's bytes: the mutant resets after the mark.
 cat > "$SED_TMP" << 'SED'
-s|\${AMBER}! \$1\${RESET}|\${AMBER}!\${RESET} \$1|
+/^warn() {/,/^}$/{
+  s|^  printf '  %s! %s%s\\n' "[$]a" "[$]t" "[$]r"$|  printf '  %s!%s %s\\n' "$a" "$r" "$t"|
+}
 SED
 try "v0.13.0_warn_sandbox_full_amber" "the whole line is amber, matching the sandbox cap" "$CLI" "$TERMINAL_UX_BATS"
 
@@ -33416,6 +33420,31 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "l11_plural_many" "maybe_run_setup: two commands are counted as two commands" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
+
+# B-56: a warning is amber from its mark to its end. A reset inside its text
+# turns amber on again. The mutant drops that.
+cat > "$SED_TMP" << 'SED'
+/^warn() {/,/^}$/{
+  s|^    t="[$]{t//"[$]r"/[$]rep}"$|    :|
+}
+SED
+try "l10_warn_amber_after_reset" "warn: the mark and the whole text are amber, a reset inside the text turns amber on again" "$CLI" "$TERMINAL_UX_BATS"
+
+# warn_sandbox writes the bytes of warn.
+cat > "$SED_TMP" << 'SED'
+s|^warn_sandbox() { warn "[$]1"; }$|warn_sandbox() { echo -e "  ${AMBER}! $1${RESET}"; }|
+SED
+try "l10_warn_sandbox_same_bytes" "warn: warn_sandbox writes the same bytes as warn" "$CLI" "$TERMINAL_UX_BATS"
+
+# Text of the box made safe cannot switch a colour: only a reset the colours
+# of this file make is matched, after the escapes were made bytes. The
+# mutant matches the text form of a reset before they are.
+cat > "$SED_TMP" << 'SED'
+/^warn() {/,/^}$/{
+  s@^  \[\[ -z "[$]{1:-}" \]\] || printf -v t '%b' "[$]1"$@  t="${1//$RESET/$RESET$AMBER}"; printf -v t '%b' "$t"@
+}
+SED
+try "l10_warn_box_text_safe" "warn: text of the box made safe cannot switch the colour of a warning" "$CLI" "$TERMINAL_UX_BATS"
 
 # ── Round K: the section for Claude (concept/34, the fourth layer) ──────────
 # The words are the maintainer's: a word changed in the heredoc fails.

@@ -1114,11 +1114,32 @@ _plural() {                              # <n> <one> <many>
 
 info()    { echo -e "  ${BLUE}▸${RESET} $1"; }
 success() { echo -e "  ${GREEN}✔ $1${RESET}"; }
-warn()    { echo -e "  ${AMBER}!${RESET} $1"; }
-# A sandbox-break warning: the whole line renders in the sandbox amber (marker
-# AND message), so it reads as loud as the `docker` cap it warns about. Unlike
-# generic warn(), which tints only the `!` marker and leaves the text default.
-warn_sandbox() { echo -e "  ${AMBER}! $1${RESET}"; }
+# A warning is amber from its mark to its end (round L, B-56). A reset inside
+# the text (a command in bold, a dim aside in the same line) turns amber on
+# again after it, so no part of a warning reads as plain text. The text is
+# written as echo -e wrote it, its escapes made bytes first. Only the reset
+# the colours of this file make is matched: text from the box or the
+# project comes made safe (_sanitize_repo_str, _sessions_safe_str), so its
+# backslashes are doubled and no byte of it can become an escape or switch
+# a colour. With the colours empty no escape is written. No subshell:
+# printf -v.
+warn() {
+  local t a="" r="" rep
+  t=""
+  # Each printf -v only on a text that is not empty: bash 3.2 leaves the
+  # bytes of an earlier one in the variable when the result is empty.
+  [[ -z "${1:-}" ]] || printf -v t '%b' "$1"
+  [[ -z "$AMBER" ]] || printf -v a '%b' "$AMBER"
+  [[ -z "$RESET" ]] || printf -v r '%b' "$RESET"
+  if [[ -n "$r" && -n "$a" ]]; then
+    rep="$r$a"
+    t="${t//"$r"/$rep}"
+  fi
+  printf '  %s! %s%s\n' "$a" "$t" "$r"
+}
+# A sandbox-break warning: the same bytes as warn, kept by its name for the
+# `docker` cap it warns about.
+warn_sandbox() { warn "$1"; }
 error()   { echo -e "  ${RED}✖${RESET} $1"; }
 
 # Repo-controlled text (cap names, .cleat lines, section names) is rendered

@@ -245,7 +245,7 @@ ended    exit 0, terminal sane
   9|  ! Cleat has not checked docs.rs.
  10|
  11|    No box can read or change this file.
- 12|    Save? [Y/n]
+ 12|    Save? [Y/n] yes
  13|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  14|    Saved. Boxes on this machine will refuse to start until you switch engine
  15|    or run cleat egress off. Validated: Docker Desktop on macOS.

@@ -2813,3 +2813,61 @@ _widest_plain() {
   run _ui_say echo "one two three four five six seven eight"
   assert_line --index 0 "one two three four"
 }
+
+# Round L (B-26, QL-4): after an Enter on an empty line the kit writes the
+# default word after the bracket, so the answer stays on the screen. One
+# row up, a carriage return, the bracket's row written again, a space, the
+# word, a newline. Only for a person at a terminal on
+# stdin and stdout, never while the kit's echo is off.
+_asker_at() {                            # <columns>
+  _person_at "$1"
+  _ui_terminal() { return 0; }
+}
+
+@test "screen kit: an Enter on an empty line writes the default word after the bracket, the row written again after a move up" {
+  _asker_at 80
+  run _ui_ask y "Save?" <<< ""
+  assert_success
+  assert_output $'    Save? [Y/n] \033[1A\r    Save? [Y/n] yes'
+  run _ui_ask n "Save?" <<< ""
+  assert_failure
+  assert_output $'    Save? [y/N] \033[1A\r    Save? [y/N] no'
+  # The row is written again as it was, its colours too.
+  run _ui_ask n "Recreate ${BOLD}box${RESET} now?" <<< ""
+  assert_output $'    Recreate \033[1mbox\033[0m now? [y/N] \033[1A\r    Recreate \033[1mbox\033[0m now? [y/N] no'
+  # A colour an earlier row of a folded question left on is put back first.
+  _asker_at 60
+  run _ui_ask y "Refresh the image now? ${DIM}(downloads the prebuilt v1.5.4, or builds it locally; recreates this project's container, discarding its writable layer)${RESET}" <<< ""
+  assert_line --index 2 $'    container, discarding its writable layer)\033[0m [Y/n] \033[1A\r\033[2m    container, discarding its writable layer)\033[0m [Y/n] yes'
+}
+
+@test "screen kit: a typed answer is left as typed and nothing is written off a terminal or with the echo off" {
+  _asker_at 80
+  run _ui_ask y "Save?" <<< "y"
+  assert_output "    Save? [Y/n] "
+  run _ui_ask y "Save?" <<< "no"
+  assert_output "    Save? [Y/n] "
+  # Not a person on stdin and stdout.
+  _ui_terminal() { return 1; }
+  run _ui_ask y "Save?" <<< ""
+  assert_success
+  assert_output "    Save? [Y/n] "
+  # The kit's echo is off: the Enter was not echoed, so no row to go up.
+  _ui_terminal() { return 0; }
+  _UI_ECHO_OFF=1
+  _restore_terminal() { return 0; }
+  run _ui_ask n "Save?" <<< ""
+  assert_output "    Save? [y/N] "
+}
+
+@test "screen kit: the default word stands after the bracket on the last row of a folded question and a window too small for it gets nothing" {
+  # 40 columns: the bracket goes to a row of its own, four spaces in.
+  _asker_at 40
+  run _ui_ask n "aaaa bbbb cccc dddd eeeeee" <<< ""
+  assert_output $'    aaaa bbbb cccc dddd eeeeee\n    [y/N] \033[1A\r    [y/N] no'
+  # A window narrower than the row of the bracket and the word: nothing.
+  _asker_at 14
+  run _ui_ask y "Sure?" <<< ""
+  assert_success
+  refute_output --partial $'\033[1A'
+}

@@ -148,8 +148,9 @@ teardown() {
   # above them in the scrollback.
   run pty_frame end
   assert_line --index 0 "  Save what every box may reach?"
+  # The Enter took the default: the kit wrote it after the bracket.
   run pty_row end 15
-  assert_output "    Save? [Y/n]"
+  assert_output "    Save? [Y/n] yes"
   run pty_row end 16
   # The path with ~ for the home directory under every bash. Until
   # 2026-11-15 bash 3.2 printed it so and later shells printed it whole.

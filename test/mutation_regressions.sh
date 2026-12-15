@@ -26373,7 +26373,7 @@ try "vnext_ask_yes_any_capitals_keg" "Enter alone at the keg prompt runs nothing
 # An empty line is the default the bracket names: never a yes of its own.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^    "") if \[ "[$]{1:-n}" = y \]; then return 0; fi ;;$@    "") return 0 ;;@
+  s@^    "") if \[ "[$]{1:-n}" = y \]; then _ui_ask_said yes "[$]shown"; return 0; fi$@    "") if true; then _ui_ask_said yes "$shown"; return 0; fi@
 }
 SED
 try "vnext_ask_empty_line_default_no" "one rule for yes in every question" "$CLI" "$UI_KIT_BATS"
@@ -26382,7 +26382,7 @@ try "vnext_ask_empty_line_default_no_ux" "a real Enter .empty line. is the defau
 # And never a no where the default is yes.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^    "") if \[ "[$]{1:-n}" = y \]; then return 0; fi ;;$@    "") ;;@
+  s@^    "") if \[ "[$]{1:-n}" = y \]; then _ui_ask_said yes "[$]shown"; return 0; fi$@    "") if false; then _ui_ask_said yes "$shown"; return 0; fi@
 }
 SED
 try "vnext_ask_empty_line_default_yes" "a real Enter .empty line. is the default the bracket names" "$CLI" "$TERMINAL_UX_BATS"
@@ -26397,7 +26397,7 @@ try "vnext_ask_bracket_of_yes" "a question is four spaces, its words, the bracke
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  local d="\[y/N\]" a="" q$@  local d="[Y/n]" a="" q@
+  s@^  local d="\[y/N\]" a="" q shown$@  local d="[Y/n]" a="" q shown@
 }
 SED
 try "vnext_ask_bracket_of_no" "a question is four spaces, its words, the bracket of its default" "$CLI" "$UI_KIT_BATS"
@@ -33445,6 +33445,44 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "l10_warn_box_text_safe" "warn: text of the box made safe cannot switch the colour of a warning" "$CLI" "$TERMINAL_UX_BATS"
+
+# B-26: after an Enter on an empty line the kit writes the default word after
+# the bracket. First no word, then a word off a terminal, with the echo off,
+# in a window too small, and the colour of an earlier row not put back.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask() {/,/^}$/{
+  s/^        _ui_ask_said no "[$]shown" ;;$/        : ;;/
+}
+SED
+try "l12_ask_word_written" "screen kit: an Enter on an empty line writes the default word after the bracket" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_said() {/,/^}$/{
+  s/^  _ui_terminal || return 0$/  :/
+}
+SED
+try "l12_ask_word_terminal_only" "screen kit: a typed answer is left as typed and nothing is written off a terminal or with the echo off" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_said() {/,/^}$/{
+  /^  \[ "[$]{_UI_ECHO_OFF:-0}" = 1 \] && return 0$/d
+}
+SED
+try "l12_ask_word_echo_off" "screen kit: a typed answer is left as typed and nothing is written off a terminal or with the echo off" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_said() {/,/^}$/{
+  s/^  \[ [$](( _UI_T + 1 + [$]{#1} )) -lt "[$]cols" \] || return 0$/  :/
+}
+SED
+try "l12_ask_word_fits" "screen kit: the default word stands after the bracket on the last row of a folded question" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_said() {/,/^}$/{
+  s/^  printf '\\033\[1A\\r%s%s %s\\n' "[$]st" "[$]last" "[$]1"$/  printf '\\033[1A\\r%s %s\\n' "$last" "$1"/
+}
+SED
+try "l12_ask_word_colour_kept" "screen kit: an Enter on an empty line writes the default word after the bracket" "$CLI" "$UI_KIT_BATS"
 
 # ── Round K: the section for Claude (concept/34, the fourth layer) ──────────
 # The words are the maintainer's: a word changed in the heredoc fails.

@@ -2547,21 +2547,60 @@ _ui_page() {                             # <text>
 # question then, so a caller that prints more puts it on a row of its own.
 _UI_ASK_EOF=0
 _ui_ask() {                              # <y|n> <question>
-  local d="[y/N]" a="" q
+  local d="[y/N]" a="" q shown
   if [ "${1:-n}" = y ]; then d="[Y/n]"; fi
   _restore_terminal save
   if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
   q="$(echo -en "    ${2:-} ${d}"; printf .)"
   _ui_refold "${q%.}" 4
-  printf '%s ' "$_UI_T"
+  shown="$_UI_T"
+  printf '%s ' "$shown"
   _UI_ASK_EOF=1
   read -r a || return 1
   _UI_ASK_EOF=0
   case "$a" in
     [yY]|[yY][eE][sS]) return 0 ;;
-    "") if [ "${1:-n}" = y ]; then return 0; fi ;;
+    "") if [ "${1:-n}" = y ]; then _ui_ask_said yes "$shown"; return 0; fi
+        _ui_ask_said no "$shown" ;;
   esac
   return 1
+}
+
+# After an Enter on an empty line the default word stands after the bracket,
+# so the answer stays on the screen (B-26, for every question of the kit).
+# The Enter took the cursor to the start of the next row. One row up, a
+# carriage return, the bracket's row written again with the colours that
+# were on where it began, a space and the word, then down again. Relative
+# moves only, the ones a screen already writes (ESC[1A, a carriage return):
+# never an address, a move to the right or an erase. Only for a person at a
+# terminal on stdin and stdout, never while the kit's echo is off (the
+# Enter was not echoed then) and never when the word would not fit on the
+# row of the bracket: the fold keeps room for it, a window too small for
+# that gets nothing. A typed answer is on the screen as it was typed.
+_ui_ask_said() {                         # <yes|no> <question as shown>
+  local last pre st="" t sz cols
+  [ "${_UI_ECHO_OFF:-0}" = 1 ] && return 0
+  _ui_terminal || return 0
+  sz="$(_term_size measured)"
+  cols="${sz#* }"
+  case "$cols" in ""|*[!0123456789]*) return 0 ;; esac
+  last="${2##*$'\n'}"
+  _ui_plain "$last"
+  _ui_width "$_UI_T"
+  [ $(( _UI_T + 1 + ${#1} )) -lt "$cols" ] || return 0
+  # The colours an earlier row left on: every code after its last reset.
+  case "$2" in
+    *$'\n'*)
+      pre="${2%$'\n'*}"
+      pre="${pre##*$'\033[0m'}"
+      while :; do
+        case "$pre" in
+          *$'\033['*) t="${pre#*$'\033['}"; st+=$'\033['"${t%%m*}m"; pre="${t#*m}" ;;
+          *) break ;;
+        esac
+      done ;;
+  esac
+  printf '\033[1A\r%s%s %s\n' "$st" "$last" "$1"
 }
 
 # The one line where a question is not asked because nobody is there to

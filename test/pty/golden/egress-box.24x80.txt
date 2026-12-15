@@ -209,7 +209,7 @@ ended    exit 0, terminal sane
  11|  ! Anyone can upload to homebrew.
  12|
  13|    No box can read or change this file.
- 14|    Save? [Y/n]
+ 14|    Save? [Y/n] yes
  15|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000
  16|    Saved. Boxes on this machine will refuse to start until you switch engine
  17|    or run cleat egress off. Validated: Docker Desktop on macOS.

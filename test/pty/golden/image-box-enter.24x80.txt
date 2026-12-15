@@ -13,7 +13,7 @@ ended    exit 0, terminal sane
   3|    Recreating it puts this release's image under it.
   4|    The project, the login and the conversations stay.
   5|    What was installed or updated in the box goes.
-  6|    Recreate cleat-proj-00000000 now? [Y/n]
+  6|    Recreate cleat-proj-00000000 now? [Y/n] yes
   7|  ▸ Recreating cleat-proj-00000000 on the current image.
   8|
   9|  ▸ Recreating container (host paths changed)

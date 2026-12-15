@@ -114,7 +114,7 @@ ended    exit 0, terminal sane
  12|    Allowed   5 hosts, HTTPS only. Was no control.
  13|
  14|    No box can read or change this file.
- 15|    Save? [Y/n]
+ 15|    Save? [Y/n] yes
  16|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  17|    Saved. Boxes on this machine will refuse to start until
  18|you switch engine

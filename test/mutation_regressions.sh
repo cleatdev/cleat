@@ -33378,6 +33378,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "l7_create_forgets" "section: the create of a caged box takes the cage answer again after the box exists" "$CLI" "$KITS_BATS"
 
+# B-55: the auth line of an account is green from the tick to the name, the
+# name printed as text. First the white words and blue name of before, then
+# the name handed to printf as a format.
+cat > "$SED_TMP" << 'SED'
+/^_print_auth_line() {/,/^}$/{
+  s@^    printf '  %b✔ Auth from account %s%b\\n' "[$]GREEN" "[$](_sessions_safe_str "[$]acct")" "[$]RESET"$@    printf '  %b✔%b Auth from account %b%s%b\\n' "$GREEN" "$RESET" "$BLUE" "$acct" "$RESET"@
+}
+SED
+try "l9_auth_line_green" "account: the auth line of an account is green from the tick to the name" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_print_auth_line() {/,/^}$/{
+  s@^    printf '  %b✔ Auth from account %s%b\\n' "[$]GREEN" "[$](_sessions_safe_str "[$]acct")" "[$]RESET"$@    printf "  %b✔ Auth from account $acct%b\\n" "$GREEN" "$RESET"@
+}
+SED
+try "l9_auth_name_as_text" "account: the auth line of an account is green from the tick to the name" "$CLI" "$ACCOUNTS_BATS"
+
 # ── Round K: the section for Claude (concept/34, the fourth layer) ──────────
 # The words are the maintainer's: a word changed in the heredoc fails.
 cat > "$SED_TMP" << 'SED'

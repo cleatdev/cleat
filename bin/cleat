@@ -39754,7 +39754,9 @@ _print_auth_line() {
   # the pin here printed a green "Auth from account" for a login it was not on.
   acct="$(_account_effective "${1:-}" 2>/dev/null)" || acct="$_ACCOUNT_DEFAULT"
   if [[ -n "${1:-}" && "$acct" != "$_ACCOUNT_DEFAULT" ]]; then
-    printf '  %b✔%b Auth from account %b%s%b\n' "$GREEN" "$RESET" "$BLUE" "$acct" "$RESET"
+    # One look with every other line of the launch: the tick, the words and
+    # the name green (round L, B-55). The name through %s, made safe.
+    printf '  %b✔ Auth from account %s%b\n' "$GREEN" "$(_sessions_safe_str "$acct")" "$RESET"
   else
     success "Auth shared"
   fi

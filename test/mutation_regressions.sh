@@ -15291,7 +15291,7 @@ try "vnext_egress_root_workspace" "a workspace of / passed the containment check
 # A policy file is followed through its links before the containment test.
 cat > "$SED_TMP" << 'SED'
 /^_egress_policy_containable()/,/^}$/{
-  s@^      "\$rsrc"/\*)@      x-never/*)@
+  s@^        "\$rsrc"/\*)@        x-never/*)@
 }
 SED
 try "vnext_egress_policy_file_links" "a policy file linked into the workspace passed the containment check" "$CLI"
@@ -33859,6 +33859,25 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "q_p2_cfg_empty_home" "regression vNEXT: an empty HOME still refuses a folder that holds the config folder" "$CLI" "$REGRESSIONS"
+
+
+# P5 of round Q: the egress gate judges the config folder and every policy
+# file against the folders every box mounts read-write, not the workspace
+# alone. The first mutant drops those folders, the second judges the config
+# folder against the workspace alone, as round L did.
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_containable()/,/^}$/{
+  s@^  if \[ -n "[$]h" \]; then srcs+=("[$]h/.claude" "[$]h/.config/gh"); fi$@  :@
+}
+SED
+try "q_p5_gate_home_sources" "regression vNEXT: the egress gate judged the config folder against the workspace alone" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_containable()/,/^}$/{
+  s@^  _egress_config_is_containable "[$]{srcs.*|| return 1$@  _egress_config_is_containable "$2" || return 1@
+}
+SED
+try "q_p5_gate_config_folder_ws_only" "regression vNEXT: the egress gate judged the config folder against the workspace alone" "$CLI" "$REGRESSIONS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

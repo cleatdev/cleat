@@ -10519,6 +10519,38 @@ _c19_star_project() {
   assert_output --partial "cannot be resolved"
 }
 
+@test "regression vNEXT: the egress gate judged the config folder against the workspace alone" {
+  # P5 of round Q: every box mounts ~/.claude read-write (and ~/.config/gh
+  # with gh). A config folder under it let the box rewrite the policy while
+  # a caged launch went on.
+  local ws="$TEST_TEMP/proj" d
+  mkdir -p "$ws"
+  for d in "$HOME/.claude/xdg/cleat" "$HOME/.config/gh/xdg/cleat"; do
+    mkdir -p "$d"
+    CLEAT_CONFIG_DIR="$d"
+    CLEAT_GLOBAL_CONFIG="$d/config"
+    _EGRESS_BOXES_DIR="$d/egress-boxes"
+    _EGRESS_PINS_DIR="$d/egress-pins"
+    run _egress_policy_containable cleat-demo-3f2a9104 "$ws"
+    assert_failure
+    assert_output --partial "inside a folder a box can write"
+  done
+  # A policy file of a config folder outside them, linked into ~/.claude.
+  d="$TEST_TEMP/cfg/cleat"
+  mkdir -p "$d" "$HOME/.claude/dot"
+  CLEAT_CONFIG_DIR="$d"
+  CLEAT_GLOBAL_CONFIG="$d/config"
+  _EGRESS_BOXES_DIR="$d/egress-boxes"
+  _EGRESS_PINS_DIR="$d/egress-pins"
+  run _egress_policy_containable cleat-demo-3f2a9104 "$ws"
+  assert_success
+  printf '[egress]\nmode = strict\n' > "$HOME/.claude/dot/config"
+  ln -s "$HOME/.claude/dot/config" "$CLEAT_GLOBAL_CONFIG"
+  run _egress_policy_containable cleat-demo-3f2a9104 "$ws"
+  assert_failure
+  assert_output --partial "lives inside a folder a box can write"
+}
+
 @test "regression vNEXT: a workspace of / passed the containment check" {
   # cleat run from / mounts the whole host at /workspace. The prefix test
   # became "//*", which no path matches, so the config read as host-side.

@@ -17775,13 +17775,21 @@ _path_link_count() {                     # <file>
 # that resolves inside the workspace is one the agent can rewrite, whatever
 # path the host reads it by. A hard link is a second name for the same bytes
 # that no path shows. It can sit in any folder a box mounts, so a policy
-# file with more than one name is refused wherever the other one is.
+# file with more than one name is refused wherever the other one is. The
+# folders a box writes are the workspace and those every box mounts
+# read-write whatever its capabilities allow (~/.claude, ~/.config/gh), as
+# _cfg_containable judges the store of approvals.
 _egress_policy_containable() {           # <cname> <workspace>
-  local f rd rsrc n
-  _egress_config_is_containable "$2" || return 1
-  [ -n "$2" ] || return 0
-  rsrc="$(cd -P "$2" 2>/dev/null && pwd)" || return 0
-  rsrc="${rsrc%/}"
+  local f rd rsrc n src rsrcs="" h="${HOME:-}"
+  local -a srcs=()
+  [ -n "$2" ] && srcs+=("$2")
+  if [ -n "$h" ]; then srcs+=("$h/.claude" "$h/.config/gh"); fi
+  _egress_config_is_containable "${srcs[@]+"${srcs[@]}"}" || return 1
+  for src in "${srcs[@]+"${srcs[@]}"}"; do
+    rsrc="$(cd -P "$src" 2>/dev/null && pwd)" || continue
+    rsrcs="$rsrcs${rsrc%/}"$'\n'
+  done
+  [ -n "$rsrcs" ] || return 0
   for f in "$CLEAT_GLOBAL_CONFIG" "$_EGRESS_BOXES_DIR/$1" "$_EGRESS_PINS_DIR/global" "$_EGRESS_PINS_DIR/$1"; do
     [ -e "$f" ] || [ -L "$f" ] || continue
     if ! rd="$(_egress_real_dir_of "$f")" || [ -z "$rd" ]; then
@@ -17789,12 +17797,14 @@ _egress_policy_containable() {           # <cname> <workspace>
       echo -e "  ${DIM}Its link does not lead to a real file. Point it at one outside every project.${RESET}"
       return 1
     fi
-    case "$rd/" in
-      "$rsrc"/*)
-        error "An egress policy file lives inside a folder a box can write: ${f/#${HOME}/~}"
-        echo -e "  ${DIM}It resolves under ${rsrc:-/}, so the agent it restricts could rewrite it. Move it out of the project.${RESET}"
-        return 1 ;;
-    esac
+    while IFS= read -r rsrc; do
+      case "$rd/" in
+        "$rsrc"/*)
+          error "An egress policy file lives inside a folder a box can write: ${f/#${HOME}/~}"
+          echo -e "  ${DIM}It resolves under ${rsrc:-/}, so the agent it restricts could rewrite it. Move it out of the project.${RESET}"
+          return 1 ;;
+      esac
+    done <<< "${rsrcs%$'\n'}"
     if [ -f "$f" ]; then
       n="$(_path_link_count "$f")"
       if [ "$n" != 1 ]; then

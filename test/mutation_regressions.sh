@@ -33672,6 +33672,32 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "k3_kit_mounts_kept" "section: a launch writes it from the mounts its check of the kit mask read" "$CLI" "$KITS_BATS"
 
+# ── Round L: a project folder that is or holds Cleat's config folder ──────
+# The maintainer's decision 10. First the refusal dropped, then a test by
+# text in place of identity, then a config folder not made yet let through.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder() {/,/^}$/{
+  s/^    elif _cfg_dir_held_by "[$]dir"; then$/    elif false; then/
+}
+SED
+try "l13_cfg_refused_direct" "regression vNEXT: a box could be made of Cleat's config folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+try "l13_cfg_refused_verbs" "regression vNEXT: every launch verb is refused in the config folder" "$CLI" "$REGRESSIONS"
+try "l13_cfg_refused_smoke" "smoke: from Cleat's config folder cleat refuses and cleat rm removes its box" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_dir_held_by() {/,/^}$/{
+  s/^      if \[\[ -e "[$]a" && "[$]a" -ef "[$]1" \]\]; then return 0; fi$/      if [[ "$a" == "$1" ]]; then return 0; fi/
+}
+SED
+try "l13_cfg_by_text" "regression vNEXT: the config folder is matched by identity on a disk that ignores case" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_dir_held_by() {/,/^}$/{
+  s/^  for start in "[$]CLEAT_CONFIG_DIR" /  for start in /
+}
+SED
+try "l13_cfg_missing_let_through" "regression vNEXT: a box could be made of Cleat's config folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
 # ── Round K: the work folder .cleat.work/ (B4), re-anchored in round L ─────
 # The heal writes * into a .gitignore the folder lacks.
 cat > "$SED_TMP" << 'SED'

@@ -18566,6 +18566,127 @@ _hf_no_launch_call() {
   assert_success
 }
 
+# Round L (the maintainer's decision 10): a project folder that is Cleat's
+# config folder or holds it is refused before any launch, the way the home
+# folder is. The box would write the global config and the store of
+# approvals. Judged by the identity of each folder above the config folder.
+_HF_CFG="  ✖ Not starting a box here: the box would write Cleat's own config."
+
+@test "regression vNEXT: a box could be made of Cleat's config folder or of a folder that holds it" {
+  local x="$TEST_TEMP/xdg"
+  mkdir -p "$x/cleat/run" "$x/proj" "$TEST_TEMP/other"
+  CLEAT_CONFIG_DIR="$x/cleat"
+  # The config folder itself and the folder that holds it.
+  run _refuse_project_folder "$x/cleat"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_CFG" "$_HF_RUN")"
+  run _refuse_project_folder "$x"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_CFG" "$_HF_RUN")"
+  # By a link to it and with a dot segment.
+  ln -s "$x" "$TEST_TEMP/to-xdg"
+  run _refuse_project_folder "$TEST_TEMP/to-xdg"
+  assert_failure
+  run _refuse_project_folder "$TEST_TEMP/./xdg/cleat"
+  assert_failure
+  # A config folder named through a link: the folder that holds the link
+  # and the physical folder both count.
+  mkdir -p "$TEST_TEMP/real/cfg" "$TEST_TEMP/named"
+  ln -s "$TEST_TEMP/real/cfg" "$TEST_TEMP/named/cfg"
+  CLEAT_CONFIG_DIR="$TEST_TEMP/named/cfg/cleat"
+  mkdir -p "$TEST_TEMP/real/cfg/cleat"
+  run _refuse_project_folder "$TEST_TEMP/named"
+  assert_failure
+  run _refuse_project_folder "$TEST_TEMP/real"
+  assert_failure
+  # A config folder not made yet: the folder it would be made in counts.
+  CLEAT_CONFIG_DIR="$TEST_TEMP/later/cleat"
+  mkdir -p "$TEST_TEMP/later"
+  run _refuse_project_folder "$TEST_TEMP/later"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_CFG" "$_HF_RUN")"
+  CLEAT_CONFIG_DIR="$x/cleat"
+  # A project inside the config folder that does not hold it, a sibling and
+  # a sibling whose name begins with the folder's name are no match.
+  run _refuse_project_folder "$x/cleat/run"
+  assert_success
+  assert_output ""
+  run _refuse_project_folder "$x/proj"
+  assert_success
+  mkdir -p "$TEST_TEMP/xdgx"
+  run _refuse_project_folder "$TEST_TEMP/xdgx"
+  assert_success
+  run _refuse_project_folder "$TEST_TEMP/other"
+  assert_success
+  assert_output ""
+}
+
+@test "regression vNEXT: the config folder is matched by identity on a disk that ignores case" {
+  # Two spellings of one folder: a link stands in for a name in other
+  # capitals, as a Mac's disk gives it. Text would see two folders.
+  local x="$TEST_TEMP/xdg"
+  mkdir -p "$x/cleat"
+  ln -s "$x" "$TEST_TEMP/XDG"
+  CLEAT_CONFIG_DIR="$x/cleat"
+  run _refuse_project_folder "$TEST_TEMP/XDG"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_CFG" "$_HF_RUN")"
+}
+
+@test "regression vNEXT: the home folder and the root keep their own words when they hold the config folder" {
+  run _refuse_project_folder "$HOME"
+  run _hf_plain
+  assert_line --index 0 "$_HF_HOME"
+  run _refuse_project_folder "$TEST_TEMP"
+  run _hf_plain
+  assert_line --index 0 "$_HF_HOLDS"
+}
+
+@test "regression vNEXT: every launch verb is refused in the config folder and the verbs that stop, list or remove its box still work" {
+  _wd_project
+  standin_setup $_WD_TOOLS
+  local x="$TEST_TEMP/xdg" cname v
+  mkdir -p "$x/cleat"
+  export XDG_CONFIG_HOME="$x"
+  cname="$(container_name_for "$x" main)"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  cd "$x"
+  for v in "" start resume r run claude shell sh login "fork start" "fork run"; do
+    : > "$DOCKER_CALLS"
+    # shellcheck disable=SC2086
+    run standin_cleat 30 $v
+    assert_failure 1
+    run _hf_plain
+    assert_output "$(printf '%s\n%s\n%s' "$_HF_CFG" "$_HF_RUN" "$_HF_RM")"
+    run _hf_no_launch_call
+    assert_success
+  done
+  : > "$DOCKER_CALLS"
+  run standin_cleat 30 stop
+  assert_success
+  run grep -E "^docker stop .*$cname" "$DOCKER_CALLS"
+  assert_success
+  run standin_cleat 30 status
+  assert_success
+  assert_output --partial "$cname"
+  run standin_cleat 30 ps
+  assert_success
+  : > "$DOCKER_CALLS"
+  run standin_cleat 30 rm
+  assert_success
+  run grep -E "^docker rm .*$cname" "$DOCKER_CALLS"
+  assert_success
+  # No host tool started in the folder.
+  run standin_none_in "$x"
+  assert_success
+  cd "$TEST_TEMP"
+}
+
 @test "regression vNEXT: a box was made of the folder that holds a link named in HOME" {
   # HOME names the home folder through a link: $T/logical/me is a link to
   # $T/data/me. The folders above the physical path ($T/data, $T) were

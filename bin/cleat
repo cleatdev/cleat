@@ -3480,8 +3480,13 @@ _refuse_project_folder() {
         if [[ "$dir" -ef "$hp" ]]; then held=1; break 2; fi
       done
     done
-    [[ "$held" == 1 ]] || return 0
-    error "Not starting a box of a folder that holds your home folder."
+    if [[ "$held" == 1 ]]; then
+      error "Not starting a box of a folder that holds your home folder."
+    elif _cfg_dir_held_by "$dir"; then
+      error "Not starting a box here: the box would write Cleat's own config."
+    else
+      return 0
+    fi
   fi
   echo -e "    ${DIM}Run cleat from a project folder.${RESET}"
   if [[ -n "$box" ]]; then
@@ -3491,6 +3496,32 @@ _refuse_project_folder() {
       echo -e "    ${DIM}Remove the box that is there with: ${BOLD}cleat rm${box}${RESET}"
     fi
   fi
+  return 1
+}
+
+# Whether the folder <dir> is Cleat's config folder or holds it (round L,
+# the maintainer's decision 10): a box there would write the global config,
+# the store of approvals and every file of the run folders. Judged by the
+# identity (-ef) of each folder of the walk up the config folder's path, as
+# written and as its physical path, never by text, as _cfg_containable judges
+# the store: a disk that does not tell capitals apart has two spellings for
+# one folder and a link has two paths. A config folder not made yet is
+# walked by its path as written, so the folder it would be made in counts.
+# A folder inside the config folder that does not hold it is no match.
+# Builtins only: no host tool starts in <dir>.
+_cfg_dir_held_by() {                     # <dir>
+  local start a
+  [[ -n "${1:-}" && -e "$1" ]] || return 1
+  for start in "$CLEAT_CONFIG_DIR" "$(CDPATH='' cd -P -- "$CLEAT_CONFIG_DIR" 2>/dev/null && pwd -P)"; do
+    a="${start%/}"
+    while [[ -n "$a" ]]; do
+      if [[ -e "$a" && "$a" -ef "$1" ]]; then return 0; fi
+      case "$a" in
+        */*) a="${a%/*}" ;;
+        *) break ;;
+      esac
+    done
+  done
   return 1
 }
 

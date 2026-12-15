@@ -239,7 +239,10 @@ That's it. You're in Claude Code with permissions off, in this project's box.
 
 Run Cleat from a project folder. It refuses to start a box of your home folder
 or of a folder that holds it: there the box would write every file of your home
-folder. `cleat stop` and `cleat rm` still work there.
+folder. It refuses Cleat's own config folder (`~/.config/cleat`, or `cleat`
+under the `XDG_CONFIG_HOME` you set) and a folder that holds it for the same
+reason: the box would write Cleat's own config. `cleat stop` and `cleat rm`
+still work there.
 
 ---
 
@@ -806,8 +809,8 @@ project. A relative path you type (`--env-file .env.local`, `cleat status ../web
 `cleat trust ./web`) is still read against the folder you ran Cleat in. A
 relative `HOME` is refused and a relative `XDG_CONFIG_HOME` is ignored, so the
 config folder is never inside a project. A relative `SSH_AUTH_SOCK` is not
-forwarded. Cleat refuses to make a box of `/` or of your home folder (see
-**Getting started**). A session opened by an earlier
+forwarded. Cleat refuses to make a box of `/`, of your home folder or of its own
+config folder (see **Getting started**). A session opened by an earlier
 Cleat keeps its old helpers until it ends: when one still runs for a box, a new
 session of that box says so in one line. End it.
 

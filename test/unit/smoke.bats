@@ -4758,6 +4758,29 @@ VERBS
   assert_failure
 }
 
+@test "smoke: from Cleat's config folder cleat refuses and cleat rm removes its box" {
+  local x="$TEST_TEMP/xdgs" cname saved="$XDG_CONFIG_HOME"
+  mkdir -p "$x/cleat"
+  XDG_CONFIG_HOME="$x"
+  cname="$(_compute_cname "$x")"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  cd "$x"
+  run cleat_bin_timeout 20
+  assert_failure 1
+  assert_output --partial "Not starting a box here: the box would write Cleat's own config."
+  assert_output --partial "Run cleat from a project folder."
+  run grep -E '^docker (run|create|start|exec) ' "$DOCKER_CALLS"
+  assert_failure
+  run cleat_bin_timeout 20 rm
+  cd "$TEST_TEMP"
+  XDG_CONFIG_HOME="$saved"
+  assert_success
+  run grep -E "^docker rm .*$cname" "$DOCKER_CALLS"
+  assert_success
+}
+
 @test "smoke: from a folder that is gone stop still finds its box and run refuses" {
   local cname
   mkdir -p "$TEST_TEMP/gone"

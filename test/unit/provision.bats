@@ -9,7 +9,7 @@
 #   3. The setup hashes of the approved copy (concept/16)
 #   4. The resolver for class S: every consent path (opt-in, a person, off a
 #      terminal, readonly, the process cache, the remembered no)
-#   5. _cfg_ask_s: preview rendering, the 15 lines, sanitization
+#   5. The setup rows of the one question: the frame, the 15 lines, sanitization
 #   6. _maybe_run_setup: the executor (marker, force, TOCTOU, failure)
 #   7. Integration: config-fingerprint discipline, the 4 session-verb call
 #      sites, and the kit overlay's provisioning note
@@ -376,7 +376,7 @@ _person() {
   _is_interactive() { return 1; }
   run resolve_caps "$PROJECT"
   assert_success
-  assert_output --partial "Not applied from .cleat, nobody is here to approve it: setup"
+  assert_output --partial "Not applied from .cleat, no terminal to ask: setup"
   resolve_caps "$PROJECT" >/dev/null 2>&1
   assert_equal "$_SETUP_TRUSTED" 0
 }
@@ -408,7 +408,7 @@ _person() {
   _person
   run resolve_caps "$PROJECT" <<< "n"
   assert_success
-  refute_output --partial "wants to run"
+  refute_output --partial "Apply it"
   resolve_caps "$PROJECT" <<< "n" >/dev/null 2>&1
   [[ "$_SETUP_TRUSTED" == "1" ]] || { echo "trusted=$_SETUP_TRUSTED"; return 1; }
 }
@@ -421,7 +421,7 @@ _person() {
   run resolve_caps "$PROJECT" <<< "n"
   assert_success
   assert_output --partial "changed since you approved"
-  assert_output --partial "Kept the [setup] you approved. Its changes wait"
+  assert_output --partial "Kept the approved .cleat. The changes stay in the file."
   # The copy's setup stays approved and is what runs: a no keeps it.
   resolve_caps "$PROJECT" <<< "n" >/dev/null 2>&1
   assert_equal "$_SETUP_TRUSTED" 1
@@ -434,7 +434,7 @@ _person() {
   _person
   run resolve_caps "$PROJECT" <<< "y"
   assert_success
-  assert_output --partial "Run this project's setup commands?"
+  assert_output --partial "Apply it?"
   _CFG_DONE=""
   resolve_caps "$PROJECT" < /dev/null >/dev/null 2>&1
   assert_equal "$_SETUP_TRUSTED" 1
@@ -442,13 +442,13 @@ _person() {
   refute_output ""
 }
 
-@test "resolve_setup_trust: a person's no (or Enter) warns 'not approved' and the next launch does not ask again" {
+@test "resolve_setup_trust: a person's no (or Enter) says not applied and the next launch does not ask again" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   _person
   run resolve_caps "$PROJECT" <<< ""
-  assert_output --partial "skipped, not approved"
+  assert_output --partial "Not applied. The box starts without it."
   run resolve_caps "$PROJECT" <<< "y"
-  refute_output --partial "Run this project's setup commands?"
+  refute_output --partial "Apply it?"
   assert_output --partial ".cleat has changes you declined. Review them: cleat trust"
   resolve_caps "$PROJECT" <<< "y" >/dev/null 2>&1
   assert_equal "$_SETUP_TRUSTED" 0
@@ -461,8 +461,8 @@ _person() {
   _person  # even with a person there, readonly must stay silent
   run resolve_caps "$PROJECT" readonly
   assert_success
-  refute_output --partial "wants to run"
-  refute_output --partial "skipped"
+  refute_output --partial "Apply it"
+  refute_output --partial "Not applied"
   resolve_caps "$PROJECT" readonly >/dev/null 2>&1
   [[ "$_SETUP_TRUSTED" == "0" ]] || return 1
 }
@@ -474,7 +474,7 @@ _person() {
   [[ "$_SETUP_TRUSTED" == "1" ]] || return 1
   local second
   second="$(resolve_caps "$PROJECT" 2>&1)"
-  [[ "$second" != *"wants to run"* ]] || { echo "re-prompted: $second"; return 1; }
+  [[ "$second" != *"Apply it"* ]] || { echo "re-prompted: $second"; return 1; }
 }
 
 @test "resolve_setup_trust: a declined [setup] is not re-prompted in the same process (rejected session cache)" {
@@ -485,8 +485,8 @@ _person() {
   [[ "$_SETUP_TRUSTED" == "0" ]] || { echo "trusted=$_SETUP_TRUSTED"; return 1; }
   local second
   second="$(resolve_caps "$PROJECT" 2>&1)"
-  [[ "$second" != *"wants to run"* ]] || { echo "re-prompted: $second"; return 1; }
-  [[ "$second" != *"skipped, not approved"* ]] || { echo "re-warned: $second"; return 1; }
+  [[ "$second" != *"Apply it"* ]] || { echo "re-prompted: $second"; return 1; }
+  [[ "$second" != *"Not applied"* ]] || { echo "re-warned: $second"; return 1; }
 }
 
 @test "resolve_setup_trust: a [setup] rewritten after the approval does not reach the box" {
@@ -524,54 +524,49 @@ _person() {
   cap_is_active docker || { echo "docker cap missing; ACTIVE_CAPS=${ACTIVE_CAPS[*]+${ACTIVE_CAPS[*]}}"; return 1; }
 }
 
-# ── 5. Prompt rendering: _cfg_ask_s ─────────────────────────────────────────
+# ── 5. The setup rows of the one question ──────────────────────────────────
 
-# The payloads _cfg_ask_s shows: one bare [setup] section of <payload>.
+# The payloads the question shows: one bare [setup] section of <payload>.
 _s_payload() {
   _CFG_PL_SEC=(setup)
   _CFG_PL=("$1")
 }
 
-@test "setup_trust_prompt: payload lines are shown in the preview" {
+# The question of a launch about a file whose [setup] holds the payload of
+# _s_payload, first seen or changed against no copy.
+_s_ask() {                               # <first|changed>
+  printf '[setup]\nx\n' > "$TEST_TEMP/sprop"
+  _cfg_ask "$PROJECT" launch "$1" "$TEST_TEMP/sprop" /dev/null/x "" "" ""
+}
+
+@test "setup_trust_prompt: payload lines are shown in the frame, bold under the value column" {
   _s_payload "echo hello-preview"
-  run _cfg_ask_s "$PROJECT" 0 1 <<< "n"
-  assert_output --partial "echo hello-preview"
+  run _s_ask first <<< "n"
+  assert_output --partial "    $(printf '%b' "$DIM")Setup           $(printf '%b' "$RESET")runs once in the box as coder, full network access"
+  assert_output --partial "                    $(printf '%b' "$BOLD")echo hello-preview"
 }
 
 @test "setup_trust_prompt: a payload over 15 lines is not asked about at a launch, cleat trust is named" {
   _s_payload "$(printf 'line%d\n' $(seq 1 16))"
-  run _cfg_ask_s "$PROJECT" 0 16 <<< "y"
+  run _s_ask first <<< "y"
   assert_equal "$status" 2
-  assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
-  refute_output --partial "Run this project's setup commands?"
-  _s_payload "$(printf 'line%d\n' $(seq 1 15))"
-  run _cfg_ask_s "$PROJECT" 0 15 <<< "n"
   assert_output --partial "line15"
-  assert_output --partial "Run this project's setup commands?"
-}
-
-@test "setup_trust_prompt: the declared command count appears in the prompt, its noun agreeing with it" {
-  _s_payload "echo hi"
-  local changed n want
-  for changed in 0 1; do
-    for n in 0 1 2; do
-      want="$n commands"
-      [ "$n" != 1 ] || want="1 command"
-      run _cfg_ask_s "$PROJECT" "$changed" "$n" <<< "n"
-      run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-      run printf '%s %s %s' "$changed" "$n" "$(grep -oE "(runs|run) [0-9]+ commands?" <<< "$output")"
-      case "$changed" in
-        1) assert_output "$changed $n runs $want" ;;
-        *) assert_output "$changed $n run $want" ;;
-      esac
-    done
-  done
+  refute_output --partial "line16"
+  assert_output --partial "1 more line is not shown. Read it: cleat trust --show"
+  assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
+  refute_output --partial "Apply it?"
+  _s_payload "$(printf 'line%d\n' $(seq 1 15))"
+  run _s_ask first <<< "n"
+  assert_output --partial "line15"
+  assert_output --partial "Apply it?"
 }
 
 @test "setup_trust_prompt: re-prompt wording appears once an approval exists" {
   _s_payload "echo hi"
-  run _cfg_ask_s "$PROJECT" 1 1 <<< "n"
-  assert_output --partial "changed since you approved"
+  run _s_ask changed <<< "n"
+  assert_output --partial "changed since you approved it"
+  assert_output --partial "Setup changed"
+  assert_output --partial "Apply the changes?"
 }
 
 @test "setup_trust_prompt: a raw ESC byte never reaches output; a literal backslash sequence stays literal text" {
@@ -579,7 +574,7 @@ _s_payload() {
   payload="$(printf 'echo hi\n\x1bBADESC\n\\033[8m\n')"
   esc="$(printf '\x1b')"
   _s_payload "$payload"
-  run _cfg_ask_s "$PROJECT" 0 3 <<< "n"
+  run _s_ask first <<< "n"
   # The rendered prompt legitimately contains OTHER raw ESC bytes (the
   # CLI's own BOLD/DIM/RESET color codes), so a blanket refute of any ESC
   # byte would false-fail; check the specific injected sequence instead.
@@ -1506,15 +1501,16 @@ _s_payload() {
 @test "setup_trust_prompt: the headline and the payload are folded for a person at a window of 80 columns" {
   local long
   long="$(printf 'word%.0s ' $(seq 1 25))"
-  _CFG_PL_SEC=(setup)
-  _CFG_PL=("echo $long")
+  _s_payload "echo $long"
   _is_tty() { return 0; }
   _term_size() { printf '40 80'; }
-  run _cfg_ask_s "$PROJECT" 1 12345678901234567890 <<< "n"
+  run _s_ask changed <<< "n"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ▸ Project .cleat [setup] setup changed since you approved it: it runs"
-  assert_line --index 2 --regexp '^      echo word word'
-  assert_line --index 3 --regexp '^      word word'
+  assert_line --index 0 "  ▸ This project's .cleat changed since you approved it"
+  assert_line --index 1 "    Setup changed   runs once in the box as coder, full network access"
+  # A command is folded under its first character, at column 20, never cut.
+  assert_line --index 2 --regexp '^                    echo word word'
+  assert_line --index 3 --regexp '^                    word word'
   local line
   while IFS= read -r line; do
     [[ ${#line} -le 80 ]] || fail "a row passes 80 columns: $line"
@@ -1525,9 +1521,9 @@ _s_payload() {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   _person
   run resolve_caps "$PROJECT" <<< "n"
-  assert_output --partial "Run this project's setup commands?"
+  assert_output --partial "Apply it?"
   mock_docker_ps "$CNAME"
   _CFG_DONE=""
   run cmd_setup <<< "n"
-  assert_output --partial "Run this project's setup commands?"
+  assert_output --partial "Apply it?"
 }

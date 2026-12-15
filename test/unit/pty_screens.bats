@@ -133,6 +133,10 @@ ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-no
 # of 40. Its yes, its no and Enter, each into the session it leads to under
 # the stand-in of docker exec, which ends with the terminal as it was found.
 QUESTION_SCENES="image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter"
+# The one question of a project config: first seen, changed, declined and
+# then cleat trust, 40 columns, Ctrl-C at the bracket, more than 15 payload
+# lines, two boxes.
+CLEAT_QUESTION_SCENES="cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes"
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 
@@ -195,6 +199,15 @@ QUESTION_SCENES="image-box-ctrl-c image-box-narrow image-box-yes image-box-no im
   screens_match $QUESTION_SCENES
 }
 
+@test "screens: the one question of a project config draws its golden frames in every window" {
+  # The frame in the maintainer's words (decision 11): the blank line, the
+  # headline, the rows at four spaces with their labels in a column of 16,
+  # the consequence, the question with its default no, the receipt. First
+  # seen, changed, a no remembered and then cleat trust, 40 columns, Ctrl-C
+  # at the bracket, more than 15 setup commands and two boxes.
+  screens_match $CLEAT_QUESTION_SCENES
+}
+
 @test "screens: a scene that names a seed nobody wrote fails with the reason and one that breaks a rule fails its walk, whatever it says it is known to break" {
   # Scenes of this test alone. The first stops before its walk.
   scene_seedless() {
@@ -243,7 +256,7 @@ QUESTION_SCENES="image-box-ctrl-c image-box-narrow image-box-yes image-box-no im
   # them, both by test/pty/golden.sh update.
   local scene size want=""
   # A scene in no group would be walked and never compared.
-  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $DEMO_SCENES $CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES $QUESTION_SCENES"
+  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $DEMO_SCENES $CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES $QUESTION_SCENES $CLEAT_QUESTION_SCENES"
   assert_success
   assert_output "$(printf '%s\n' $PTY_SCENES | LC_ALL=C sort | tr '\n' ' ')"
   for scene in $PTY_SCENES; do

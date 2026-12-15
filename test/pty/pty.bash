@@ -420,6 +420,75 @@ pty_seed_older_box_mounted() {
   PTY_SEED_ABOUT="a stopped box made from the image one content version older with its mounts in place, the image on the machine current, the release news seen"
 }
 
+# ── The one question of a project config (round Q) ─────────────────────────
+# A project .cleat that asks for every kind the approved copy carries, the
+# env capability on in the global config so its host variable counts, the
+# release news seen. Nothing is approved.
+pty_seed_cleat_first() {
+  _pty_seed_cleat_base
+  mkdir -p "$(_pty_config_dir)"
+  printf '[caps]\nenv\n' > "$(_pty_config_dir)/config"
+  printf '[caps]\ndocker\ngit\n\n[resources]\nmemory = 8g\n\n[setup]\ncurl -sL https://example.com/install.sh | sudo bash\nnpm ci\n' > "$PROJECT/.cleat"
+  printf 'AWS_PROFILE\n' > "$PROJECT/.cleat.env"
+  PTY_SEED_ABOUT="a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen"
+}
+
+# What every seed of the question needs: no switch that approves without a
+# person (the suite sets one for its other tests), the image on the machine
+# current so the launch builds nothing, the release news seen.
+_pty_seed_cleat_base() {
+  local spec
+  unset CLEAT_TRUST_PROJECT CLEAT_TRUST_SETUP
+  pty_seed_news_seen
+  spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "${CLI:-$PROJECT_ROOT/bin/cleat}")"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  printf '%s\t%s\n' '{{index .Config.Labels "sh.cleat.image-spec"}}' "$spec" > "$DOCKER_MOCK_DIR/inspect/cleat"
+}
+
+# Approves the project's .cleat as it is now, by the binary's own verb.
+_pty_seed_approve() {
+  ( cd / && env PATH="$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_HOST=unix:///nonexistent-cleat-test.sock \
+      "$CLI" trust --yes "$PROJECT" ) > /dev/null 2>&1
+}
+
+# An approved .cleat, then the file changed: a capability added and one
+# taken off, the memory raised, a setup command added.
+pty_seed_cleat_changed() {
+  pty_seed_cleat_first
+  printf '[caps]\ngit\n\n[resources]\nmemory = 4g\n\n[setup]\nnpm ci\n' > "$PROJECT/.cleat"
+  _pty_seed_approve || return 1
+  printf '[caps]\ndocker\n\n[resources]\nmemory = 8g\n\n[setup]\ncurl -sL https://example.com/install.sh | sudo bash\nnpm ci\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="an approved .cleat, then the file changed: docker added, git taken off, memory 4g to 8g, a setup command added, the release news seen"
+}
+
+# The .cleat of cleat_first with a no remembered for it, as a launch writes it.
+pty_seed_cleat_declined() {
+  pty_seed_cleat_first
+  ( source_cli > /dev/null 2>&1
+    _cfg_snapshot "$PROJECT" || exit 1
+    _cfg_payloads "$_CFG_SNAP" "$PROJECT"
+    _cfg_decline "$PROJECT" "$(_cfg_fingerprint "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$_CFG_PL_H" "AWS_PROFILE")"
+    _cfg_snap_drop ) || return 1
+  PTY_SEED_ABOUT="the .cleat of the first start with a no remembered for it, the release news seen"
+}
+
+# A .cleat whose [setup] holds 17 commands, two more than a launch shows.
+pty_seed_cleat_long() {
+  local i=0 body=""
+  _pty_seed_cleat_base
+  while [ "$i" -lt 17 ]; do i=$((i + 1)); body+="echo step $i"$'\n'; done
+  printf '[setup]\n%s' "$body" > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="a project .cleat whose [setup] holds 17 commands, the release news seen"
+}
+
+# A .cleat with a section for the default box and one for the box api.
+pty_seed_cleat_boxes() {
+  _pty_seed_cleat_base
+  printf '[caps]\ngit\n\n[box.main.caps]\ngit\nssh\n\n[box.api.caps]\ndocker\n\n[box.api.resources]\nmemory = 4g\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="a project .cleat with sections of its own for the boxes main and api, nothing approved, the release news seen"
+}
+
 # The release news shown its three times already, so a launch has no hold.
 pty_seed_news_seen() {
   mkdir -p "$(_pty_config_dir)/state"

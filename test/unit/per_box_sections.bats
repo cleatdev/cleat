@@ -452,14 +452,14 @@ teardown() { _common_teardown; }
   # each is shown under its box's name.
   printf '[caps]\ngit\n[box.ci.caps]\ndocker\n' > "$F"
   _cfg_snapshot "$PROJECT"
-  _cfg_canon "$_CFG_SNAP" "$_CFG_NO_APPROVAL" > "$TEST_TEMP/prop"
+  _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$TEST_TEMP/prop"
   _cfg_snap_drop
   _ui_ask() { return 1; }
-  run _cfg_ask_p "$TEST_TEMP/prop" /dev/null/x 0 "" ""
+  run _cfg_ask "$PROJECT" launch first "$TEST_TEMP/prop" /dev/null/x "" "" ""
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line "    Box ci"
-  assert_line "    Host access     docker"
-  assert_line --index 0 --partial "requests host access: git"
+  assert_line --index 1 "    Host access     git"
+  assert_line --index 2 "    Box ci"
+  assert_line --index 3 "    Host access     docker (breaks isolation)"
 }
 
 @test "editor: editing the project default warns when main declares its own" {

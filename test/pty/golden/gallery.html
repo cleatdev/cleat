@@ -18,8 +18,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 .diff .m{color:#e06c75}.diff .p{color:#98c379}
 .s0{font-weight:700}
 .s1{opacity:.55}
-.s10{color:#e06c75}
-.s11{color:#ffaf00;opacity:.55}
+.s10{color:#ffaf00;opacity:.55}
+.s11{color:#e06c75}
 .s2{color:#56b6c2}
 .s3{color:#61afef}
 .s4{color:#98c379}
@@ -31,7 +31,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 394 frames of 92 walks in 69 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 407 frames of 100 walks in 77 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-emptied">account-emptied</a><br>
@@ -46,6 +46,14 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#account-small">account-small</a><br>
 <a href="#account-trash">account-trash</a><br>
 <a href="#account-use">account-use</a><br>
+<a href="#cleat-boxes">cleat-boxes</a><br>
+<a href="#cleat-changed">cleat-changed</a><br>
+<a href="#cleat-ctrl-c">cleat-ctrl-c</a><br>
+<a href="#cleat-declined">cleat-declined</a><br>
+<a href="#cleat-first">cleat-first</a><br>
+<a href="#cleat-long">cleat-long</a><br>
+<a href="#cleat-narrow">cleat-narrow</a><br>
+<a href="#cleat-trust">cleat-trust</a><br>
 <a href="#config-ctrl-c">config-ctrl-c</a><br>
 <a href="#config-egress-off">config-egress-off</a><br>
 <a href="#config-global">config-global</a><br>
@@ -1086,6 +1094,464 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">↑/↓ move  ⏎ switch or edit  q close</i>
 
 <b class="cur"> </b>
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-boxes">cleat-boxes</h2>
+<p>A .cleat with sections of its own for two boxes: the bare rows, then each box under a dim line with its name, the default box first, the headline naming what a box section grants beyond the bare list, then n.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat with sections of its own for the boxes main and api, nothing approved, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 12 col 21</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box, its boxes also get
+    <i class="s7">docker</i>, <i class="s0">ssh</i>
+    <i class="s1">Host access</i>     git
+    <i class="s1">Box main</i>
+    <i class="s1">Host access</i>     git, ssh
+    <i class="s1">Box api</i>
+    <i class="s1">Host access</i>     <i class="s7">docker (breaks isolation)</i>
+    <i class="s1">Memory</i>          4g
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 16 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box, its boxes also get
+    <i class="s7">docker</i>, <i class="s0">ssh</i>
+    <i class="s1">Host access</i>     git
+    <i class="s1">Box main</i>
+    <i class="s1">Host access</i>     git, ssh
+    <i class="s1">Box api</i>
+    <i class="s1">Host access</i>     <i class="s7">docker (breaks isolation)</i>
+    <i class="s1">Memory</i>          4g
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] n
+  <i class="s3">▸</i> Not applied. The box starts without it.
+
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-changed">cleat-changed</h2>
+<p>cleat run after the approved .cleat changed: only what changed, Added and Removed, the memory old to new, the whole new setup, then Enter: the kit writes no after the bracket, the receipt keeps the approved copy.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">an approved .cleat, then the file changed: docker added, git taken off, memory 4g to 8g, a setup command added, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 11 col 30</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat changed since you approved it
+    <i class="s1">Added</i>           <i class="s7">docker (breaks isolation)</i>
+    <i class="s1">Removed</i>         git
+    <i class="s1">Memory</i>          4g → 8g
+    <i class="s1">Setup changed</i>   runs once in the box as coder, full network access
+                    <i class="s0">curl -sL https://example.com/install.sh | sudo bash</i>
+                    <i class="s0">npm ci</i>
+    Until you say yes, the box keeps the .cleat you approved.
+    Apply the changes? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 15 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat changed since you approved it
+    <i class="s1">Added</i>           <i class="s7">docker (breaks isolation)</i>
+    <i class="s1">Removed</i>         git
+    <i class="s1">Memory</i>          4g → 8g
+    <i class="s1">Setup changed</i>   runs once in the box as coder, full network access
+                    <i class="s0">curl -sL https://example.com/install.sh | sudo bash</i>
+                    <i class="s0">npm ci</i>
+    Until you say yes, the box keeps the .cleat you approved.
+    Apply the changes? [y/N] no
+  <i class="s3">▸</i> Kept the approved .cleat. The changes stay in the file.
+
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-ctrl-c">cleat-ctrl-c</h2>
+<p>The first start, Ctrl-C at the bracket: cleat ends with 130, nothing is approved and no no is remembered.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 11 col 23</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Host access</i>     <i class="s7">docker (breaks isolation)</i>, git
+    <i class="s1">Host variables</i>  AWS_PROFILE
+    <i class="s1">Memory</i>          8g
+    <i class="s1">Setup</i>           runs once in the box as coder, full network access
+                    <i class="s0">curl -sL https://example.com/install.sh | sudo bash</i>
+                    <i class="s0">npm ci</i>
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] ^C<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-declined">cleat-declined</h2>
+<p>cleat run of the same .cleat after a no: nothing is asked, one dim line says the changes wait and names cleat trust, the box starts without them.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">the .cleat of the first start with a no remembered for it, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 8 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+  <i class="s3">▸</i> <i class="s1">.cleat has changes you declined. Review them: cleat trust</i>
+  <i class="s7">! Not passing the host variables</i> <i class="s8">.cleat.env</i> <i class="s7">asks for:</i> <i class="s8">AWS_PROFILE</i> <i class="s10">(the project</i>
+ <i class="s10">is not trusted for them)</i>
+    <i class="s1">Approve them with</i> <i class="s6">cleat trust</i> <i class="s1">or</i> <i class="s6">--trust-project</i><i class="s1">. Its KEY=VALUE lines still</i>
+<i class="s1">apply.</i>
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-first">cleat-first</h2>
+<p>cleat run of a project whose .cleat asks for host access, a host variable, memory and setup, nothing approved: the frame in the maintainer&#x27;s words, then n, the default word no is not written after a typed answer, the receipt, then the box starts without it.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 11 col 21</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Host access</i>     <i class="s7">docker (breaks isolation)</i>, git
+    <i class="s1">Host variables</i>  AWS_PROFILE
+    <i class="s1">Memory</i>          8g
+    <i class="s1">Setup</i>           runs once in the box as coder, full network access
+                    <i class="s0">curl -sL https://example.com/install.sh | sudo bash</i>
+                    <i class="s0">npm ci</i>
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 19 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Host access</i>     <i class="s7">docker (breaks isolation)</i>, git
+    <i class="s1">Host variables</i>  AWS_PROFILE
+    <i class="s1">Memory</i>          8g
+    <i class="s1">Setup</i>           runs once in the box as coder, full network access
+                    <i class="s0">curl -sL https://example.com/install.sh | sudo bash</i>
+                    <i class="s0">npm ci</i>
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] n
+  <i class="s3">▸</i> Not applied. The box starts without it.
+
+  <i class="s7">! Not passing the host variables</i> <i class="s8">.cleat.env</i> <i class="s7">asks for:</i> <i class="s8">AWS_PROFILE</i> <i class="s10">(the project</i>
+ <i class="s10">is not trusted for them)</i>
+    <i class="s1">Approve them with</i> <i class="s6">cleat trust</i> <i class="s1">or</i> <i class="s6">--trust-project</i><i class="s1">. Its KEY=VALUE lines still</i>
+<i class="s1">apply.</i>
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-long">cleat-long</h2>
+<p>A .cleat whose setup holds 17 commands: 15 shown, one amber row names cleat trust --show for the other two, no question at the start, one line names cleat trust, the box starts without it.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat whose [setup] holds 17 commands, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 25 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Setup</i>           runs once in the box as coder, full network access
+                    <i class="s0">echo step 1</i>
+                    <i class="s0">echo step 2</i>
+                    <i class="s0">echo step 3</i>
+                    <i class="s0">echo step 4</i>
+                    <i class="s0">echo step 5</i>
+                    <i class="s0">echo step 6</i>
+                    <i class="s0">echo step 7</i>
+                    <i class="s0">echo step 8</i>
+                    <i class="s0">echo step 9</i>
+                    <i class="s0">echo step 10</i>
+                    <i class="s0">echo step 11</i>
+                    <i class="s0">echo step 12</i>
+                    <i class="s0">echo step 13</i>
+                    <i class="s0">echo step 14</i>
+                    <i class="s0">echo step 15</i>
+    <i class="s7">2 more lines are not shown. Read them: cleat trust --show</i>
+    Nothing of it applies until you say yes.
+  <i class="s7">! .cleat asks for more than fits here. Review it: cleat trust</i>
+
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-narrow">cleat-narrow</h2>
+<p>The first start in a window of 40 columns: the headline folded under its own words, each value folded at column 20, the setup commands under their first character, never cut, then Ctrl-C at the bracket, which ends cleat and approves nothing.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen</span></p>
+<h3>40 columns by 40 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 19 col 21</span></figcaption><pre style="width:40ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more
+    than a plain box
+    <i class="s1">Host access</i>     <i class="s7">docker (breaks</i>
+                    <i class="s7">isolation)</i>, git
+    <i class="s1">Host variables</i>  AWS_PROFILE
+    <i class="s1">Memory</i>          8g
+    <i class="s1">Setup</i>           runs once in the
+                    box as coder, full
+                    network access
+                    <i class="s0">curl -sL</i>
+                    <i class="s0">https://example.com</i>
+                    <i class="s0">/install.sh | sudo</i>
+                    <i class="s0">bash</i>
+                    <i class="s0">npm ci</i>
+    Nothing of it applies until you say
+    yes.
+    Apply it? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 19 col 23</span></figcaption><pre style="width:40ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more
+    than a plain box
+    <i class="s1">Host access</i>     <i class="s7">docker (breaks</i>
+                    <i class="s7">isolation)</i>, git
+    <i class="s1">Host variables</i>  AWS_PROFILE
+    <i class="s1">Memory</i>          8g
+    <i class="s1">Setup</i>           runs once in the
+                    box as coder, full
+                    network access
+                    <i class="s0">curl -sL</i>
+                    <i class="s0">https://example.com</i>
+                    <i class="s0">/install.sh | sudo</i>
+                    <i class="s0">bash</i>
+                    <i class="s0">npm ci</i>
+    Nothing of it applies until you say
+    yes.
+    Apply it? [y/N] ^C<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-trust">cleat-trust</h2>
+<p>cleat trust after that no: the same question in full, asked past the remembered no, then y and the receipt that names cleat untrust.</p>
+<p><span class="k">cleat trust</span> &nbsp; setup: <span class="k">the .cleat of the first start with a no remembered for it, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 10 col 21</span></figcaption><pre style="width:80ch">
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Host access</i>     <i class="s7">docker (breaks isolation)</i>, git
+    <i class="s1">Host variables</i>  AWS_PROFILE
+    <i class="s1">Memory</i>          8g
+    <i class="s1">Setup</i>           runs once in the box as coder, full network access
+                    <i class="s0">curl -sL https://example.com/install.sh | sudo bash</i>
+                    <i class="s0">npm ci</i>
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 13 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Host access</i>     <i class="s7">docker (breaks isolation)</i>, git
+    <i class="s1">Host variables</i>  AWS_PROFILE
+    <i class="s1">Memory</i>          8g
+    <i class="s1">Setup</i>           runs once in the box as coder, full network access
+                    <i class="s0">curl -sL https://example.com/install.sh | sudo bash</i>
+                    <i class="s0">npm ci</i>
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] y
+  <i class="s3">▸</i> Applied. Undo with: cleat untrust
+
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -3250,7 +3716,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">web</i>         ~/work/web
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -3280,7 +3746,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -3304,13 +3770,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
     <i class="s1">The path of a project, like ~/work/site. Esc goes back.</i>
-    <i class="s10">✖ site is no path Cleat can find.</i>
-      <i class="s10">It starts with neither / nor ~/.</i>
+    <i class="s11">✖ site is no path Cleat can find.</i>
+      <i class="s11">It starts with neither / nor ~/.</i>
 
   <i class="s1">On save:</i> 4 trusted, 1 forgotten
   <i class="s0">Project path &gt;</i> <b class="cur"> </b>
@@ -3328,13 +3794,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
     <i class="s1">The path of a project, like ~/work/site. Esc goes back.</i>
-    <i class="s10">✖ site is no path Cleat can find.</i>
-      <i class="s10">It starts with neither / nor ~/.</i>
+    <i class="s11">✖ site is no path Cleat can find.</i>
+      <i class="s11">It starts with neither / nor ~/.</i>
 
   <i class="s1">On save:</i> 4 trusted, 1 forgotten
   <i class="s0">Project path &gt;</i> ~/work/site<b class="cur"> </b>
@@ -3352,7 +3818,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">site</i>        ~/work/site
     [+] Another project
@@ -3376,7 +3842,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">site</i>        ~/work/site
     [+] Another project
@@ -3406,7 +3872,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -3604,7 +4070,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -3628,7 +4094,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -3658,7 +4124,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -3682,7 +4148,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server           setup</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">web</i>         ~/work/web
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                 <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site             gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site             gone</i>
     [+] Another project
 
     <i class="s1">Its .cleat asks for nothing beyond the defaults.</i>
@@ -3877,7 +4343,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -3901,7 +4367,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -3925,7 +4391,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">docs</i>        ~/work/docs                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -3949,12 +4415,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-  <i class="s2">▸</i> [<i class="s10">✖</i>] <i class="s0">old-site</i>    ~/work/old-site               <i class="s1">gone</i>
+  <i class="s2">▸</i> [<i class="s11">✖</i>] <i class="s0">old-site</i>    ~/work/old-site               <i class="s1">gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
-    <i class="s10">✖ ~/work/old-site is gone, so its tick cannot be put back.</i>
-      <i class="s10">The row leaves the list at the next save.</i>
+    <i class="s11">✖ ~/work/old-site is gone, so its tick cannot be put back.</i>
+      <i class="s11">The row leaves the list at the next save.</i>
 
 
   <i class="s1">On save:</i> 3 trusted, 2 forgotten
@@ -3973,7 +4439,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -3997,7 +4463,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -4070,11 +4536,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Projects (space toggles, → opens)         3-4 of 5</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>           <i class="s7">! changed</i>
-  <i class="s2">▸</i> [<i class="s10">✖</i>] <i class="s0">old-site</i>    ~/work/old-site       <i class="s1">gone</i>
+  <i class="s2">▸</i> [<i class="s11">✖</i>] <i class="s0">old-site</i>    ~/work/old-site       <i class="s1">gone</i>
     [+] Another project
 
-    <i class="s10">✖ ~/work/old-site is gone, so its tick cannot b…</i>
-      <i class="s10">The row leaves the list at the next save.</i>
+    <i class="s11">✖ ~/work/old-site is gone, so its tick cannot b…</i>
+      <i class="s11">The row leaves the list at the next save.</i>
 
 
   <i class="s1">On save:</i> 3 trusted, 2 forgotten
@@ -4085,7 +4551,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s7">! A demo of the screen kit. It reads no file and …</i>
 
   <i class="s1">Projects (space toggles, → opens)         4-5 of 5</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -4098,7 +4564,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <figure><figcaption>end <span>main screen, cursor at row 16 col 1</span></figcaption><pre style="width:54ch">  <i class="s7">! A demo of the screen kit. It reads no file and …</i>
 
   <i class="s1">Projects (space toggles, → opens)         4-5 of 5</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -4126,7 +4592,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>     ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web            <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs           <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
     [+] Another project
@@ -4145,7 +4611,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Projects (space toggles, → opens)                                   2-7 of 9</i>
     [<i class="s4">✔</i>] web            <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs           <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">data-pipeline</i>  ~/work/data-pipeline
@@ -4163,7 +4629,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s7">! A demo of the screen kit. It reads no file and saves nothing.</i>
 
   <i class="s1">Projects (space toggles, → opens)                                   4-9 of 9</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
     [<i class="s4">✔</i>] data-pipeline  <i class="s1">~/work/data-pipeline</i>
@@ -4183,7 +4649,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s7">! A demo of the screen kit. It reads no file and saves nothing.</i>
 
   <i class="s1">Projects (space toggles, → opens)                                   4-9 of 9</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">data-pipeline</i>  ~/work/data-pipeline
@@ -4200,7 +4666,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:80ch">  <i class="s7">! A demo of the screen kit. It reads no file and saves nothing.</i>
 
   <i class="s1">Projects (space toggles, → opens)                                   4-9 of 9</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">data-pipeline</i>  ~/work/data-pipeline
@@ -4322,7 +4788,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     <i class="s1">Its exact name, like registry.example.com.</i>
     <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
-    <i class="s10">✖ Letters, digits, dots and dashes only. No spaces.</i>
+    <i class="s11">✖ Letters, digits, dots and dashes only. No spaces.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -4391,7 +4857,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     docs.rs
     Allowed   6 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> Cleat has not checked docs.rs.
+  <i class="s7">! Cleat has not checked docs.rs.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -4431,7 +4897,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     docs.rs
     Allowed   6 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> Cleat has not checked docs.rs.
+  <i class="s7">! Cleat has not checked docs.rs.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] yes
@@ -4533,7 +4999,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     <i class="s1">Its exact name, like registry.example.com.</i>
     <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
-    <i class="s10">✖ Letters, digits, dots and dashes only. No spaces.</i>
+    <i class="s11">✖ Letters, digits, dots and dashes only. No spaces.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -4570,7 +5036,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     docs.rs
     Allowed   6 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> Cleat has not checked docs.rs.
+  <i class="s7">! Cleat has not checked docs.rs.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -4594,7 +5060,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     docs.rs
     Allowed   6 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> Cleat has not checked docs.rs.
+  <i class="s7">! Cleat has not checked docs.rs.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] yes
@@ -4784,8 +5250,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     apt-debian, apt-image-extras, apt-ubuntu, debian-mirror and homebrew
     Allowed   23 hosts, HTTPS only. Was 14.
 
-  <i class="s7">!</i> apt-debian also reaches other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to homebrew.
+  <i class="s7">! apt-debian also reaches other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to homebrew.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -4824,8 +5290,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     apt-debian, apt-image-extras, apt-ubuntu, debian-mirror and homebrew
     Allowed   23 hosts, HTTPS only. Was 14.
 
-  <i class="s7">!</i> apt-debian also reaches other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to homebrew.
+  <i class="s7">! apt-debian also reaches other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to homebrew.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] yes
@@ -4964,8 +5430,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
               homebrew
     Allowed   23 hosts, HTTPS only. Was 14.
 
-  <i class="s7">!</i> apt-debian also reaches other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to homebrew.
+  <i class="s7">! apt-debian also reaches other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to homebrew.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -4988,8 +5454,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
               homebrew
     Allowed   23 hosts, HTTPS only. Was 14.
 
-  <i class="s7">!</i> apt-debian also reaches other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to homebrew.
+  <i class="s7">! apt-debian also reaches other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to homebrew.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] yes
@@ -7425,7 +7891,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     <i class="s1">Its exact name, like registry.example.com.</i>
     <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
-    <i class="s10">✖ Letters, digits, dots and dashes only. No spaces.</i>
+    <i class="s11">✖ Letters, digits, dots and dashes only. No spaces.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -7463,7 +7929,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     docs.rs
     Allowed   6 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> Cleat has not checked docs.rs.
+  <i class="s7">! Cleat has not checked docs.rs.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -7511,7 +7977,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     docs.rs
     Allowed   6 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> Cleat has not checked docs.rs.
+  <i class="s7">! Cleat has not checked docs.rs.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] y
@@ -7611,10 +8077,10 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Choice    No limits
     Mode      off, no control for new boxes
 
-  <i class="s7">!</i> Nothing is limited with the mode off.
+  <i class="s7">! Nothing is limited with the mode off.</i>
     The 2 services and 1 site ticked are not enforced.
 
-  <i class="s7">!</i> <i class="s0">Turning egress control off for every new box on this machine</i>
+  <i class="s7">!</i> <i class="s8">Turning egress control off for every new box on this machine</i>
 
     This is your global policy, so no new box is created with a gateway.
     Every box you start from now on gets a real Docker network: its own
@@ -7635,10 +8101,10 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Choice    No limits
     Mode      off, no control for new boxes
 
-  <i class="s7">!</i> Nothing is limited with the mode off.
+  <i class="s7">! Nothing is limited with the mode off.</i>
     The 2 services and 1 site ticked are not enforced.
 
-  <i class="s7">!</i> <i class="s0">Turning egress control off for every new box on this machine</i>
+  <i class="s7">!</i> <i class="s8">Turning egress control off for every new box on this machine</i>
 
     This is your global policy, so no new box is created with a gateway.
     Every box you start from now on gets a real Docker network: its own
@@ -7715,9 +8181,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -7755,9 +8221,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -7795,9 +8261,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -7835,9 +8301,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -7878,10 +8344,10 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -7894,9 +8360,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>not-saved <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+<figure><figcaption>not-saved <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -7918,9 +8384,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Not saved. Your changes are still here.</i>
   <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i></pre></figure>
-<figure><figcaption>review-claude-only <span>main screen, cursor at row 16 col 17</span></figcaption><pre style="width:80ch">  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+<figure><figcaption>review-claude-only <span>main screen, cursor at row 16 col 17</span></figcaption><pre style="width:80ch">  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -7942,9 +8408,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:80ch">  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+<figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:80ch">  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -7978,12 +8444,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
               tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites
-    on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw,
-    objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites</i>
+    <i class="s7">on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw,</i>
+    <i class="s7">objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -7992,8 +8458,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>not-saved <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+<figure><figcaption>not-saved <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -8015,8 +8481,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Not saved. Your changes are still here.</i>
   <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i></pre></figure>
-<figure><figcaption>review-claude-only <span>main screen, cursor at row 15 col 17</span></figcaption><pre style="width:60ch">    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+<figure><figcaption>review-claude-only <span>main screen, cursor at row 15 col 17</span></figcaption><pre style="width:60ch">    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -8038,8 +8504,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 21 col 1</span></figcaption><pre style="width:60ch">    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+<figure><figcaption>end <span>main screen, cursor at row 21 col 1</span></figcaption><pre style="width:60ch">    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -8249,10 +8715,10 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -8273,10 +8739,10 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] yes
@@ -8345,12 +8811,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
               tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites
-    on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw,
-    objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites</i>
+    <i class="s7">on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw,</i>
+    <i class="s7">objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b>
@@ -8367,12 +8833,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
               tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites
-    on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw,
-    objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites</i>
+    <i class="s7">on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw,</i>
+    <i class="s7">objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] yes
@@ -9262,7 +9728,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>asks <span>main screen, cursor at row 7 col 22</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9286,7 +9752,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>deleted <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9310,7 +9776,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>trash <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9334,7 +9800,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 22 col 1</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9364,7 +9830,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens-on-the-trash <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9388,7 +9854,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>restored <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9412,7 +9878,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>sessions <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9436,7 +9902,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 23 col 1</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -10133,11 +10599,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the
-    same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the</i>
+    <i class="s7">same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b></pre></figure>
@@ -10146,11 +10612,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the
-    same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the</i>
+    <i class="s7">same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -10164,11 +10630,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:70ch">    Added     17 services and 6 hosts (the Development tools set)
     Allowed   49 hosts, HTTPS only. Was no control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach other sites on the
-    same server.
-  <i class="s7">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach other sites on the</i>
+    <i class="s7">same server.</i>
+  <i class="s7">! Anyone can upload to github-raw, objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -10199,17 +10665,17 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <figure><figcaption>review <span>main screen, cursor at row 12 col 17</span></figcaption><pre style="width:50ch">    Allowed   49 hosts, HTTPS only. Was no
               control.
 
-  <i class="s7">!</i> pypi, rust, ruby and apt-debian also reach
-    other sites on the same server.
-  <i class="s7">!</i> Anyone can upload to github-raw,
-    objects.githubusercontent.com,
-    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+  <i class="s7">! pypi, rust, ruby and apt-debian also reach</i>
+    <i class="s7">other sites on the same server.</i>
+  <i class="s7">! Anyone can upload to github-raw,</i>
+    <i class="s7">objects.githubusercontent.com,</i>
+    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] <b class="cur"> </b></pre></figure>
-<figure><figcaption>not-saved <span>main screen, cursor at row 12 col 34</span></figcaption><pre style="width:50ch">    release-assets.githubusercontent.com and
-    github-releases.githubusercontent.com.
+<figure><figcaption>not-saved <span>main screen, cursor at row 12 col 34</span></figcaption><pre style="width:50ch">    <i class="s7">release-assets.githubusercontent.com and</i>
+    <i class="s7">github-releases.githubusercontent.com.</i>
 
     <i class="s1">No box can read or change this file.</i>
     Save? [Y/n] n
@@ -10290,7 +10756,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">-name drops either. mode strict or mode off sets the mode.</i>
   <i class="s1">done saves. q leaves.</i>
   &gt; not a host
-    <i class="s10">✖</i> Letters, digits, dots and dashes only. No spaces.
+    <i class="s11">✖</i> Letters, digits, dots and dashes only. No spaces.
 
   Mode strict <i class="s1">(only the hosts ticked below)</i>
     [✔] github           git, gh and tarballs

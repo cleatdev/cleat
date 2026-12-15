@@ -1505,6 +1505,34 @@ even-more-dangerous"
   assert_output --partial "Unknown trust option"
 }
 
+# Round Q: the one question of a project config, off a terminal, under the
+# real binary's strict mode. Each verb that asks says what it would have
+# asked about in one warning, asks nothing and approves nothing.
+@test "smoke: each verb that asks about a project .cleat says off a terminal what it did not apply" {
+  local verb
+  mkdir -p "$TEST_TEMP/proj"
+  printf '[caps]\ndocker\n[setup]\necho hi\n' > "$TEST_TEMP/proj/.cleat"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  unset CLEAT_TRUST_PROJECT CLEAT_TRUST_SETUP
+  cd "$TEST_TEMP/proj"
+  for verb in start resume run claude shell login setup; do
+    # cleat claude, shell, login and setup need the box running.
+    case "$verb" in
+      claude|shell|login|setup) printf 'cleat-proj-%s\n' "$(printf '%s' "$(pwd -P)" | _md5 | head -c 8)" > "$DOCKER_MOCK_DIR/ps_output" ;;
+      *) printf '' > "$DOCKER_MOCK_DIR/ps_output" ;;
+    esac
+    run cleat_bin_timeout 20 "$verb" < /dev/null
+    refute_output --partial "unbound variable"
+    refute_output --partial "Apply it"
+    run printf '%s %s' "$verb" "$(sed $'s/\033\\[[0-9;]*m//g' <<< "$output" | grep -c 'Not applied from .cleat, no terminal to ask: docker, setup')"
+    assert_output "$verb 1"
+  done
+  run cleat_bin trust --list
+  assert_output --partial "No trusted projects"
+}
+
 @test "smoke: cleat start with --trust-project auto-approves project .cleat" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\nenv\n' > "$TEST_TEMP/proj/.cleat"

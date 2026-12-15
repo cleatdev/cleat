@@ -1102,18 +1102,26 @@ A project's `.cleat` lives in the repo. The box can write every file of the proj
 
 Cleat never applies a change to `.cleat` that you did not approve.
 
-On the first start of a project with a `.cleat` you see what it asks for:
+On the first start of a project with a `.cleat` you see what it asks for, in one question:
 
 ```
-  ▸ Project .cleat [caps] requests host access: docker, env (beyond the sandbox)
+
+  ▸ This project's .cleat asks for more than a plain box
+    Host access     docker (breaks isolation), git
+    Host variables  AWS_PROFILE
     Memory          8g
-    Fork excludes   node_modules
-    Trust this project's .cleat? (grants what it asks for above, approve once, undo with cleat untrust) [y/N]
+    Setup           runs once in the box as coder, full network access
+                    curl -sL https://example.com/install.sh | sudo bash
+                    npm ci
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] no
+  ▸ Not applied. The box starts without it.
+
 ```
 
-There is one row for each kind a yes approves (memory and CPU, fork excludes, host variables, each box's own section), so a yes approves nothing you did not see. When a box section grants a capability the bare `[caps]` does not hold, the first line names it too (`requests host access: env, its boxes also get docker`). Its `[setup]` commands get a question of their own. A yes makes that meaning the approved copy. Next launch, nothing to see.
+There is one row for each kind a yes approves (host access, host variables, memory and CPU, fork excludes, setup). Each box's own section stands under its name, so a yes approves nothing you did not see. The `[setup]` commands are shown in full, folded and never cut. When a box section grants a capability the bare `[caps]` does not hold, the headline names it too (`asks for more than a plain box, its boxes also get docker`). Enter is a no. A yes makes that meaning the approved copy (`▸ Applied. Undo with: cleat untrust`). Next launch, nothing to see.
 
-A change is judged by meaning, not bytes. A comment, blank lines, CRLF or a reorder inside a list asks nothing. A reorder of `[setup]` lines does, because order is what they mean. When the file changed since you approved it, the start says so and asks again. Enter keeps the approved copy and the change stays in the file, unapplied. After one no, no start asks again. One dim line says the change waits. `cleat trust` shows it and asks. When what a yes would approve does not fit the window (more than 15 `[setup]` lines, or a window too small) the start does not ask at all and names `cleat trust`, which shows all of it first.
+A change is judged by meaning, not bytes. A comment, blank lines, CRLF or a reorder inside a list asks nothing. A reorder of `[setup]` lines does, because order is what they mean. When the file changed since you approved it, the start shows only what changed (`Added` and `Removed` per list, `Memory  4g → 8g`, the whole new `[setup]`) and asks again. Enter keeps the approved copy and the change stays in the file, unapplied (`▸ Kept the approved .cleat. The changes stay in the file.`). A no is remembered: the same change is not asked about again at a start. One dim line says it waits and names `cleat trust`, which shows it and asks. A further change of the file asks again. A start asks only about what changes for the box it starts: a change of another box's own section waits for that box or for `cleat trust`. When what a yes would approve does not fit the window (more than 15 `[setup]` lines, or a window too small) the start does not ask at all and names `cleat trust`, which shows all of it first.
 
 The file is never rewritten to match the copy by itself, since Cleat cannot tell whether the box, your own editor or a teammate's commit changed it. `cleat trust --revert` writes the approved version back when you ask for it.
 
@@ -1128,7 +1136,7 @@ What the approval does not cover:
 
 #### Scripting & CI
 
-Off a terminal nothing is asked: the approved copy runs and one amber line names what was not applied (`Not applied from .cleat, nobody is here to approve it: host access`). A person means stdin and stdout both at a terminal, so `yes | cleat` approves nothing. To approve explicitly:
+Off a terminal nothing is asked: the approved copy runs and one amber line names what this start would have asked about (`Not applied from .cleat, no terminal to ask: docker, setup`), with a dim line under it (`Review it at a terminal: cleat trust`). A person means stdin and stdout both at a terminal, so `yes | cleat` approves nothing. To approve explicitly:
 
 ```bash
 cleat --trust-project                 # capabilities, resources, fork excludes, host variables
@@ -1138,7 +1146,7 @@ CLEAT_TRUST_SETUP=1 cleat             # env var (same effect)
 cleat trust --yes                     # all of it, once
 ```
 
-Each switch approves its own class and nothing of the other.
+Each switch approves its own class and nothing of the other. While `CLEAT_TRUST_PROJECT=1` or `--trust-project` is set and the project has a `.cleat`, the launch summary says so in an amber row at every launch: `Config:     .cleat approved by CLEAT_TRUST_PROJECT=1`.
 
 #### Subcommands
 
@@ -1197,12 +1205,12 @@ script file) and `rust` (two script files). A script must live inside the
 project, must not be a symlink and must be at most 1 MiB. One that breaks any of
 these is refused and setup is skipped for that run.
 
-Setup trust is separate from capability trust. `CLEAT_TRUST_SETUP=1` (or
-`--trust-setup`) approves it non-interactively, `cleat trust` approves both
-caps and setup together and editing `[setup]` re-prompts without ever
-recreating the container. Trust is per (project, box): `cleat trust <box>`
-approves what that box resolves to, a `[box.<name>.setup]` section when it
-declares one, otherwise the bare `[setup]`.
+Setup is part of the one question a start asks about `.cleat`, but its
+switch is its own: `CLEAT_TRUST_SETUP=1` (or `--trust-setup`) approves it
+non-interactively, `cleat trust` approves caps and setup together and editing
+`[setup]` asks again without ever recreating the container. A box runs the
+`[box.<name>.setup]` section when it declares one, otherwise the bare
+`[setup]`.
 
 A failed command prints its exit code and the box still opens. Fix `.cleat`
 or the box, then retry with `cleat setup`.

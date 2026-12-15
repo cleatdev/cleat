@@ -1,0 +1,52 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    cleat-trust
+about    cleat trust after that no: the same question in full, asked past the remembered no, then y and the receipt that names cleat untrust.
+command  cleat trust
+window   30x80 (rows x columns)
+setup    the .cleat of the first start with a no remembered for it, the release news seen
+steps    at:Apply it? [y/N] snap:asks key:y<ENTER> exit
+ended    exit 0, terminal sane
+
+=== asks: main screen, cursor at row 10 col 21
+  1|
+  2|  ▸ This project's .cleat asks for more than a plain box
+  3|    Host access     docker (breaks isolation), git
+  4|    Host variables  AWS_PROFILE
+  5|    Memory          8g
+  6|    Setup           runs once in the box as coder, full network access
+  7|                    curl -sL https://example.com/install.sh | sudo bash
+  8|                    npm ci
+  9|    Nothing of it applies until you say yes.
+ 10|    Apply it? [y/N]
+--- colour
+  2 3-3 fg=blue: ▸
+  3 5-15 dim: Host access
+  3 21-45 fg=214: docker (breaks isolation)
+  4 5-18 dim: Host variables
+  5 5-10 dim: Memory
+  6 5-9 dim: Setup
+  7 21-71 bold: curl -sL https://example.com/install.sh | sudo bash
+  8 21-26 bold: npm ci
+
+=== end: main screen, cursor at row 13 col 1
+  1|
+  2|  ▸ This project's .cleat asks for more than a plain box
+  3|    Host access     docker (breaks isolation), git
+  4|    Host variables  AWS_PROFILE
+  5|    Memory          8g
+  6|    Setup           runs once in the box as coder, full network access
+  7|                    curl -sL https://example.com/install.sh | sudo bash
+  8|                    npm ci
+  9|    Nothing of it applies until you say yes.
+ 10|    Apply it? [y/N] y
+ 11|  ▸ Applied. Undo with: cleat untrust
+--- colour
+  2 3-3 fg=blue: ▸
+  3 5-15 dim: Host access
+  3 21-45 fg=214: docker (breaks isolation)
+  4 5-18 dim: Host variables
+  5 5-10 dim: Memory
+  6 5-9 dim: Setup
+  7 21-71 bold: curl -sL https://example.com/install.sh | sudo bash
+  8 21-26 bold: npm ci
+ 11 3-3 fg=blue: ▸

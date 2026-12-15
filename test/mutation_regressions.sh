@@ -2131,11 +2131,11 @@ try "vnext_resources_reader_no_trailing_newline" "resources. reader keeps a fina
 # input would auto-trust: the "empty answer defaults to DENY" test then sees
 # success instead of failure and fails. Scoped to _trust_prompt only.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_p()/,/^}$/{
-  s@^  _ui_ask n "Trust this project's .cleat? .*$@& || true@
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_ask n "[$]q"$@& || true@
 }
 SED
-try "vnext_trust_prompt_default_deny" "question P: approves on an explicit yes, denies on no, Enter and the end of input" "$CLI" "$TRUST_BATS"
+try "vnext_trust_prompt_default_deny" "question: approves on an explicit yes, denies on no, Enter and the end of input" "$CLI" "$TRUST_BATS"
 
 # OOM guidance fires on exit 137 (SIGKILL, the kernel OOM-killer's signature).
 # Break the 137 arm: the "infers OOM from exit 137" test sees no guidance.
@@ -4464,11 +4464,11 @@ try "vnext_setup_exec_no_errexit" "executes the payload as coder" "$CLI" "$PROVI
 # yes. Empty, EOF and no all decline. Let every answer through as a yes: the
 # empty-answer/decline assertions must fail.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_s()/,/^}$/{
-  s/^  _ui_ask n "Run this project's setup commands? .*$/& || true/
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_ask n "[$]q"$@& || true@
 }
 SED
-try "vnext_setup_prompt_default_deny" "a person's no .or Enter. warns 'not approved'" "$CLI" "$PROVISION_BATS"
+try "vnext_setup_prompt_default_deny" "a person's no .or Enter. says not applied" "$CLI" "$PROVISION_BATS"
 
 # TRUST ROW SHAPE: a 3-arg _trust_record call (caps-only approval) must keep
 # the legacy 3-column row byte-identical, never growing a 4th column.
@@ -5570,8 +5570,8 @@ try "pbs_picker_loads_scoped" "picker loads a box.s OWN declared resources" "$CL
 # TRUST SUBJECT: with one file per project the box name is the only thing
 # separating two consent decisions, so a bare "Project .cleat" is ambiguous.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_rows_p()/,/^}$/{
-  s@^      if \[\[ -n "\$b" && \$has -eq 0 \]\]; then _cfg_row_note "Box \$b"; has=1; fi$@      :@
+/^_cfg_frame_row()/,/^}$/{
+  s@^    _cfg_row_note "Box [$]_CFG_FRAME_GROUP"$@    :@
 }
 SED
 try "pbs_trust_names_section" "the question names each box above the rows of its own section" "$CLI" "$PBS_BATS"
@@ -13076,15 +13076,15 @@ try "v154_fd_check_lstat" "the descriptor check lists the path without following
 # names of a fresh read after the question instead.
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^            0) _cfg_approve "[$]project" P "[$]envb" "[$]names" && dp=0 ;;$@            0) _project_env_view "$envf" "$box"; names="$(printf '%s\\n' "$_PENV_BARE" | _canonical_caps)"; _cfg_approve "$project" P "$envb" "$names" \&\& dp=0 ;;@
+  s@^            if _cfg_approve "[$]project" PS "[$]envb" "[$]names"; then$@            if _project_env_view "$envf" "$box"; names="$(printf '%s\\n' "$_PENV_BARE" | _canonical_caps)"; _cfg_approve "$project" PS "$envb" "$names"; then@
 }
 SED
 try "v154_env_apply_same_read" "host variables apply from the same read the trust prompt showed"
 
 # The prompt shows the caps alone while the hash still covers the names.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_rows_p()/,/^}$/{
-  s@^  if \[\[ -n "\$3" && -n "\$4" \]\]; then$@  if false; then@
+/^_cfg_frame_rows()/,/^}$/{
+  s@^          \[\[ -n "[$]names" \]\] && _cfg_frame_row "Host variables"@          false \&\& _cfg_frame_row "Host variables"@
 }
 SED
 try "v154_env_names_in_prompt" "env-file host variables appear in the question of class P" "$CLI" "$TRUST_BATS"
@@ -16891,7 +16891,7 @@ try "vnext_egress_fragment_restart_refresh" "told the policy its new gateway enf
 
 # The setup prompt names the network the policy gives.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_s()/,/^}$/{
+/^_cfg_setup_net()/,/^}$/{
   s|\*) net="network limited to this box's egress policy" ;;|*) : ;;|
 }
 SED
@@ -17784,7 +17784,7 @@ SED
 try "vnext_egress_origin_c_locale" "the origin reader survives a byte a UTF-8 tr would refuse" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_s()/,/^}$/{
+/^_cfg_setup_net()/,/^}$/{
   s@ && _egress_setup_will_cage "\$pcn" "\${res%%\$'\\n'\*}"@@
 }
 SED
@@ -26745,18 +26745,18 @@ SED
 try "vnext_ask_default_install_group" "Enter alone installs nothing and adds nobody to a group" "$CLI" "$AUTOSTART_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_p()/,/^}$/{
-  s@_ui_ask n "Trust this project@_ui_ask y "Trust this project@
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_ask n "[$]q"$@  _ui_ask y "$q"@
 }
 SED
-try "vnext_ask_default_trust" "question P: approves on an explicit yes, denies on no, Enter and the end of input" "$CLI" "$TRUST_BATS"
+try "vnext_ask_default_trust" "question: approves on an explicit yes, denies on no, Enter and the end of input" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_s()/,/^}$/{
-  s@_ui_ask n "Run this project@_ui_ask y "Run this project@
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_ask n "[$]q"$@  _ui_ask y "$q"@
 }
 SED
-try "vnext_ask_default_setup" "a person's no .or Enter. warns 'not approved'" "$CLI" "$PROVISION_BATS"
+try "vnext_ask_default_setup" "a person's no .or Enter. says not applied" "$CLI" "$PROVISION_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_resolve_config_drift()/,/^}$/{
@@ -27375,22 +27375,22 @@ SED
 try "vnext_install_engine_line_folded" "the lines above its question and its typed line are folded" "$CLI" "$AUTOSTART_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_p()/,/^}$/{
-  s@^  _ui_refold "\$(info "\$head")"$@  _UI_T="$(info "$head")"@
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_refold "[$](info "[$]head")"$@  _UI_T="$(info "$head")"@
 }
 SED
-try "vnext_trust_headline_folded" "question P: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
+try "vnext_trust_headline_folded" "question: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_cfg_row()/,/^}$/{
   s@^  _ui_refold "\$(echo -e "    \${DIM}\${pad}\${RESET}\$2")"$@  _UI_T="$(echo -e "    ${DIM}${pad}${RESET}$2")"@
 }
 SED
-try "vnext_trust_changed_headline_folded" "question P: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
+try "vnext_trust_changed_headline_folded" "question: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_s()/,/^}$/{
-  s@^  _ui_refold "\$(info "\$head")"$@  _UI_T="$(info "$head")"@
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^  room=[$](( cols - 21 ))$@  room=9999@
 }
 SED
 try "vnext_trust_vars_caps_line_folded" "setup_trust_prompt: the headline and the payload are folded for a person at a window of 80 columns" "$CLI" "$PROVISION_BATS"
@@ -27400,7 +27400,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  local pad _UI_SAY_HANG=20$@  local pad _UI_SAY_HANG=@
 }
 SED
-try "vnext_trust_vars_line_folded" "question P: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
+try "vnext_trust_vars_line_folded" "question: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_resolve_config_drift()/,/^}$/{
@@ -31799,31 +31799,22 @@ try "c_store_mounted" "no -v source of a box, under any capability or in a fork,
 # The drain before each question taken out (J5). Since P3 of round Q every
 # question drains in the kit as well, so each mutant takes that out too.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_p()/,/^}$/{
-  /^  _ui_drain$/d
-}
 /^_ui_ask()/,/^}$/{
   /^  _ui_drain$/d
 }
 SED
-try "c_drain_p" "question P: a key typed before it is drained first" "$CLI" "$TRUST_BATS"
+try "c_drain_p" "question: a key typed before it is drained first" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_s()/,/^}$/{
-  /^  _ui_drain$/d
-}
 /^_ui_ask()/,/^}$/{
   /^  _ui_drain$/d
 }
 SED
-try "c_drain_s" "question S: a key typed before it is drained first" "$CLI" "$TRUST_BATS"
+try "c_drain_s" "question: with setup, a key typed before it is drained first" "$CLI" "$TRUST_BATS"
 
 # The same two drains taken out, read by a key typed ahead of a launch in a
 # real terminal (the tests above stub the drain and stay green if it moves).
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_p()/,/^}$/{
-  /^  _ui_drain$/d
-}
 /^_ui_ask()/,/^}$/{
   /^  _ui_drain$/d
 }
@@ -31831,9 +31822,6 @@ SED
 try "c_drain_p_pty" "question P: a y typed ahead of a launch in a real terminal is drained" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_s()/,/^}$/{
-  /^  _ui_drain$/d
-}
 /^_ui_ask()/,/^}$/{
   /^  _ui_drain$/d
 }
@@ -31851,9 +31839,6 @@ SED
 try "c_drain_revert" "revert: at a terminal it drains, asks default no" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_approve()/,/^}$/{
-  /^    _ui_drain$/d
-}
 /^_ui_ask()/,/^}$/{
   /^  _ui_drain$/d
 }
@@ -31864,10 +31849,10 @@ try "c_drain_trust_pty" "a y typed ahead in a real terminal is drained" "$CLI" "
 # After a no the launch asks again (J f).
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^    elif _cfg_store_ok "\$project" && \[\[ -f "\$_CFG_D/declined" && "\$_CFG_ASK_DECLINED" != 1 \]\]; then$@    elif false; then@
+  s@^    elif \[\[ "[$]_CFG_ASK_DECLINED" != 1 \]\] && _cfg_declined_is "[$]project" "[$]fp"; then$@    elif false; then@
 }
 SED
-try "c_declined_ignored" "after one no at a launch no launch asks again until cleat trust" "$CLI" "$TRUST_BATS"
+try "c_declined_ignored" "question: a no is remembered for that proposal" "$CLI" "$TRUST_BATS"
 
 # A pipe of yes approves: the person is stdout alone again.
 cat > "$SED_TMP" << 'SED'
@@ -31894,9 +31879,7 @@ SED
 try "c_fit_p" "what does not fit the window is not asked, cleat trust is named" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_s()/,/^}$/{
-  s@^  if \[\[ \$_CFG_PL_N -gt 15 \]\]; then$@  if [[ $_CFG_PL_N -gt 999 ]]; then@
-}
+s/^_CFG_FRAME_LIMIT=15$/_CFG_FRAME_LIMIT=999/
 SED
 try "c_fit_s_15" "a payload over 15 lines is not asked about at a launch" "$CLI" "$PROVISION_BATS"
 
@@ -31935,15 +31918,15 @@ try "c_migrate_box_takes_bare" "upgrade: a named box's row carries its own secti
 # F3 of the check of round C: the headline from the bare section alone says
 # no host access over a box section that grants docker.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_p()/,/^}$/{
-  s@^  blist="[$](_cfg_box_caps_list "[$]1")"$@  blist=""@
+/^_cfg_ask()/,/^}$/{
+  s@^  xlist="[$](_cfg_box_caps_list "[$]4" "[$]bare")"$@  xlist=""@
 }
 SED
-try "c_headline_bare_only_ask" "question P: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
+try "c_headline_bare_only_ask" "question: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_approve()/,/^}$/{
-  s@^    blist="[$](_cfg_box_caps_list "[$]pf")"$@    blist=""@
+/^_cfg_ask()/,/^}$/{
+  s@^  xlist="[$](_cfg_box_caps_list "[$]4" "[$]bare")"$@  xlist=""@
 }
 SED
 try "c_headline_bare_only_trust" "cmd_trust: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
@@ -32024,7 +32007,7 @@ try "c_store_modes" "the store's folders are 0700 and its files 0600" "$CLI" "$T
 # own question too, as it must be (the explicit verb asks).
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@ && "\$_CFG_ASK_DECLINED" != 1 \]\]; then$@ ]]; then@
+  s@ \[\[ "[$]_CFG_ASK_DECLINED" != 1 \]\] && _cfg_declined_is@ _cfg_declined_is@
 }
 SED
 try "c_setup_verb_asks" "cmd_setup: the explicit verb asks even after a no at a launch" "$CLI" "$PROVISION_BATS"
@@ -32073,15 +32056,15 @@ try "c_y2_empty_box_section" "upgrade: a box " "$CLI" "$TRUST_BATS"
 # Y4 of the lead's rulings on round C: what a box section grants beyond the
 # bare list is named in the headline of the question and of cleat trust.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_p()/,/^}$/{
-  s@^    if \[\[ -n "[$]xlist" \]\]; then xlist=", its boxes also get [$]{xlist}"; fi$@    xlist=""@
+/^_cfg_ask()/,/^}$/{
+  s@^  if \[\[ -n "[$]xlist" \]\]; then head+=", its boxes also get [$]{xlist}"; fi$@  :@
 }
 SED
-try "c_y4_headline_extra_ask" "question P: a box section that grants more than the bare list" "$CLI" "$TRUST_BATS"
+try "c_y4_headline_extra_ask" "question: a box section that grants more than the bare list" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_approve()/,/^}$/{
-  s@^      if \[\[ -n "[$]xlist" \]\]; then xlist=", its boxes also get [$]{xlist}"; fi$@      xlist=""@
+/^_cfg_ask()/,/^}$/{
+  s@^  if \[\[ -n "[$]xlist" \]\]; then head+=", its boxes also get [$]{xlist}"; fi$@  :@
 }
 SED
 try "c_y4_headline_extra_trust" "cmd_trust: a box section that grants more than the bare list" "$CLI" "$TRUST_BATS"
@@ -32594,18 +32577,12 @@ SED
 try "h2_drift_sets_the_flag" "box image: a declined drift question holds it back" "$CLI" "$IMAGE_REBUILD_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_p()/,/^}$/{
+/^_cfg_ask()/,/^}$/{
   /^  _LAUNCH_ASKED=1$/d
 }
 SED
-try "h2_approval_p_sets_the_flag" "box image: the approval questions of the project config set the flag" "$CLI" "$IMAGE_REBUILD_BATS"
+try "h2_approval_p_sets_the_flag" "box image: the approval question of the project config sets the flag" "$CLI" "$IMAGE_REBUILD_BATS"
 
-cat > "$SED_TMP" << 'SED'
-/^_cfg_ask_s()/,/^}$/{
-  /^  _LAUNCH_ASKED=1$/d
-}
-SED
-try "h2_approval_s_sets_the_flag" "box image: the approval questions of the project config set the flag" "$CLI" "$IMAGE_REBUILD_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_box_image_branch()/,/^}$/{
@@ -33452,10 +33429,9 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "l11_plural_helper" "plural: a count a user reads agrees with its noun for 0, 1 and 2" "$CLI" "$REPO_ROOT/test/unit/helpers.bats"
-try "l11_plural_setup_prompt" "setup_trust_prompt: the declared command count appears in the prompt, its noun agreeing with it" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
 try "l11_plural_setup_run" "maybe_run_setup: a successful run writes the marker and prints" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
 try "l11_plural_setup_approved" "cmd_trust: a setup-only file is approved and prints no caps line" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
-try "l11_plural_trust_terminal" "cmd_trust: at a terminal the count of the setup commands agrees with its noun" "$CLI" "$REPO_ROOT/test/unit/trust.bats"
+try "l11_plural_trust_terminal" "question: the count of the payload lines a launch does not show agrees with its noun" "$CLI" "$REPO_ROOT/test/unit/trust.bats"
 try "l11_plural_pruned" "clean: reports how many orphaned dirs were pruned" "$CLI" "$REPO_ROOT/test/unit/run_dir.bats"
 
 # The noun of many is used past one: a mutant that takes the noun of one.
@@ -33936,6 +33912,63 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "q_p4_warn_amber_to_end" "egress warnings: a warning is amber from its mark to its end" "$CLI" "$EGRESS_UI_BATS"
+
+
+# ── Round Q: the one question (B-19 to B-28) ─────────────────────────────────
+# Y13: a launch compares what the copy gives the box being started with what
+# the proposal would give it. The mutant compares the whole file, so the
+# default box is asked and warned about another box's section.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    if \[\[ -n "[$]full" \]\]; then$@    if false; then@
+}
+SED
+try "q_y13_whole_file" "upgrade: a start of a box is told only what changes for that box" "$CLI" "$TRUST_BATS"
+try "q_y13_whole_file_named" "question: a change of a named box's section asks only at that box's start" "$CLI" "$TRUST_BATS"
+
+# What is shown is what is applied: the frame is drawn from the one snapshot.
+# The mutant draws it from the file in the project, read again.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^        _cfg_canon "[$]_CFG_SNAP" "[$]_CFG_SNAP" > "[$]pf" 2>/dev/null || true$@        _cfg_canon "$project/.cleat" "$project/.cleat" > "$pf" 2>/dev/null || true@
+}
+SED
+try "q_frame_from_snapshot" "question: the frame and the copy take the one snapshot" "$CLI" "$TRUST_BATS"
+
+# B-21: the memo holds the fingerprint of the proposal declined. The mutant
+# remembers any no for any proposal, so a changed file is not asked again.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_declined_is()/,/^}$/{
+  s@^  \[\[ "[$]m" == "[$]2" \]\]$@  true@
+}
+SED
+try "q_memo_any_proposal" "question: a no is remembered for that proposal, a change of the file asks again" "$CLI" "$TRUST_BATS"
+
+# B-21: a yes of cleat trust clears the memo. The mutant keeps it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_stage()/,/^}$/{
+  s@^    if \[\[ "[$]{2:-0}" == 1 && -f "[$]_CFG_D/declined" && ! -L "[$]_CFG_D/declined" \]\]; then@    if [[ -f "$_CFG_D/declined" ]]; then@
+}
+SED
+try "q_trust_yes_clears_memo" "question: a no is remembered for that proposal, a change of the file asks again" "$CLI" "$TRUST_BATS"
+
+
+# B-28: the summary names the project switch at every launch while it is set.
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  s@^    echo -e "  [$]{DIM}Config:[$]{RESET}     [$]{AMBER}.cleat approved by CLEAT_TRUST_PROJECT=1[$]{RESET}"$@    :@
+}
+SED
+try "q_b28_config_row" "_print_summary_block: the project switch is named in an amber row under Caps" "$CLI" "$CAPABILITIES_BATS"
+
+# B-24: off a terminal one warning names what this start would have asked
+# about. The mutant says it for the whole file, never naming the kinds.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^      w="[$](_cfg_box_kinds "[$]vp" "[$]vc" "[$]ev" "[$]bs")"$@      w=""@
+}
+SED
+try "q_b24_off_terminal_kinds" "smoke: each verb that asks about a project .cleat says off a terminal what it did not apply" "$CLI" "$SMOKE_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

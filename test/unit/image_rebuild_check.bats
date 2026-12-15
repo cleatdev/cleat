@@ -1021,22 +1021,22 @@ status_rows_over() {                     # <n>
 
 # The flag every start-time question sets where it asks (P16 of the rulings
 # of the image design). Round Q's question sets it too.
-@test "box image: the approval questions of the project config set the flag of a launch's questions" {
-  _cfg_rows_p() { _CFG_ROWS=""; }
+@test "box image: the approval question of the project config sets the flag of a launch's questions" {
+  _cfg_frame_rows() { _CFG_ROWS=""; _CFG_FRAME_MORE=0; }
   _cfg_box_caps_list() { :; }
   _cfg_sec() { echo "git"; }
   _cfg_fits() { return 0; }
   _ui_drain() { :; }
   _LAUNCH_ASKED=0
-  _cfg_ask_p "$TEST_TEMP/p" "$TEST_TEMP/c" 0 "" "" "" <<< "n" > /dev/null || true
+  _cfg_ask "$TEST_TEMP/p" launch first "$TEST_TEMP/c" /dev/null/x "" "" "" <<< "n" > /dev/null || true
   run printf '%s' "$_LAUNCH_ASKED"
   assert_output "1"
-  _cfg_rows_s() { _CFG_ROWS=""; _CFG_PL_N=1; }
-  _egress_fragment_resolution() { return 1; }
+  # Not asked (what it would approve does not fit): the flag stays down.
+  _cfg_fits() { return 1; }
   _LAUNCH_ASKED=0
-  _cfg_ask_s "$TEST_TEMP/p" 1 1 <<< "n" > /dev/null || true
+  _cfg_ask "$TEST_TEMP/p" launch first "$TEST_TEMP/c" /dev/null/x "" "" "" <<< "n" > /dev/null || true
   run printf '%s' "$_LAUNCH_ASKED"
-  assert_output "1"
+  assert_output "0"
 }
 
 @test "box image: the egress line of the one inspect is still read with the spec line after it" {

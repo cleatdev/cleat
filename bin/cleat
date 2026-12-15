@@ -8373,7 +8373,7 @@ _cfg_stage() {                           # <project> [keep declined]
     for f in config raw setup env; do
       if [[ -f "$_CFG_D/$f" && ! -L "$_CFG_D/$f" ]]; then cp -p "$_CFG_D/$f" "$st/$f" 2>/dev/null || true; fi
     done
-    if [[ "${2:-0}" == 1 && -f "$_CFG_D/declined" ]]; then ( umask 077 && : > "$st/declined" ) 2>/dev/null || true; fi
+    if [[ "${2:-0}" == 1 && -f "$_CFG_D/declined" && ! -L "$_CFG_D/declined" ]]; then cp -p "$_CFG_D/declined" "$st/declined" 2>/dev/null || true; fi
   fi
   printf '%s' "$st"
 }
@@ -8785,11 +8785,13 @@ _cfg_approve() {                         # <project> <P|S|PS> [<env file name> <
   _cfg_commit "$1" "$st"
 }
 
-# Remember a no at a launch for <project>.
-_cfg_decline() {                         # <project>
+# Remember a no for <project>: the fingerprint <fp> of the proposal declined
+# (B-21), under the store's lock. That proposal is not asked about again at a
+# launch. Another one is.
+_cfg_decline() {                         # <project> <fp>
   local st
   st="$(_cfg_stage "$1")" || return 0
-  ( umask 077 && : > "$st/declined" ) 2>/dev/null || true
+  ( umask 077 && printf '%s\n' "${2:-}" > "$st/declined" ) 2>/dev/null || true
   _cfg_commit "$1" "$st" || true
 }
 
@@ -9061,188 +9063,369 @@ _cfg_box_caps_list() {                   # <file> [<except>]
   printf '%s' "$list"
 }
 
-# The rows of the question about class P (J7 of the lead's rulings): a row
-# for each kind a yes approves, so a yes approves nothing it did not show.
-# <prop> and <copy> are canonical files. The project's own capabilities are in
-# the headline. Resources, fork excludes and the host variables of
-# <env names> follow, then each box under its name. Where the copy holds a
-# kind the proposal drops, the row says what replaces it.
-_cfg_rows_p() {                          # <prop> <copy> <env file name> <env names> <approved names>
-  local prop="$1" copy="$2" b k v w c boxes sec has pv cv key label
+# ── The one question of a project config (round Q of v1.7.0) ─────────────────
+# The maintainer's decisions 8 and 11 (B-19 to B-25, B-27). One question for
+# everything a project's .cleat asks, asked only of a person (stdin and stdout
+# terminals) by the session verbs, cleat setup's run mode and cleat trust. Its
+# frame: a blank line, the headline, the rows at four spaces (a dim label in
+# a column of 16, the value from column 20), the consequence row, the
+# question with no aside, one receipt line, a blank line. Every value of the
+# file is made safe before it is printed.
+
+# Payload lines a launch shows at most (W3). More: the launch does not ask,
+# cleat trust shows them all and then asks (J3).
+_CFG_FRAME_LIMIT=15
+_CFG_FRAME_PL=0
+_CFG_FRAME_MORE=0
+_CFG_FRAME_GROUP=""
+_CFG_FRAME_NOTED=0
+_CFG_FRAME_COLS=""
+
+# A list of capability names, one per line, in the words of the frame: docker
+# amber with the words of the summary, the rest as they are.
+_cfg_cap_words() {                       # <names>
+  local c out=""
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    if [[ "$c" == docker ]]; then
+      out="${out:+$out, }${AMBER}docker (breaks isolation)${RESET}"
+    else
+      out="${out:+$out, }$(_sanitize_repo_str "$c")"
+    fi
+  done <<< "$1"
+  printf '%s' "$out"
+}
+
+# The network a setup command gets in the box being started: the policy's
+# where the box will really be caged (made with its label, or not made yet on
+# a validated engine that no capability interlock refuses), else full.
+_cfg_setup_net() {                       # <project>
+  local net="full network access" res pcn
+  pcn="$(container_name_for "$1" "${_BOX:-main}")"
+  if res="$(_egress_fragment_resolution "$pcn")" && _egress_setup_will_cage "$pcn" "${res%%$'\n'*}"; then
+    case "${res%%$'\n'*}" in
+      open) net="any TLS host, through the egress proxy" ;;
+      *) net="network limited to this box's egress policy" ;;
+    esac
+  fi
+  printf '%s' "$net"
+}
+
+# A row of the frame, under the dim line of its box the first time its box
+# shows a row. Box sections are grouped under "Box <name>".
+_cfg_frame_row() {                       # <label> <value>
+  if [[ -n "$_CFG_FRAME_GROUP" && "$_CFG_FRAME_NOTED" == 0 ]]; then
+    _cfg_row_note "Box $_CFG_FRAME_GROUP"
+    _CFG_FRAME_NOTED=1
+  fi
+  _cfg_row "$1" "$2"
+}
+
+# The payload lines of setup section <sec> of the snapshot, bold and folded
+# under their first character, never cut. A launch shows at most
+# _CFG_FRAME_LIMIT of them in all and counts the rest (<limit> 0: no bound).
+_cfg_frame_payload() {                   # <sec> <raw lines> <limit>
+  local i=0 pl="" line found=0 _UI_SAY_HANG=20
+  while [[ $i -lt ${#_CFG_PL_SEC[@]} ]]; do
+    if [[ "${_CFG_PL_SEC[$i]}" == "$1" ]]; then pl="${_CFG_PL[$i]}"; found=1; break; fi
+    i=$((i + 1))
+  done
+  # A payload that cannot be built (a bad script line) approves nothing: its
+  # lines are shown as the file writes them.
+  [[ $found -eq 1 ]] || pl="$2"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    if [[ "$3" -gt 0 && $_CFG_FRAME_PL -ge "$3" ]]; then
+      _CFG_FRAME_MORE=$((_CFG_FRAME_MORE + 1))
+      continue
+    fi
+    _CFG_FRAME_PL=$((_CFG_FRAME_PL + 1))
+    _cfg_cmd_rows "$line"
+  done <<< "$pl"
+}
+
+# One setup command into _CFG_ROWS, bold from column 20 (B-23). For a person
+# at a window that told its size a command wider than the room is folded
+# under its first character: at its last space that fits, else inside a word
+# where none does (a long address), so no row reaches the last column and
+# nothing is cut. The rows put together are the command. Elsewhere it is one
+# row, as a script reads it. The window is measured once by _cfg_frame_rows
+# into _CFG_FRAME_COLS: a measure taken here would read the size from the
+# here-string the caller's loop reads.
+_cfg_cmd_rows() {                        # <command>
+  local t cols="${_CFG_FRAME_COLS:-0}" room rest chunk pre row
+  t="$(_sanitize_repo_str "$1")"
+  t="${t//\\\\/\\}"
+  case "$cols" in ""|*[!0123456789]*) cols=0 ;; esac
+  room=$(( cols - 21 ))
+  rest="$t"
+  if [[ $cols -gt 0 && $room -lt 1 ]]; then room=1; fi
+  while [[ $cols -gt 0 && ${#rest} -gt $room ]]; do
+    chunk="${rest:0:$room}"
+    pre="${chunk% *}"
+    if [[ "$pre" != "$chunk" && -n "${pre// /}" ]]; then
+      row="$pre"
+      rest="${rest:$(( ${#pre} + 1 ))}"
+    else
+      row="$chunk"
+      rest="${rest:$room}"
+    fi
+    _CFG_ROWS+="$(echo -e "                    ${BOLD}${row//\\/\\\\}${RESET}")"$'\n'
+  done
+  _CFG_ROWS+="$(echo -e "                    ${BOLD}${rest//\\/\\\\}${RESET}")"$'\n'
+}
+
+# The rows of the frame into _CFG_ROWS (B-22, B-23, B-25). <prop> and <copy>
+# are canonical files, <how> first or changed. First: what the proposal
+# grants. Changed: what differs from the copy, Added and Removed per list,
+# <old> → <new> per resource, the whole new [setup] when its lines changed,
+# Setup script <path> changed when only a script's bytes did. The bare
+# sections first, then each box under its name, the default box first. The
+# payloads of the snapshot are in _CFG_PL_SEC and _CFG_PL (_cfg_payloads).
+_cfg_frame_rows() {                      # <project> <prop> <copy> <first|changed> <env file name> <names> <approved names> <limit>
+  local project="$1" prop="$2" copy="$3" how="$4" envb="$5" names="$6" okn="$7" limit="${8:-0}"
+  local boxes b k sec v w a r key pv cv dflt label net l h sz=""
   _CFG_ROWS=""
-  boxes="$( { _cfg_boxes_of "$prop"; printf '\n'; _cfg_boxes_of "$copy"; } | awk 'NF' | LC_ALL=C sort -u)"
+  _CFG_FRAME_PL=0
+  _CFG_FRAME_MORE=0
+  if _is_tty; then sz="$(_term_size measured)"; fi
+  _CFG_FRAME_COLS="${sz#* }"
+  net="$(_cfg_setup_net "$project")"
+  boxes="$( { _cfg_boxes_of "$prop"; printf '\n'; if [[ "$how" == changed ]]; then _cfg_boxes_of "$copy"; fi; } | awk 'NF' | LC_ALL=C sort -u)"
+  case $'\n'"$boxes"$'\n' in
+    *$'\n'main$'\n'*) boxes="main"$'\n'"$(printf '%s\n' "$boxes" | awk '$0 != "main"')" ;;
+  esac
   for b in "" $boxes; do
-    has=0
-    for k in caps resources fork; do
+    _CFG_FRAME_GROUP="$b"
+    _CFG_FRAME_NOTED=0
+    for k in caps env resources fork setup; do
+      if [[ "$k" == env ]]; then
+        # The host variables of the env file of the box being started, in
+        # the bare group.
+        [[ -z "$b" && -n "$envb" ]] || continue
+        if [[ "$how" == first ]]; then
+          [[ -n "$names" ]] && _cfg_frame_row "Host variables" "$(_cfg_list "$(printf '%s\n' "$names" | tr ',' '\n')")"
+        elif [[ "$names" != "$okn" ]]; then
+          if [[ -n "$names" ]]; then
+            _cfg_frame_row "Host variables" "$(_cfg_list "$(printf '%s\n' "$names" | tr ',' '\n')")"
+          else
+            _cfg_frame_row "Host variables" "none"
+          fi
+        fi
+        continue
+      fi
       if [[ -n "$b" ]]; then sec="box.$b.$k"; else sec="$k"; fi
-      if [[ -z "$b" && "$k" == caps ]]; then continue; fi
       v="$(_cfg_sec "$prop" "$sec")" || v="__none__"
-      w="$(_cfg_sec "$copy" "$sec")" || w="__none__"
-      if [[ "$v" == __none__ && "$w" == __none__ ]]; then continue; fi
-      if [[ -n "$b" && $has -eq 0 ]]; then _cfg_row_note "Box $b"; has=1; fi
+      w="__none__"
+      if [[ "$how" == changed ]]; then w="$(_cfg_sec "$copy" "$sec")" || w="__none__"; fi
       case "$k" in
         caps)
-          if [[ "$v" == __none__ ]]; then
-            _cfg_row "Host access" "what the project grants"
-          elif [[ -z "$v" ]]; then
-            _cfg_row "Host access" "none"
+          [[ "$v" != "$w" ]] || continue
+          if [[ "$how" == first ]]; then
+            if [[ -z "$v" ]]; then _cfg_frame_row "Host access" "none"; else _cfg_frame_row "Host access" "$(_cfg_cap_words "$v")"; fi
+          elif [[ "$v" == __none__ && -n "$b" ]]; then
+            _cfg_frame_row "Host access" "what the project grants"
+          elif [[ "$w" == __none__ && -n "$b" ]]; then
+            if [[ -z "$v" ]]; then _cfg_frame_row "Host access" "none"; else _cfg_frame_row "Host access" "$(_cfg_cap_words "$v")"; fi
           else
-            c=""
-            while IFS= read -r w; do
-              [[ -n "$w" ]] || continue
-              if [[ "$w" == docker ]]; then c="${c:+$c, }${AMBER}docker${RESET}"; else c="${c:+$c, }$w"; fi
-            done <<< "$v"
-            _cfg_row "Host access" "$c"
+            [[ "$v" != __none__ ]] || v=""
+            [[ "$w" != __none__ ]] || w=""
+            a="$(_cfg_nl_minus "$v" "$w")"
+            r="$(_cfg_nl_minus "$w" "$v")"
+            if [[ -n "$a" ]]; then _cfg_frame_row "Added" "$(_cfg_cap_words "$a")"; fi
+            if [[ -n "$r" ]]; then _cfg_frame_row "Removed" "$(_cfg_cap_words "$r")"; fi
           fi ;;
         resources)
-          if [[ "$v" == __none__ ]]; then v=""; fi
-          if [[ "$w" == __none__ ]]; then w=""; fi
+          [[ "$v" != "$w" ]] || continue
+          [[ "$v" != __none__ ]] || v=""
+          [[ "$w" != __none__ ]] || w=""
           for key in memory cpus; do
             pv="$(printf '%s\n' "$v" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
             cv="$(printf '%s\n' "$w" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
-            if [[ -z "$pv" && -z "$cv" ]]; then continue; fi
+            [[ "$pv" != "$cv" ]] || continue
             label="Memory"
-            if [[ "$key" == cpus ]]; then label="CPUs"; fi
-            if [[ -n "$pv" ]]; then
-              _cfg_row "$label" "$pv"
-            elif [[ -n "$b" ]]; then
-              _cfg_row "$label" "the project's"
-            elif [[ "$key" == memory ]]; then
-              _cfg_row "$label" "default"
+            dflt="default"
+            if [[ "$key" == cpus ]]; then label="CPUs"; dflt="all"; fi
+            if [[ -n "$b" ]]; then dflt="the project's"; fi
+            if [[ "$how" == first ]]; then
+              _cfg_frame_row "$label" "$pv"
             else
-              _cfg_row "$label" "all"
+              _cfg_frame_row "$label" "${cv:-$dflt} → ${pv:-$dflt}"
             fi
           done ;;
         fork)
-          if [[ "$v" == __none__ ]]; then
-            if [[ -n "$b" ]]; then _cfg_row "Fork excludes" "the project's"; else _cfg_row "Fork excludes" "none"; fi
-          elif [[ -z "$v" ]]; then
-            _cfg_row "Fork excludes" "none"
+          [[ "$v" != "$w" ]] || continue
+          if [[ "$how" == first || ( "$w" == __none__ && -n "$b" ) ]]; then
+            if [[ -z "$v" ]]; then
+              _cfg_frame_row "Fork excludes" "none"
+            else
+              _cfg_frame_row "Fork excludes" "$(_cfg_list "$(printf '%s\n' "$v" | sed 's/^exclude = //')")"
+            fi
+          elif [[ "$v" == __none__ && -n "$b" ]]; then
+            _cfg_frame_row "Fork excludes" "the project's"
           else
-            _cfg_row "Fork excludes" "$(_cfg_list "$(printf '%s\n' "$v" | sed 's/^exclude = //')")"
+            [[ "$v" != __none__ ]] || v=""
+            [[ "$w" != __none__ ]] || w=""
+            a="$(_cfg_nl_minus "$v" "$w" | sed 's/^exclude = //')"
+            r="$(_cfg_nl_minus "$w" "$v" | sed 's/^exclude = //')"
+            if [[ -n "$a" ]]; then _cfg_frame_row "Excludes added" "$(_cfg_list "$a")"; fi
+            if [[ -n "$r" ]]; then _cfg_frame_row "Excludes removed" "$(_cfg_list "$r")"; fi
+          fi ;;
+        setup)
+          if [[ "$v" == "$w" ]]; then
+            # The same lines: a script whose bytes changed since the yes.
+            [[ "$how" == changed && "$v" != __none__ && -n "$v" ]] || continue
+            h=""
+            l=0
+            while [[ $l -lt ${#_CFG_PL_SEC[@]} ]]; do
+              if [[ "${_CFG_PL_SEC[$l]}" == "$sec" ]]; then h="$(_setup_payload_hash "${_CFG_PL[$l]}")"; break; fi
+              l=$((l + 1))
+            done
+            [[ -n "$h" ]] || continue
+            _cfg_setup_approved "$project" "$h" && continue
+            while IFS= read -r l; do
+              case "$l" in
+                "script "*) _cfg_frame_row "Setup script" "$(_sanitize_repo_str "${l#script }") changed" ;;
+              esac
+            done <<< "$v"
+            _cfg_frame_payload "$sec" "$v" "$limit"
+            continue
+          fi
+          label="Setup"
+          [[ "$how" == first ]] || label="Setup changed"
+          if [[ "$v" == __none__ ]]; then
+            if [[ -n "$b" ]]; then _cfg_frame_row "$label" "the project's"; else _cfg_frame_row "$label" "none"; fi
+          elif [[ -z "$v" ]]; then
+            _cfg_frame_row "$label" "none"
+          else
+            _cfg_frame_row "$label" "runs once in the box as coder, $net"
+            _cfg_frame_payload "$sec" "$v" "$limit"
           fi ;;
       esac
+      # Rounds H1 and H2 add their kinds here, after setup: Ports, Browser
+      # and Deletes, each a row of its own (B-23), once the canonical form
+      # holds them.
     done
   done
-  if [[ -n "$3" && -n "$4" ]]; then
-    _cfg_row "Host variables" "$(_cfg_list "$(printf '%s\n' "$4" | tr ',' '\n')") ${DIM}(from $(_sanitize_repo_str "$3"), their values go from your shell into the box)${RESET}"
-  elif [[ -n "$3" && -n "${5:-}" ]]; then
-    _cfg_row "Host variables" "none"
+  _CFG_FRAME_GROUP=""
+  if [[ $_CFG_FRAME_MORE -gt 0 ]]; then
+    if [[ $_CFG_FRAME_MORE -eq 1 ]]; then l="it"; else l="them"; fi
+    _CFG_ROWS+="$(echo -e "    ${AMBER}$(_plural "$_CFG_FRAME_MORE" "more line is" "more lines are") not shown. Read ${l}: cleat trust --show${RESET}")"$'\n'
+
   fi
 }
 
-# The question about class P, in the looks of the question of v1.6 with the
-# rows of J7 under its headline. rc 0 on a yes, 1 on a no, 2 when it was not
-# asked: what a yes would approve does not fit the window, so the launch
-# names cleat trust instead (J3 of the lead's rulings).
-_cfg_ask_p() {                           # <prop> <copy> <changed> <env file name> <env names> <approved names>
-  local caps c list="" blist xlist="" head text
-  _cfg_rows_p "$1" "$2" "$4" "$5" "${6:-}"
-  # No host access is said only when no section grants one, a box's neither.
-  blist="$(_cfg_box_caps_list "$1")"
-  caps="$(_cfg_sec "$1" caps)" || caps=""
-  while IFS= read -r c; do
-    [[ -n "$c" ]] || continue
-    if [[ "$c" == docker ]]; then list="${list:+$list, }${AMBER}${c}${RESET}"; else list="${list:+$list, }${BOLD}${c}${RESET}"; fi
-  done <<< "$caps"
+# The one question (B-19, B-22). <where> is launch or trust: a launch shows
+# at most _CFG_FRAME_LIMIT payload lines and asks only what fits the window
+# (J3), cleat trust shows everything. rc 0 on a yes, 1 on a no, 2 when it was
+# not asked: one line names cleat trust. The question sets _LAUNCH_ASKED, so
+# no other question of the launch stands beside it.
+_cfg_ask() {                             # <project> <launch|trust> <first|changed> <prop> <copy> <env file name> <names> <approved names>
+  local how="$3" limit="$_CFG_FRAME_LIMIT" head xlist bare text cons q
+  [[ "$2" != trust ]] || limit=0
+  _cfg_frame_rows "$1" "$4" "$5" "$how" "$6" "$7" "$8" "$limit"
+  if [[ "$how" == first ]]; then
+    head="This project's .cleat asks for more than a plain box"
+    cons="Nothing of it applies until you say yes."
+    q="Apply it?"
+  else
+    head="This project's .cleat changed since you approved it"
+    cons="Until you say yes, the box keeps the .cleat you approved."
+    q="Apply the changes?"
+  fi
   # What a box section grants beyond the bare list is named in the headline
-  # too (Y4 of the lead's rulings).
-  if [[ -n "$list" ]]; then
-    xlist="$(_cfg_box_caps_list "$1" "$caps")"
-    if [[ -n "$xlist" ]]; then xlist=", its boxes also get ${xlist}"; fi
-  fi
-  if [[ "$3" == 1 ]]; then
-    if [[ -n "$list" ]]; then
-      head="Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants ${list}${xlist} ${DIM}on your host${RESET}"
-    elif [[ -n "$blist" ]]; then
-      head="Project ${BOLD}.cleat${RESET} changed since you trusted it: its boxes now get ${blist} ${DIM}on your host${RESET}"
-    else
-      head="Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants no host access"
-    fi
-  elif [[ -n "$list" ]]; then
-    head="Project ${BOLD}.cleat [caps]${RESET} requests host access: ${list}${xlist} ${DIM}(beyond the sandbox)${RESET}"
-  elif [[ -n "$blist" ]]; then
-    head="Project ${BOLD}.cleat${RESET} requests host access for its boxes: ${blist} ${DIM}(beyond the sandbox)${RESET}"
-  else
-    head="Project ${BOLD}.cleat${RESET} asks for the settings below ${DIM}(no host access)${RESET}"
-  fi
+  # (Y4 of the lead's rulings), docker amber as everywhere.
+  bare="$(_cfg_sec "$4" caps)" || bare=""
+  xlist="$(_cfg_box_caps_list "$4" "$bare")"
+  if [[ -n "$xlist" ]]; then head+=", its boxes also get ${xlist}"; fi
   _ui_refold "$(info "$head")"
-  text="$_UI_T"
+  text=$'\n'"$_UI_T"
   if [[ -n "$_CFG_ROWS" ]]; then text+=$'\n'"${_CFG_ROWS%$'\n'}"; fi
-  if ! _cfg_fits "$text"; then
-    _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
-    return 2
+  _ui_refold "    $cons"
+  text+=$'\n'"$_UI_T"
+  if [[ "$2" != trust ]]; then
+    if [[ $_CFG_FRAME_MORE -gt 0 ]]; then
+      printf '%s\n' "$text"
+      _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
+      echo ""
+      return 2
+    fi
+    if ! _cfg_fits "$text"; then
+      _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
+      return 2
+    fi
   fi
   printf '%s\n' "$text"
-  # A key typed before the question was on the screen is no answer to it
-  # (J5): the update offer, the news or a question before this one.
-  _ui_drain
   _LAUNCH_ASKED=1
-  _ui_ask n "Trust this project's .cleat? ${DIM}(grants what it asks for above, approve once, undo with cleat untrust)${RESET}"
+  _ui_ask n "$q"
 }
 
-# The payload lines of _CFG_PL, each made safe, folded under itself and never
-# cut, under the name of its box when the file has more than one section.
-# Into _CFG_ROWS. _CFG_PL_N is the number of payload lines.
-_CFG_PL_N=0
-_cfg_rows_s() {
-  local i line n=0 _UI_SAY_HANG=6
-  _CFG_ROWS=""
-  i=0
-  while [[ $i -lt ${#_CFG_PL[@]} ]]; do
-    if [[ ${#_CFG_PL[@]} -gt 1 || "${_CFG_PL_SEC[$i]}" != setup ]]; then
-      case "${_CFG_PL_SEC[$i]}" in
-        setup) _cfg_row_note "The project's [setup]" ;;
-        *) line="${_CFG_PL_SEC[$i]#box.}"; _cfg_row_note "Box ${line%.setup}" ;;
-      esac
+# One receipt line after the answer (B-27), then the blank line that ends
+# the frame. After the end of input the question's row is ended first.
+_cfg_receipt() {                         # <text>
+  if [[ "$_UI_ASK_EOF" == 1 ]]; then echo ""; fi
+  info "$1"
+  echo ""
+}
+
+# What the copy gives the box <box> against what the proposal would give it
+# (Y13 of the lead's rulings): the capabilities the box reads, its memory and
+# CPUs, its fork excludes (class P) or its setup lines (class S), from the
+# canonical file <file>. A file that is not there gives nothing.
+_cfg_box_view() {                        # <file> <box> <p|s>
+  local f="$1" b="$2"
+  if [[ "$3" == s ]]; then
+    _read_setup_from_file "$f" "$b"
+    return 0
+  fi
+  printf '[caps]\n'
+  _read_caps_from_file "$f" "$b" | LC_ALL=C sort -u
+  printf '[resources]\nmemory = %s\ncpus = %s\n' "$(_read_resource_from_file "$f" memory "$b")" "$(_read_resource_from_file "$f" cpus "$b")"
+  printf '[fork]\n'
+  _read_section_all_from_file "$f" "$(_scoped_section "$f" "$b" fork)" exclude | LC_ALL=C sort -u
+}
+
+# The kinds of a change for one box, in the words of the line off a terminal
+# (B-24): a capability it would add by its name, else host access, then
+# memory, CPUs, fork excludes, host variables and setup.
+_cfg_box_kinds() {                       # <prop view> <copy view> <host variables 0|1> <setup 0|1>
+  local pc cc a out="" k
+  pc="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s == "[caps]" && NF')"
+  cc="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s == "[caps]" && NF')"
+  a="$(_cfg_nl_minus "$pc" "$cc")"
+  if [[ -n "$a" ]]; then
+    out="$(printf '%s\n' "$a" | paste -sd, - | sed 's/,/, /g')"
+  elif [[ "$pc" != "$cc" ]]; then
+    out="host access"
+  fi
+  for k in memory cpus; do
+    if [[ "$(printf '%s\n' "$1" | grep "^$k = ")" != "$(printf '%s\n' "$2" | grep "^$k = ")" ]]; then
+      if [[ "$k" == cpus ]]; then out="${out:+$out, }CPUs"; else out="${out:+$out, }memory"; fi
     fi
-    while IFS= read -r line; do
-      n=$((n + 1))
-      _ui_refold "$(echo -e "      ${DIM}$(_sanitize_repo_str "$line")${RESET}")"
-      _CFG_ROWS+="$_UI_T"$'\n'
-    done <<< "${_CFG_PL[$i]}"
-    i=$((i + 1))
   done
-  _CFG_PL_N=$n
+  if [[ "$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s == "[fork]"')" != "$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s == "[fork]"')" ]]; then
+    out="${out:+$out, }fork excludes"
+  fi
+  if [[ "$3" == 1 ]]; then out="${out:+$out, }host variables"; fi
+  if [[ "$4" == 1 ]]; then out="${out:+$out, }setup"; fi
+  printf '%s' "$out"
 }
 
-# The question about class S, in the looks of the question of v1.6: the
-# headline with the network the commands get, then the payload. rc as
-# _cfg_ask_p. More payload lines than the 15 a question shows are never
-# approved at a launch: cleat trust shows every one of them and then asks.
-_cfg_ask_s() {                           # <project> <changed> <number of commands>
-  local net="full network access" res pcn head text
-  _cfg_rows_s
-  if [[ $_CFG_PL_N -gt 15 ]]; then
-    _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
-    return 2
-  fi
-  if [[ "$2" == 1 ]]; then
-    head="Project ${BOLD}.cleat [setup]${RESET} setup changed since you approved it: it runs ${BOLD}$(_plural "$3" command commands)${RESET} ${DIM}in the box as coder${RESET}"
-  else
-    pcn="$(container_name_for "$1" "${_BOX:-main}")"
-    # The policy's network only when the box will really be caged: made with
-    # its label, or not made yet on a validated engine that no capability
-    # interlock refuses.
-    if res="$(_egress_fragment_resolution "$pcn")" && _egress_setup_will_cage "$pcn" "${res%%$'\n'*}"; then
-      case "${res%%$'\n'*}" in
-        open) net="any TLS host, through the egress proxy" ;;
-        *) net="network limited to this box's egress policy" ;;
-      esac
-    fi
-    head="Project ${BOLD}.cleat [setup]${RESET} wants to run ${BOLD}$(_plural "$3" command commands)${RESET} ${DIM}in the box as coder (${net})${RESET}"
-  fi
-  _ui_refold "$(info "$head")"
-  text="$_UI_T"
-  if [[ -n "$_CFG_ROWS" ]]; then text+=$'\n'"${_CFG_ROWS%$'\n'}"; fi
-  if ! _cfg_fits "$text"; then
-    _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
-    return 2
-  fi
-  printf '%s\n' "$text"
-  _ui_drain
-  _LAUNCH_ASKED=1
-  _ui_ask n "Run this project's setup commands? ${DIM}(runs once per container; approve once, undo with cleat untrust)${RESET}"
+# The fingerprint of a proposal (Q3): its canonical form, the md5s of its
+# payloads and the host variable names it would pass, as one md5.
+_cfg_fingerprint() {                     # <canonical text> <payload md5s> <names>
+  printf '%s\n--\n%s\n--\n%s\n' "$1" "$2" "$3" | _md5 | awk '{ print $1 }'
+}
+
+# Whether the declined memo of <project> holds the fingerprint <fp>. The memo
+# is host-only: a regular file of the store, never a link.
+_cfg_declined_is() {                     # <project> <fp>
+  local m=""
+  [[ -n "$2" ]] || return 1
+  _cfg_store_ok "$1" || return 1
+  [[ -f "$_CFG_D/declined" && ! -L "$_CFG_D/declined" ]] || return 1
+  { IFS= read -r m < "$_CFG_D/declined"; } 2>/dev/null || true
+  [[ "$m" == "$2" ]]
 }
 
 # Whether the file of <project> holds a change of meaning its copy does not:
@@ -9293,10 +9476,13 @@ _CFG_DONE=""
 _CFG_PEND_P=0
 _CFG_PEND_S=0
 _CFG_ASK_DECLINED=0
+# 1 when the project of the last resolve has a .cleat (read or refused), for
+# the row of the launch summary that names the project switch (B-28).
+_CFG_HAS_FILE=0
 _resolve_project_config() {              # <project> <prompt|readonly>
   local project="$1" mode="${2:-prompt}" box="${_BOX:-main}"
   local copy changed=0 dp=0 ds=0 envf envb names="" okn="" gate=0 rc w
-  local prop_p copy_p prop_s copy_s n_cmds pf cf
+  local prop_p copy_p prop_s copy_s pf full vp="" vc="" bp bs ev=0 h fp how
   _SETUP_DECLARED=0
   _SETUP_TRUSTED=0
   [[ -n "$project" ]] || return 0
@@ -9319,11 +9505,14 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     return 0
   fi
   _cfg_dir "$project"
+  _CFG_HAS_FILE=0
   if ! _cfg_snapshot "$project"; then
+    _CFG_HAS_FILE=1
     [[ "$mode" == readonly ]] || _cfg_say_refused "$project"
     _cfg_setup_state "$project" "$box"
     return 0
   fi
+  [[ "$_CFG_SNAP_STATE" == absent ]] || _CFG_HAS_FILE=1
   copy="$(_project_caps_file "$project")"
   envf="$(_project_env_file "$project" "$box")"
   envb="${envf##*/}"
@@ -9367,55 +9556,71 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   if [[ "$mode" != readonly && $ds -eq 1 ]] && [[ "${CLEAT_TRUST_SETUP:-}" == "1" || "${_CLI_TRUST_SETUP:-0}" == "1" ]]; then
     _cfg_approve "$project" S && ds=0
   fi
+  # Y13 of the lead's rulings: a launch asks and warns only about a change
+  # of what the box being started gets, the copy against the proposal for
+  # that box. What changes for another box alone waits for its own start or
+  # for cleat trust, which shows everything.
+  bp=0
+  bs=0
   if [[ "$mode" != readonly && $(( dp + ds )) -gt 0 ]]; then
+    copy="$(_project_caps_file "$project")"
+    full="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || full=""
+    if [[ -n "$full" ]]; then
+      _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$full" 2>/dev/null || true
+      vp="$(_cfg_box_view "$full" "$box" p)"
+      vc="$(_cfg_box_view "$copy" "$box" p)"
+      [[ $dp -eq 1 && "$vp" != "$vc" ]] && bp=1
+      [[ $dp -eq 1 && $gate -eq 1 && "$names" != "$okn" ]] && { bp=1; ev=1; }
+      if [[ $ds -eq 1 ]]; then
+        if [[ "$(_cfg_box_view "$full" "$box" s)" != "$(_cfg_box_view "$copy" "$box" s)" ]]; then
+          bs=1
+        else
+          h="$(_setup_payload_hash "$(_build_setup_payload "$project" "$box" "$_CFG_SNAP" 2>/dev/null)")"
+          if [[ -n "$h" ]] && ! _cfg_setup_approved "$project" "$h"; then bs=1; fi
+        fi
+      fi
+      rm -f "$full" 2>/dev/null || true
+    else
+      bp=$dp
+      bs=$ds
+    fi
+  fi
+  if [[ $(( bp + bs )) -gt 0 ]]; then
+    fp="$(_cfg_fingerprint "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$_CFG_PL_H" "$names")"
     if ! _is_interactive; then
-      # Off a terminal the approved copy runs and one line names the rest,
-      # against the copy as a switch may just have left it.
-      copy="$(_project_caps_file "$project")"
-      w="$(_cfg_kinds_differ "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$(_cfg_canon "$copy" "$copy")")"
-      if [[ $dp -eq 1 && -n "$envb" && "$names" != "$okn" ]]; then w="${w:+$w, }host variables"; fi
-      if [[ $ds -eq 1 && "$w" != *setup* ]]; then w="${w:+$w, }setup"; fi
-      _ui_say warn "Not applied from .cleat, nobody is here to approve it: ${w:-its changes}"
+      # Off a terminal the approved copy runs and one warning names what
+      # this start would have asked about (B-24).
+      w="$(_cfg_box_kinds "$vp" "$vc" "$ev" "$bs")"
+      _ui_say warn "Not applied from .cleat, no terminal to ask: ${w:-its changes}"
       echo -e "    ${DIM}Review it at a terminal: cleat trust${RESET}"
-    elif _cfg_store_ok "$project" && [[ -f "$_CFG_D/declined" && "$_CFG_ASK_DECLINED" != 1 ]]; then
-      # After one no, no launch asks again (J f of the lead's rulings).
+    elif [[ "$_CFG_ASK_DECLINED" != 1 ]] && _cfg_declined_is "$project" "$fp"; then
+      # A proposal declined once is not asked about again at a launch, until
+      # cleat trust or another change of the file (B-21).
       _ui_say info "${DIM}.cleat has changes you declined. Review them: cleat trust${RESET}"
     else
-      if [[ $dp -eq 1 ]]; then
-        pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
-        cf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || cf=""
-        if [[ -n "$pf" && -n "$cf" ]]; then
-          printf '%s\n' "$prop_p" > "$pf"
-          printf '%s\n' "$copy_p" > "$cf"
-          rc=0
-          _cfg_ask_p "$pf" "$cf" "$changed" "$envb" "$names" "$okn" || rc=$?
-          case "$rc" in
-            0) _cfg_approve "$project" P "$envb" "$names" && dp=0 ;;
-            1)
-              if [[ $changed -eq 1 ]]; then
-                info "Kept the .cleat you approved. Its changes wait: ${BOLD}cleat trust${RESET}"
-              else
-                warn "Project .cleat ignored, not trusted ${DIM}(global config still applied)${RESET}"
-              fi
-              _cfg_decline "$project" ;;
-          esac
-        fi
-        rm -f "$pf" "$cf" 2>/dev/null || true
-      fi
-      if [[ $ds -eq 1 ]]; then
-        n_cmds="$(printf '%s\n' "$prop_s" | awk 'NF && !/^\[.*\]$/' | awk 'END { print NR }')"
+      pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
+      if [[ -n "$pf" ]]; then
+        _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$pf" 2>/dev/null || true
+        how=first
+        [[ $changed -eq 1 ]] && how=changed
         rc=0
-        _cfg_ask_s "$project" "$changed" "$n_cmds" || rc=$?
+        _cfg_ask "$project" launch "$how" "$pf" "$copy" "$envb" "$names" "$okn" || rc=$?
         case "$rc" in
-          0) _cfg_approve "$project" S && ds=0 ;;
+          0)
+            if _cfg_approve "$project" PS "$envb" "$names"; then
+              dp=0
+              ds=0
+              _cfg_receipt "Applied. Undo with: cleat untrust"
+            fi ;;
           1)
+            _cfg_decline "$project" "$fp"
             if [[ $changed -eq 1 ]]; then
-              info "Kept the [setup] you approved. Its changes wait: ${BOLD}cleat trust${RESET}"
+              _cfg_receipt "Kept the approved .cleat. The changes stay in the file."
             else
-              warn "Project [setup] skipped, not approved ${DIM}(box starts without provisioning; approve later with cleat setup)${RESET}"
-            fi
-            _cfg_decline "$project" ;;
+              _cfg_receipt "Not applied. The box starts without it."
+            fi ;;
         esac
+        rm -f "$pf" 2>/dev/null || true
       fi
     fi
   fi
@@ -11703,6 +11908,11 @@ _print_summary_block() {
   # user's for PermissionRequest reaches the box. One line says so.
   if cap_is_active even-more-dangerous && _emd_hook_reaches_box "$cname" "$project"; then
     warn "$(_emd_hook_line)"
+  fi
+  # The project switch approves what a .cleat asks for without a person, so
+  # while it is set the summary names it at every launch (B-28).
+  if [[ "$_CFG_HAS_FILE" == 1 ]] && [[ "${CLEAT_TRUST_PROJECT:-}" == 1 || "${_CLI_TRUST_PROJECT:-0}" == 1 ]]; then
+    echo -e "  ${DIM}Config:${RESET}     ${AMBER}.cleat approved by CLEAT_TRUST_PROJECT=1${RESET}"
   fi
   # Between Caps and Browser, never after Browser: that row is silent in auto,
   # so a later position would move with an environment variable (6.7).
@@ -45569,7 +45779,7 @@ cmd_trust() {
 # lines were shown changes nothing: what is approved is the snapshot shown.
 _trust_approve() {                       # <project> <box> <yes>
   local project="$1" box="$2" yes="$3" copy envf envb names="" okn="" gate=0 dp=0 ds=0
-  local prop_p copy_p prop_s copy_s pf text n_cmds caps list blist="" xlist="" c
+  local prop_p copy_p prop_s copy_s pf n_cmds caps fp how rc
   if ! _cfg_snapshot "$project"; then
     _cfg_say_refused "$project"
     exit 1
@@ -45605,49 +45815,37 @@ _trust_approve() {                       # <project> <box> <yes>
     info "Nothing to approve. .cleat is as you approved it."
     return 0
   fi
+  fp="$(_cfg_fingerprint "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$_CFG_PL_H" "$names")"
   if _is_interactive; then
+    # The one question of a launch in full: every kind of the file, every
+    # box, every payload line (Q13). A yes clears the memo of a no, a no
+    # writes it.
     pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
     if [[ -z "$pf" ]]; then _cfg_snap_drop; error "Could not read .cleat."; exit 1; fi
-    printf '%s\n' "$prop_p" > "$pf"
-    _cfg_rows_p "$pf" "$copy" "$envb" "$names" "$okn"
-    blist="$(_cfg_box_caps_list "$pf")"
-    caps="$(printf '%s\n' "$prop_p" | CLEAT_AWK_S="[caps]" awk 'BEGIN { s = ENVIRON["CLEAT_AWK_S"] } /^\[.*\]$/ { inside = ($0 == s); next } inside')"
-    # What a box section grants beyond the bare list is named in the
-    # headline too (Y4 of the lead's rulings).
-    xlist=""
-    if [[ -n "$caps" ]]; then
-      xlist="$(_cfg_box_caps_list "$pf" "$caps")"
-      if [[ -n "$xlist" ]]; then xlist=", its boxes also get ${xlist}"; fi
-    fi
+    _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$pf" 2>/dev/null || true
+    how=first
+    [[ -f "$copy" ]] && how=changed
+    rc=0
+    _cfg_ask "$project" trust "$how" "$pf" "$copy" "$envb" "$names" "$okn" || rc=$?
     rm -f "$pf" 2>/dev/null || true
-    list=""
-    while IFS= read -r c; do
-      [[ -n "$c" ]] || continue
-      if [[ "$c" == docker ]]; then list="${list:+$list, }${AMBER}${c}${RESET}"; else list="${list:+$list, }${BOLD}${c}${RESET}"; fi
-    done <<< "$caps"
-    echo ""
-    if [[ -n "$list" ]]; then
-      _ui_say info "Project ${BOLD}.cleat [caps]${RESET} requests host access: ${list}${xlist} ${DIM}(beyond the sandbox)${RESET}"
-    elif [[ -n "$blist" ]]; then
-      _ui_say info "Project ${BOLD}.cleat${RESET} requests host access for its boxes: ${blist} ${DIM}(beyond the sandbox)${RESET}"
-    else
-      _ui_say info "Project ${BOLD}.cleat${RESET} asks for no host access"
-    fi
-    text="$_CFG_ROWS"
-    _cfg_rows_s
-    if [[ $_CFG_PL_N -gt 0 ]]; then
-      n_cmds="$(printf '%s\n' "$prop_s" | awk 'NF && !/^\[.*\]$/' | awk 'END { print NR }')"
-      text+="$(info "Its [setup] runs ${BOLD}$(_plural "$n_cmds" command commands)${RESET} ${DIM}in the box as coder, all of them below${RESET}")"$'\n'
-      text+="$_CFG_ROWS"
-    fi
-    if [[ -n "$text" ]]; then printf '%s' "$text"; fi
-    _ui_drain
-    if ! _ui_ask n "Approve this .cleat? ${DIM}(grants all of it, undo with cleat untrust)${RESET}"; then
-      _cfg_decline "$project"
+    if [[ $rc -ne 0 ]]; then
+      _cfg_decline "$project" "$fp"
       _cfg_snap_drop
-      info "Nothing was approved."
+      if [[ "$how" == changed ]]; then
+        _cfg_receipt "Kept the approved .cleat. The changes stay in the file."
+      else
+        _cfg_receipt "Nothing was approved."
+      fi
       return 0
     fi
+    if ! _cfg_approve "$project" PS "$envb" "$names"; then
+      _cfg_snap_drop
+      error "Could not write the approval under ${CLEAT_CONFIG_DIR/#${HOME}/~}"
+      exit 1
+    fi
+    _cfg_snap_drop
+    _cfg_receipt "Applied. Undo with: cleat untrust"
+    return 0
   elif [[ "$yes" != 1 ]]; then
     _cfg_snap_drop
     _ui_ask_hint "Nothing was approved."

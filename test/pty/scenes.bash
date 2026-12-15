@@ -58,7 +58,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -825,4 +825,81 @@ scene_image_box_narrow() {
   SCENE_CMD=(start)
   SCENE_SEED=older_box
   SCENE_STEPS=("at:[Y/n]" snap:asks "key:<CTRL-C>" exit)
+}
+
+# ── The one question of a project config ────────────────────────────────────
+# What a launch asks about a project's .cleat (the maintainer's decisions 8
+# and 11). It is no screen: a blank line, the headline, its rows at four
+# spaces, the consequence, the question, one receipt and a blank line.
+
+scene_cleat_first() {
+  SCENE_ABOUT="cleat run of a project whose .cleat asks for host access, a host variable, memory and setup, nothing approved: the frame in the maintainer's words, then n, the default word no is not written after a typed answer, the receipt, then the box starts without it."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_first
+  SCENE_STEPS=("at:Apply it? [y/N]" snap:asks "key:n<ENTER>" exit)
+}
+
+scene_cleat_changed() {
+  SCENE_ABOUT="cleat run after the approved .cleat changed: only what changed, Added and Removed, the memory old to new, the whole new setup, then Enter: the kit writes no after the bracket, the receipt keeps the approved copy."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_changed
+  SCENE_STEPS=("at:Apply the changes? [y/N]" snap:asks "key:<ENTER>" exit)
+}
+
+scene_cleat_declined() {
+  SCENE_ABOUT="cleat run of the same .cleat after a no: nothing is asked, one dim line says the changes wait and names cleat trust, the box starts without them."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_declined
+  SCENE_STEPS=(exit)
+}
+
+scene_cleat_trust() {
+  SCENE_ABOUT="cleat trust after that no: the same question in full, asked past the remembered no, then y and the receipt that names cleat untrust."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(trust)
+  SCENE_SEED=cleat_declined
+  SCENE_STEPS=("at:Apply it? [y/N]" snap:asks "key:y<ENTER>" exit)
+}
+
+scene_cleat_narrow() {
+  SCENE_ABOUT="The first start in a window of 40 columns: the headline folded under its own words, each value folded at column 20, the setup commands under their first character, never cut, then Ctrl-C at the bracket, which ends cleat and approves nothing."
+  SCENE_FORM=question
+  SCENE_SIZES="40x40"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_first
+  SCENE_STEPS=("at:[y/N]" snap:asks "key:<CTRL-C>" exit)
+}
+
+scene_cleat_ctrl_c() {
+  SCENE_ABOUT="The first start, Ctrl-C at the bracket: cleat ends with 130, nothing is approved and no no is remembered."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_first
+  SCENE_STEPS=("at:Apply it? [y/N]" "key:<CTRL-C>" exit)
+}
+
+scene_cleat_long() {
+  SCENE_ABOUT="A .cleat whose setup holds 17 commands: 15 shown, one amber row names cleat trust --show for the other two, no question at the start, one line names cleat trust, the box starts without it."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_long
+  SCENE_STEPS=(exit)
+}
+
+scene_cleat_boxes() {
+  SCENE_ABOUT="A .cleat with sections of its own for two boxes: the bare rows, then each box under a dim line with its name, the default box first, the headline naming what a box section grants beyond the bare list, then n."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_boxes
+  SCENE_STEPS=("at:Apply it? [y/N]" snap:asks "key:n<ENTER>" exit)
 }

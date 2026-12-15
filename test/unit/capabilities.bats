@@ -1501,6 +1501,38 @@ EOF
   assert_output --partial "docker"
 }
 
+# B-28 of round Q: while the project switch is set and the project has a
+# .cleat, the summary names it in an amber row between Caps and Egress.
+@test "_print_summary_block: the project switch is named in an amber row under Caps while it is set" {
+  mkdir -p "$TEST_TEMP/project"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/project/.cleat"
+  touch "$HOME/.gitconfig"
+  export CLEAT_TRUST_PROJECT=1
+  _is_interactive() { return 1; }
+  resolve_caps "$TEST_TEMP/project" > /dev/null 2>&1
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  assert_line "  $(printf '%b' "$DIM")Config:$(printf '%b' "$RESET")     $(printf '%b' "$AMBER").cleat approved by CLEAT_TRUST_PROJECT=1$(printf '%b' "$RESET")"
+  # Right under the Caps row.
+  run awk '/Caps:/ { c = NR } /Config:/ { print NR - c }' <<< "$output"
+  assert_output "1"
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  # The flag of the command line the same.
+  unset CLEAT_TRUST_PROJECT
+  _CLI_TRUST_PROJECT=1
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  assert_output --partial ".cleat approved by CLEAT_TRUST_PROJECT=1"
+  # No switch: no row. A project with no .cleat: no row.
+  _CLI_TRUST_PROJECT=0
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  refute_output --partial "Config:"
+  rm -f "$TEST_TEMP/project/.cleat"
+  export CLEAT_TRUST_PROJECT=1
+  _CFG_DONE=""
+  resolve_caps "$TEST_TEMP/project" > /dev/null 2>&1
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  refute_output --partial "Config:"
+}
+
 @test "_print_summary_block: renders single-line caps when only mount" {
   ACTIVE_CAPS=(git ssh)
   run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"

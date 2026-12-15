@@ -313,41 +313,46 @@ note
 compose $CN"
 }
 
-# The payload the setup question shows.
+# The payload the setup question shows. Then the question of a launch about a
+# file whose [setup] holds it.
 _one_payload() { _CFG_PL_SEC=(setup); _CFG_PL=("echo hi"); }
+_setup_frame() {
+  printf '[setup]\necho hi\n' > "$TEST_TEMP/sprop"
+  _cfg_ask "$TEST_TEMP/project" launch first "$TEST_TEMP/sprop" /dev/null/x "" "" ""
+}
 
 @test "egress fragment: the setup prompt names the network the policy gives" {
   _one_payload
   policy 'mode = strict\n'
-  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
-  assert_output --partial "in the box as coder (network limited to this box's egress policy)"
+  run _setup_frame <<< "n"
+  assert_output --partial "runs once in the box as coder, network limited to this box's egress policy"
   refute_output --partial "full network access"
   policy 'mode = open\n'
-  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
-  assert_output --partial "in the box as coder (any TLS host, through the egress proxy)"
+  run _setup_frame <<< "n"
+  assert_output --partial "runs once in the box as coder, any TLS host, through the egress proxy"
   rm -f "$CLEAT_GLOBAL_CONFIG"
-  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
-  assert_output --partial "in the box as coder (full network access)"
+  run _setup_frame <<< "n"
+  assert_output --partial "runs once in the box as coder, full network access"
   policy 'mode = strict\n'
   _EGRESS_ENFORCING=0
-  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
-  assert_output --partial "in the box as coder (full network access)"
+  run _setup_frame <<< "n"
+  assert_output --partial "runs once in the box as coder, full network access"
 }
 
 @test "egress fragment: the setup prompt promises the policy's network only where the box will be caged" {
   _one_payload
   policy 'mode = strict\n'
   # A validated engine and nothing that refuses: the policy's network.
-  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
-  assert_output --partial "(network limited to this box's egress policy)"
+  run _setup_frame <<< "n"
+  assert_output --partial "as coder, network limited to this box's egress policy"
   # An engine that refuses every caged create: the create would refuse, so
   # after cleat egress off the approved payload runs with full network.
   _egress_engine_kind() { printf engine-linux; }
-  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
-  assert_output --partial "(full network access)"
+  run _setup_frame <<< "n"
+  assert_output --partial "as coder, full network access"
   # A capability the interlock refuses: the same.
   _egress_engine_kind() { printf desktop-macos; }
   _egress_interlocks() { return 1; }
-  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
-  assert_output --partial "(full network access)"
+  run _setup_frame <<< "n"
+  assert_output --partial "as coder, full network access"
 }

@@ -1,0 +1,80 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    cleat-narrow
+about    The first start in a window of 40 columns: the headline folded under its own words, each value folded at column 20, the setup commands under their first character, never cut, then Ctrl-C at the bracket, which ends cleat and approves nothing.
+command  cleat run
+window   40x40 (rows x columns)
+setup    a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen
+steps    at:[y/N] snap:asks key:<CTRL-C> exit
+ended    exit 130, terminal sane
+
+=== asks: main screen, cursor at row 19 col 21
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat asks for more
+  4|    than a plain box
+  5|    Host access     docker (breaks
+  6|                    isolation), git
+  7|    Host variables  AWS_PROFILE
+  8|    Memory          8g
+  9|    Setup           runs once in the
+ 10|                    box as coder, full
+ 11|                    network access
+ 12|                    curl -sL
+ 13|                    https://example.com
+ 14|                    /install.sh | sudo
+ 15|                    bash
+ 16|                    npm ci
+ 17|    Nothing of it applies until you say
+ 18|    yes.
+ 19|    Apply it? [y/N]
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  5 5-15 dim: Host access
+  5 21-34 fg=214: docker (breaks
+  6 21-30 fg=214: isolation)
+  7 5-18 dim: Host variables
+  8 5-10 dim: Memory
+  9 5-9 dim: Setup
+ 12 21-28 bold: curl -sL
+ 13 21-39 bold: https://example.com
+ 14 21-38 bold: /install.sh | sudo
+ 15 21-24 bold: bash
+ 16 21-26 bold: npm ci
+
+=== end: main screen, cursor at row 19 col 23
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat asks for more
+  4|    than a plain box
+  5|    Host access     docker (breaks
+  6|                    isolation), git
+  7|    Host variables  AWS_PROFILE
+  8|    Memory          8g
+  9|    Setup           runs once in the
+ 10|                    box as coder, full
+ 11|                    network access
+ 12|                    curl -sL
+ 13|                    https://example.com
+ 14|                    /install.sh | sudo
+ 15|                    bash
+ 16|                    npm ci
+ 17|    Nothing of it applies until you say
+ 18|    yes.
+ 19|    Apply it? [y/N] ^C
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  5 5-15 dim: Host access
+  5 21-34 fg=214: docker (breaks
+  6 21-30 fg=214: isolation)
+  7 5-18 dim: Host variables
+  8 5-10 dim: Memory
+  9 5-9 dim: Setup
+ 12 21-28 bold: curl -sL
+ 13 21-39 bold: https://example.com
+ 14 21-38 bold: /install.sh | sudo
+ 15 21-24 bold: bash
+ 16 21-26 bold: npm ci

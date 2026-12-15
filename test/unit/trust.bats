@@ -243,7 +243,7 @@ _person() {
   run cap_is_active docker
   assert_failure
   run cat "$TEST_TEMP/out"
-  assert_output --partial "Not applied from .cleat, nobody is here to approve it: host access"
+  assert_output --partial "Not applied from .cleat, no terminal to ask: docker"
   assert_output --partial "Review it at a terminal: cleat trust"
 }
 
@@ -260,7 +260,7 @@ _person() {
   assert_output --partial "memory = 4g"
   refute_output --partial "make"
   run cat "$TEST_TEMP/out"
-  assert_output --partial "nobody is here to approve it: setup"
+  assert_output --partial "no terminal to ask: setup"
   unset CLEAT_TRUST_PROJECT
 }
 
@@ -314,8 +314,8 @@ _person() {
   _is_tty() { return 0; }
   _is_interactive() { [[ -t 0 ]]; }
   run resolve_caps "$p" <<< "$(printf 'y\ny\ny\n')"
-  refute_output --partial "Trust this project"
-  assert_output --partial "Not applied from .cleat, nobody is here to approve it: host access"
+  refute_output --partial "Apply it"
+  assert_output --partial "Not applied from .cleat, no terminal to ask: docker"
   resolve_caps "$p" <<< "$(printf 'y\ny\ny\n')" > /dev/null 2>&1
   run cap_is_active docker
   assert_failure
@@ -405,20 +405,22 @@ _person() {
   assert_output --partial "Nothing to approve. .cleat is as you approved it."
 }
 
-@test "cmd_trust: at a terminal the count of the setup commands agrees with its noun" {
-  local p="$TEST_TEMP/proj" n body
+@test "question: the count of the payload lines a launch does not show agrees with its noun" {
+  local p="$TEST_TEMP/proj" n body i
   mkdir -p "$p"
   _person
-  for n in 1 2; do
-    body="npm ci"
-    [ "$n" = 1 ] || body="$(printf 'npm ci\nnpm test')"
-    printf '[setup]\n%s\n' "$body" > "$p/.cleat"
-    run cmd_trust "$p" <<< "n"
+  for n in 16 17; do
+    body=""
+    i=0
+    while [ "$i" -lt "$n" ]; do i=$((i + 1)); body+="echo $i"$'\n'; done
+    printf '[setup]\n%s' "$body" > "$p/.cleat"
+    _CFG_DONE=""
+    run resolve_caps "$p" <<< "n"
     run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-    if [ "$n" = 1 ]; then
-      assert_output --partial "Its [setup] runs 1 command in the box as coder"
+    if [ "$n" = 16 ]; then
+      assert_output --partial "    1 more line is not shown. Read it: cleat trust --show"
     else
-      assert_output --partial "Its [setup] runs 2 commands in the box as coder"
+      assert_output --partial "    2 more lines are not shown. Read them: cleat trust --show"
     fi
   done
 }
@@ -432,11 +434,12 @@ _person() {
   run cmd_trust "$p" <<< "y"
   assert_success
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_output --partial "requests host access: git"
-  assert_output --partial "Memory          2g"
-  assert_output --partial "npm ci"
+  assert_output --partial "    Host access     git"
+  assert_output --partial "    Memory          2g"
+  assert_output --partial "                    npm ci"
   assert_output --partial "DRAINED"
-  assert_output --partial "Approve this .cleat?"
+  assert_output --partial "    Apply it? [y/N]"
+  assert_output --partial "  ▸ Applied. Undo with: cleat untrust"
   run _copy_of "$p"
   assert_output --partial "npm ci"
   assert_output --partial "memory = 2g"
@@ -529,73 +532,88 @@ _person() {
   mock_docker_images ""
   run cmd_status "$TEST_TEMP/proj"
   assert_success
-  refute_output --partial "Trust this project"
+  refute_output --partial "Apply it"
 }
 
-# ── The question of class P ─────────────────────────────────────────────────
+# ── The one question ────────────────────────────────────────────────────────
 
-# The canonical proposal of <file contents> in a file, for _cfg_ask_p.
+# The canonical proposal of <file contents> in a file, for _cfg_ask.
 _prop_file() {
   local p="$TEST_TEMP/askp" f="$TEST_TEMP/askp.canon"
   mkdir -p "$p"
   printf "$1" > "$p/.cleat"
   _cfg_snapshot "$p"
-  _cfg_canon "$_CFG_SNAP" "$_CFG_NO_APPROVAL" > "$f"
+  _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$f"
+  _cfg_payloads "$_CFG_SNAP" "$p"
   _cfg_snap_drop
   printf '%s' "$f"
 }
 
-@test "question P: approves on an explicit yes, denies on no, Enter and the end of input" {
+# The question of a launch about <file>: first seen against no copy, or
+# changed against the copy <copy>.
+_ask() {                                 # <prop> <first|changed> [<copy>] [<env file> <names> <approved>]
+  _cfg_ask "$TEST_TEMP/askp" launch "$2" "$1" "${3:-/dev/null/x}" "${4:-}" "${5:-}" "${6:-}"
+}
+
+@test "question: approves on an explicit yes, denies on no, Enter and the end of input" {
   local f
   f="$(_prop_file '[caps]\nenv\n')"
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "y"
+  run _ask "$f" first <<< "y"
   assert_success
-  assert_output --partial "Trust this project's .cleat?"
+  assert_output --partial "    Apply it? [y/N]"
   assert_output --partial "env"
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  run _ask "$f" first <<< "n"
   assert_failure
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< ""
+  run _ask "$f" first <<< ""
   assert_failure
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" < /dev/null
+  run _ask "$f" first < /dev/null
   assert_failure
 }
 
-@test "question P: one row per kind a yes approves (J7)" {
+@test "question: one row per kind a yes approves, the boxes under their names (J7)" {
   local f
   f="$(_prop_file '[caps]\ngit\n[resources]\nmemory = 8g\ncpus = 2\n[fork]\nexclude = node_modules\nexclude = dist\n[box.dev.caps]\ndocker\n[box.dev.resources]\nmemory = 4g\n')"
-  run _cfg_ask_p "$f" /dev/null/x 0 ".cleat.env" "AWS_PROFILE" <<< "n"
+  run _ask "$f" first /dev/null/x ".cleat.env" "AWS_PROFILE" <<< "n"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: git, its boxes also get docker (beyond the sandbox)"
-  assert_line "    Memory          8g"
-  assert_line "    CPUs            2"
-  assert_line "    Fork excludes   dist, node_modules"
-  assert_line "    Box dev"
-  assert_line "    Host access     docker"
-  assert_line "    Memory          4g"
-  assert_line --partial "    Host variables  AWS_PROFILE (from .cleat.env"
+  assert_line --index 0 "  ▸ This project's .cleat asks for more than a plain box, its boxes also get docker"
+  assert_line --index 1 "    Host access     git"
+  assert_line --index 2 "    Host variables  AWS_PROFILE"
+  assert_line --index 3 "    Memory          8g"
+  assert_line --index 4 "    CPUs            2"
+  assert_line --index 5 "    Fork excludes   dist, node_modules"
+  assert_line --index 6 "    Box dev"
+  assert_line --index 7 "    Host access     docker (breaks isolation)"
+  assert_line --index 8 "    Memory          4g"
+  assert_line --index 9 "    Nothing of it applies until you say yes."
+  assert_line --index 10 "    Apply it? [y/N] "
 }
 
-@test "question P: a kind the file drops says what replaces it" {
+@test "question: a kind the file drops says what replaces it" {
   local f c="$TEST_TEMP/copy.canon"
   f="$(_prop_file '[caps]\ngit\n')"
   printf '[caps]\ngit\n[resources]\nmemory = 8g\n[box.dev.caps]\ndocker\n' > "$c"
-  run _cfg_ask_p "$f" "$c" 1 "" "" <<< "n"
+  run _ask "$f" changed "$c" <<< "n"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ▸ Project .cleat changed since you trusted it: it now grants git on your host"
-  assert_line "    Memory          default"
-  assert_line "    Host access     what the project grants"
+  assert_line --index 0 "  ▸ This project's .cleat changed since you approved it"
+  assert_line --index 1 "    Memory          8g → default"
+  assert_line --index 2 "    Box dev"
+  assert_line --index 3 "    Host access     what the project grants"
+  assert_line --index 4 "    Until you say yes, the box keeps the .cleat you approved."
+  assert_line --index 5 "    Apply the changes? [y/N] "
 }
 
-@test "question P: the rows are folded for a person at a window of 80 columns, never cut" {
+@test "question: the rows are folded for a person at a window of 80 columns, never cut" {
   local f long
   long="$(printf 'dir%.0s' $(seq 1 13))"
-  f="$(_prop_file "[caps]\ngit\nssh\nenv\ngh\ndocker\n[fork]\nexclude = $long/a\nexclude = $long/b\n")"
+  f="$(_prop_file "[caps]\ngit\nssh\nenv\ngh\n[fork]\nexclude = $long/a\nexclude = $long/b\n[box.dev.caps]\ndocker\n")"
   _is_tty() { return 0; }
   _term_size() { printf '40 80'; }
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  run _ask "$f" first <<< "n"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: docker, env, gh, git, ssh"
-  assert_line --index 1 "    (beyond the sandbox)"
+  # The headline goes on under its own words.
+  assert_line --index 0 "  ▸ This project's .cleat asks for more than a plain box, its boxes also get"
+  assert_line --index 1 "    docker"
+  assert_line --index 2 "    Host access     env, gh, git, ssh"
   assert_output --partial "$long/a,"
   assert_output --partial "$long/b"
   # The folded value goes on under itself, at column 20.
@@ -606,72 +624,70 @@ _prop_file() {
   done <<< "$output"
 }
 
-@test "question P: what does not fit the window is not asked, cleat trust is named (J3)" {
+@test "question: what does not fit the window is not asked, cleat trust is named (J3)" {
   local f
   f="$(_prop_file '[caps]\ngit\n[resources]\nmemory = 8g\n[box.a.caps]\nssh\n[box.b.caps]\nssh\n[box.c.caps]\nssh\n')"
   _is_tty() { return 0; }
   _term_size() { printf '8 80'; }
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "y"
+  run _ask "$f" first <<< "y"
   assert_equal "$status" 2
   assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
-  refute_output --partial "Trust this project"
+  refute_output --partial "Apply it"
+  # cleat trust shows it all and asks.
+  run _cfg_ask "$TEST_TEMP/askp" trust first "$f" /dev/null/x "" "" "" <<< "y"
+  assert_success
+  assert_output --partial "Apply it"
 }
 
-@test "question P: docker is rendered in sandbox-amber, other caps are not" {
+@test "question: docker is amber with the words of the summary, other caps are not" {
   local amber f
   amber="$(printf '%b' "$AMBER")"
   f="$(_prop_file '[caps]\ngit\ndocker\n')"
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
-  assert_output --partial "${amber}docker"
+  run _ask "$f" first <<< "n"
+  assert_output --partial "${amber}docker (breaks isolation)"
   refute_output --partial "${amber}git"
 }
 
-# F3 of the check of round C: a box section that grants a capability is host
-# access, so the headline never says there is none.
-@test "question P: a box section that grants docker is named in the headline, never no host access" {
-  local f
+# F3 of the check of round C and Y4 of the lead's rulings: a box section
+# that grants a capability is named in the headline.
+@test "question: a box section that grants docker is named in the headline" {
+  local f amber
+  amber="$(printf '%b' "$AMBER")"
   f="$(_prop_file '[box.dev.caps]\ndocker\nssh\n')"
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
-  refute_output --partial "no host access"
-  assert_output --partial "requests host access for its boxes"
-  assert_output --partial "$(printf '%b' "$AMBER")docker"
-  run _cfg_ask_p "$f" /dev/null/x 1 "" "" <<< "n"
-  refute_output --partial "no host access"
-  assert_output --partial "its boxes now get"
-  # A box section that grants nothing is no host access.
+  run _ask "$f" first <<< "n"
+  assert_output --partial "asks for more than a plain box, its boxes also get ${amber}docker"
+  run _ask "$f" changed /dev/null/x <<< "n"
+  assert_output --partial "changed since you approved it, its boxes also get ${amber}docker"
+  # A box section that grants nothing adds no clause: its row says none.
   f="$(_prop_file '[box.dev.caps]\n[resources]\nmemory = 2g\n')"
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
-  assert_output --partial "no host access"
+  run _ask "$f" first <<< "n"
+  refute_output --partial "its boxes also get"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Host access     none"
 }
 
-@test "cmd_trust: a box section that grants docker is named in the headline, never no host access" {
+@test "cmd_trust: a box section that grants docker is named in the headline" {
   local p="$TEST_TEMP/proj"
   mkdir -p "$p"
   printf '[box.dev.caps]\ndocker\n' > "$p/.cleat"
   _person
   run cmd_trust "$p" <<< "n"
   assert_success
-  refute_output --partial "no host access"
-  assert_output --partial "requests host access for its boxes"
-  assert_output --partial "$(printf '%b' "$AMBER")docker"
+  assert_output --partial "its boxes also get $(printf '%b' "$AMBER")docker"
 }
 
-# Y4 of the lead's rulings: where a box section grants a capability the bare
-# list does not hold, the headline names it beside the bare list.
-@test "question P: a box section that grants more than the bare list is named in the headline" {
+@test "question: a box section that grants more than the bare list is named in the headline" {
   local f amber
   amber="$(printf '%b' "$AMBER")"
   f="$(_prop_file '[caps]\nssh\n[box.dev.caps]\ndocker\nssh\n')"
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  run _ask "$f" first <<< "n"
   assert_output --partial "its boxes also get ${amber}docker"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_output --partial "requests host access: ssh, its boxes also get docker (beyond the sandbox)"
-  run _cfg_ask_p "$f" /dev/null/x 1 "" "" <<< "n"
-  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_output --partial "it now grants ssh, its boxes also get docker on your host"
+  assert_output --partial "asks for more than a plain box, its boxes also get docker"
+  refute_output --partial "also get docker, ssh"
   # A box section that grants nothing beyond the bare list adds no clause.
   f="$(_prop_file '[caps]\nssh\ndocker\n[box.dev.caps]\ndocker\n')"
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  run _ask "$f" first <<< "n"
   refute_output --partial "its boxes also get"
 }
 
@@ -683,19 +699,17 @@ _prop_file() {
   run cmd_trust "$p" <<< "n"
   assert_success
   assert_output --partial "its boxes also get $(printf '%b' "$AMBER")docker"
-  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_output --partial "requests host access: ssh, its boxes also get docker (beyond the sandbox)"
   printf '[caps]\nssh\ndocker\n[box.dev.caps]\nssh\n' > "$p/.cleat"
   run cmd_trust "$p" <<< "n"
   refute_output --partial "its boxes also get"
 }
 
-@test "question P: a key typed before it is drained first (J5)" {
+@test "question: a key typed before it is drained first (J5)" {
   local f
   f="$(_prop_file '[caps]\ngit\n')"
   _ui_drain() { echo DRAINED-BEFORE-ASK; }
-  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
-  assert_output --partial "DRAINED-BEFORE-ASK"
+  run _ask "$f" first <<< "n"
+  assert_output --partial "DRAINED-BEFORE-ASK"$'\n'"    Apply it?"
 }
 
 # ── One snapshot: what is approved is what was shown ───────────────────────
@@ -706,13 +720,29 @@ _prop_file() {
   printf '[caps]\ngit\n' > "$p/.cleat"
   unset CLEAT_TRUST_PROJECT
   _person
-  # The stand-in for the question rewrites the file, then answers yes.
-  _cfg_ask_p() { printf '[caps]\ndocker\nssh\n[resources]\nmemory = 8g\n' > "$p/.cleat"; return 0; }
-  resolve_caps "$p" > /dev/null 2>&1
+  # The question waits while the file is rewritten, then the person says yes.
+  _ui_ask() { printf '[caps]\ndocker\nssh\n[resources]\nmemory = 8g\n' > "$p/.cleat"; return 0; }
+  run resolve_caps "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "    Host access     git"
   run _copy_of "$p"
   assert_output "$(printf '[caps]\ngit')"
-  run cap_is_active docker
-  assert_failure
+}
+
+@test "question: the frame and the copy take the one snapshot, a file rewritten before the frame is not shown" {
+  local p="$TEST_TEMP/shown2"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  unset CLEAT_TRUST_PROJECT
+  _person
+  # The box rewrites the file after the snapshot, before the frame is drawn.
+  _cfg_fingerprint() { printf '[caps]\ndocker\n' > "$p/.cleat"; printf 'fp'; }
+  run resolve_caps "$p" <<< "y"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "    Host access     git"
+  refute_output --partial "docker"
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit')"
 }
 
 @test "question: a setup script swapped between the question and the yes is not approved" {
@@ -722,8 +752,9 @@ _prop_file() {
   printf 'echo shown\n' > "$p/prov.sh"
   unset CLEAT_TRUST_PROJECT
   _person
-  _cfg_ask_s() { printf 'echo swapped\n' > "$p/prov.sh"; return 0; }
-  resolve_caps "$p" > /dev/null 2>&1
+  _ui_ask() { printf 'echo swapped\n' > "$p/prov.sh"; return 0; }
+  run resolve_caps "$p"
+  assert_output --partial "echo shown"
   # The approved hash is the shown payload's, so the swapped script does not
   # run: its payload has another hash.
   run _cfg_setup_approved "$p" "$(_setup_payload_hash "$(_build_setup_payload "$p" main)")"
@@ -733,23 +764,38 @@ _prop_file() {
   assert_success
 }
 
-@test "question: after one no at a launch no launch asks again until cleat trust (J f)" {
+@test "question: a no is remembered for that proposal, a change of the file asks again (B-21)" {
   local p="$TEST_TEMP/nag"
   mkdir -p "$p"
   printf '[caps]\ndocker\n' > "$p/.cleat"
   unset CLEAT_TRUST_PROJECT
   _person
   run resolve_caps "$p" <<< "n"
-  assert_output --partial "Trust this project's .cleat?"
-  printf '[caps]\ndocker\ngit\n' > "$p/.cleat"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "    Apply it? [y/N]"
+  assert_output --partial "  ▸ Not applied. The box starts without it."
+  # The same proposal: not asked again, one dim line names cleat trust.
   _CFG_DONE=""
   run resolve_caps "$p" <<< "y"
-  refute_output --partial "Trust this project"
+  refute_output --partial "Apply it"
   assert_output --partial ".cleat has changes you declined. Review them: cleat trust"
   run _project_caps_file "$p"
   assert_output "/dev/null/cleat-no-approval"
+  # A comment or a reorder is the same proposal.
+  printf '# mine\n[caps]\ndocker\n' > "$p/.cleat"
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "y"
+  refute_output --partial "Apply it"
+  # Another proposal is asked about.
+  printf '[caps]\ndocker\ngit\n' > "$p/.cleat"
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "n"
+  assert_output --partial "Apply it"
+  # cleat trust asks past the memo and its yes clears it.
   run cmd_trust "$p" <<< "y"
   assert_success
+  run test -e "$(_cfg_dir "$p"; printf '%s' "$_CFG_D")/declined"
+  assert_failure
   _CFG_DONE=""
   resolve_caps "$p" > /dev/null 2>&1
   run cap_is_active docker
@@ -766,8 +812,10 @@ _prop_file() {
   _person
   run resolve_caps "$p" <<< "n"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_output --partial "changed since you trusted it"
-  assert_output --partial "Kept the .cleat you approved. Its changes wait: cleat trust"
+  assert_output --partial "  ▸ This project's .cleat changed since you approved it"
+  assert_output --partial "    Added           docker (breaks isolation)"
+  assert_output --partial "    Removed         git"
+  assert_output --partial "  ▸ Kept the approved .cleat. The changes stay in the file."
   _CFG_DONE=""
   resolve_caps "$p" < /dev/null > /dev/null 2>&1
   run cap_is_active git
@@ -786,7 +834,8 @@ _prop_file() {
   run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/unk.out"
   assert_output --partial "Ignoring unknown capability"
   assert_output --partial "foo"
-  assert_output --partial "requests host access: git (beyond"
+  assert_output --partial "    Host access     git"
+  refute_output --partial "git, foo"
   run cap_is_active foo
   assert_failure
   run cap_is_active git
@@ -913,9 +962,9 @@ _prop_file() {
   _person
   _BOX=main
   run resolve_caps "$p" <<< "n"
-  assert_output --partial "Host variables"
-  assert_output --partial "R154_TOKEN"
-  assert_output --partial "requests host access"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "    Host variables  R154_TOKEN"
+  assert_output --partial "    Host access     git"
   refute_output --partial "PLAIN"
 }
 
@@ -939,7 +988,7 @@ _prop_file() {
   export R154_DECLINED=host-value
   unset CLEAT_TRUST_PROJECT
   _person
-  _cfg_ask_p() { return 1; }
+  _cfg_ask() { return 1; }
   _BOX=main
   resolve_caps "$p" > "$TEST_TEMP/declined.out" 2>&1
   resolve_env_args "$p" >> "$TEST_TEMP/declined.out" 2>&1
@@ -1045,7 +1094,7 @@ _prop_file() {
   printf 'R154_QUIET\n' > "$p/.cleat.env"
   unset CLEAT_TRUST_PROJECT
   _person
-  _cfg_ask_p() { echo PROMPTED; return 1; }
+  _cfg_ask() { echo PROMPTED; return 1; }
   _BOX=main
   run resolve_caps "$p"
   refute_output --partial "PROMPTED"
@@ -1748,7 +1797,8 @@ _v160() {
   _person
   run resolve_caps "$p" <<< "n"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_output --partial "changed since you trusted it: it now grants docker, git"
+  assert_output --partial "changed since you approved it"
+  assert_output --partial "    Added           docker (breaks isolation), git"
   _CFG_DONE=""
   resolve_caps "$p" < /dev/null > /dev/null 2>&1
   run cap_is_active git
@@ -1831,6 +1881,83 @@ _v160() {
   assert_success
 }
 
+# Y13 of the lead's rulings, from files of the released CLI: after the
+# upgrade emptied a narrowed box's section (Y2), a start of the default box
+# is told nothing, since nothing of it changed. The box whose section waits
+# is asked at a terminal and warned off one.
+@test "upgrade: a start of a box is told only what changes for that box (Y13)" {
+  _up_setup
+  local p="$TEST_TEMP/y13"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[setup]\necho main\n[box.work.caps]\ndocker\n[box.work.setup]\necho work\n' > "$p/.cleat"
+  _v160 trust "$p"
+  _cfg_migrate
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit\n[setup]\necho main\n[box.work.caps]\n[box.work.setup]')"
+  # The default box, off a terminal and at one: no warning and no question.
+  _is_interactive() { return 1; }
+  _BOX=main
+  run resolve_caps "$p" < /dev/null
+  assert_success
+  assert_output ""
+  _person
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "y"
+  assert_success
+  assert_output ""
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active git
+  assert_success
+  assert_equal "$_SETUP_TRUSTED" 1
+  # The box whose section waits: warned off a terminal with what it would
+  # get, asked at one with everything that changed.
+  _is_interactive() { return 1; }
+  _BOX=work
+  _CFG_DONE=""
+  run resolve_caps "$p" < /dev/null
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "! Not applied from .cleat, no terminal to ask: docker, setup"
+  _person
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "  ▸ This project's .cleat changed since you approved it, its boxes also get docker"
+  assert_output --partial "    Box work"
+  assert_output --partial "    Added           docker (breaks isolation)"
+  assert_output --partial "    Apply the changes? [y/N]"
+  # The no is remembered: the default box is still told nothing.
+  _BOX=main
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "y"
+  assert_output ""
+  unset _BOX
+}
+
+# Y13 for a change of one box's section only in a file approved whole: the
+# other box is told nothing, cleat trust shows the change.
+@test "question: a change of a named box's section asks only at that box's start, cleat trust shows it" {
+  local p="$TEST_TEMP/y13b"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[box.ci.caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ngit\n[box.ci.caps]\ngit\nssh\n' > "$p/.cleat"
+  _person
+  _BOX=main
+  run resolve_caps "$p" <<< "y"
+  assert_output ""
+  _BOX=ci
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "n"
+  assert_output --partial "Apply the changes?"
+  _BOX=main
+  run cmd_trust "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "    Box ci"
+  assert_output --partial "    Added           ssh"
+  unset _BOX
+}
+
 @test "upgrade: a box whose own section no row matched gets nothing until it is asked" {
   _up_setup
   local p="$TEST_TEMP/up5f"
@@ -1856,7 +1983,7 @@ _v160() {
   _person
   _CFG_DONE=""
   run resolve_caps "$p" <<< "n"
-  assert_output --partial "Trust this project's .cleat?"
+  assert_output --partial "Apply the changes?"
   unset _BOX
 }
 
@@ -1996,7 +2123,7 @@ _v160() {
   _person
   run resolve_caps "$p" <<< "y"
   assert_output --partial "Another cleat is moving approvals to the new store"
-  refute_output --partial "Trust this project"
+  refute_output --partial "Apply it"
   run cmd_untrust "$p"
   assert_failure
   assert_output --partial "Try again in a moment"
@@ -2229,12 +2356,13 @@ _v160() {
   assert_output "/dev/null/cleat-no-approval"
 }
 
-@test "question S: a key typed before it is drained first (J5)" {
-  _CFG_PL_SEC=(setup)
-  _CFG_PL=("echo hi")
+@test "question: with setup, a key typed before it is drained first (J5)" {
+  local f
+  f="$(_prop_file '[setup]\necho hi\n')"
   _ui_drain() { echo DRAINED-BEFORE-SETUP; }
-  run _cfg_ask_s "$TEST_TEMP/x" 0 1 <<< "n"
-  assert_output --partial "DRAINED-BEFORE-SETUP"
+  run _ask "$f" first <<< "n"
+  assert_output --partial "echo hi"
+  assert_output --partial "DRAINED-BEFORE-SETUP"$'\n'"    Apply it?"
 }
 
 # B1-3: the store is mounted in no box. Every -v source of the recorded
@@ -2298,14 +2426,14 @@ _no_source_reaches_store() {
   printf '[caps]\ndocker\n' > "$PROJECT/.cleat"
   # raw: is sent at once, before the program reads anything. A key: step
   # would wait for the question and so answer it.
-  run pty_walk 24x80 trust -- "raw:y<ENTER>" "wait:Approve this .cleat?" asks "key:n<ENTER>" "wait:Nothing was approved." exit
+  run pty_walk 24x80 trust -- "raw:y<ENTER>" "wait:Apply it?" asks "key:n<ENTER>" "wait:Nothing was approved." exit
   assert_success
   id="$(printf '%s' "$PROJECT" | _md5 | awk '{print $1}')"
   run test -e "$HOME/.config/cleat/approved/$id/config"
   assert_failure
   # The same walk with no key typed ahead and a yes approves: the test sees
   # an approval where there is one.
-  run pty_walk 24x80 trust -- "wait:Approve this .cleat?" asks "key:y<ENTER>" "wait:Trusted" exit
+  run pty_walk 24x80 trust -- "wait:Apply it?" asks "key:y<ENTER>" "wait:Applied. Undo with" exit
   assert_success
   run test -e "$HOME/.config/cleat/approved/$id/config"
   assert_success
@@ -2322,7 +2450,7 @@ _no_source_reaches_store() {
   pty_news_seen
   printf '[caps]\ngit\n' > "$PROJECT/.cleat"
   id="$(printf '%s' "$PROJECT" | _md5 | awk '{print $1}')"
-  run pty_walk 30x80 run -- "raw:y<ENTER>" "wait:Trust this project's .cleat?" asks "key:n<ENTER>" "wait:Container started" exit
+  run pty_walk 30x80 run -- "raw:y<ENTER>" "wait:Apply it?" asks "key:n<ENTER>" "wait:Container started" exit
   assert_success
   run test -e "$HOME/.config/cleat/approved/$id/config"
   assert_failure
@@ -2338,7 +2466,7 @@ _no_source_reaches_store() {
   pty_news_seen
   printf '[setup]\necho hello\n' > "$PROJECT/.cleat"
   id="$(printf '%s' "$PROJECT" | _md5 | awk '{print $1}')"
-  run pty_walk 30x80 run -- "raw:y<ENTER>" "wait:Run this project's setup commands?" asks "key:n<ENTER>" "wait:Container started" exit
+  run pty_walk 30x80 run -- "raw:y<ENTER>" "wait:Apply it?" asks "key:n<ENTER>" "wait:Container started" exit
   assert_success
   run test -s "$HOME/.config/cleat/approved/$id/setup"
   assert_failure

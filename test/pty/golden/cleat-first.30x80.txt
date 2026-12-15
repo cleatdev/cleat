@@ -1,0 +1,77 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    cleat-first
+about    cleat run of a project whose .cleat asks for host access, a host variable, memory and setup, nothing approved: the frame in the maintainer's words, then n, the default word no is not written after a typed answer, the receipt, then the box starts without it.
+command  cleat run
+window   30x80 (rows x columns)
+setup    a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen
+steps    at:Apply it? [y/N] snap:asks key:n<ENTER> exit
+ended    exit 0, terminal sane
+
+=== asks: main screen, cursor at row 11 col 21
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat asks for more than a plain box
+  4|    Host access     docker (breaks isolation), git
+  5|    Host variables  AWS_PROFILE
+  6|    Memory          8g
+  7|    Setup           runs once in the box as coder, full network access
+  8|                    curl -sL https://example.com/install.sh | sudo bash
+  9|                    npm ci
+ 10|    Nothing of it applies until you say yes.
+ 11|    Apply it? [y/N]
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  4 5-15 dim: Host access
+  4 21-45 fg=214: docker (breaks isolation)
+  5 5-18 dim: Host variables
+  6 5-10 dim: Memory
+  7 5-9 dim: Setup
+  8 21-71 bold: curl -sL https://example.com/install.sh | sudo bash
+  9 21-26 bold: npm ci
+
+=== end: main screen, cursor at row 19 col 1
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat asks for more than a plain box
+  4|    Host access     docker (breaks isolation), git
+  5|    Host variables  AWS_PROFILE
+  6|    Memory          8g
+  7|    Setup           runs once in the box as coder, full network access
+  8|                    curl -sL https://example.com/install.sh | sudo bash
+  9|                    npm ci
+ 10|    Nothing of it applies until you say yes.
+ 11|    Apply it? [y/N] n
+ 12|  ▸ Not applied. The box starts without it.
+ 13|
+ 14|  ! Not passing the host variables .cleat.env asks for: AWS_PROFILE (the project
+ 15| is not trusted for them)
+ 16|    Approve them with cleat trust or --trust-project. Its KEY=VALUE lines still
+ 17|apply.
+ 18|  ✔ Container started
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  4 5-15 dim: Host access
+  4 21-45 fg=214: docker (breaks isolation)
+  5 5-18 dim: Host variables
+  6 5-10 dim: Memory
+  7 5-9 dim: Setup
+  8 21-71 bold: curl -sL https://example.com/install.sh | sudo bash
+  9 21-26 bold: npm ci
+ 12 3-3 fg=blue: ▸
+ 14 3-34 fg=214: ! Not passing the host variables
+ 14 36-45 fg=214 bold: .cleat.env
+ 14 47-55 fg=214: asks for:
+ 14 57-67 fg=214 bold: AWS_PROFILE
+ 14 69-80 fg=214 dim: (the project
+ 15 2-25 fg=214 dim: is not trusted for them)
+ 16 5-21 dim: Approve them with
+ 16 23-33 bold dim: cleat trust
+ 16 35-36 dim: or
+ 16 38-52 bold dim: --trust-project
+ 16 53-79 dim: . Its KEY=VALUE lines still
+ 17 1-6 dim: apply.
+ 18 3-21 fg=green: ✔ Container started

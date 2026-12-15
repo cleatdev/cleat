@@ -33295,7 +33295,7 @@ try "s2_hook_cmd_place" "session hook: the command writes the id it is handed in
 
 # Z1: the hook takes the first start only. The mutant writes at every event.
 cat > "$SED_TMP" << 'SED'
-s/ case [$]r in resume|clear|compact) ;; [*]) \[ -s [$]f \] \&\& exit 0;; esac;//
+s/ case [$]r in clear|resume|compact) ;; [*]) \[ -s [$]f \] \&\& exit 0;; esac;//
 SED
 try "l1_hook_always_writes" "session hook: a start leaves a file that already holds an id" "$CLI" "$HOOKS_BATS"
 

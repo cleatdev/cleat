@@ -31854,7 +31854,7 @@ _upgrade_claude_image() {
 # it, so it stands in the JSON as it is. The host believes what it writes
 # only as far as _session_end_settle checks it: what the box writes can
 # name no conversation the box could not make itself.
-_SESSION_HOOK_ENTRY='{"hooks":[{"type":"command","command":"d=$(head -c 65536; cat >/dev/null); f=${CLEAT_SESSION_FILE:-}; case $f in /tmp/cleat-clip/.session.*) ;; *) exit 0;; esac; s=${d#*session_id??}; s=${s#?}; s=${s%%[!0123456789abcdef-]*}; [ ${#s} -gt 0 ] || exit 0; r=${d#*?source?:?}; r=${r%%[!abcdefghijklmnopqrstuvwxyz]*}; case $r in resume|clear|compact) ;; *) [ -s $f ] && exit 0;; esac; echo $s >$f.t 2>/dev/null && mv -f $f.t $f 2>/dev/null; exit 0"}]}'
+_SESSION_HOOK_ENTRY='{"hooks":[{"type":"command","command":"d=$(head -c 65536; cat >/dev/null); f=${CLEAT_SESSION_FILE:-}; case $f in /tmp/cleat-clip/.session.*) ;; *) exit 0;; esac; s=${d#*session_id??}; s=${s#?}; s=${s%%[!0123456789abcdef-]*}; [ ${#s} -gt 0 ] || exit 0; r=${d#*?source?:?}; r=${r%%[!abcdefghijklmnopqrstuvwxyz]*}; case $r in clear|resume|compact) ;; *) [ -s $f ] && exit 0;; esac; echo $s >$f.t 2>/dev/null && mv -f $f.t $f 2>/dev/null; exit 0"}]}'
 
 # What cleat writes as the global overlay when it has nothing of the host's to
 # write: no host file, an empty one, one jq could not read at create, or no jq.

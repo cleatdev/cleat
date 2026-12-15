@@ -8677,7 +8677,9 @@ EOF
   cname="$(container_name_for "$TEST_TEMP/project")"
   run cmd_run "$TEST_TEMP/project"
   assert_success
-  assert_output --regexp 'settings\.json[^ ]{0,8} is a link or unreadable, so Cleat did not read it\.'
+  # A warning turns amber on again after the bold name (round L): up to
+  # two codes stand between the name and its words.
+  assert_output --regexp 'settings\.json[^ ]{0,24} is a link or unreadable, so Cleat did not read it\.'
   refute_output --regexp 'settings\.local\.json[^ ]{0,8} is a link'
   run assert_docker_run_lacks "$cname" "/workspace/.claude/settings.json"
   assert_success
@@ -13798,7 +13800,7 @@ EOS
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
-SCREEN_KIT="_ui_ask _ui_ask_hint _ui_ask_line _ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_refold _ui_resized _ui_restore _ui_resume _ui_room _ui_row _ui_rows_of _ui_say _ui_settle _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_too_small _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
+SCREEN_KIT="_ui_ask _ui_ask_hint _ui_ask_line _ui_ask_said _ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_refold _ui_resized _ui_restore _ui_resume _ui_room _ui_row _ui_rows_of _ui_say _ui_settle _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_too_small _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
 # Who reads a key, for good: the kit's reader, its typed field, the decoder
 # of an escape sequence under both and the hook relay, which reads a pipe.
 SCREEN_READS="_ui_key _ui_field _read_esc_rest _hook_read_chunk"

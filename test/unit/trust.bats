@@ -1177,13 +1177,15 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   local p="$TEST_TEMP/many"
   mkdir -p "$p"
   printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  # A resolve that asks nothing (readonly) does not speak of the names, so
+  # the env view's own warning is the one that names them.
   printf 'V1\nV2\nV3\nV4\nV5\nV6\nV7\n' > "$p/.cleat.env"
   unset CLEAT_TRUST_PROJECT
   _is_interactive() { return 1; }
   _BOX=main
-  resolve_caps "$p" > "$TEST_TEMP/many.1" 2>&1
+  resolve_caps "$p" readonly > "$TEST_TEMP/many.1" 2>&1
   resolve_env_args "$p" > "$TEST_TEMP/many.2" 2>&1
-  resolve_caps "$p" > "$TEST_TEMP/many.3" 2>&1
+  resolve_caps "$p" readonly > "$TEST_TEMP/many.3" 2>&1
   resolve_env_args "$p" > "$TEST_TEMP/many.4" 2>&1
   run cat "$TEST_TEMP/many.2"
   assert_output --partial "V1, V2, V3, V4, V5"
@@ -1223,8 +1225,8 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   refute_output --partial "az-value"
   refute_output --partial "main-value"
   run cat "$TEST_TEMP/boxenv.out"
+  assert_output --partial "no terminal to ask: host variables"
   assert_output --partial "cleat trust"
-  assert_output --partial " az"
   _BOX=main
   _CFG_DONE=""
   resolve_caps "$p" > "$TEST_TEMP/boxenv.2" 2>&1

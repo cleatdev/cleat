@@ -3584,12 +3584,14 @@ c_E90() {
     fail "could not make a copy of the CLI with this engine off its validated list"
   fi
   # A config directory inside the project: a box could write its own policy.
+  # Since round L of v1.7.0 a project folder that holds Cleat's config folder
+  # is refused before any launch, with words of its own.
   export XDG_CONFIG_HOME="$PROJ_REF/.cfg"
   mkdir -p "$XDG_CONFIG_HOME/cleat"
   printf '[egress]\nmode = strict\nallow = example.com\n' > "$XDG_CONFIG_HOME/cleat/config"
   xcl_in "$PROJ_REF" run
   want_fail_rc "a caged launch whose config directory sits inside the project"
-  want_has "inside a folder a box can write" "the refusal does not say the config directory is inside the project"
+  want_has "Not starting a box here: the box would write Cleat's own config." "the refusal does not say the config directory is inside the project"
   exists "$CNR" && fail "a box was created although its policy sits where it could write it"
   exists "$GWR" && fail "a gateway was created although the launch was refused"
   rm -rf "$PROJ_REF/.cfg"

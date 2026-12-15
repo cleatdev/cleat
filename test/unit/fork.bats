@@ -903,8 +903,14 @@ SHIM
   _term_size() { printf '24 80'; }
   run cmd_fork refresh main <<< ""
   assert_success
-  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  # The kit writes the default word after an Enter: up a row, back to its
+  # start and the row of the bracket again. Read as a terminal shows it, the
+  # receipt stands on a row of its own under the question.
+  run sed $'s/\033\\[[0-9;]*m//g; s/^.*\033\\[1A\r//' <<< "$output"
   local plain="$output"
+  assert_line "    Replace it? [y/N] no"
+  assert_line "  ▸ Kept."
+  plain="$(grep -v '^  ▸ Kept\.$' <<< "$plain")"
   # Where the headline is folded depends on its two paths, each one word
   # that stays whole. Both begin with TMPDIR, which is 4 characters on
   # Linux and 48 on a Mac, where each path takes a row by itself. Held

@@ -4044,6 +4044,24 @@ _hook_payload() {                        # <id> <source>
   assert_output "$old"
 }
 
+@test "session hook: a working folder named like the field source cannot stand in for it" {
+  command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
+  local c f w
+  local old="1a1a1a1a-0000-4000-8000-000000000001" new="2b2b2b2b-0000-4000-8000-000000000002"
+  mkdir -p "$TEST_TEMP/clip"
+  c="$(_hook_cmd_here)"
+  f="$TEST_TEMP/clip/.session.42"
+  # A claude -p the agent starts in such a folder is a start: the file keeps
+  # the session's id. The second folder holds the key before the field too.
+  for w in /workspace/asource-:-clear /workspace/SessionStart-,-source-:-resume; do
+    printf '%s\n' "$old" > "$f"
+    run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "{\"session_id\":\"$new\",\"transcript_path\":\"/x/$new.jsonl\",\"cwd\":\"$w\",\"hook_event_name\":\"SessionStart\",\"source\":\"startup\",\"model\":\"claude-test\"}"
+    assert_success
+    run cat "$f"
+    assert_output "$old"
+  done
+}
+
 @test "session hook: the command writes the id it is handed into the file the variable names and prints nothing" {
   command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
   local c j

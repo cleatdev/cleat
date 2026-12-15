@@ -33833,6 +33833,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "k5_guard_names_work_folder" "no cd and no read of the working folder outside the shapes that keep cleat in" "$CLI" "$REGRESSIONS"
 
+# P1 of round Q: the hook reads the field source anchored on the key before
+# it, the last such text. The mutant reads the first text shaped like it, so
+# a working folder named like the field stands in for it.
+cat > "$SED_TMP" << 'SED'
+s/r=[$]{d##[*]SessionStart?,?source?:?};/r=${d#*?source?:?};/
+SED
+try "q_p1_hook_source_anchored" "session hook: a working folder named like the field source cannot stand in for it" "$CLI" "$HOOKS_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

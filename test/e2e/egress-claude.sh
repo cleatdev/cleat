@@ -145,6 +145,7 @@ C15||the section for Claude in a caged box: its name, cleat open --box, the cage
 C16||a session with the switch off: no section, the box writes the .gitignore of a work folder Claude made
 C17||a session with the switch on again: the section is back, a planted .cleat.work link is never written through
 C18||round L: a claude -p the agent starts in a session after /clear leaves the end naming the conversation it is in
+C19||round L: after /branch the end names the branch the terminal is in
 C20||real key: a message is answered by the model through the cage
 C21||real key: the model runs node fetch in a Bash turn and a listed host is reached
 C22||real key: the model fetches the docs page with WebFetch under the core pack alone
@@ -1677,6 +1678,38 @@ EOF
   [ -n "$c" ] || { fail "no new transcript holds the message after the clear: $(printf '%s' "$new" | tr '\n' ' ')"; return 0; }
   [ "$(end_id)" = "${c:0:8}" ] || fail "after a claude -p inside the session the end names $(end_id), not the conversation it is in (${c:0:8}). The inner run ${n:0:8}"
   remark "after the clear ${c:0:8}, the inner run ${n:-left no transcript}"
+}
+
+# Round L, the check of it: /branch moves the terminal into a new
+# conversation and fires a SessionStart with the source fork. Cleat's hook
+# follows it, so the end names the branch the person is in and not the
+# conversation the terminal left. One message before the branch and one
+# after it. Only the branch holds the second.
+c_C19() {
+  local before after new f c="" all=""
+  need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
+  before="$(transcripts_two)"
+  fm_script <<'EOF'
+[{"text": "answered"}, {"text": "answered"}, {"text": "answered"}, {"text": "answered"}]
+EOF
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+    "wait:$PROMPT_WORDS" "line:one before the branch" "wait:answered" \
+    "line:/branch" "quiet:4000" "line:two after the branch" "wait:answered" \
+    "line:/exit" "wait:Session ended" "exit"
+  blind && return 0
+  want_rc 0 "the walk through the session"
+  after="$(transcripts_two)"
+  new="$(printf '%s\n' "$after" | LC_ALL=C comm -13 <(printf '%s\n' "$before") - | grep -v '^$')"
+  for f in $new; do
+    all="$all ${f:0:8}"
+    if LC_ALL=C grep -q -F 'two after the branch' "$(sessions_dir_two)/$f"; then c="$c ${f%.jsonl}"; fi
+  done
+  c="${c# }"
+  [ -n "$c" ] || { fail "no new transcript holds the message after the branch:$all"; return 0; }
+  case "$c" in *" "*) fail "more than one transcript holds the message after the branch: $c"; return 0 ;; esac
+  [ "$(end_id)" = "${c:0:8}" ] || fail "after /branch the end names $(end_id), not the branch the terminal is in (${c:0:8}). New transcripts:$all"
+  remark "new transcripts$all, the branch ${c:0:8}, the end $(end_id)"
 }
 
 # ── Cases: with a real key ───────────────────────────────────────────────────

@@ -4014,7 +4014,7 @@ _hook_payload() {                        # <id> <source>
   printf '{"session_id":"%s","transcript_path":"/home/coder/.claude/projects/-workspace-source/%s.jsonl","cwd":"/workspace/source","hook_event_name":"SessionStart","source":"%s","model":"claude-test"}' "$1" "$1" "$2"
 }
 
-@test "session hook: a start leaves a file that already holds an id, a resume, a clear and a compact write over it" {
+@test "session hook: a start leaves a file that already holds an id, a resume, a clear, a compact and a fork write over it" {
   command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
   local c f ev st want
   local old="1a1a1a1a-0000-4000-8000-000000000001" new="2b2b2b2b-0000-4000-8000-000000000002"
@@ -4032,7 +4032,7 @@ _hook_payload() {                        # <id> <source>
       assert_success
       assert_output ""
       want="$new"
-      case "$ev $st" in "startup filled"|"fork filled") want="$old" ;; esac
+      case "$ev $st" in "startup filled") want="$old" ;; esac
       run printf '%s %s %s' "$ev" "$st" "$(cat "$f" 2>/dev/null)"
       assert_output "$ev $st $want"
     done

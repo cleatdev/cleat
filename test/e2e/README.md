@@ -36,7 +36,7 @@ never measured.
 | `egress-real.sh` | E | 81 | The cage itself: its shape, the wall, every way round it, policy changes, lifecycle, tampering from the host, what a box with no cage is told | `prove-bites.sh`, 9 broken copies |
 | `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
 | `egress-owned.sh` | O | 20 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 34 breaks |
-| `egress-claude.sh` | C | 23 | The real Claude Code inside the cage with nobody signed in. Five of the 23 need a real API key and have never run | `prove-claude-bites.sh`, 34 breaks |
+| `egress-claude.sh` | C | 24 | The real Claude Code inside the cage with nobody signed in. Five of the 24 need a real API key and have never run | `prove-claude-bites.sh`, 35 breaks |
 | `egress-login.sh` | L | 12 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 25 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
 | `open-owned.sh` | OP | 6 | `cleat open` on a real engine: a caged box serves a page, a box stopped from outside, the engine stopped and frozen under a forward, no process left after 1000 connections, the last of two sessions | `prove-open-bites.sh`, 7 breaks |
@@ -833,11 +833,11 @@ Three ways in:
   (C01, C02, C06).
 - **A stand-in for the model.** `lib/fakemodel.py` runs inside the box on 127.0.0.1 and answers
   turn N with step N of a script, so the real Claude Code runs its real Bash and WebFetch tools
-  in the real cage (C03, C04, C05, C08, C09, C11 to C15, C18). It shows what happens between "the model
+  in the real cage (C03, C04, C05, C08, C09, C11 to C15, C18, C19). It shows what happens between "the model
   asked for a tool" and "the tool ran in the box". It cannot show what a model would ask for.
 - **A terminal.** `lib/ttydrive.py` runs cleat itself in a pseudo-terminal and types, so the
   session is opened and ended by cleat's own code and the report after it is cleat's own (C06
-  to C14, C16 to C18).
+  to C14, C16 to C19).
 
 A case ends `ok`, `FAIL`, `known`, `skip` (no API key) or `blind`: Claude Code was running and
 the first words of its prompt never came. A blind case proved nothing, so the run is no PASS.
@@ -865,6 +865,8 @@ no command. C12 holds a session open in the background while it tries the second
 C18 holds round L of v1.7.0 (2026-12-15): after a `/clear` the agent starts `claude -p` in a Bash
 turn. It inherits the variable that names the file of Cleat's hook and fires a start of its own.
 The hook takes the first start only, so the end still names the conversation the terminal is in.
+C19 holds the other side of it: a `/branch` moves the terminal into a new conversation and fires a
+start with the source fork, which the hook takes, so the end names the branch.
 
 C15 to C17 hold round K of v1.7.0 (2026-12-14): the CLAUDE.md box two reads carries the section
 for Claude (its name, `cleat open --box two <port>`, the cage) before the box notes and before
@@ -885,7 +887,7 @@ Two directories stay under the home directory after a run and no teardown remove
 `~/.cleat-e2e-claude-bites` (the outputs of the last bite run). In a bottle they go with the
 bottle.
 
-`prove-claude-bites.sh` makes 34 breaks. About twenty minutes. `--check` needs no engine.
+`prove-claude-bites.sh` makes 35 breaks. About twenty minutes. `--check` needs no engine.
 
 ## egress-login.sh, a sign-in with no account (L)
 

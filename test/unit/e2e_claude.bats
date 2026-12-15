@@ -140,9 +140,10 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "C15  the section for Claude in a caged box"
   assert_output --partial "C17  a session with the switch on again"
   assert_output --partial "C18  round L: a claude -p the agent starts in a session after /clear"
+  assert_output --partial "C19  round L: after /branch the end names the branch the terminal is in"
   assert_output --partial "C24  real key:"
-  # 23 cases, no id twice (rounds S and K once both named theirs C12 to C14).
-  assert_line --index 22 --partial "C24  "
+  # 24 cases, no id twice (rounds S and K once both named theirs C12 to C14).
+  assert_line --index 23 --partial "C24  "
   local ids
   ids="$(printf '%s\n' "${lines[@]}" | awk '{ print $1 }' | LC_ALL=C sort | uniq -d)"
   run printf '%s' "$ids"
@@ -192,7 +193,8 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "breaks heal-through-a-folder-link         one line of (top), for C17"
   assert_output --partial "breaks short-id-twelve                    one line of _session_short_id, for C12,C13"
   assert_output --partial "breaks hook-takes-every-start             one line of (top), for C18"
-  assert_line --index 34 "PASS: 34 breaks, each still one line of the CLI. Nothing was run."
+  assert_output --partial "breaks hook-skips-a-fork                  one line of (top), for C19"
+  assert_line --index 35 "PASS: 35 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure
   # --check works in a directory of its own under the temp directory and

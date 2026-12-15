@@ -33295,9 +33295,17 @@ try "s2_hook_cmd_place" "session hook: the command writes the id it is handed in
 
 # Z1: the hook takes the first start only. The mutant writes at every event.
 cat > "$SED_TMP" << 'SED'
-s/ case [$]r in clear|resume|compact) ;; [*]) \[ -s [$]f \] \&\& exit 0;; esac;//
+s/ case [$]r in clear|resume|compact|fork) ;; [*]) \[ -s [$]f \] \&\& exit 0;; esac;//
 SED
 try "l1_hook_always_writes" "session hook: a start leaves a file that already holds an id" "$CLI" "$HOOKS_BATS"
+
+# F5 of the check of round L: /branch moves the terminal into a new
+# conversation with the source fork. The mutant leaves a filled file alone
+# at a fork, so the end names the conversation the terminal left.
+cat > "$SED_TMP" << 'SED'
+s/ case [$]r in clear|resume|compact|fork) ;;/ case $r in clear|resume|compact) ;;/
+SED
+try "l1f_hook_fork_writes" "session hook: a start leaves a file that already holds an id" "$CLI" "$HOOKS_BATS"
 
 # N4: the exec names the session's file.
 cat > "$SED_TMP" << 'SED'

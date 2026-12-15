@@ -6149,6 +6149,274 @@ _kit_agent_model() {
   fi
 }
 
+# ── The section for Claude (concept/34, the fourth layer) ───────────────────
+# What Claude in the box is told about where it is. The words are the
+# maintainer's, approved on 2026-12-14 with the bullet on dependencies he
+# reworded himself: this heredoc holds them byte for byte, with the
+# conditions in square brackets and the parts filled in between < and >. A
+# test holds it against the approved block. Never edit a word here without
+# his approval. _cleat_section_claude_md renders it for one box.
+_cleat_section_text() {
+  cat << 'CLEAT_SECTION_EOF'
+# You are running inside Cleat
+
+- This session runs in a Cleat box named <box>: a Linux Docker container on the
+  user's <Mac | Linux machine | Windows machine, under WSL2>. Claude Code runs
+  here with permissions off.
+[not a fork box]
+- /workspace is the user's real project folder, shared live with their
+  machine. Every file you write lands on their disk at once.
+[fork box]
+- /workspace is a copy of the user's project made for this fork box. Files
+  you write land in that copy on their disk, never in their project folder.
+[docker capability]
+- The same folder is also mounted at $CLEAT_HOST_PROJECT, its path on their
+  machine. That is your working directory, so a `docker run -v` path under it
+  resolves on their machine.
+[not a fork box]
+- Their machine may use this folder too. Dependencies and builds are made for
+  one system: what their machine installed (node_modules, .venv, compiled
+  binaries) does not run here, and what you install here does not run there.
+  Before you install or build, look whether such a folder is already there
+  and for which system it was made. If it was made on their machine, never
+  reinstall, rebuild or delete it, unless the user asked for exactly that.
+  Keep this box's own copy somewhere else when the tool lets you choose the
+  place (a virtualenv, a build or target folder): under
+  /workspace/.cleat.work/<box>/. When it does not (node_modules), stop and
+  ask the user. If nothing was there, install freely and tell the user at
+  the end that those files are Linux builds.
+- Put scratch files, helper scripts and logs in /workspace/.cleat.work/<box>/,
+  never in the project root. When you create .cleat.work, also create
+  .cleat.work/.gitignore holding the one line `*`, so git ignores the folder.
+- A server you start is reachable inside this box only: Cleat publishes no
+  port. Bind it to localhost or 0.0.0.0. The user reaches it by running
+  `cleat open <port>` with your port, in the project folder on their machine.
+[box other than main: the command reads `cleat open --box <box> <port>`]
+  It prints the URL to use, which can name another port, and opens their
+  browser. Give them that command. Never give a localhost URL on its own: it
+  answers only after cleat open.
+- `cleat` commands run on the user's machine, not in this box. Name them, do
+  not run them.
+- Of the user's machine this box holds the project folder, their Claude Code
+  settings<, and: LIST | and nothing else>. SSH keys, cloud credentials and
+  other projects are not here unless listed. Ask the user rather than search
+  for them.
+[caged]
+- This box is caged: every connection goes through Cleat's egress gateway.
+  The Network access section below says what it reaches. A refused host is
+  the policy, not an outage.
+CLEAT_SECTION_EOF
+}
+
+# One bullet of the section. Printed with the approved breaks when every line
+# fits in 78 columns. When a filled-in part (a long box name, the list of what
+# the box holds) made a line wider, the bullet is folded again as one
+# paragraph: as many words a line as fit. A span in backquotes is one word, so
+# a command is never cut.
+_cleat_section_bullet() {                # <lines of the bullet>
+  local b="$1" l wide=0 out="" w word="" tick=0 ticks i
+  local words=()
+  while IFS= read -r l; do
+    [[ ${#l} -le 78 ]] || wide=1
+  done <<< "$b"
+  if [[ $wide -eq 0 ]]; then printf '%s\n' "$b"; return 0; fi
+  # Split by read, never by an unquoted expansion: a word such as `*` would
+  # be taken as a pattern of file names.
+  read -r -a words <<< "${b//$'\n'/ }"
+  for (( i = 0; i < ${#words[@]}; i++ )); do
+    w="${words[$i]}"
+    if [[ -n "$word" ]]; then word="$word $w"; else word="$w"; fi
+    ticks="${w//[!\`]/}"
+    if [[ $(( ${#ticks} % 2 )) -eq 1 ]]; then tick=$(( 1 - tick )); fi
+    if [[ $tick -eq 1 && $i -lt $(( ${#words[@]} - 1 )) ]]; then continue; fi
+    if [[ -z "$out" || "$out" == "-" ]]; then
+      if [[ -z "$out" ]]; then out="$word"; else out="$out $word"; fi
+    elif [[ $(( ${#out} + 1 + ${#word} )) -le 78 ]]; then
+      out="$out $word"
+    else
+      printf '%s\n' "$out"
+      out="  $word"
+    fi
+    word=""
+  done
+  printf '%s\n' "$out"
+}
+
+# The section of one box. A condition in square brackets holds for the bullet
+# that follows it. <box>, the host, the command of cleat open and the list of
+# what the box holds are filled in. Every value is either a validated box name
+# or fixed words of this function: no host path, no name of a person. The
+# values go in unquoted: bash 3.2 would keep the quotes of a quoted one, and
+# none of them holds the & that bash 5.2 reads there.
+_cleat_section_claude_md() {             # <box> <host> <fork 0|1> <docker 0|1> <list> <caged 0|1>
+  local box="$1" host="$2" fork="$3" docker="$4" list="$5" caged="$6"
+  local line cond="" show=1 pending="" holds bullet=""
+  local p_host='<Mac | Linux machine | Windows machine, under WSL2>'
+  local p_list='<, and: LIST | and nothing else>'
+  local p_open='`cleat open <port>`' r_open='`cleat open <port>`'
+  [[ "$box" == main ]] || r_open="\`cleat open --box ${box} <port>\`"
+  if [[ -n "$list" ]]; then holds=", and: ${list}"; else holds=" and nothing else"; fi
+  while IFS= read -r line; do
+    case "$line" in
+      "[box other than main"*) continue ;;
+      "[not a fork box]") pending=nofork; continue ;;
+      "[fork box]") pending=fork; continue ;;
+      "[docker capability]") pending=docker; continue ;;
+      "[caged]") pending=caged; continue ;;
+    esac
+    case "$line" in
+      "- "*|"")
+        if [[ -n "$bullet" ]]; then _cleat_section_bullet "${bullet%$'\n'}"; fi
+        bullet=""
+        cond="$pending"
+        pending="" ;;
+    esac
+    show=1
+    case "$cond" in
+      nofork) [[ "$fork" == 0 ]] || show=0 ;;
+      fork) [[ "$fork" == 1 ]] || show=0 ;;
+      docker) [[ "$docker" == 1 ]] || show=0 ;;
+      caged) [[ "$caged" == 1 ]] || show=0 ;;
+    esac
+    [[ $show -eq 1 ]] || continue
+    line="${line//<box>/$box}"
+    line="${line//"$p_host"/$host}"
+    line="${line//"$p_open"/$r_open}"
+    line="${line//"$p_list"/$holds}"
+    case "$line" in
+      "- "*|"  "*) bullet="$bullet$line"$'\n' ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done <<< "$(_cleat_section_text)"
+  if [[ -n "$bullet" ]]; then _cleat_section_bullet "${bullet%$'\n'}"; fi
+  return 0
+}
+
+# What the box holds of the user's machine, in the words of the section, from
+# the destinations of its mounts (the box as it was made, which a declined
+# recreate keeps) and the variables of this launch. Never from the caps this
+# launch resolved: a box keeps the mounts it was made with.
+_cleat_section_holds() {                 # <dests> <workspace>
+  local out="" d="$1"
+  _cs_add() { if [[ -n "$out" ]]; then out="$out, $1"; else out="$1"; fi; }
+  if _egress_in_list /home/coder/.gitconfig "$d"; then _cs_add "their git identity (~/.gitconfig, read only)"; fi
+  if _egress_in_list /home/coder/.ssh "$d"; then _cs_add "their SSH keys (~/.ssh, read only)"; fi
+  if _egress_in_list /tmp/ssh-agent.sock "$d"; then _cs_add "their SSH agent"; fi
+  if _egress_in_list /home/coder/.config/gh "$d"; then _cs_add "their GitHub CLI login (gh)"; fi
+  if _cleat_section_has_docker "$d" "$2"; then
+    _cs_add "their Docker engine (containers you start run on their machine, outside this box)"
+  fi
+  if [[ -n "${_RESOLVED_ENV_ARGS[*]:-}" ]]; then _cs_add "environment variables they set for this project"; fi
+  printf '%s' "$out"
+}
+
+# The docker capability, from the mounts: the engine's socket, or the
+# workspace at its host path, which every branch of the capability mounts
+# (a remote engine gets no socket).
+_cleat_section_has_docker() {            # <dests> <workspace>
+  _egress_in_list /var/run/docker.sock "$1" && return 0
+  [[ -n "$2" ]] && _egress_in_list "$2" "$1"
+}
+
+# The switch in the global config: [claude] cleat-section. off drops the
+# section. Missing, empty or on keeps it. Any other value keeps it and the
+# launch says so once (_cleat_section_switch_warn).
+_cleat_section_on() {
+  local v
+  v="$(_read_section_from_file "$CLEAT_GLOBAL_CONFIG" claude cleat-section)"
+  [[ "$v" != off ]]
+}
+
+_CLEAT_SECTION_WARNED=0
+_cleat_section_switch_warn() {
+  local v
+  [[ "$_CLEAT_SECTION_WARNED" == 0 ]] || return 0
+  v="$(_read_section_from_file "$CLEAT_GLOBAL_CONFIG" claude cleat-section)"
+  case "$v" in ''|on|off) return 0 ;; esac
+  _CLEAT_SECTION_WARNED=1
+  warn "[claude] cleat-section takes on or off. Keeping it on."
+}
+
+# The stored section of a box: host-only (the kit dir is never mounted whole,
+# only its four children), written by each launch and read as it is by every
+# compose, so cleat kit and the egress refresh never name what they did not
+# resolve.
+_cleat_section_file() { printf '%s' "$CLEAT_RUN_DIR/$1/kit/.cleat-section"; }
+
+# Renders the section of this launch for box <cname> and stores it. The facts
+# come from what the box is given: its mounts (read once by this launch, see
+# _emd_box_dests), its fork marker, this launch's variables and the very
+# predicate that adds Network access (_egress_fragment_resolution), so the
+# two layers never disagree. Mounts that cannot be read store nothing: no
+# section is better than a false one.
+_cleat_section_write() {                 # <cname> <project> <box>
+  local cname="$1" project="$2" box="${3:-main}" f host fork=0 docker=0 caged=0 ws list
+  f="$(_cleat_section_file "$cname")"
+  _cleat_section_switch_warn
+  mkdir -p "${f%/*}" 2>/dev/null || return 0
+  if ! _emd_box_dests "$cname"; then
+    rm -f "$f" 2>/dev/null || true
+    return 0
+  fi
+  if _is_macos; then host=Mac
+  elif _is_wsl; then host="Windows machine, under WSL2"
+  else host="Linux machine"; fi
+  ws="$project"
+  if _box_is_fork "$cname"; then fork=1; ws="$(_fork_dir "$cname")"; fi
+  if _cleat_section_has_docker "$_EMD_DESTS" "$ws"; then docker=1; fi
+  list="$(_cleat_section_holds "$_EMD_DESTS" "$ws")"
+  if _egress_fragment_resolution "$cname" >/dev/null 2>&1; then caged=1; fi
+  if _cleat_section_claude_md "$box" "$host" "$fork" "$docker" "$list" "$caged" > "$f.$$" 2>/dev/null; then
+    mv -f "$f.$$" "$f" 2>/dev/null || rm -f "$f.$$" 2>/dev/null || true
+  else
+    rm -f "$f.$$" 2>/dev/null || true
+  fi
+  return 0
+}
+
+# The layer of the section in a compose: its marked header and the stored
+# text, or nothing.
+_cleat_section_layer() {                 # <kit dir>
+  local f="$1/.cleat-section"
+  _cleat_section_on || return 0
+  [[ -f "$f" && ! -L "$f" ]] || return 0
+  [[ "$(_path_size "$f")" -le 8192 ]] || return 0
+  echo ""
+  echo "# ── Cleat session context ──"
+  echo ""
+  cat "$f" 2>/dev/null || true
+  return 0
+}
+
+# At a launch that may change what the box is told: the section, then the
+# layers that carry it, for a box that has the mask of CLAUDE.md. The mounts
+# are those this launch already read, so no docker call is added.
+_cleat_section_launch() {                # <cname> <project> <box>
+  _emd_box_dests "$1" || return 0
+  _egress_in_list /home/coder/.claude/CLAUDE.md "$_EMD_DESTS" || return 0
+  _cleat_section_write "$1" "$2" "$3"
+  _generate_kit_overlay "$1"
+  _generate_instr_overlay "$1"
+}
+
+# ── The work folder .cleat.work/ (B4) ──────────────────────────────────────
+# Claude makes .cleat.work/<box>/ in the project when the section above tells
+# it to. Cleat writes one thing there, the .gitignore of the folder holding
+# the line *. It writes it only from INSIDE the box: this script runs as the
+# box user in the wrapper of exec_claude, before claude starts. Only where
+# the folder exists, is no link and has no .gitignore at all (a link, a FIFO
+# or a file of any kind is left as it is). noclobber, so the write never goes
+# through a name that appeared since the test. Silent when it fails. It
+# starts nothing that outlives it. The host never stats, reads, writes, runs
+# or deletes anything under that folder (concept/41, rule 5). The source
+# guard test/fixtures/workdir_guard.awk holds that by the name of the folder:
+# outside a here-document and a comment only this constant and the refusal
+# of a setup script in _build_setup_payload may name it.
+_WORK_HEAL_SH='w=/workspace/.cleat.work
+if [ -d "$w" ] && [ ! -L "$w" ] && [ ! -e "$w/.gitignore" ] && [ ! -L "$w/.gitignore" ]; then
+  ( set -C; printf "*\n" > "$w/.gitignore" ) 2>/dev/null
+fi'
+
 # In-box operational notes composed into EVERY box's ~/.claude/CLAUDE.md
 # (vanilla and kitted) by _generate_kit_overlay. The same text is baked into
 # the image at this path (docker/CLAUDE.md) since v0.1.0, but a bake below a
@@ -6528,6 +6796,10 @@ KIT_EOF
 _container_has_kit_mounts() {
   local dests
   dests="$(docker inspect "$1" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null)" || return 1
+  # Kept for the rest of this launch (_emd_box_dests): the section for Claude
+  # is written from these mounts with no inspect of its own.
+  _BOX_MOUNTS_OF="$1"
+  _BOX_MOUNT_DESTS="$dests"
   # Never a pipe into grep -q (see _egress_in_list): a grep that leaves at its
   # match cuts the printf off and under pipefail a box that has the mount read
   # as one without it, by chance.
@@ -6784,6 +7056,12 @@ _generate_kit_overlay() {
   else
     : > "$kit_dir/CLAUDE.md"
   fi
+
+  # The section for Claude next (concept/34, the fourth layer), as the last
+  # launch stored it: this compose never resolves a fact of its own. None
+  # stored, a stored file that is not a regular one or is over 8 KiB, or the
+  # switch off: no layer.
+  _cleat_section_layer "$kit_dir" >> "$kit_dir/CLAUDE.md"
 
   # Box notes second, under a marked header: operational guidance every box
   # needs (the clipboard-bridge rules). This is the only path that actually
@@ -9248,6 +9526,11 @@ _warn_unknown_cleat_sections() {
           kits)
             warn "Section [kits] in .cleat is ignored ${DIM}(kit models are read from the global config only)${RESET}"
             continue ;;
+          # The box writes this file, so it must never switch off or on what
+          # Claude is told about the box (_cleat_section_on).
+          claude)
+            warn "Section [claude] in .cleat is ignored ${DIM}(read from the global config only)${RESET}"
+            continue ;;
         esac ;;
       global)
         case "$name" in
@@ -9260,7 +9543,7 @@ _warn_unknown_cleat_sections() {
           box.*)
             warn "Section [$(_sanitize_repo_str "$name")] in the global config is ignored ${DIM}(per-box sections are project-only, in .cleat)${RESET}"
             continue ;;
-          caps|resources|kits|fork) continue ;;
+          caps|resources|kits|fork|claude) continue ;;
           setup)
             warn "Section [setup] in the global config is ignored ${DIM}([setup] is project-only, in .cleat)${RESET}"
             continue ;;
@@ -29557,6 +29840,7 @@ exec_claude() {
       "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}" \
       "${_ec_extra[@]+"${_ec_extra[@]}"}" "$cname" \
       runuser -u coder -- bash -c '
+        '"$_WORK_HEAL_SH"'
         clip-daemon &
         _MY_CLIP_DAEMON=$!
         for i in 1 2 3 4 5; do [ -S "${CLEAT_CLIP_DIR:-/tmp/cleat-run-$(id -u)}/clip.sock" ] && break; sleep 0.1; done
@@ -32155,7 +32439,7 @@ cmd_run() {
   local _ma _ma_v=0
   _BOX_MOUNTS_OF="$cname"
   _BOX_MOUNT_DESTS=""
-  for _ma in "${mount_args[@]}"; do
+  for _ma in "${mount_args[@]}" "${ssh_args[@]+"${ssh_args[@]}"}"; do
     if [[ "$_ma_v" == 1 ]]; then
       _ma="${_ma#*:}"
       _BOX_MOUNT_DESTS+="${_ma%:ro}"$'\n'
@@ -32163,6 +32447,9 @@ cmd_run() {
     _ma_v=0
     [[ "$_ma" == -v ]] && _ma_v=1
   done
+  # The section for Claude from the mounts this create made. The compose
+  # above ran before the mount list was known, so it composes again.
+  _cleat_section_launch "$cname" "$project" "$box"
 
   # The egress gate (EGRESS-SPEC.md 5.7), right after the box exists and
   # before [setup] or anything else execs into it.
@@ -32405,6 +32692,7 @@ cmd_start() {
   # running boxes; pre-kit boxes (no mask mounts) are skipped, see concept/34.
   # The instruction-surface copies ride the same refresh.
   if container_exists "$cname" && _container_has_kit_mounts "$cname"; then
+    _cleat_section_write "$cname" "$project" "$box"
     _generate_kit_overlay "$cname"
     _generate_instr_overlay "$cname"
   fi
@@ -32558,6 +32846,7 @@ cmd_resume() {
   # have changed between sessions); pre-kit boxes are skipped, see concept/34.
   # The instruction-surface copies ride the same refresh.
   if container_exists "$cname" && _container_has_kit_mounts "$cname"; then
+    _cleat_section_write "$cname" "$project" "$box"
     _generate_kit_overlay "$cname"
     _generate_instr_overlay "$cname"
   fi
@@ -33081,11 +33370,11 @@ cmd_claude() {
   # The egress gate (EGRESS-SPEC.md 5.7): after resolve_caps, before anything
   # execs into the box and before the summary.
   _egress_require "$cname" claude || exit 1
-  # This verb never regenerated the overlay, so a box whose policy changed
-  # since its last start would read the old network paragraph (9.4). The gate
-  # has just proved the box caged, so no second resolve decides it.
-  if [ "$_EG_CAGED" = 1 ]; then _egress_fragment_refresh "$cname"; fi
   _maybe_note_missing_kit_masks "$cname"
+  # This verb composes at every launch, like start and resume: the section
+  # for Claude of this launch, then a caged box's network paragraph (9.4) as
+  # its policy stands now. After the note, which read the box's mounts.
+  _cleat_section_launch "$cname" "$project" "$box"
   _maybe_note_host_global_config
   _maybe_run_setup "$cname" "$project" "$box" || true
 

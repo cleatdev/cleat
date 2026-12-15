@@ -177,6 +177,8 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "breaks tools-list-emptied                 one line of (top), for C07"
   assert_output --partial "breaks switch-set-to-zero                 one line of _emd_exec_env, for C09"
   assert_output --partial "breaks host-id-not-passed                 one line of _session_argv_take, for C12"
+  assert_output --partial "breaks section-layer-dropped "
+  assert_output --partial "breaks heal-through-a-folder-link "
   assert_line --index 26 "PASS: 26 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure

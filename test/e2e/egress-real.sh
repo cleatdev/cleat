@@ -118,6 +118,7 @@ E85|cage||four hundred refusals at once through the relay: each is counted and t
 E86|cage||open for every box: one write opens a running box, logged, and the saved file brings strict back
 E69|cage||cleat rm removes the box, its gateway, its volume and its rendered policy
 E70|none||no policy: no gateway is created and the box has its normal network
+E87|none||no cage: the section for Claude names the box, then the docker mount, and is gone when off
 E90|none||an engine not on the validated list and a config a box can write refuse and create nothing
 '
 
@@ -3492,6 +3493,62 @@ c_E70() {
   else
     fail "the box is not running after cleat run with no policy"
   fi
+  xcl_in "$PROJ_PLAIN" rm
+  want_rc 0 "cleat rm of the plain box"
+  exists "$CNP" && fail "the plain box is still there after cleat rm"
+  export XDG_CONFIG_HOME="$keep_xdg"
+}
+
+# ── Case: what a box with no cage is told (round K of v1.7.0) ───────────────
+# The section for Claude in the CLAUDE.md the box reads: no cage, the box's
+# name, then with the docker capability its second mount and the engine,
+# true of the box (the variable and the working directory). With the switch
+# off in the global config a create composes no section and keeps the notes.
+c_E87() {
+  local keep_xdg="$XDG_CONFIG_HOME" probe
+  probe='f=/home/coder/.claude/CLAUDE.md; echo "head=$(grep -c "^# ── Cleat session context ──$" $f)"; echo "named=$(grep -c "named main: a Linux Docker container on the" $f)"; echo "caged=$(grep -c "This box is caged" $f)"; echo "mount=$(grep -c "mounted at \$CLEAT_HOST_PROJECT" $f)"; echo "engine=$(grep -c "their Docker engine" $f)"; echo "notes=$(grep -c "^# ── Cleat box notes ──$" $f)"'
+  export XDG_CONFIG_HOME="$SBX_HOME/.config-plain"
+  mkdir -p "$XDG_CONFIG_HOME/cleat"
+  created container "$CNP" "(the uncaged box of the section case)"
+  xcl_in "$PROJ_PLAIN" run
+  want_rc 0 "cleat run with no policy"
+  if is_up "$CNP"; then
+    x "the section in the plain box" box_root_sh "$CNP" "$probe"
+    want_kv head 1 "the plain box's CLAUDE.md has no section for Claude"
+    want_kv named 1 "the section of the plain box does not name box main"
+    want_kv caged 0 "the section of a box with no cage says it is caged"
+    want_kv mount 0 "the section of a box with no docker capability names a second mount"
+  else
+    fail "the box is not running after cleat run with no policy"
+  fi
+  xcl_in "$PROJ_PLAIN" rm
+  want_rc 0 "cleat rm of the plain box"
+  xcl_in "$PROJ_PLAIN" --cap docker run
+  want_rc 0 "cleat run with the docker capability and no policy"
+  if is_up "$CNP"; then
+    x "the section with the docker capability" box_root_sh "$CNP" "$probe"
+    want_kv head 1 "the CLAUDE.md of a box with the docker capability has no section for Claude"
+    want_kv mount 1 "the section of a box with the docker capability does not name its second mount"
+    want_kv engine 1 "the section of a box with the docker capability does not name the Docker engine"
+    x "what the box has of the sentence" docker exec -u coder "$CNP" sh -c 'echo "var=$CLEAT_HOST_PROJECT"; echo "dir=$(pwd)"'
+    want_kv var "$(cd "$PROJ_PLAIN" && pwd -P)" "the variable the section names"
+    want_kv dir "$(cd "$PROJ_PLAIN" && pwd -P)" "the working directory the section names"
+  else
+    fail "the box is not running after cleat run with the docker capability"
+  fi
+  xcl_in "$PROJ_PLAIN" rm
+  want_rc 0 "cleat rm of the box with the docker capability"
+  printf '[claude]\ncleat-section = off\n' > "$XDG_CONFIG_HOME/cleat/config"
+  xcl_in "$PROJ_PLAIN" run
+  want_rc 0 "cleat run with the section switched off"
+  if is_up "$CNP"; then
+    x "the plain box with the switch off" box_root_sh "$CNP" "$probe"
+    want_kv head 0 "with the switch off the CLAUDE.md of a box still has the section"
+    want_kv notes 1 "with the switch off the box notes are gone too"
+  else
+    fail "the box is not running after cleat run with the switch off"
+  fi
+  rm -f "$XDG_CONFIG_HOME/cleat/config"
   xcl_in "$PROJ_PLAIN" rm
   want_rc 0 "cleat rm of the plain box"
   exists "$CNP" && fail "the plain box is still there after cleat rm"

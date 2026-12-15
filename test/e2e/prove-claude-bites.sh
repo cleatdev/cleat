@@ -85,6 +85,12 @@ switch-not-on-the-exec~C09~FAIL~exec_claude~  _emd_exec_env "$cname"~  :
 switch-set-to-zero~C09~FAIL~_emd_exec_env~  _EMD_ENV=(-e "${_EMD_VAR}=1")~  _EMD_ENV=(-e "${_EMD_VAR}=0")
 acceptance-not-put-back~C10~FAIL~_refresh_settings_overlays~          _rso="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }~          _rso="$(jq 'del(.hooks)' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }
 tools-list-emptied~C07~FAIL~(top)~_EGRESS_REPORT_TOOL_HOSTS='downloads.claude.ai Claude Code at start~_EGRESS_REPORT_TOOL_HOSTS=''; : '
+section-layer-dropped~C12,C14~FAIL~_generate_kit_overlay~  _cleat_section_layer "$kit_dir" >> "$kit_dir/CLAUDE.md"~  :
+section-not-written-at-create~C12~FAIL~cmd_run~  _cleat_section_launch "$cname" "$project" "$box"~  :
+section-not-composed-by-cleat-claude~C13~FAIL~cmd_claude~  _cleat_section_launch "$cname" "$project" "$box"~  :
+section-switch-ignored~C13~FAIL~_cleat_section_on~  [[ "$v" != off ]]~  true
+heal-not-on-the-exec~C13~FAIL~exec_claude~        '"$_WORK_HEAL_SH"'~        :
+heal-through-a-folder-link~C14~FAIL~(top)~if [ -d "$w" ] && [ ! -L "$w" ] && [ ! -e "$w/.gitignore" ] && [ ! -L "$w/.gitignore" ]; then~if [ -d "$w" ] && [ ! -e "$w/.gitignore" ] && [ ! -L "$w/.gitignore" ]; then
 deny-leaves-the-packs-in~C06~SETUP~_egress_cmd_edit~        packs="$(_egress_list_without "$packs" "$a")"~        :
 gateway-never-rereads-the-policy~C06~SETUP~_egress_reload~  _egress_admin "$1" reload >/dev/null || return 1~  :
 host-id-not-passed~C12~FAIL~_session_argv_take~    [[ -z "$id" ]] || { _EC_SA+=(--session-id "$id"); _EC_SID="$id"; }~    :

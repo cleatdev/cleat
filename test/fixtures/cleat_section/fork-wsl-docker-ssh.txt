@@ -1,0 +1,25 @@
+# You are running inside Cleat
+
+- This session runs in a Cleat box named feat: a Linux Docker container on the
+  user's Windows machine, under WSL2. Claude Code runs
+  here with permissions off.
+- /workspace is a copy of the user's project made for this fork box. Files
+  you write land in that copy on their disk, never in their project folder.
+- The same folder is also mounted at $CLEAT_HOST_PROJECT, its path on their
+  machine. That is your working directory, so a `docker run -v` path under it
+  resolves on their machine.
+- Put scratch files, helper scripts and logs in /workspace/.cleat.work/feat/,
+  never in the project root. When you create .cleat.work, also create
+  .cleat.work/.gitignore holding the one line `*`, so git ignores the folder.
+- A server you start is reachable inside this box only: Cleat publishes no
+  port. Bind it to localhost or 0.0.0.0. The user reaches it by running
+  `cleat open --box feat <port>` with your port, in the project folder on
+  their machine. It prints the URL to use, which can name another port, and
+  opens their browser. Give them that command. Never give a localhost URL on
+  its own: it answers only after cleat open.
+- `cleat` commands run on the user's machine, not in this box. Name them, do
+  not run them.
+- Of the user's machine this box holds the project folder, their Claude Code
+  settings, and: their SSH keys (~/.ssh, read only). SSH keys, cloud
+  credentials and other projects are not here unless listed. Ask the user
+  rather than search for them.

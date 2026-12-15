@@ -137,7 +137,7 @@ Six things keep these numbers honest:
 - `C01` and its like are cases of `test/e2e/egress-claude.sh`, which runs the real Claude Code
   in the cage with nobody signed in, under the core pack alone. Three ways in: a made-up key
   that opens nothing, a scripted stand-in for the model inside the box and cleat's own session
-  path in a pseudo-terminal. `--list` prints all 16. C20 to C24 need a real API key and have
+  path in a pseudo-terminal. `--list` prints all 19. C20 to C24 need a real API key and have
   never run. The cases wait for words of Claude Code's screen and the image does not pin Claude
   Code. A case that ends `blind` proved nothing.
 - `L01` and its like are cases of `test/e2e/egress-login.sh`: a sign-in with no account, with

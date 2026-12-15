@@ -290,21 +290,27 @@ full network access.'
   _resolve_config_drift() { :; }
   container_exists() { return 0; }
   _egress_require() { echo gate >> "$TEST_TEMP/order"; _EG_CAGED=1; return 0; }
-  _egress_fragment_refresh() { echo "refresh $1" >> "$TEST_TEMP/order"; }
-  # The next step after the refresh ends the run: the rest is other tests'.
-  _maybe_note_missing_kit_masks() { exit 7; }
+  _maybe_note_missing_kit_masks() { echo note >> "$TEST_TEMP/order"; }
+  # The compose of every launch of this verb (round K) carries the network
+  # paragraph of a caged box as its policy stands now.
+  _cleat_section_launch() { echo "compose $1" >> "$TEST_TEMP/order"; }
+  # The next step after the compose ends the run: the rest is other tests'.
+  _maybe_note_host_global_config() { exit 7; }
   run cmd_claude "$TEST_TEMP/project"
   assert_equal "$status" 7
   run cat "$TEST_TEMP/order"
   assert_output "gate
-refresh $CN"
-  # No policy: the gate passes uncaged and the verb rewrites nothing it did
-  # not before.
+note
+compose $CN"
+  # No policy: the gate passes uncaged and the verb composes all the same,
+  # after its gate.
   : > "$TEST_TEMP/order"
   _egress_require() { echo gate >> "$TEST_TEMP/order"; _EG_CAGED=0; return 0; }
   run cmd_claude "$TEST_TEMP/project"
   run cat "$TEST_TEMP/order"
-  assert_output "gate"
+  assert_output "gate
+note
+compose $CN"
 }
 
 # The payload the setup question shows.

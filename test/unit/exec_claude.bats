@@ -1445,3 +1445,111 @@ SH
   run test "$a" != "$b"
   assert_success
 }
+
+# ── The heal of .cleat.work/.gitignore (B4, round K) ────────────────────────
+# _WORK_HEAL_SH runs inside the box before claude. Here it runs alone, with
+# /workspace replaced by a scratch folder: a .gitignore of * where the folder
+# exists and has none. Nothing is written, followed or said anywhere else.
+
+_heal_in() {                             # <root>
+  _portable_timeout 10 bash -c "${_WORK_HEAL_SH//\/workspace/$1}"
+}
+
+@test "work heal: a .cleat.work with no .gitignore gets one holding * with nothing said" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work/main"
+  run _heal_in "$r"
+  assert_success
+  assert_output ""
+  run cat "$r/.cleat.work/.gitignore"
+  assert_output "*"
+}
+
+@test "work heal: no folder, nothing made" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r"
+  run _heal_in "$r"
+  assert_output ""
+  run test -e "$r/.cleat.work"
+  assert_failure
+}
+
+@test "work heal: a .gitignore of the folder keeps its bytes" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  printf 'mine\n!keep\n' > "$r/.cleat.work/.gitignore"
+  run _heal_in "$r"
+  assert_output ""
+  run cat "$r/.cleat.work/.gitignore"
+  assert_output $'mine\n!keep'
+}
+
+@test "work heal: a link named .gitignore is never written through, dangling or not" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work" "$TEST_TEMP/outside"
+  ln -s "$TEST_TEMP/outside/made" "$r/.cleat.work/.gitignore"
+  run _heal_in "$r"
+  assert_output ""
+  run test -e "$TEST_TEMP/outside/made"
+  assert_failure
+  rm -f "$r/.cleat.work/.gitignore"
+  printf 'host bytes\n' > "$TEST_TEMP/outside/file"
+  ln -s "$TEST_TEMP/outside/file" "$r/.cleat.work/.gitignore"
+  run _heal_in "$r"
+  assert_output ""
+  run cat "$TEST_TEMP/outside/file"
+  assert_output "host bytes"
+}
+
+@test "work heal: a link named .cleat.work is never written through" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r" "$TEST_TEMP/outside"
+  ln -s "$TEST_TEMP/outside" "$r/.cleat.work"
+  run _heal_in "$r"
+  assert_output ""
+  run test -e "$TEST_TEMP/outside/.gitignore"
+  assert_failure
+}
+
+@test "work heal: a FIFO named .gitignore is never opened" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  mkfifo "$r/.cleat.work/.gitignore"
+  run _heal_in "$r"
+  assert_success
+  assert_output ""
+  run test -p "$r/.cleat.work/.gitignore"
+  assert_success
+}
+
+@test "work heal: a folder it cannot write is left as it is, with nothing said" {
+  [ "$(id -u)" != 0 ] || skip "the superuser writes into a read-only folder"
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  chmod 555 "$r/.cleat.work"
+  run _heal_in "$r"
+  chmod 755 "$r/.cleat.work"
+  assert_output ""
+  run test -e "$r/.cleat.work/.gitignore"
+  assert_failure
+}
+
+@test "work heal: it rides the exec of a Claude session, before claude starts" {
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run assert_docker_exec_has 'w=/workspace/.cleat.work'
+  assert_success
+  run assert_docker_exec_has '( set -C; printf "*\n" > "$w/.gitignore" ) 2>/dev/null'
+  assert_success
+  run awk '/set -C; printf/ { h = NR } /^ *claude "[$]@"$/ { c = NR } END { exit !(h && c && h < c) }' "$DOCKER_CALLS"
+  assert_success
+}
+
+@test "work heal: a box named work reads .cleat.work.env and takes a .cleat.work folder for no box file" {
+  local p="$TEST_TEMP/project"
+  mkdir -p "$p/.cleat.work/main"
+  run _warn_legacy_box_file "$p" work
+  assert_output ""
+  printf 'A=1\n' > "$p/.cleat.work.env"
+  run _project_env_file "$p" work
+  assert_output "$p/.cleat.work.env"
+}

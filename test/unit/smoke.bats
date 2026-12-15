@@ -1611,6 +1611,80 @@ even-more-dangerous"
   refute_output --partial "syntax error"
 }
 
+# A running box whose mounts are the masks of ~/.claude and the ssh keys, as
+# every inspect of the stub answers, for the launch paths of the section.
+_section_box() {
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  SECTION_CN="$(_compute_cname "$TEST_TEMP/project")"
+  printf '%s\n' "$SECTION_CN" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$SECTION_CN" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  printf '/workspace\n/home/coder/.claude/CLAUDE.md\n/home/coder/.ssh\n' > "$DOCKER_MOCK_DIR/inspect_output"
+  SECTION_KIT="$XDG_CONFIG_HOME/cleat/run/$SECTION_CN/kit"
+}
+
+@test "smoke: each launch path writes the section for Claude and composes it under strict mode" {
+  local verb
+  for verb in start resume claude; do
+    _section_box
+    rm -rf "$SECTION_KIT"
+    run cleat_bin_timeout 30 "$verb" </dev/null
+    refute_output --partial "unbound variable"
+    refute_output --partial "syntax error"
+    run cat "$SECTION_KIT/.cleat-section"
+    assert_output --partial "named main: a Linux Docker container on the"
+    assert_output --partial "settings, and: their SSH keys (~/.ssh, read only)."
+    run grep -c "^# ── Cleat session context ──$" "$SECTION_KIT/CLAUDE.md"
+    assert_output "1"
+  done
+}
+
+@test "smoke: no verb of the host writes, makes or removes anything under .cleat.work. cleat shell writes no .gitignore" {
+  _section_box
+  local p="$TEST_TEMP/project" v
+  mkdir -p "$p/.cleat.work/main"
+  printf 'scratch\n' > "$p/.cleat.work/main/notes.txt"
+  ln -s /nonexistent-target "$p/.cleat.work/main/dangling"
+  find "$p/.cleat.work" -exec touch -h -t 202001010000 {} + 2>/dev/null || find "$p/.cleat.work" ! -type l -exec touch -t 202001010000 {} +
+  touch -t 202001010001 "$TEST_TEMP/ref"
+  for v in start resume claude shell stop rm stop-all clean prune nuke; do
+    : > "$DOCKER_CALLS"
+    run cleat_bin_timeout 30 "$v" </dev/null
+    refute_output --partial "unbound variable"
+    if [ "$v" = shell ]; then
+      run grep -c 'cleat.work' "$DOCKER_CALLS"
+      assert_output "0"
+    fi
+  done
+  run find "$p/.cleat.work" -newer "$TEST_TEMP/ref"
+  assert_output ""
+  run bash -c 'find "$1" | LC_ALL=C sort' _ "$p/.cleat.work"
+  assert_output "$p/.cleat.work
+$p/.cleat.work/main
+$p/.cleat.work/main/dangling
+$p/.cleat.work/main/notes.txt"
+}
+
+@test "smoke: cleat run writes the section from the mounts it made under strict mode" {
+  mkdir -p "$TEST_TEMP/project" "$HOME/.ssh"
+  cd "$TEST_TEMP/project"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  printf '[caps]\ngit\n' > "$XDG_CONFIG_HOME/cleat/config"
+  printf '[user]\nname = a\n' > "$HOME/.gitconfig"
+  local cn
+  cn="$(_compute_cname "$TEST_TEMP/project")"
+  run cleat_bin_timeout 30 run </dev/null
+  refute_output --partial "unbound variable"
+  refute_output --partial "syntax error"
+  run cat "$XDG_CONFIG_HOME/cleat/run/$cn/kit/.cleat-section"
+  assert_output --partial "settings, and: their git identity (~/.gitconfig, read only)."
+  run grep -c "^# ── Cleat session context ──$" "$XDG_CONFIG_HOME/cleat/run/$cn/kit/CLAUDE.md"
+  assert_output "1"
+}
+
 @test "smoke: a directory the box plants in the clip dir does not abort the session end (strict mode)" {
   # The real binary runs under set -euo pipefail from line 2, which is where the
   # teardown died: rm -f on a box-planted directory exits 1. The stub plays the
@@ -4305,6 +4379,27 @@ _dk_run() {                              # <PATH> <args...>
   assert_success
   assert_output --partial "cleat open --close"
   assert_output --partial "Not egress open mode: that is cleat egress open."
+}
+
+@test "smoke: every cleat command the section for Claude names is one the binary takes" {
+  # Each command in backquotes of every render the goldens hold, its <...>
+  # parts dropped, run with --help: an unknown verb or flag refuses.
+  cd "$TEST_TEMP"
+  local g cmds="" c n=0
+  for g in "$PROJECT_ROOT"/test/fixtures/cleat_section/*.txt; do
+    [[ "${g##*/}" != approved.txt ]] || continue
+    cmds+="$(grep -o '`cleat [^`]*`' "$g" | tr -d '`')"$'\n'
+  done
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    c="$(printf '%s' "$c" | sed 's/ <[^>]*>//g')"
+    n=$((n + 1))
+    # shellcheck disable=SC2086
+    run cleat_bin_timeout 30 ${c#cleat } --help
+    assert_success
+    assert_output --partial "cleat open --box"
+  done <<< "$(printf '%s' "$cmds" | sort -u)"
+  assert_equal "$n" 4
 }
 
 @test "smoke: cleat open --list and --close --all with Docker down need no docker" {

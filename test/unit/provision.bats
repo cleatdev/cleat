@@ -1021,6 +1021,22 @@ _s_payload() {
   assert_output --partial "global config only"
 }
 
+@test "warn_unknown_sections: [claude] in a project .cleat gets a line of its own" {
+  printf '[claude]\ncleat-section = off\n' > "$PROJECT/.cleat"
+  export CLEAT_TRUST_PROJECT=1
+  run resolve_caps "$PROJECT"
+  assert_output --partial "Section [claude] in .cleat is ignored"
+  assert_output --partial "read from the global config only"
+  refute_output --partial "Unknown section"
+}
+
+@test "warn_unknown_sections: [claude] in the global config is silent" {
+  printf '[claude]\ncleat-section = off\n' > "$CLEAT_GLOBAL_CONFIG"
+  run resolve_caps "$PROJECT"
+  refute_output --partial "Unknown section"
+  refute_output --partial "is ignored"
+}
+
 @test "warn_unknown_sections: [setup] in the global config gets the project-only hint" {
   printf '[setup]\necho hi\n' > "$CLEAT_GLOBAL_CONFIG"
   run resolve_caps "$PROJECT"

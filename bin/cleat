@@ -32845,6 +32845,20 @@ cmd_resume() {
   resolve_caps "$project"
   resolve_env_args "$project"
 
+  # The second check of B-52 for cleat resume --id (round L): the markers
+  # once more and the live sessions a running box reports (they follow /clear
+  # and a resume made in cleat shell). Before any question, overlay, start or
+  # recreate and before anything of a session is announced, so a refusal
+  # leaves the box as it found it, running or stopped, with no exec into it.
+  if [[ -n "${_RESUME_ID_UUID:-}" ]]; then
+    local _id_live=""
+    is_running "$cname" && _id_live="$(_box_live_session_ids "$cname")"
+    # And a conversation terminal 1 reopens after an account switch (5.7).
+    _id_live="${_id_live}
+$(_handoff_reopening_sids "$cname")"
+    _resume_id_refuse_live "$cname" "$_id_live" "$project" "$box" || exit 1
+  fi
+
   # Config drift: prompt to recreate before refreshing overlays. If the user
   # accepts, the container and tmp dirs are gone; the missing-container path
   # below will call cmd_run, which rebuilds the overlay from scratch.
@@ -32961,7 +32975,8 @@ cmd_resume() {
   local _sdir _live="" _sid _model
   local _resume_args=(--continue)
   _sdir="$(_sessions_key_dir "$project" "$box")" || _sdir=""
-  [[ "$_was_running" == "1" ]] && _live="$(_box_live_session_ids "$cname")"
+  # A named conversation was checked at the top and needs no list to pick from.
+  [[ "$_was_running" == "1" && -z "${_RESUME_ID_UUID:-}" ]] && _live="$(_box_live_session_ids "$cname")"
   # Add the sid of any conversation terminal 1 is reopening after an account
   # switch (5.7): right after the SIGTERM it is the newest transcript, so
   # without this cleat resume here would open it and two processes would append
@@ -32972,7 +32987,6 @@ cmd_resume() {
 ${_reopening}"
   _sid="$(_resume_pick_session "$_sdir" "$_live")"
   [[ -z "${_RESUME_ID_UUID:-}" ]] || _sid="$_RESUME_ID_UUID"
-  _resume_id_refuse_live "$cname" "$_live" "$project" "$box" || exit 1
   if [[ -n "$_sid" ]]; then
     _resume_args=(--resume "$_sid")
     _model=""

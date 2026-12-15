@@ -882,6 +882,51 @@ s_marker() {                             # <pid> <sid> [<tty>]
   assert_success
 }
 
+@test "resume --id: the second refusal comes before the box is touched or anything of a session is said" {
+  # Round L (Z4): a refusal by the box's list of live sessions or by a marker
+  # met only now announces nothing and leaves the box as it found it.
+  local p="$TEST_TEMP/project" sdir cname
+  load "../lib/egress_fixtures"
+  mkdir -p "$p"
+  mock_docker_images "cleat"
+  cname="$(container_name_for "$p" main)"
+  mock_docker_ps "$cname"
+  mock_docker_ps_a "$cname"
+  mkdir -p "$CLEAT_RUN_DIR/${cname}/settings"
+  echo '{}' > "$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  sdir="$(_sessions_key_dir "$p" main)"
+  _rs_conv "$sdir" "$_rs_mine" claude-opus-5 claude-opus-5
+  _RESUME_ID="11111111"; _RESUME_ID_UUID="$_rs_mine"
+  _box_live_session_ids() { printf '%s\n' "$_rs_mine"; }
+  : > "$DOCKER_CALLS"
+  run cmd_resume "$p"
+  assert_failure 1
+  run _plain "$output"
+  assert_output "  ✖ Session 11111111 is open in another terminal of this box."
+  # No docker call that changes, starts or enters the box.
+  run grep -E '^docker (start|stop|rm|run|create|exec|kill|restart) ' "$DOCKER_CALLS"
+  assert_failure
+  # A stopped box with a live marker of that conversation stays stopped.
+  mock_docker_ps ""
+  _box_live_session_ids() { echo "PROBED" >> "$TEST_TEMP/probed"; }
+  local d="$CLEAT_RUN_DIR/$cname"
+  sleep 300 &
+  local pid=$!
+  printf 'kind=claude exec=\ngen=1\nsid=%s\ntty=/dev/ttys009\n' "$_rs_mine" > "$d/.attached.$pid"
+  : > "$DOCKER_CALLS"
+  run cmd_resume "$p"
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 11111111 is open in another terminal: /dev/ttys009"
+  refute_output --partial "Session resumed"
+  run grep -E '^docker (start|stop|rm|run|create|exec|kill|restart) ' "$DOCKER_CALLS"
+  assert_failure
+  run test -e "$TEST_TEMP/probed"
+  assert_failure
+}
+
 @test "resume --id: a conversation another live terminal moved to by /clear is refused by its hook's file" {
   s_main_setup
   _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5

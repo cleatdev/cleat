@@ -33352,6 +33352,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "l2_marker_believes_without_transcript" "resume --id: a hook file that is a link, a FIFO, too long, of another shape or names no transcript" "$CLI" "$START_RESUME_BATS"
 
+# Z4: the second refusal of --id comes before the box is touched and before
+# anything of a session is said. The mutant drops it from there.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {$/,/^}$/{
+  s/^    _resume_id_refuse_live "[$]cname" "[$]_id_live" "[$]project" "[$]box" || exit 1$/    :/
+}
+SED
+try "l4_refusal_before_announce" "resume --id: the second refusal comes before the box is touched or anything of a session is said" "$CLI" "$START_RESUME_BATS"
+
 # ── Round K: the section for Claude (concept/34, the fourth layer) ──────────
 # The words are the maintainer's: a word changed in the heredoc fails.
 cat > "$SED_TMP" << 'SED'

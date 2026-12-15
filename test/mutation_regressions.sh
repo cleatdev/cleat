@@ -33335,6 +33335,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "s2_live_hook_file" "resume --id: a conversation another live terminal moved to by /clear is refused" "$CLI" "$START_RESUME_BATS"
 
+# Z2: the hook file of a live session stands for it once it names a
+# conversation of the box. First the readers that ignore it, then the ones
+# that believe it without the transcript.
+cat > "$SED_TMP" << 'SED'
+/^_session_open_tty() {/,/^}$/{
+  s/^    if _sessions_is_uuid "[$]hsid" .*; then$/    if false; then/
+}
+SED
+try "l2_marker_ignores_hook_file" "resume --id: after a /clear the conversation a live terminal left goes on" "$CLI" "$START_RESUME_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_session_open_tty() {/,/^}$/{
+  s/^    if _sessions_is_uuid "[$]hsid" .*; then$/    if _sessions_is_uuid "$hsid"; then/
+}
+SED
+try "l2_marker_believes_without_transcript" "resume --id: a hook file that is a link, a FIFO, too long, of another shape or names no transcript" "$CLI" "$START_RESUME_BATS"
+
 # ── Round K: the section for Claude (concept/34, the fourth layer) ──────────
 # The words are the maintainer's: a word changed in the heredoc fails.
 cat > "$SED_TMP" << 'SED'

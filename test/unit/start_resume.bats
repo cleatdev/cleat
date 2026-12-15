@@ -898,3 +898,63 @@ s_marker() {                             # <pid> <sid> [<tty>]
   assert_output --partial "Session 3f2a9c1e-0000 is open in another terminal: /dev/ttys004"
   s_no_step
 }
+
+# Round L (Z2): the file of Cleat's hook for a live session stands for that
+# session once it names a conversation of the box. Marker X, hook file Y.
+S_Y="7b3e5d21-0000-4000-8000-000000000002"
+s_hook_file() {                          # <pid> <text>
+  local d="$CLEAT_RUN_DIR/$(container_name_for "$S_P" main)/clip"
+  mkdir -p "$d"
+  printf '%s' "$2" > "$d/.session.$1"
+}
+
+@test "resume --id: after a /clear the conversation a live terminal left goes on and the one it runs is refused" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  _rs_conv "$S_DIR" "$S_Y" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "$S_ID" /dev/ttys004
+  s_hook_file "$S_PID" "$S_Y"
+  local rc1 out1
+  # The pid ends before any assert: one left alive would hold the run.
+  run main resume --id 3f2a9c1e
+  rc1="$status"; out1="$output"
+  run main resume --id 7b3e5d21
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 7b3e5d21 is open in another terminal: /dev/ttys004"
+  run printf 'status %s\n%s' "$rc1" "$out1"
+  assert_line --index 0 "status 0"
+  assert_output --partial "RESUME box=main uuid=$S_ID"
+}
+
+@test "resume --id: a hook file that is a link, a FIFO, too long, of another shape or names no transcript leaves the marker's id refused" {
+  local d shape got=""
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  _rs_conv "$S_DIR" "$S_Y" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "$S_ID" /dev/ttys004
+  d="$CLEAT_RUN_DIR/$(container_name_for "$S_P" main)/clip"
+  mkdir -p "$d"
+  printf '%s' "$S_Y" > "$TEST_TEMP/y-file"
+  for shape in link fifo long upper none; do
+    rm -f "$d/.session.$S_PID"
+    case "$shape" in
+      link) ln -s "$TEST_TEMP/y-file" "$d/.session.$S_PID" ;;
+      fifo) mkfifo "$d/.session.$S_PID" ;;
+      long) s_hook_file "$S_PID" "$S_Y$(printf '%0200d' 0)" ;;
+      upper) s_hook_file "$S_PID" "7B3E5D21-0000-4000-8000-000000000002" ;;
+      none) s_hook_file "$S_PID" "9c9c9c9c-0000-4000-8000-000000000009" ;;
+    esac
+    run swap_call 10 "$d/.session.$S_PID" main resume --id 3f2a9c1e
+    got="$got $shape $(_plain "$output" | grep -c 'Session 3f2a9c1e is open in another terminal: /dev/ttys004' || true)"
+  done
+  # The pid ends before any assert: one left alive would hold the run.
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  run printf '%s' "$got"
+  assert_output " link 1 fifo 1 long 1 upper 1 none 1"
+}

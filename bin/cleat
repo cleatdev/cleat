@@ -28823,14 +28823,19 @@ _session_marker_write() {                # <marker> <exec id>
   return 0
 }
 
-# The terminal of another live session of box $1 that runs the conversation
-# $2, printed, rc 0. rc 1 when none does. A marker counts only while its pid
-# is alive: a killed session leaves its file behind. The marker is host-only,
-# so what it says is what the host wrote. The id a session moved to by /clear
-# is read from the file of Cleat's hook for that pid (_session_hook_file).
-# The box can write that file, so it can at most have cleat refuse to resume
-# one of its own conversations here.
-_session_open_tty() {                    # <cname> <uuid>
+# The terminal of another live session of box $1 (box $4 of project $3) that
+# runs the conversation $2, printed, rc 0. rc 1 when none does. A marker
+# counts only while its pid is alive: a killed session leaves its file
+# behind. The marker is host-only, so what it says is what the host wrote.
+# A session moves to a new id by /clear. Cleat's hook for that pid writes
+# the id it is in now (_session_hook_file). Where that file holds one
+# lower-case uuid that names a regular transcript of the box holding a
+# conversation (_session_resume_cmd), it stands for the session in place of
+# the id its marker began with: the conversation it left can be resumed
+# elsewhere and the one it runs is refused. Anything else of the file leaves
+# the marker's id. The box can write that file, so it can at most free one
+# of its own conversations here or have another of them refused.
+_session_open_tty() {                    # <cname> <uuid> <project> <box>
   local m pid blob l sid tty hsid
   for m in "$CLEAT_RUN_DIR/$1"/.attached.*; do
     [[ -f "$m" && ! -L "$m" ]] || continue
@@ -28848,8 +28853,10 @@ _session_open_tty() {                    # <cname> <uuid>
       esac
     done <<< "$blob"
     hsid="$(_read_unlinked_bounded "$CLEAT_RUN_DIR/$1/clip/.session.$pid" 128)"
-    _sessions_is_uuid "$hsid" || hsid=""
-    [[ ( -n "$sid" && "$sid" == "$2" ) || ( -n "$hsid" && "$hsid" == "$2" ) ]] || continue
+    if _sessions_is_uuid "$hsid" && [[ -n "$(_session_resume_cmd "${3:-}" "${4:-main}" "$hsid")" ]]; then
+      sid="$hsid"
+    fi
+    [[ -n "$sid" && "$sid" == "$2" ]] || continue
     case "$tty" in /dev/?*) ;; *) tty="" ;; esac
     case "${tty#/dev/}" in *[!abcdefghijklmnopqrstuvwxyz0123456789/]*) tty="" ;; esac
     printf '%s' "${tty:0:64}"
@@ -28873,10 +28880,10 @@ _session_say_open() {                    # <id as typed> [<tty>]
 # box itself reports (they follow /clear and a resume made in cleat shell)
 # and the markers once more. A probe that could not answer reported nothing,
 # so it refuses nothing.
-_resume_id_refuse_live() {               # <cname> <live ids, one a line>
+_resume_id_refuse_live() {               # <cname> <live ids, one a line> <project> <box>
   local tty
   [[ -n "${_RESUME_ID_UUID:-}" ]] || return 0
-  if tty="$(_session_open_tty "$1" "$_RESUME_ID_UUID")"; then
+  if tty="$(_session_open_tty "$1" "$_RESUME_ID_UUID" "${3:-}" "${4:-main}")"; then
     _session_say_open "$_RESUME_ID" "$tty"
     return 1
   fi
@@ -32965,7 +32972,7 @@ cmd_resume() {
 ${_reopening}"
   _sid="$(_resume_pick_session "$_sdir" "$_live")"
   [[ -z "${_RESUME_ID_UUID:-}" ]] || _sid="$_RESUME_ID_UUID"
-  _resume_id_refuse_live "$cname" "$_live" || exit 1
+  _resume_id_refuse_live "$cname" "$_live" "$project" "$box" || exit 1
   if [[ -n "$_sid" ]]; then
     _resume_args=(--resume "$_sid")
     _model=""
@@ -35861,7 +35868,7 @@ _resume_id_resolve() {
     return 1
   fi
   local tty
-  if tty="$(_session_open_tty "$(container_name_for "$project" "${_BOX:-main}")" "$uuid")"; then
+  if tty="$(_session_open_tty "$(container_name_for "$project" "${_BOX:-main}")" "$uuid" "$project" "${_BOX:-main}")"; then
     _session_say_open "$_RESUME_ID" "$tty"
     return 1
   fi

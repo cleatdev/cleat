@@ -923,7 +923,9 @@ swap_call() {                            # <secs> <path> <command...>
   local _secs="$1" _path="$2" _i=0 _pid _w
   shift 2
   rm -f "$TEST_TEMP/swap.rc"
-  ( "$@" > "$TEST_TEMP/swap.out" 2>&1; echo "$?" > "$TEST_TEMP/swap.rc" ) &
+  # The command in a subshell of its own: one that calls exit still leaves
+  # its status.
+  ( ( "$@" ) > "$TEST_TEMP/swap.out" 2>&1; echo "$?" > "$TEST_TEMP/swap.rc" ) &
   _pid=$!
   while [ ! -e "$TEST_TEMP/swap.rc" ] && [ "$_i" -lt $(( _secs * 10 )) ]; do
     sleep 0.1

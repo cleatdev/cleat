@@ -1977,7 +1977,7 @@ allow = registry.yarnpkg.com"
   refute_output --partial "Choose 1 to 4"
 }
 
-@test "egress picker: what was typed at the frame is dropped right before the review asks while nothing is dropped where no frame gave way" {
+@test "egress picker: what was typed at the frame is dropped right before the review asks while nothing is dropped off a terminal" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _validated
   _rows_of 30
@@ -2010,7 +2010,10 @@ allow = registry.yarnpkg.com"
   assert_output --partial "DRAINED"$'\n'"  More below: any key goes on, q goes back."
   assert_output --partial "DRAINED"$'\n'"    Turn egress control off for every new box? [y/N] "
   # The typed form asks the same questions with no frame before them: a
-  # piped answer must reach them, so nothing is dropped.
+  # piped answer must reach them, so nothing is dropped. Every question
+  # drains (P3 of round Q) and the drain does nothing off a terminal: the
+  # stand-in does the same.
+  _ui_drain() { _UI_DRAIN=0; _is_interactive || return 0; printf 'DRAINED\n'; }
   _rows_of 15 80
   rm -f "$CLEAT_GLOBAL_CONFIG"
   run _egress_picker_tui "" "" front <<< $'2\nn\nq'

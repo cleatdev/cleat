@@ -1050,7 +1050,7 @@ try "run_dir_hooks_relocated" "hooks spool source is under CLEAT_RUN_DIR" "$CLI"
 # function (last statement in main) exit 1 on a successful run with 0 orphans.
 # Revert to the `&&` form; the "exits 0 with nothing to prune" test must fail.
 cat > "$SED_TMP" << 'SED'
-s#if \[\[ \$_pruned -gt 0 \]\]; then info "Pruned \${_pruned} orphaned runtime dir(s)."; fi#[[ $_pruned -gt 0 ]] \&\& info "Pruned ${_pruned} orphaned runtime dir(s)."#
+s#if \[\[ \$_pruned -gt 0 \]\]; then info "Pruned \$(_plural "\$_pruned" "orphaned runtime dir" "orphaned runtime dirs")."; fi#[[ $_pruned -gt 0 ]] \&\& info "Pruned $(_plural "$_pruned" "orphaned runtime dir" "orphaned runtime dirs")."#
 SED
 try "run_dir_clean_exit_code" "exits 0 on a successful run with nothing to prune" "$CLI" "$RUN_DIR_BATS"
 

@@ -263,7 +263,7 @@ teardown() { _common_teardown; }
   ACTIVE_CAPS=(git even-more-dangerous)
   run _maybe_prompt_claude_update <<< "n"
   assert_success
-  assert_output --partial $'!\033[0m even-more-dangerous needs Claude Code 2.1.311: run cleat upgrade-claude.'
+  assert_output --partial $'\033[38;5;214m! even-more-dangerous needs Claude Code 2.1.311: run cleat upgrade-claude.\033[0m'
   run grep -c "even-more-dangerous" <<< "$output"
   assert_output "1"
   # One question, the one the offer always asks.
@@ -301,7 +301,7 @@ teardown() { _common_teardown; }
   run _maybe_prompt_claude_update <<< "y"
   assert_success
   assert_output --partial "Update failed"
-  assert_output --partial $'!\033[0m even-more-dangerous needs Claude Code 2.1.311: run cleat upgrade-claude.'
+  assert_output --partial $'\033[38;5;214m! even-more-dangerous needs Claude Code 2.1.311: run cleat upgrade-claude.\033[0m'
 }
 
 @test "startup check: where the version cannot be read nothing is said of even-more-dangerous" {

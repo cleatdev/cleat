@@ -144,6 +144,7 @@ C14||round S: a session ended before any message prints no resume command that f
 C15||the section for Claude in a caged box: its name, cleat open --box, the cage, before the notes, read by the model
 C16||a session with the switch off: no section, the box writes the .gitignore of a work folder Claude made
 C17||a session with the switch on again: the section is back, a planted .cleat.work link is never written through
+C18||round L: a claude -p the agent starts in a session after /clear leaves the end naming the conversation it is in
 C20||real key: a message is answered by the model through the cage
 C21||real key: the model runs node fetch in a Bash turn and a listed host is reached
 C22||real key: the model fetches the docs page with WebFetch under the core pack alone
@@ -1637,6 +1638,44 @@ c_C14() {
   want_has "exit=0" "cleat did not end with status 0 after /exit"
   end_has "Session ended with no conversation to resume." || fail "a session with no message did not say it has no conversation to resume: $(printf '%s\n' "$S_END" | grep 'Session ended' | head -n 1)"
   if end_has "--id"; then fail "a session with no message printed a resume command"; fi
+}
+
+# Round L: Cleat's hook takes the first start only. A claude -p the agent
+# starts in a Bash turn inherits the variable that names the hook's file and
+# fires a SessionStart of its own (source startup). After a /clear the file
+# holds the conversation the terminal moved to. A hook that took that start
+# would put the inner run's id there, which the host refuses or believes,
+# and the end would name another conversation than the one it is in.
+c_C18() {
+  local before after new f u="" c="" n=""
+  need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
+  before="$(transcripts_two)"
+  docker exec -u coder "$CN2" rm -f /tmp/cleat-e2e-nested.out
+  fm_script <<'EOF'
+[{"text": "answered"},
+ {"tool": "Bash", "input": {"command": "claude -p 'nested hello from the agent' > /tmp/cleat-e2e-nested.out 2>&1; echo rc=$? >> /tmp/cleat-e2e-nested.out; echo nested-ran"}},
+ {"text": "the scripted turns are done"}, {"text": "the scripted turns are done"}, {"text": "the scripted turns are done"}]
+EOF
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+    "wait:$PROMPT_WORDS" "line:first before the clear" "wait:answered" \
+    "line:/clear" "quiet:2000" "line:second after the clear" "wait:the scripted turns are done" \
+    "line:/exit" "wait:Session ended" "exit"
+  { printf -- '--- what the claude -p inside the session printed\n'; docker exec -u coder "$CN2" cat /tmp/cleat-e2e-nested.out 2>&1 | cut -c1-160; } >> "$CASE_LOG"
+  docker exec -u coder "$CN2" rm -f /tmp/cleat-e2e-nested.out
+  blind && return 0
+  want_rc 0 "the walk through the session"
+  after="$(transcripts_two)"
+  new="$(printf '%s\n' "$after" | LC_ALL=C comm -13 <(printf '%s\n' "$before") - | grep -v '^$')"
+  for f in $new; do
+    if LC_ALL=C grep -q -F 'second after the clear' "$(sessions_dir_two)/$f"; then c="${f%.jsonl}"
+    elif LC_ALL=C grep -q -F 'nested hello from the agent' "$(sessions_dir_two)/$f"; then n="${f%.jsonl}"
+    elif LC_ALL=C grep -q -F 'first before the clear' "$(sessions_dir_two)/$f"; then u="${f%.jsonl}"
+    fi
+  done
+  [ -n "$c" ] || { fail "no new transcript holds the message after the clear: $(printf '%s' "$new" | tr '\n' ' ')"; return 0; }
+  [ "$(end_id)" = "${c:0:8}" ] || fail "after a claude -p inside the session the end names $(end_id), not the conversation it is in (${c:0:8}). Before the clear ${u:0:8}, the inner run ${n:0:8}"
+  remark "after the clear ${c:0:8}, before it ${u:0:8}, the inner run ${n:-left no transcript}"
 }
 
 # ── Cases: with a real key ───────────────────────────────────────────────────

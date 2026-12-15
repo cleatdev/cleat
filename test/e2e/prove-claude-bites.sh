@@ -35,6 +35,10 @@
 # conversation open in another terminal and the line of a session with no
 # message. Each has a break of its own.
 #
+# C18 holds round L: Cleat's hook takes the first start only, so a claude
+# -p the agent starts inside a session leaves the session's id alone. Its
+# break is a hook that writes at every start.
+#
 # C15 to C17 hold round K: the section for Claude in the CLAUDE.md a box
 # reads, its switch at a real launch and the heal of the work folder's
 # .gitignore from inside the box, never through a planted link. Each has a
@@ -104,6 +108,7 @@ hook-file-not-named~C13~FAIL~exec_claude~    _session_hook_arm~    :
 open-conversation-resumed~C12~FAIL~_resume_id_resolve~  if tty="$(_session_open_tty "$(container_name_for "$project" "${_BOX:-main}")" "$uuid")"; then~  if false; then
 resume-ignores-the-id~C13~FAIL~cmd_resume~  [[ -z "${_RESUME_ID_UUID:-}" ]] || _sid="$_RESUME_ID_UUID"~  :
 short-id-twelve~C12,C13~FAIL~_session_short_id~  local sdir="$1" uuid="$2" n=8 f b clash~  local sdir="$1" uuid="$2" n=12 f b clash
+hook-takes-every-start~C18~FAIL~(top)~_SESSION_HOOK_ENTRY='{"hooks":[{"type":"command","command":"d=$(head -c 65536; cat >/dev/null); f=${CLEAT_SESSION_FILE:-}; case $f in /tmp/cleat-clip/.session.*) ;; *) exit 0;; esac; s=${d#*session_id??}; s=${s#?}; s=${s%%[!0123456789abcdef-]*}; [ ${#s} -gt 0 ] || exit 0; r=${d#*?source?:?}; r=${r%%[!abcdefghijklmnopqrstuvwxyz]*}; case $r in resume|clear|compact) ;; *) [ -s $f ] && exit 0;; esac; echo $s >$f.t 2>/dev/null && mv -f $f.t $f 2>/dev/null; exit 0"}]}'~_SESSION_HOOK_ENTRY='{"hooks":[{"type":"command","command":"d=$(head -c 65536; cat >/dev/null); f=${CLEAT_SESSION_FILE:-}; case $f in /tmp/cleat-clip/.session.*) ;; *) exit 0;; esac; s=${d#*session_id??}; s=${s#?}; s=${s%%[!0123456789abcdef-]*}; [ ${#s} -gt 0 ] || exit 0; r=${d#*?source?:?}; r=${r%%[!abcdefghijklmnopqrstuvwxyz]*}; echo $s >$f.t 2>/dev/null && mv -f $f.t $f 2>/dev/null; exit 0"}]}'
 no-conversation-says-resume~C14~FAIL~_session_end_say~      success "Session ended with no conversation to resume."~      success "Session ended. Resume with: ${BOLD}cleat resume${RESET}"
 deny-that-denies-nothing~C05~FAIL~(env)~CLEAT_E2E_CLAUDE_DENY~{"permissions":{"deny":[]}}
 a-screen-these-cases-do-not-know~C06~BLIND~(env)~CLEAT_E2E_CLAUDE_PROMPT~words no screen of Claude Code carries

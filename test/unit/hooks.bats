@@ -4008,6 +4008,42 @@ _hook_sh() {
   ( cd "$TEST_TEMP/hookwd" && "$@" )
 }
 
+# What Claude Code hands its SessionStart hooks (M1-M2.md), for one event. A
+# working folder that holds the word source is part of it on purpose.
+_hook_payload() {                        # <id> <source>
+  printf '{"session_id":"%s","transcript_path":"/home/coder/.claude/projects/-workspace-source/%s.jsonl","cwd":"/workspace/source","hook_event_name":"SessionStart","source":"%s","model":"claude-test"}' "$1" "$1" "$2"
+}
+
+@test "session hook: a start leaves a file that already holds an id, a resume, a clear and a compact write over it" {
+  command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
+  local c f ev st want
+  local old="1a1a1a1a-0000-4000-8000-000000000001" new="2b2b2b2b-0000-4000-8000-000000000002"
+  mkdir -p "$TEST_TEMP/clip"
+  c="$(_hook_cmd_here)"
+  f="$TEST_TEMP/clip/.session.42"
+  for ev in startup fork resume clear compact; do
+    for st in none empty filled; do
+      rm -f "$f"
+      case "$st" in
+        empty) : > "$f" ;;
+        filled) printf '%s\n' "$old" > "$f" ;;
+      esac
+      run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "$(_hook_payload "$new" "$ev")"
+      assert_success
+      assert_output ""
+      want="$new"
+      case "$ev $st" in "startup filled"|"fork filled") want="$old" ;; esac
+      run printf '%s %s %s' "$ev" "$st" "$(cat "$f" 2>/dev/null)"
+      assert_output "$ev $st $want"
+    done
+  done
+  # A payload that names no event is a start too.
+  printf '%s\n' "$old" > "$f"
+  run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "{\"session_id\":\"$new\"}"
+  run cat "$f"
+  assert_output "$old"
+}
+
 @test "session hook: the command writes the id it is handed into the file the variable names and prints nothing" {
   command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
   local c j

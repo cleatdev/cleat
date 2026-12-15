@@ -26413,7 +26413,7 @@ try "vnext_ask_indent" "it is indented under the headline text" "$CLI" "$TERMINA
 # One space after the bracket, where the answer is typed.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  printf '%s ' "[$]_UI_T"$@  printf '%s' "$_UI_T"@
+  s@^  printf '%s ' "[$]shown"$@  printf '%s' "$shown"@
 }
 SED
 try "vnext_ask_space_after_bracket" "a question is four spaces, its words, the bracket of its default" "$CLI" "$UI_KIT_BATS"

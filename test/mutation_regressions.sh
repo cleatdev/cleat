@@ -32936,6 +32936,66 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "l8_echo_flag_cleared_first" "screen kit: a restore with no terminal on stdout still clears the kit's flag of its own echo off" "$CLI" "$UI_KIT_BATS"
 
+# Z3: every read of a transcript that round S moved onto the bounded reader,
+# put back to a read by name. A link swapped in at the read is followed and a
+# FIFO waits for ever (each test bounds it).
+cat > "$SED_TMP" << 'SED'
+/^_handoff_tail_flags() {/,/^}$/{
+  s@^  _read_unlinked_bounded_tail "[$]f" "[$]_HANDOFF_TAIL_WINDOW" |@  tail -c "$_HANDOFF_TAIL_WINDOW" "$f" 2>/dev/null |@
+}
+SED
+try "l3_tailflags_link" "transcript read under a swap: the tail flags of a handoff never read a link" "$CLI" "$SESSIONS_BATS"
+try "l3_tailflags_fifo" "transcript read under a swap: the tail flags of a handoff never wait on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_sessions_title_for() {/,/^}$/{
+  s@tail_blob="[$](_read_unlinked_bounded_tail "[$]f" "[$]_SESSIONS_TITLE_WINDOW")"@tail_blob="$(tail -c "$_SESSIONS_TITLE_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_title_tail_link" "transcript read under a swap: the title from the tail never reads a link" "$CLI" "$SESSIONS_BATS"
+try "l3_title_tail_fifo" "transcript read under a swap: the title from the tail never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_sessions_title_for() {/,/^}$/{
+  s@_read_unlinked_bounded "[$]{sdir}/[$]{uuid}/custom-title.json" "[$]_SESSIONS_TITLE_WINDOW"@head -c "$_SESSIONS_TITLE_WINDOW" "${sdir}/${uuid}/custom-title.json" 2>/dev/null@
+}
+SED
+try "l3_title_sidecar_link" "transcript read under a swap: the custom title beside a transcript never reads a link" "$CLI" "$SESSIONS_BATS"
+try "l3_title_sidecar_fifo" "transcript read under a swap: the custom title beside a transcript never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_sessions_title_for() {/,/^}$/{
+  s@head_blob="[$](_read_unlinked_bounded "[$]f" "[$]_SESSIONS_TITLE_WINDOW")"@head_blob="$(head -c "$_SESSIONS_TITLE_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_title_head_link" "transcript read under a swap: the title from the head never reads a link" "$CLI" "$SESSIONS_BATS"
+try "l3_title_head_fifo" "transcript read under a swap: the title from the head never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_resume_model_carry() {/,/^}$/{
+  s@blob="[$](_read_unlinked_bounded_tail "[$]f" "[$]_RESUME_CARRY_WINDOW")"@blob="$(tail -c "$_RESUME_CARRY_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_model_carry_link" "transcript read under a swap: the model a resume carries never comes from a link" "$CLI" "$SESSIONS_BATS"
+try "l3_model_carry_fifo" "transcript read under a swap: the model a resume carries never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_resume_last_usage_tokens() {/,/^}$/{
+  s@blob="[$](_read_unlinked_bounded_tail "[$]f" "[$]_RESUME_CARRY_WINDOW")"@blob="$(tail -c "$_RESUME_CARRY_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_usage_link" "transcript read under a swap: the last usage never comes from a link" "$CLI" "$SESSIONS_BATS"
+try "l3_usage_fifo" "transcript read under a swap: the last usage never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_sessions_rename_write() {/,/^}$/{
+  s@last="[$](_read_unlinked_bounded_tail "[$]f" 1)"@last="$(tail -c 1 "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_rename_last_link" "transcript read under a swap: a rename never reads the last byte of a link" "$CLI" "$SESSIONS_BATS"
+try "l3_rename_last_fifo" "transcript read under a swap: a rename never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_handoff_last_permission_mode() {/,/^}$/{
+  s@^  _read_unlinked_bounded_tail "[$]f" 1048576 |@  tail -c 1048576 "$f" 2>/dev/null |@
+}
+SED
+try "l3_permission_mode_link" "transcript read under a swap: the last permission mode never comes from a link" "$CLI" "$SESSIONS_BATS"
+try "l3_permission_mode_fifo" "transcript read under a swap: the last permission mode never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+
 cat > "$SED_TMP" << 'SED'
 /^_ui_echo_restore() {/,/^}$/{
   /^  _UI_ECHO_OFF=0$/d

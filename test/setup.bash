@@ -881,6 +881,73 @@ standin_cleat() {
     "$BASH" "$CLI" "$@"
 }
 
+# ── A transcript swapped at the moment of its read ─────────────────────────
+# A box can put a link or a FIFO in place of a transcript between the host's
+# look at the name and its read. These make that swap land every time.
+#
+# swap_standin TOOL PATH WHAT: a stand-in for TOOL (tail or head), first on
+# the PATH this sets, that on its first run moves PATH aside, puts a link to
+# WHAT there (a FIFO when WHAT is "fifo"), runs the real tool and then puts
+# the original back. A reader that opened the file before it runs the tool
+# reads the original. One that hands the tool the name reads the link's
+# target, or waits on the FIFO. Later runs are the real tool.
+swap_standin() {                         # <tail|head> <path> <target|fifo>
+  local _tool="$1" _path="$2" _what="$3" _real _dir="$TEST_TEMP/swapbin"
+  _real="$(command -v "$_tool")"
+  mkdir -p "$_dir"
+  {
+    printf '#!/bin/sh\n'
+    printf 'if [ -e "%s/.ran" ]; then exec "%s" "$@"; fi\n' "$_dir" "$_real"
+    printf ': > "%s/.ran"\n' "$_dir"
+    printf 'mv "%s" "%s.orig"\n' "$_path" "$_path"
+    if [ "$_what" = fifo ]; then
+      printf 'mkfifo "%s"\n' "$_path"
+    else
+      printf 'ln -s "%s" "%s"\n' "$_what" "$_path"
+    fi
+    printf '"%s" "$@"\n' "$_real"
+    printf 'rc=$?\n'
+    printf 'rm -f "%s"\n' "$_path"
+    printf 'mv "%s.orig" "%s"\n' "$_path" "$_path"
+    printf 'exit $rc\n'
+  } > "$_dir/$_tool"
+  chmod +x "$_dir/$_tool"
+  PATH="$_dir:$PATH"
+}
+
+# swap_call SECS PATH COMMAND...: COMMAND (a function of the CLI) in the
+# background, its output and status in files. Waits at most SECS. A run that
+# still waits then gets a writer for the FIFO at PATH, so no process of the
+# test is left behind, and the status is 124. Prints the output.
+swap_call() {                            # <secs> <path> <command...>
+  local _secs="$1" _path="$2" _i=0 _pid _w
+  shift 2
+  rm -f "$TEST_TEMP/swap.rc"
+  ( "$@" > "$TEST_TEMP/swap.out" 2>&1; echo "$?" > "$TEST_TEMP/swap.rc" ) &
+  _pid=$!
+  while [ ! -e "$TEST_TEMP/swap.rc" ] && [ "$_i" -lt $(( _secs * 10 )) ]; do
+    sleep 0.1
+    _i=$(( _i + 1 ))
+  done
+  if [ ! -e "$TEST_TEMP/swap.rc" ]; then
+    if [ -p "$_path" ]; then
+      ( exec 9> "$_path" ) &
+      _w=$!
+    fi
+    _i=0
+    while [ ! -e "$TEST_TEMP/swap.rc" ] && [ "$_i" -lt 50 ]; do sleep 0.1; _i=$(( _i + 1 )); done
+    [ -z "${_w:-}" ] || kill "$_w" 2> /dev/null || true
+    [ -z "${_w:-}" ] || wait "$_w" 2> /dev/null || true
+    [ -e "$TEST_TEMP/swap.rc" ] || kill "$_pid" 2> /dev/null || true
+    wait "$_pid" 2> /dev/null || true
+    cat "$TEST_TEMP/swap.out"
+    return 124
+  fi
+  wait "$_pid" 2> /dev/null || true
+  cat "$TEST_TEMP/swap.out"
+  return "$(cat "$TEST_TEMP/swap.rc")"
+}
+
 # The release news of the CLI under test, counted as seen three times in the
 # config of this test's HOME. Its first showing at a terminal holds a launch
 # for one key, which a walk of a session that is not about the news never

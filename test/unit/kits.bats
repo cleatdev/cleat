@@ -3244,3 +3244,80 @@ _cs_section() { cat "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"; }
   run _cs_section
   assert_output --partial "settings, and: their SSH keys (~/.ssh, read only)."
 }
+
+# Round L (Y16): the section's writer and the compose of one launch take the
+# cage answer once. A caged launch of each path makes as many docker calls
+# with the section on as with it off. The cage is stood in for by its pieces
+# outside this answer, the same way for both counts.
+_l7_caged() {
+  _EGRESS_ENFORCING=1
+  _egress_resolve() { _EG_MODE=strict; _EG_HOSTS="a.example"; return 0; }
+  _egress_label_read() { docker inspect --format '{{index .Config.Labels "sh.cleat.egress-hash"}}' "$1" >/dev/null 2>&1; _EG_LABEL_SET=1; return 0; }
+  _egress_require() { return 0; }
+  _egress_engine_kind() { printf 'desktop-macos'; }
+  _daemon_up() { return 0; }
+  _egress_start_gateway() { return 0; }
+  _egress_precreate_check() { return 0; }
+  _egress_image_has_relay() { return 0; }
+  _egress_gateway_image_ensure() { return 0; }
+  _egress_mark_creating() { return 0; }
+  _egress_sock_volume_create() { return 0; }
+  _egress_render_policy() { return 0; }
+  _egress_gateway_run() { return 0; }
+  _egress_refuse_before_teardown() { return 0; }
+  _egress_recreate_offer() { return 1; }
+  _egress_unstart() { return 0; }
+  _egress_teardown() { return 0; }
+  _maybe_run_setup() { return 0; }
+  _maybe_gate_on_disk_fill() { return 0; }
+  exec_claude() { return 0; }
+  _print_summary_block() { return 0; }
+}
+_l7_count() {                            # <on|off> <verb>
+  printf '[claude]\ncleat-section = %s\n' "$1" > "$CLEAT_GLOBAL_CONFIG"
+  : > "$DOCKER_CALLS"
+  ( "$2" "$TEST_TEMP/project" ) >/dev/null 2>&1 || true
+  wc -l < "$DOCKER_CALLS" | tr -d ' '
+}
+
+@test "section: a caged launch makes no docker call more with the section on than off, on each path" {
+  local v on off labels
+  _l7_caged
+  mock_docker_images "cleat"
+  printf '/workspace\n/home/coder/.claude/CLAUDE.md\n' > "$DOCKER_MOCK_DIR/inspect_output"
+  for v in cmd_start cmd_resume cmd_claude cmd_run; do
+    if [ "$v" = cmd_run ]; then mock_docker_ps ""; mock_docker_ps_a ""; else mock_docker_ps "$CNAME"; mock_docker_ps_a "$CNAME"; fi
+    _BOX_MOUNTS_OF=""
+    off="$(_l7_count off "$v")"
+    _BOX_MOUNTS_OF=""
+    on="$(_l7_count on "$v")"
+    labels="$(grep -c 'Labels "sh.cleat.egress-hash"' "$DOCKER_CALLS" || true)"
+    # The box the stub runs never shows in its list, so the create reads no
+    # label: the count of its other calls is compared all the same.
+    [ "$v" != cmd_run ] || labels=1
+    run printf '%s on %s off %s labels %s' "$v" "$on" "$off" "$labels"
+    assert_output "$v on $off off $off labels 1"
+  done
+}
+
+@test "section: the create of a caged box takes the cage answer again after the box exists" {
+  # The compose before the create reads no label (there is no box yet). The
+  # create makes the label, so its section takes the answer again. Here the
+  # box the create made carries no label of a cage, which the section must
+  # then say, whatever the compose before it was told.
+  _l7_caged
+  _egress_label_read() { _EG_LABEL_SET=0; return 0; }
+  mock_docker_images "cleat"
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  # After the mocks, which set their own: the box is there once it was run.
+  container_exists() { grep -q '^docker run -d ' "$DOCKER_CALLS" 2>/dev/null; }
+  printf '[claude]\ncleat-section = on\n' > "$CLEAT_GLOBAL_CONFIG"
+  : > "$DOCKER_CALLS"
+  ( cmd_run "$TEST_TEMP/project" ) >/dev/null 2>&1 || true
+  run grep -c '^docker run -d ' "$DOCKER_CALLS"
+  assert_output "1"
+  run cat "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"
+  assert_output --partial "This session runs in a Cleat box named main"
+  refute_output --partial "This box is caged"
+}

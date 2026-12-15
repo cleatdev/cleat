@@ -6353,6 +6353,12 @@ _cleat_section_write() {                 # <cname> <project> <box>
   local cname="$1" project="$2" box="${3:-main}" f host fork=0 docker=0 caged=0 ws list
   f="$(_cleat_section_file "$cname")"
   _cleat_section_switch_warn
+  # Switched off: nothing to tell, so nothing is resolved and no stored
+  # section is left for a later compose to read.
+  if ! _cleat_section_on; then
+    rm -f "$f" 2>/dev/null || true
+    return 0
+  fi
   mkdir -p "${f%/*}" 2>/dev/null || return 0
   if ! _emd_box_dests "$cname"; then
     rm -f "$f" 2>/dev/null || true
@@ -6471,7 +6477,9 @@ A line `script ./provision.sh` inlines that repo file's contents at that positio
 Never suggest forking Cleat, editing its Dockerfile, or `cleat rebuild` to add
 PROVISIONING_NOTES_EOF
   # Under a policy the box is told what its network really is (9.4). Anywhere
-  # else, the shipped sentence, byte for byte.
+  # else, the shipped sentence, byte for byte. Kept in this shell first, so
+  # the substitution below reads the launch's answer.
+  _egress_fragment_keep "${1:-}"
   if _res="$(_egress_fragment_resolution "${1:-}")"; then
     _mode="${_res%%$'\n'*}"
     _hosts=""
@@ -6489,19 +6497,44 @@ PROVISIONING_NOTES_EOF
 # that predates its policy has the network it was made with, and must not be
 # told otherwise. Resolved in a silenced subshell, so a policy that does not
 # parse leaves the shipped text and the gate says why.
-_egress_fragment_resolution() {          # <cname>
+#
+# Taken once a launch and kept, as the mounts are (_emd_box_dests): the
+# section for Claude and the compose of the same launch read the kept answer,
+# so a caged launch gains no docker call for the section. Only inside a
+# launch (run, start, resume, claude, each of which begins with a fresh
+# answer): every other caller, cleat egress and cleat kit among them, takes
+# it again each time. The create of a box forgets it (cmd_run), since the
+# label it reads is made there. Kept by
+# _egress_fragment_keep, which must run in the shell of the launch and never
+# in a command substitution, where what it keeps is lost.
+_EGRESS_FRAG_LAUNCH=0
+_EGRESS_FRAG_OF=""
+_EGRESS_FRAG_RC=1
+_EGRESS_FRAG_OUT=""
+_egress_fragment_keep() {                # <cname>
   local out
-  [ "$_EGRESS_ENFORCING" = 1 ] || return 1
-  [ -n "${1:-}" ] || return 1
+  if [ "$_EGRESS_FRAG_LAUNCH" = 1 ] && [ -n "$_EGRESS_FRAG_OF" ] && [ "$_EGRESS_FRAG_OF" = "${1:-}" ]; then return 0; fi
+  _EGRESS_FRAG_OF="${1:-}"
+  _EGRESS_FRAG_RC=1
+  _EGRESS_FRAG_OUT=""
+  [ "$_EGRESS_ENFORCING" = 1 ] || return 0
+  [ -n "${1:-}" ] || return 0
   # No case inside this substitution: bash 3.2 reads a pattern's ) as the
   # end of the $( ).
   out="$( _egress_resolve "$1" >/dev/null 2>&1 || exit 1
     [ "$_EG_MODE" = strict ] || [ "$_EG_MODE" = open ] || exit 1
-    printf '%s\n%s' "$_EG_MODE" "$_EG_HOSTS" )" || return 1
+    printf '%s\n%s' "$_EG_MODE" "$_EG_HOSTS" )" || return 0
   if container_exists "$1"; then
-    if ! _egress_label_read "$1" sh.cleat.egress-hash || [ "$_EG_LABEL_SET" != 1 ]; then return 1; fi
+    if ! _egress_label_read "$1" sh.cleat.egress-hash || [ "$_EG_LABEL_SET" != 1 ]; then return 0; fi
   fi
-  printf '%s' "$out"
+  _EGRESS_FRAG_RC=0
+  _EGRESS_FRAG_OUT="$out"
+  return 0
+}
+_egress_fragment_resolution() {          # <cname>
+  _egress_fragment_keep "${1:-}"
+  [ "$_EGRESS_FRAG_RC" = 0 ] || return 1
+  printf '%s' "$_EGRESS_FRAG_OUT"
 }
 
 # The host list of the fragment: two-space indent, two spaces between names,
@@ -31793,6 +31826,9 @@ _project_history_store() {
 cmd_run() {
   local project box
   project="$(resolve_project "${1:-}")" || exit 1
+  # This launch takes the cage answer of the section and the compose once.
+  _EGRESS_FRAG_LAUNCH=1
+  _EGRESS_FRAG_OF=""
   box="${_BOX:-main}"
   _RESOLVED_PROJECT="$project"
   local cname
@@ -32459,6 +32495,8 @@ cmd_run() {
   local _ma _ma_v=0
   _BOX_MOUNTS_OF="$cname"
   _BOX_MOUNT_DESTS=""
+  # The label the cage answer reads was made just now: taken again once.
+  _EGRESS_FRAG_OF=""
   for _ma in "${mount_args[@]}" "${ssh_args[@]+"${ssh_args[@]}"}"; do
     if [[ "$_ma_v" == 1 ]]; then
       _ma="${_ma#*:}"
@@ -32680,6 +32718,9 @@ _refresh_settings_overlays() {
 cmd_start() {
   local project box _eg_started=0
   project="$(resolve_project "${1:-}")" || exit 1
+  # This launch takes the cage answer of the section and the compose once.
+  _EGRESS_FRAG_LAUNCH=1
+  _EGRESS_FRAG_OF=""
   box="${_BOX:-main}"
   _RESOLVED_PROJECT="$project"
   local cname
@@ -32837,6 +32878,9 @@ cmd_start() {
 cmd_resume() {
   local project box _eg_started=0
   project="$(resolve_project "${1:-}")" || exit 1
+  # This launch takes the cage answer of the section and the compose once.
+  _EGRESS_FRAG_LAUNCH=1
+  _EGRESS_FRAG_OF=""
   box="${_BOX:-main}"
   _RESOLVED_PROJECT="$project"
   local cname
@@ -33379,6 +33423,9 @@ cmd_login() {
 cmd_claude() {
   local project box
   project="$(resolve_project "${1:-}")" || exit 1
+  # This launch takes the cage answer of the section and the compose once.
+  _EGRESS_FRAG_LAUNCH=1
+  _EGRESS_FRAG_OF=""
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"

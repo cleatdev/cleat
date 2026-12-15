@@ -16782,7 +16782,7 @@ try "vnext_egress_fragment_hosts_resolved" "the fragment host list is generated 
 
 # A box that predates its policy keeps the text true of the network it has.
 cat > "$SED_TMP" << 'SED'
-/^_egress_fragment_resolution()/,/^}$/{
+/^_egress_fragment_keep()/,/^}$/{
   s|if container_exists "\$1"; then|if false; then|
 }
 SED
@@ -16790,15 +16790,15 @@ try "vnext_egress_fragment_label_required" "a box that predates its policy is no
 
 # No fragment unless enforcement is live.
 cat > "$SED_TMP" << 'SED'
-/^_egress_fragment_resolution()/,/^}$/{
-  s@\[ "\$_EGRESS_ENFORCING" = 1 \] || return 1@:@
+/^_egress_fragment_keep()/,/^}$/{
+  s@\[ "\$_EGRESS_ENFORCING" = 1 \] || return 0@:@
 }
 SED
 try "vnext_egress_fragment_enforcing_only" "keep the shipped text byte for byte" "$CLI" "$EGRESS_FRAGMENT_BATS"
 
 # An off policy is no policy: only strict and open get the fragment.
 cat > "$SED_TMP" << 'SED'
-/^_egress_fragment_resolution()/,/^}$/{
+/^_egress_fragment_keep()/,/^}$/{
   s@^    \[ "\$_EG_MODE" = strict \] || \[ "\$_EG_MODE" = open \] || exit 1$@    [ "$_EG_MODE" = strict ] || [ "$_EG_MODE" = open ] || [ "$_EG_MODE" = off ] || exit 1@
 }
 SED
@@ -17368,7 +17368,7 @@ try "vnext_egress_help_verbs" "cleat egress --help prints the verbs" "$CLI" "$SM
 
 # bash 3.2: no case inside a $( ) that spans lines.
 cat > "$SED_TMP" << 'SED'
-/^_egress_fragment_resolution()/,/^}$/{
+/^_egress_fragment_keep()/,/^}$/{
   s@^    \[ "\$_EG_MODE" = strict \] || \[ "\$_EG_MODE" = open \] || exit 1$@    case "$_EG_MODE" in strict|open) ;; *) exit 1 ;; esac@
 }
 SED
@@ -33360,6 +33360,23 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "l4_refusal_before_announce" "resume --id: the second refusal comes before the box is touched or anything of a session is said" "$CLI" "$START_RESUME_BATS"
+
+# Y16: one resolution of the cage a launch. The mutant takes it again at
+# every call.
+cat > "$SED_TMP" << 'SED'
+/^_egress_fragment_keep() {/,/^}$/{
+  /^  if \[ "[$]_EGRESS_FRAG_LAUNCH" = 1 \] && /d
+}
+SED
+try "l7_cage_answer_kept" "section: a caged launch makes no docker call more with the section on than off, on each path" "$CLI" "$KITS_BATS"
+
+# The create forgets the answer: the label it reads is made there.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  _EGRESS_FRAG_OF=""$/d
+}
+SED
+try "l7_create_forgets" "section: the create of a caged box takes the cage answer again after the box exists" "$CLI" "$KITS_BATS"
 
 # ── Round K: the section for Claude (concept/34, the fourth layer) ──────────
 # The words are the maintainer's: a word changed in the heredoc fails.

@@ -550,10 +550,22 @@ _s_payload() {
   assert_output --partial "Run this project's setup commands?"
 }
 
-@test "setup_trust_prompt: the declared command count appears in the prompt" {
+@test "setup_trust_prompt: the declared command count appears in the prompt, its noun agreeing with it" {
   _s_payload "echo hi"
-  run _cfg_ask_s "$PROJECT" 0 4 <<< "n"
-  assert_output --partial "4 command(s)"
+  local changed n want
+  for changed in 0 1; do
+    for n in 0 1 2; do
+      want="$n commands"
+      [ "$n" != 1 ] || want="1 command"
+      run _cfg_ask_s "$PROJECT" "$changed" "$n" <<< "n"
+      run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+      run printf '%s %s %s' "$changed" "$n" "$(grep -oE "(runs|run) [0-9]+ commands?" <<< "$output")"
+      case "$changed" in
+        1) assert_output "$changed $n runs $want" ;;
+        *) assert_output "$changed $n run $want" ;;
+      esac
+    done
+  done
 }
 
 @test "setup_trust_prompt: re-prompt wording appears once an approval exists" {
@@ -688,6 +700,18 @@ _s_payload() {
   refute_output --partial "cat /home/coder/.cleat-setup-applied"
 }
 
+@test "maybe_run_setup: two commands are counted as two commands" {
+  printf '[setup]\necho one\necho two\n' > "$PROJECT/.cleat"
+  _th_record_setup "$PROJECT" main >/dev/null
+  _SETUP_DECLARED=1; _SETUP_TRUSTED=1
+  mock_docker_ps "$CNAME"
+  run _maybe_run_setup "$CNAME" "$PROJECT" main
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "Running project setup (2 commands, [setup] in .cleat)"
+  assert_output --partial "Setup applied (2 commands)"
+}
+
 @test "maybe_run_setup: a successful run writes the marker and prints 'Setup applied'" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   _th_record_setup "$PROJECT" main >/dev/null
@@ -696,7 +720,9 @@ _s_payload() {
   run _maybe_run_setup "$CNAME" "$PROJECT" main
   assert_success
   assert_output --partial "Setup applied"
-  assert_output --partial "(1 command(s))"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "Setup applied (1 command)"
+  assert_output --partial "Running project setup (1 command, [setup] in .cleat)"
   run assert_docker_exec_has "tee /home/coder/.cleat-setup-applied"
   assert_success
 }
@@ -1101,7 +1127,7 @@ _s_payload() {
   run cmd_trust --yes
   assert_success
   assert_output --partial "Approved caps: docker"
-  assert_output --partial "Approved setup: 2 command(s)"
+  assert_output --partial "Approved setup: 2 commands"
   run _cfg_store_setup "$PROJECT"
   assert_output "$(_setup_payload_hash "$(printf 'echo one\necho two')")"
 }
@@ -1110,7 +1136,8 @@ _s_payload() {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   run cmd_trust --yes
   assert_success
-  assert_output --partial "Approved setup: 1 command(s)"
+  assert_output --partial "Approved setup: 1 command"
+  refute_output --partial "Approved setup: 1 commands"
   refute_output --partial "Approved caps:"
   run _read_setup_from_file "$(_project_caps_file "$PROJECT")"
   assert_output "echo hi"

@@ -1107,6 +1107,11 @@ header() {
   echo ""
 }
 
+# A count a user reads with its noun: "1 command", "0 commands", "2 commands".
+_plural() {                              # <n> <one> <many>
+  if [ "${1:-}" = 1 ]; then printf '%s %s' "$1" "$2"; else printf '%s %s' "${1:-0}" "$3"; fi
+}
+
 info()    { echo -e "  ${BLUE}▸${RESET} $1"; }
 success() { echo -e "  ${GREEN}✔ $1${RESET}"; }
 warn()    { echo -e "  ${AMBER}!${RESET} $1"; }
@@ -9107,7 +9112,7 @@ _cfg_ask_s() {                           # <project> <changed> <number of comman
     return 2
   fi
   if [[ "$2" == 1 ]]; then
-    head="Project ${BOLD}.cleat [setup]${RESET} setup changed since you approved it: it runs ${BOLD}${3} command(s)${RESET} ${DIM}in the box as coder${RESET}"
+    head="Project ${BOLD}.cleat [setup]${RESET} setup changed since you approved it: it runs ${BOLD}$(_plural "$3" command commands)${RESET} ${DIM}in the box as coder${RESET}"
   else
     pcn="$(container_name_for "$1" "${_BOX:-main}")"
     # The policy's network only when the box will really be caged: made with
@@ -9119,7 +9124,7 @@ _cfg_ask_s() {                           # <project> <changed> <number of comman
         *) net="network limited to this box's egress policy" ;;
       esac
     fi
-    head="Project ${BOLD}.cleat [setup]${RESET} wants to run ${BOLD}${3} command(s)${RESET} ${DIM}in the box as coder (${net})${RESET}"
+    head="Project ${BOLD}.cleat [setup]${RESET} wants to run ${BOLD}$(_plural "$3" command commands)${RESET} ${DIM}in the box as coder (${net})${RESET}"
   fi
   _ui_refold "$(info "$head")"
   text="$_UI_T"
@@ -28753,7 +28758,7 @@ _maybe_run_setup() {
   local caps_file count
   caps_file="$(_project_caps_file "$project")"
   count="$(_read_setup_from_file "$caps_file" "$box" | wc -l | tr -d ' ')"
-  info "Running project setup ${DIM}(${count} command(s), [setup] in .cleat)${RESET}"
+  info "Running project setup ${DIM}($(_plural "$count" command commands), [setup] in .cleat)${RESET}"
 
   # Stage the payload into a file in the box, then run that file rather than
   # feeding it on stdin. Two reasons, both about correctness of the exit
@@ -28783,7 +28788,7 @@ _maybe_run_setup() {
 
   if [[ $rc -eq 0 ]]; then
     printf '%s\n' "$hash" | docker exec -i "$cname" runuser -u coder -- tee /home/coder/.cleat-setup-applied >/dev/null 2>&1 || true
-    success "Setup applied ${DIM}(${count} command(s))${RESET}"
+    success "Setup applied ${DIM}($(_plural "$count" command commands))${RESET}"
   else
     warn "Setup failed with exit code ${rc} ${DIM}(the box is up, provisioning did not finish)${RESET}"
     echo -e "    ${DIM}Fix .cleat or the box, then retry with: cleat setup${RESET}"
@@ -35096,7 +35101,7 @@ cmd_clean() {
     done
     # Use if/fi, not `[[ ]] &&`: a trailing false test would make cmd_clean
     # (the last statement in main) exit 1 on a successful run with 0 orphans.
-    if [[ $_pruned -gt 0 ]]; then info "Pruned ${_pruned} orphaned runtime dir(s)."; fi
+    if [[ $_pruned -gt 0 ]]; then info "Pruned $(_plural "$_pruned" "orphaned runtime dir" "orphaned runtime dirs")."; fi
   fi
 }
 
@@ -45513,7 +45518,7 @@ _trust_approve() {                       # <project> <box> <yes>
     _cfg_rows_s
     if [[ $_CFG_PL_N -gt 0 ]]; then
       n_cmds="$(printf '%s\n' "$prop_s" | awk 'NF && !/^\[.*\]$/' | awk 'END { print NR }')"
-      text+="$(info "Its [setup] runs ${BOLD}${n_cmds} command(s)${RESET} ${DIM}in the box as coder, all of them below${RESET}")"$'\n'
+      text+="$(info "Its [setup] runs ${BOLD}$(_plural "$n_cmds" command commands)${RESET} ${DIM}in the box as coder, all of them below${RESET}")"$'\n'
       text+="$_CFG_ROWS"
     fi
     if [[ -n "$text" ]]; then printf '%s' "$text"; fi
@@ -45547,7 +45552,7 @@ _trust_approve() {                       # <project> <box> <yes>
   if [[ "$n_cmds" != 0 && -z "$_CFG_PL_H" ]]; then
     warn "Project [setup] is invalid, not approved ${DIM}(see the warning above)${RESET}"
   elif [[ "$n_cmds" != 0 ]]; then
-    echo -e "    ${DIM}Approved setup: ${n_cmds} command(s)${RESET}"
+    echo -e "    ${DIM}Approved setup: $(_plural "$n_cmds" command commands)${RESET}"
   fi
 }
 

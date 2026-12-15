@@ -33395,6 +33395,28 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "l9_auth_name_as_text" "account: the auth line of an account is green from the tick to the name" "$CLI" "$ACCOUNTS_BATS"
 
+# B-57: a count a user reads agrees with its noun. The mutant always takes
+# the noun of many.
+cat > "$SED_TMP" << 'SED'
+/^_plural() {/,/^}$/{
+  s/^  if \[ "[$]{1:-}" = 1 \]; then/  if false; then/
+}
+SED
+try "l11_plural_helper" "plural: a count a user reads agrees with its noun for 0, 1 and 2" "$CLI" "$REPO_ROOT/test/unit/helpers.bats"
+try "l11_plural_setup_prompt" "setup_trust_prompt: the declared command count appears in the prompt, its noun agreeing with it" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
+try "l11_plural_setup_run" "maybe_run_setup: a successful run writes the marker and prints" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
+try "l11_plural_setup_approved" "cmd_trust: a setup-only file is approved and prints no caps line" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
+try "l11_plural_trust_terminal" "cmd_trust: at a terminal the count of the setup commands agrees with its noun" "$CLI" "$REPO_ROOT/test/unit/trust.bats"
+try "l11_plural_pruned" "clean: reports how many orphaned dirs were pruned" "$CLI" "$REPO_ROOT/test/unit/run_dir.bats"
+
+# The noun of many is used past one: a mutant that takes the noun of one.
+cat > "$SED_TMP" << 'SED'
+/^_plural() {/,/^}$/{
+  s/^  if \[ "[$]{1:-}" = 1 \]; then/  if true; then/
+}
+SED
+try "l11_plural_many" "maybe_run_setup: two commands are counted as two commands" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
+
 # ── Round K: the section for Claude (concept/34, the fourth layer) ──────────
 # The words are the maintainer's: a word changed in the heredoc fails.
 cat > "$SED_TMP" << 'SED'

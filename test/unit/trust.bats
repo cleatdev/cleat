@@ -405,6 +405,24 @@ _person() {
   assert_output --partial "Nothing to approve. .cleat is as you approved it."
 }
 
+@test "cmd_trust: at a terminal the count of the setup commands agrees with its noun" {
+  local p="$TEST_TEMP/proj" n body
+  mkdir -p "$p"
+  _person
+  for n in 1 2; do
+    body="npm ci"
+    [ "$n" = 1 ] || body="$(printf 'npm ci\nnpm test')"
+    printf '[setup]\n%s\n' "$body" > "$p/.cleat"
+    run cmd_trust "$p" <<< "n"
+    run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+    if [ "$n" = 1 ]; then
+      assert_output --partial "Its [setup] runs 1 command in the box as coder"
+    else
+      assert_output --partial "Its [setup] runs 2 commands in the box as coder"
+    fi
+  done
+}
+
 @test "cmd_trust: at a terminal it shows everything, drains, asks and approves on yes" {
   local p="$TEST_TEMP/proj"
   mkdir -p "$p"

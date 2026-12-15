@@ -639,6 +639,26 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   assert_output --partial "Apply it"
 }
 
+# Q5 of round Q: every value of the file is made safe before it is printed.
+# An escape, a control byte and a direction mark of a fork exclude and of a
+# setup command reach no terminal and move no row.
+@test "question: escapes, controls and direction marks of the file reach no terminal" {
+  local f esc rlo cr
+  esc=$'\033'
+  rlo=$'\342\200\256'
+  cr=$'\r'
+  f="$(_prop_file "[fork]\nexclude = a${esc}[2Jb\nexclude = c${rlo}d\n[setup]\necho x${rlo}y${cr}z\necho ${esc}]0;title${esc}\\\\\\\\\n")"
+  run _ask "$f" first <<< "n"
+  assert_failure
+  refute_output --partial "${esc}[2J"
+  refute_output --partial "${esc}]0"
+  refute_output --partial "$rlo"
+  refute_output --partial "$cr"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Fork excludes   a[2Jb, cd"
+  assert_line "                    echo xyz"
+}
+
 @test "question: docker is amber with the words of the summary, other caps are not" {
   local amber f
   amber="$(printf '%b' "$AMBER")"

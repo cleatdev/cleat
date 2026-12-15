@@ -30464,7 +30464,7 @@ try "hf_home_identity" "a box was made of the home folder or of a folder that ho
 # whose name begins with the home folder's name is refused.
 cat > "$SED_TMP" << 'SED'
 /^_refuse_project_folder()/,/^}$/{
-  s|^        if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|        if [[ "$HOME" == "$dir"* ]]; then held=1; break 2; fi|
+  s|^          if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|          if [[ "$HOME" == "$dir"* ]]; then held=1; break 2; fi|
 }
 SED
 try "hf_holds_prefix" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
@@ -30473,7 +30473,7 @@ try "hf_holds_prefix" "a box was made of the home folder or of a folder that hol
 # path: a holder written with a doubled leading slash is let through.
 cat > "$SED_TMP" << 'SED'
 /^_refuse_project_folder()/,/^}$/{
-  s|^        if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|        if [[ "$hp" == "$(CDPATH='' cd -P -- "$dir" 2>/dev/null \&\& pwd -P)" ]]; then held=1; break 2; fi|
+  s|^          if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|          if [[ "$hp" == "$(CDPATH='' cd -P -- "$dir" 2>/dev/null \&\& pwd -P)" ]]; then held=1; break 2; fi|
 }
 SED
 try "hf_holds_text" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
@@ -33969,6 +33969,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "q_b24_off_terminal_kinds" "smoke: each verb that asks about a project .cleat says off a terminal what it did not apply" "$CLI" "$SMOKE_BATS"
+
+
+# Q5: a setup command of the file is made safe before it is printed. The
+# mutant prints it as the file writes it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^  t="[$](_sanitize_repo_str "[$]1")"$@  t="$1"@
+}
+SED
+try "q_q5_command_made_safe" "question: escapes, controls and direction marks of the file reach no terminal" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -103,6 +103,7 @@ end-names-no-id~C12,C13~FAIL~_session_end_say~      success "Session ended. Resu
 hook-file-not-named~C13~FAIL~exec_claude~    _session_hook_arm~    :
 open-conversation-resumed~C12~FAIL~_resume_id_resolve~  if tty="$(_session_open_tty "$(container_name_for "$project" "${_BOX:-main}")" "$uuid")"; then~  if false; then
 resume-ignores-the-id~C13~FAIL~cmd_resume~  [[ -z "${_RESUME_ID_UUID:-}" ]] || _sid="$_RESUME_ID_UUID"~  :
+short-id-twelve~C12,C13~FAIL~_session_short_id~  local sdir="$1" uuid="$2" n=8 f b clash~  local sdir="$1" uuid="$2" n=12 f b clash
 no-conversation-says-resume~C14~FAIL~_session_end_say~      success "Session ended with no conversation to resume."~      success "Session ended. Resume with: ${BOLD}cleat resume${RESET}"
 deny-that-denies-nothing~C05~FAIL~(env)~CLEAT_E2E_CLAUDE_DENY~{"permissions":{"deny":[]}}
 a-screen-these-cases-do-not-know~C06~BLIND~(env)~CLEAT_E2E_CLAUDE_PROMPT~words no screen of Claude Code carries

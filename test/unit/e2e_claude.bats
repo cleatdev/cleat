@@ -189,7 +189,8 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "breaks heal-through-a-folder-link "
   assert_output --partial "breaks section-not-written-at-create      one line of cmd_run, for C15"
   assert_output --partial "breaks heal-through-a-folder-link         one line of (top), for C17"
-  assert_line --index 32 "PASS: 32 breaks, each still one line of the CLI. Nothing was run."
+  assert_output --partial "breaks short-id-twelve                    one line of _session_short_id, for C12,C13"
+  assert_line --index 33 "PASS: 33 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure
   # --check works in a directory of its own under the temp directory and

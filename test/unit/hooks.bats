@@ -4000,13 +4000,21 @@ _hook_cmd_here() {
   printf '%s' "${c//\/tmp\/cleat-clip/$TEST_TEMP/clip}"
 }
 
+# Runs the hook's command from an empty folder of the test, never from the
+# checkout: a hook whose guard is broken writes beside its working directory,
+# and a mutant of it once left a file in the repository after every run.
+_hook_sh() {
+  mkdir -p "$TEST_TEMP/hookwd"
+  ( cd "$TEST_TEMP/hookwd" && "$@" )
+}
+
 @test "session hook: the command writes the id it is handed into the file the variable names and prints nothing" {
   command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
   local c j
   mkdir -p "$TEST_TEMP/clip"
   c="$(_hook_cmd_here)"
   j='{"session_id":"172949ed-5c3d-450c-88ec-3e843a475843","transcript_path":"/x/172949ed-5c3d-450c-88ec-3e843a475843.jsonl","source":"clear"}'
-  run env CLEAT_SESSION_FILE="$TEST_TEMP/clip/.session.42" sh -c "$c" <<< "$j"
+  run _hook_sh env CLEAT_SESSION_FILE="$TEST_TEMP/clip/.session.42" sh -c "$c" <<< "$j"
   assert_success
   assert_output ""
   run cat "$TEST_TEMP/clip/.session.42"
@@ -4015,16 +4023,19 @@ _hook_cmd_here() {
   assert_failure
   # No variable (a claude typed in cleat shell): nothing is written.
   rm -f "$TEST_TEMP/clip/.session.42"
-  run env -u CLEAT_SESSION_FILE sh -c "$c" <<< "$j"
+  run _hook_sh env -u CLEAT_SESSION_FILE sh -c "$c" <<< "$j"
   assert_success
   run test -e "$TEST_TEMP/clip/.session.42"
   assert_failure
+  # Nor beside the folder it runs in.
+  run ls -A "$TEST_TEMP/hookwd"
+  assert_output ""
   # A variable that names another place writes nothing there.
-  run env CLEAT_SESSION_FILE="$TEST_TEMP/elsewhere" sh -c "$c" <<< "$j"
+  run _hook_sh env CLEAT_SESSION_FILE="$TEST_TEMP/elsewhere" sh -c "$c" <<< "$j"
   run test -e "$TEST_TEMP/elsewhere"
   assert_failure
   # An id of another shape writes nothing.
-  run env CLEAT_SESSION_FILE="$TEST_TEMP/clip/.session.42" sh -c "$c" <<< '{"session_id":"ABC-DEF"}'
+  run _hook_sh env CLEAT_SESSION_FILE="$TEST_TEMP/clip/.session.42" sh -c "$c" <<< '{"session_id":"ABC-DEF"}'
   run test -e "$TEST_TEMP/clip/.session.42"
   assert_failure
 }

@@ -1573,6 +1573,8 @@ EOF
   want_has "exit=0" "the session in the terminal did not end with status 0 after /exit"
   [ -n "$u" ] || return 0
   end_has "Session ended. Resume with: cleat resume two --id ${u:0:8}" || fail "the end of the session does not name the host's id: $(printf '%s\n' "$S_END" | grep 'Session ended' | head -n 1)"
+  # The printed id whole, not as a part of a longer one: its first eight.
+  [ "$(end_id)" = "${u:0:8}" ] || fail "the end names the id $(end_id), not the first eight characters of the host's id (${u:0:8})"
   remark "id ${u:0:8}"
 }
 

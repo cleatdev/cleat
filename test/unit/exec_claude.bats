@@ -1451,8 +1451,11 @@ SH
 # /workspace replaced by a scratch folder: a .gitignore of * where the folder
 # exists and has none. Nothing is written, followed or said anywhere else.
 
+# It runs from an empty folder of the test, never from the checkout, so a heal
+# that writes by a relative name cannot leave a file in the repository.
 _heal_in() {                             # <root>
-  _portable_timeout 10 bash -c "${_WORK_HEAL_SH//\/workspace/$1}"
+  mkdir -p "$TEST_TEMP/healwd"
+  ( cd "$TEST_TEMP/healwd" && _portable_timeout 10 bash -c "${_WORK_HEAL_SH//\/workspace/$1}" )
 }
 
 @test "work heal: a .cleat.work with no .gitignore gets one holding * with nothing said" {

@@ -732,9 +732,17 @@ EOF
 @test "exec_claude: exit 0 shows session ended message" {
   _host_clip_cmd() { echo ""; }
   export DOCKER_EXIT_CODE=0
+  # A clean end names the conversation by the host's id: plant its transcript.
+  local sid="3f2a9c1e-0000-4000-8000-000000000002" dir
+  _RESOLVED_PROJECT="$TEST_TEMP/proj"; _BOX=main
+  mkdir -p "$_RESOLVED_PROJECT"
+  dir="$(_sessions_key_dir "$_RESOLVED_PROJECT" main)"; mkdir -p "$dir"
+  _session_new_id() { printf '%s' "$sid"; }
+  printf '{"type":"user","message":{"role":"user"},"parentUuid":null}\n' > "$dir/$sid.jsonl"
   run exec_claude "test-ctr" --dangerously-skip-permissions
   assert_output --partial "Session ended"
-  assert_output --partial "cleat resume"
+  assert_output --partial "Resume with: "
+  assert_output --partial "cleat resume --id 3f2a9c1e"
 }
 
 @test "exec_claude: exit 130 (Ctrl-C) shows no message" {

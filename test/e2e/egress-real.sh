@@ -118,7 +118,7 @@ E85|cage||four hundred refusals at once through the relay: each is counted and t
 E86|cage||open for every box: one write opens a running box, logged, and the saved file brings strict back
 E69|cage||cleat rm removes the box, its gateway, its volume and its rendered policy
 E70|none||no policy: no gateway is created and the box has its normal network
-E87|none||no cage: the section for Claude names the box, then the docker mount, and is gone when off
+E87|none||no cage: the section for Claude names the box, then the docker mount. Gone when off
 E90|none||an engine not on the validated list and a config a box can write refuse and create nothing
 '
 

@@ -32924,6 +32924,18 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "w1_flag_set" "terminal: a read of the modes while the kit has the echo off or a screen open reads nothing" "$CLI" "$TERMINAL_UX_BATS"
 
+# Z7: the restore clears the kit's flag before its test of the terminal. The
+# order turned back: the test first, so a restore with no terminal on stdout
+# leaves the flag set.
+cat > "$SED_TMP" << 'SED'
+/^_ui_echo_restore() {/,/^}$/{
+  s/^  _UI_ECHO_OFF=0$/  _is_tty || return 0/
+  t
+  s/^  _is_tty || return 0$/  _UI_ECHO_OFF=0/
+}
+SED
+try "l8_echo_flag_cleared_first" "screen kit: a restore with no terminal on stdout still clears the kit's flag of its own echo off" "$CLI" "$UI_KIT_BATS"
+
 cat > "$SED_TMP" << 'SED'
 /^_ui_echo_restore() {/,/^}$/{
   /^  _UI_ECHO_OFF=0$/d

@@ -357,6 +357,21 @@ _run_of() {                              # <n> <character>
   assert_output $'\n    Press any key to go back.\r\033[K\033[1A'
 }
 
+@test "screen kit: a restore with no terminal on stdout still clears the kit's flag of its own echo off" {
+  # The echo went off with stdout a terminal. A restore called later with
+  # stdout elsewhere has no terminal to put back, but the flag must go: a
+  # flag left set makes every later read of the terminal's modes refuse.
+  _is_tty() { return 0; }
+  stty() { case "$1" in -g) echo "SAVED-STATE" ;; esac; }
+  _ui_echo_off
+  run printf '%s' "$_UI_ECHO_OFF"
+  assert_output "1"
+  _is_tty() { return 1; }
+  _ui_echo_restore
+  run printf '%s' "$_UI_ECHO_OFF"
+  assert_output "0"
+}
+
 @test "screen kit: printed lines get echo back while the region keeps the terminal's saved state for its way out" {
   # Whatever reads a key under printed lines, the way out must put back the
   # whole state the region found and not echo alone. A pause reads one key,

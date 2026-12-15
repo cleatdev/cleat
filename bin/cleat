@@ -1908,13 +1908,13 @@ _ui_echo_off() {
 }
 
 _ui_echo_restore() {                     # [keep]
+  _UI_ECHO_OFF=0
   _is_tty || return 0
   if [[ -n "${_UI_STTY:-}" ]]; then
     stty "$_UI_STTY" 2>/dev/null || stty echo 2>/dev/null || true
   else
     stty echo 2>/dev/null || true
   fi
-  _UI_ECHO_OFF=0
   [ "${1:-}" = keep ] || _UI_STTY=""
   return 0
 }

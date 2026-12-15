@@ -45,6 +45,10 @@
 # with a literal folder), the body of a here-document, a line of output
 # (echo, printf, warn, info, error, success) that names a cd as text. Nor
 # a command word that follows a line break inside a pipeline.
+# Rule 4 sees the name of the work folder only as one word of a line: not a
+# name built from parts (n=".cleat"".work", or a folder and a name joined
+# later) and not a here-document handed to a shell (bash <<EOF) whose body
+# names it, since a body is never read.
 
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 

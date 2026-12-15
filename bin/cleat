@@ -9184,7 +9184,7 @@ _cfg_cmd_rows() {                        # <command>
 # payloads of the snapshot are in _CFG_PL_SEC and _CFG_PL (_cfg_payloads).
 _cfg_frame_rows() {                      # <project> <prop> <copy> <first|changed> <env file name> <names> <approved names> <limit>
   local project="$1" prop="$2" copy="$3" how="$4" envb="$5" names="$6" okn="$7" limit="${8:-0}"
-  local boxes b k sec v w a r key pv cv dflt label net l h sz=""
+  local boxes b k sec psec inh v w a r key pv cv dflt label net l h sz=""
   _CFG_ROWS=""
   _CFG_FRAME_PL=0
   _CFG_FRAME_MORE=0
@@ -9218,13 +9218,21 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
       v="$(_cfg_sec "$prop" "$sec")" || v="__none__"
       w="__none__"
       if [[ "$how" == changed ]]; then w="$(_cfg_sec "$copy" "$sec")" || w="__none__"; fi
+      psec="$sec"
+      inh=0
+      if [[ "$how" == changed && -n "$b" && "$v" == __none__ && "$w" != __none__ ]]; then
+        # The file dropped this box's own section: the box gets the bare one
+        # of the proposal. Its rows show what it would get by that, compared
+        # with the box's old section, so a yes approves nothing unseen.
+        v="$(_cfg_sec "$prop" "$k")" || v=""
+        psec="$k"
+        inh=1
+      fi
       case "$k" in
         caps)
           [[ "$v" != "$w" ]] || continue
           if [[ "$how" == first ]]; then
             if [[ -z "$v" ]]; then _cfg_frame_row "Host access" "none"; else _cfg_frame_row "Host access" "$(_cfg_cap_words "$v")"; fi
-          elif [[ "$v" == __none__ && -n "$b" ]]; then
-            _cfg_frame_row "Host access" "what the project grants"
           elif [[ "$w" == __none__ && -n "$b" ]]; then
             if [[ -z "$v" ]]; then _cfg_frame_row "Host access" "none"; else _cfg_frame_row "Host access" "$(_cfg_cap_words "$v")"; fi
           else
@@ -9246,7 +9254,7 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
             label="Memory"
             dflt="default"
             if [[ "$key" == cpus ]]; then label="CPUs"; dflt="all"; fi
-            if [[ -n "$b" ]]; then dflt="the project's"; fi
+            if [[ -n "$b" && "$inh" == 0 ]]; then dflt="the project's"; fi
             if [[ "$how" == first ]]; then
               _cfg_frame_row "$label" "$pv"
             else
@@ -9261,8 +9269,6 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
             else
               _cfg_frame_row "Fork excludes" "$(_cfg_list "$(printf '%s\n' "$v" | sed 's/^exclude = //')")"
             fi
-          elif [[ "$v" == __none__ && -n "$b" ]]; then
-            _cfg_frame_row "Fork excludes" "the project's"
           else
             [[ "$v" != __none__ ]] || v=""
             [[ "$w" != __none__ ]] || w=""
@@ -9278,7 +9284,7 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
             h=""
             l=0
             while [[ $l -lt ${#_CFG_PL_SEC[@]} ]]; do
-              if [[ "${_CFG_PL_SEC[$l]}" == "$sec" ]]; then h="$(_setup_payload_hash "${_CFG_PL[$l]}")"; break; fi
+              if [[ "${_CFG_PL_SEC[$l]}" == "$psec" ]]; then h="$(_setup_payload_hash "${_CFG_PL[$l]}")"; break; fi
               l=$((l + 1))
             done
             [[ -n "$h" ]] || continue
@@ -9288,18 +9294,16 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
                 "script "*) _cfg_frame_row "Setup script" "$(_sanitize_repo_str "${l#script }") changed" ;;
               esac
             done <<< "$v"
-            _cfg_frame_payload "$sec" "$v" "$limit"
+            _cfg_frame_payload "$psec" "$v" "$limit"
             continue
           fi
           label="Setup"
           [[ "$how" == first ]] || label="Setup changed"
-          if [[ "$v" == __none__ ]]; then
-            if [[ -n "$b" ]]; then _cfg_frame_row "$label" "the project's"; else _cfg_frame_row "$label" "none"; fi
-          elif [[ -z "$v" ]]; then
+          if [[ "$v" == __none__ || -z "$v" ]]; then
             _cfg_frame_row "$label" "none"
           else
             _cfg_frame_row "$label" "runs once in the box as coder, $net"
-            _cfg_frame_payload "$sec" "$v" "$limit"
+            _cfg_frame_payload "$psec" "$v" "$limit"
           fi ;;
       esac
       # Rounds H1 and H2 add their kinds here, after setup: Ports, Browser

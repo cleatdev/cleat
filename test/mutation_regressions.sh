@@ -33980,6 +33980,17 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "q_q5_command_made_safe" "question: escapes, controls and direction marks of the file reach no terminal" "$CLI" "$TRUST_BATS"
 
+# Round Q fix 1 (F5, F13): a box section the file drops shows what the box
+# gets from the bare sections of the proposal. The mutant shows the rows of
+# a dropped section as before, without what the box inherits.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^      if \[\[ "[$]how" == changed && -n "[$]b" && "[$]v" == __none__ && "[$]w" != __none__ \]\]; then$@      if false; then@
+}
+SED
+try "qf1_dropped_box_inherits" "question: a box section the file drops shows what the box gets from the bare sections" "$CLI" "$TRUST_BATS"
+try "qf1_dropped_main_names_docker" "question: a dropped section of the default box names the docker it would get" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

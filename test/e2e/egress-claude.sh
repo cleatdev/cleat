@@ -1645,21 +1645,23 @@ c_C14() {
 # fires a SessionStart of its own (source startup). After a /clear the file
 # holds the conversation the terminal moved to. A hook that took that start
 # would put the inner run's id there, which the host refuses or believes,
-# and the end would name another conversation than the one it is in.
+# and the end would name another conversation than the one it is in. The
+# stand-in answers by the turn of a conversation, so the /clear comes first
+# and the one message after it gets the Bash turn. The inner run is turn one
+# of its own conversation too: the variable CLEAT_E2E_NESTED keeps it from
+# starting a third.
 c_C18() {
-  local before after new f u="" c="" n=""
+  local before after new f c="" n=""
   need_two || { fail "box two could not be made"; return 0; }
   policy_box two core || return 0
   before="$(transcripts_two)"
   docker exec -u coder "$CN2" rm -f /tmp/cleat-e2e-nested.out
   fm_script <<'EOF'
-[{"text": "answered"},
- {"tool": "Bash", "input": {"command": "claude -p 'nested hello from the agent' > /tmp/cleat-e2e-nested.out 2>&1; echo rc=$? >> /tmp/cleat-e2e-nested.out; echo nested-ran"}},
+[{"tool": "Bash", "input": {"command": "[ -n \"${CLEAT_E2E_NESTED:-}\" ] || { CLEAT_E2E_NESTED=1 claude -p 'nested hello from the agent' > /tmp/cleat-e2e-nested.out 2>&1; echo rc=$? >> /tmp/cleat-e2e-nested.out; }; echo nested-ran"}},
  {"text": "the scripted turns are done"}, {"text": "the scripted turns are done"}, {"text": "the scripted turns are done"}]
 EOF
   session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
-    "wait:$PROMPT_WORDS" "line:first before the clear" "wait:answered" \
-    "line:/clear" "quiet:2000" "line:second after the clear" "wait:the scripted turns are done" \
+    "wait:$PROMPT_WORDS" "line:/clear" "quiet:2000" "line:second after the clear" "wait:the scripted turns are done" \
     "line:/exit" "wait:Session ended" "exit"
   { printf -- '--- what the claude -p inside the session printed\n'; docker exec -u coder "$CN2" cat /tmp/cleat-e2e-nested.out 2>&1 | cut -c1-160; } >> "$CASE_LOG"
   docker exec -u coder "$CN2" rm -f /tmp/cleat-e2e-nested.out
@@ -1670,12 +1672,11 @@ EOF
   for f in $new; do
     if LC_ALL=C grep -q -F 'second after the clear' "$(sessions_dir_two)/$f"; then c="${f%.jsonl}"
     elif LC_ALL=C grep -q -F 'nested hello from the agent' "$(sessions_dir_two)/$f"; then n="${f%.jsonl}"
-    elif LC_ALL=C grep -q -F 'first before the clear' "$(sessions_dir_two)/$f"; then u="${f%.jsonl}"
     fi
   done
   [ -n "$c" ] || { fail "no new transcript holds the message after the clear: $(printf '%s' "$new" | tr '\n' ' ')"; return 0; }
-  [ "$(end_id)" = "${c:0:8}" ] || fail "after a claude -p inside the session the end names $(end_id), not the conversation it is in (${c:0:8}). Before the clear ${u:0:8}, the inner run ${n:0:8}"
-  remark "after the clear ${c:0:8}, before it ${u:0:8}, the inner run ${n:-left no transcript}"
+  [ "$(end_id)" = "${c:0:8}" ] || fail "after a claude -p inside the session the end names $(end_id), not the conversation it is in (${c:0:8}). The inner run ${n:0:8}"
+  remark "after the clear ${c:0:8}, the inner run ${n:-left no transcript}"
 }
 
 # ── Cases: with a real key ───────────────────────────────────────────────────

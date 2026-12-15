@@ -206,6 +206,10 @@ time.sleep(30)
   SSH_AUTH_SOCK="$sock_path"
 
   run cmd_run "$TEST_TEMP/project"
+  # End the listener before any assert: a failed assert leaves the test and
+  # nc -lU would wait for a connection for ever, holding bats with it.
+  kill "$sock_pid" 2>/dev/null || true
+  wait "$sock_pid" 2>/dev/null || true
   assert_success
   run assert_docker_run_has "$cname" "SSH_AUTH_SOCK=/tmp/ssh-agent.sock"
   assert_success

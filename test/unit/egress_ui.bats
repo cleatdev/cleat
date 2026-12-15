@@ -8663,3 +8663,15 @@ _eg_words() { _plain "$1" | tr -s ' \n' '  '; }
   assert_line "  ! A caged box will not start on this engine: a Docker engine inside a VM"
   assert_line "    (Colima, Lima, OrbStack, Rancher Desktop)"
 }
+
+# P4 of round Q: a warning whose mark was printed by hand (an amber mark,
+# then plain text) goes through warn, amber from its mark to its end. The
+# open screen, the void claim and the line of a pack that adds no host.
+@test "egress warnings: a warning is amber from its mark to its end, a bold part amber again after it" {
+  local a=$'\033[38;5;214m' r=$'\033[0m' b=$'\033[1m'
+  run _egress_open_screen 1
+  assert_line --index 0 "  ${a}! ${b}Open egress for every box, until you change it${r}${a}${r}"
+  run _egress_open_screen 0
+  assert_line --index 0 "  ${a}! ${b}Open egress, this session only${r}${a}${r}"
+  refute_output --partial "${a}!${r} "
+}

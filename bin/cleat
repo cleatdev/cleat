@@ -21821,9 +21821,9 @@ _egress_open_session() {                 # <cname>
 _egress_open_screen() {                  # <every box: 1 or 0>
   echo ""
   if [ "${1:-0}" = 1 ]; then
-    echo -e "  ${AMBER}!${RESET} ${BOLD}Open egress for every box, until you change it${RESET}"
+    warn "${BOLD}Open egress for every box, until you change it${RESET}"
   else
-    echo -e "  ${AMBER}!${RESET} ${BOLD}Open egress, this session only${RESET}"
+    warn "${BOLD}Open egress, this session only${RESET}"
   fi
   echo ""
   echo -e "    The box may reach any TLS host. Every destination is recorded. Each"
@@ -22007,7 +22007,7 @@ _egress_off_confirm() {                  # <cname or empty>
   echo ""
   if [ -n "$1" ]; then
     sb="$(_sessions_safe_str "${_BOX:-main}")"
-    echo -e "  ${AMBER}!${RESET} ${BOLD}Turning egress control off for box ${sb}${RESET}"
+    warn "${BOLD}Turning egress control off for box ${sb}${RESET}"
     echo ""
     echo -e "    This recreates the box. Your workspace is untouched. The container's"
     echo -e "    own filesystem is not: anything installed inside it since it was"
@@ -22029,7 +22029,7 @@ _egress_off_confirm() {                  # <cname or empty>
       n=$((n + 1))
       rows+="      $(_sessions_safe_str "$c")   ${m}   cleat egress off   ${DIM}$(_sessions_safe_str "${src/#${HOME}/~}")${RESET}"$'\n'
     done < <(_egress_caged_boxes)
-    echo -e "  ${AMBER}!${RESET} ${BOLD}Turning egress control off for every new box on this machine${RESET}"
+    warn "${BOLD}Turning egress control off for every new box on this machine${RESET}"
     echo ""
     echo -e "    This is your global policy, so no new box is created with a gateway."
     echo -e "    Every box you start from now on gets a real Docker network: its own"
@@ -22248,7 +22248,7 @@ _egress_why_host() {                     # <host> <port> <rows> <cname>
   done
   seen="$(_egress_rows_seen "$rows" "$h" upstream)"
   if [ -n "$seen" ]; then
-    echo -e "  ${AMBER}!${RESET} Unreachable ${sh}:443   $(_egress_reason_text upstream). Not a policy denial."
+    warn "Unreachable ${sh}:443   $(_egress_reason_text upstream). Not a policy denial."
   fi
   n="$(printf '%s\n' "$_EG_HOSTS" | grep -c . || true)"
   if [ "$_EG_MODE" = open ] || _egress_in_list "$h" "$_EG_HOSTS"; then
@@ -22301,8 +22301,7 @@ EOF
         echo -e "    Covered by pack   ${p}   $(_egress_plural "$(_egress_pack_hosts "$p" | grep -c . || true)" host), ${word}"
         case "$word" in
           shared|"open tenancy")
-            echo -e "  ${AMBER}!${RESET} Allowing ${p} lets the box reach any tenant behind that terminator that does not"
-            echo -e "    pin its own Host header, paste and image hosts included."
+            _ui_say warn "Allowing ${p} lets the box reach any tenant behind that terminator that does not pin its own Host header, paste and image hosts included."
             echo -e "    ${DIM}Allow anyway:${RESET}     ${BOLD}cleat egress allow ${p}${RESET}" ;;
           *) echo -e "    ${DIM}Allow it:${RESET}         ${BOLD}cleat egress allow ${p}${RESET}" ;;
         esac
@@ -22509,7 +22508,7 @@ _egress_cmd_test() {                     # <host> <cname>
       echo -e "            ${DIM}Allow it:${RESET}  ${BOLD}cleat egress allow ${p:-$sh}${RESET}" ;;
   esac
   if [ "$saved" != "$verdict" ]; then
-    echo -e "  ${AMBER}!${RESET} The saved policy says ${saved}. The gateway enforces a different policy:  ${BOLD}cleat egress reload${RESET}"
+    warn "The saved policy says ${saved}. The gateway enforces a different policy:  ${BOLD}cleat egress reload${RESET}"
   fi
   echo ""
   [ "$verdict" = allow ]
@@ -22711,13 +22710,13 @@ _egress_pack_off_note() {                # <box or empty> <pack>
   done < <(_egress_catalogue_records | awk -F'\t' -v p="$p" '$1 == p')
   [ "$n" -gt 0 ] || return 0
   if [ "$n" = "$total" ] && [ "$n" = 1 ]; then
-    echo -e "  ${AMBER}!${RESET} Pack ${p} adds no host by itself. Its one host is its own choice:"
+    warn "Pack ${p} adds no host by itself. Its one host is its own choice:"
   elif [ "$n" = "$total" ]; then
-    echo -e "  ${AMBER}!${RESET} Pack ${p} adds no host by itself. Each of its hosts is its own choice:"
+    warn "Pack ${p} adds no host by itself. Each of its hosts is its own choice:"
   elif [ "$n" = 1 ]; then
-    echo -e "  ${AMBER}!${RESET} Pack ${p} leaves 1 of its ${total} hosts off. It is its own choice:"
+    warn "Pack ${p} leaves 1 of its ${total} hosts off. It is its own choice:"
   else
-    echo -e "  ${AMBER}!${RESET} Pack ${p} leaves ${n} of its ${total} hosts off. Each is its own choice:"
+    warn "Pack ${p} leaves ${n} of its ${total} hosts off. Each is its own choice:"
   fi
   printf '%s' "$rows"
   cmd="cleat egress allow"
@@ -22960,11 +22959,11 @@ _egress_claim_void_line() {              # <cname>
   r="$(_egress_claim_void "$1")"
   case "$r" in
     void)
-      echo -e "  ${AMBER}!${RESET} ${BOLD}The claim is void for this box${RESET}   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time"
+      warn "${BOLD}The claim is void for this box${RESET}   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time"
       echo -e "      A host hook runs host commands at times the box picks."
       echo -e "      Drop the flag and recreate to restore it:  $(_egress_recreate_words "$1")" ;;
     unknown)
-      echo -e "  ${AMBER}!${RESET} ${BOLD}Claim cannot be verified${RESET}    this box was created by an older cleat"
+      warn "${BOLD}Claim cannot be verified${RESET}    this box was created by an older cleat"
       echo -e "      Its create-time facts no longer match, so the hooks escape cannot be"
       echo -e "      read back. The next launch refuses until the box is recreated."
       echo -e "      Treat the claim as void until then:  $(_egress_recreate_words "$1")" ;;
@@ -23040,9 +23039,9 @@ _egress_status_render() {                # <cname>
     [ "$lbl" = 1 ] && _egress_claim_void_line "$cname"
     if [ "$_EG_MODE" = open ]; then
       if [ "$_EG_WHY" = session ]; then
-        echo -e "  ${AMBER}!${RESET} ${BOLD}Open egress${RESET}: every TLS host is allowed and every destination is logged, until box ${bx} stops."
+        warn "${BOLD}Open egress${RESET}: every TLS host is allowed and every destination is logged, until box ${bx} stops."
       else
-        echo -e "  ${AMBER}!${RESET} ${BOLD}Open egress${RESET}: every TLS host is allowed and every destination is logged."
+        warn "${BOLD}Open egress${RESET}: every TLS host is allowed and every destination is logged."
       fi
       echo -e "    This is a log, not a boundary."
     fi
@@ -23153,7 +23152,7 @@ EOF
     local manifest
     manifest="$(_egress_volume_manifest "$gw")" || manifest=""
     if [ -n "$manifest" ] && ! _egress_volume_manifest_ok "$manifest"; then
-      echo -e "  ${AMBER}!${RESET} The socket volume holds something besides the socket and the denial log."
+      warn "The socket volume holds something besides the socket and the denial log."
     fi
   fi
   echo ""
@@ -23256,7 +23255,7 @@ _egress_status_gateway_row() {           # <cname> <gateway> <state>
         echo -e "    ${DIM}Fix:${RESET}  ${BOLD}cleat start${RESET}"
       fi ;;
     orphaned)
-      echo -e "  ${AMBER}!${RESET} Gateway orphaned      running, but its box is not"
+      warn "Gateway orphaned      running, but its box is not"
       echo -e "    Its box stopped while the gateway kept running, or the Docker daemon"
       echo -e "    restarted uncleanly, so nothing is using this gateway. Not a policy denial."
       echo -e "    ${DIM}Fix:${RESET}  ${BOLD}cleat start${RESET}      or   ${BOLD}cleat egress restart${RESET}" ;;
@@ -23285,7 +23284,7 @@ _egress_status_shim_row() {              # <gateway>
     ''|*[!0-9]*) seen="the gateway did not answer" ;;
     *) seen="last seen $(_egress_age_words "$_EG_SHIM_AGE") ago, no heartbeat since" ;;
   esac
-  echo -e "  ${AMBER}!${RESET} Shim not listening    ${seen}"
+  warn "Shim not listening    ${seen}"
   echo -e "                          ${DIM}(health only, not proof)${RESET}"
   echo -e "    If requests fail, they fail before they reach policy."
   echo -e "    Not a policy denial."
@@ -26464,7 +26463,7 @@ _egress_save_alone() {
   [ "$_EGS_MODE" = strict ] || return 0
   [ "$_EGE_ORIG_MODE" = strict ] && return 0
   case "$_EGE_G_EFF" in off|open) ;; *) return 0 ;; esac
-  _EGT="  ${AMBER}!${RESET} This box will be limited to its own list."$'\n'"    Every other box stays unlimited."
+  _EGT="$(warn "This box will be limited to its own list.")"$'\n'"    Every other box stays unlimited."
   return 0
 }
 
@@ -26495,7 +26494,7 @@ _egress_save_loose() {
     off|open) _EGT="Nothing is limited with the mode $_EGS_MODE." ;;
     *) _EGT="Nothing is limited: this box follows every box ($eff)." ;;
   esac
-  _EGT="  ${AMBER}!${RESET} ${_EGT}"$'\n'"    ${t}"
+  _EGT="$(warn "${_EGT}")"$'\n'"    ${t}"
   return 0
 }
 
@@ -26661,13 +26660,13 @@ _egress_save_risks() {
     _egress_nl_prose "$r1"
     _egress_nl_count "$r1"
     if [ "$_EGN" -gt 1 ]; then
-      echo -e "  ${AMBER}!${RESET} $(_sessions_safe_str "$_EGT") also reach other sites on the same server."
+      warn "$(_sessions_safe_str "$_EGT") also reach other sites on the same server."
     else
-      echo -e "  ${AMBER}!${RESET} $(_sessions_safe_str "$_EGT") also reaches other sites on the same server."
+      warn "$(_sessions_safe_str "$_EGT") also reaches other sites on the same server."
     fi
   fi
-  if [ -n "$r2" ]; then _egress_nl_prose "$r2"; echo -e "  ${AMBER}!${RESET} Anyone can upload to $(_sessions_safe_str "$_EGT")."; fi
-  if [ -n "$r3" ]; then _egress_nl_prose "$r3"; echo -e "  ${AMBER}!${RESET} Cleat has not checked $(_sessions_safe_str "$_EGT")."; fi
+  if [ -n "$r2" ]; then _egress_nl_prose "$r2"; warn "Anyone can upload to $(_sessions_safe_str "$_EGT")."; fi
+  if [ -n "$r3" ]; then _egress_nl_prose "$r3"; warn "Cleat has not checked $(_sessions_safe_str "$_EGT")."; fi
   case "$ex" in
     apt-debian$'\n'apt-image-extras|apt-image-extras$'\n'apt-debian)
       echo -e "    apt-debian and apt-image-extras were ticked for your trusted [setup]"
@@ -26763,14 +26762,14 @@ _egress_save_review() {                  # <assume_yes>
       q="Turn egress control off and recreate the box?" ;;
     off-file)
       if [ -n "$_EGE_BOX" ]; then
-        text+=$'\n'"$(echo -e "  ${AMBER}!${RESET} Off gives box ${_EGE_BOXS} a normal network: any host, any port, nothing logged.")"
+        text+=$'\n'"$(warn "Off gives box ${_EGE_BOXS} a normal network: any host, any port, nothing logged.")"
       else
-        text+=$'\n'"$(echo -e "  ${AMBER}!${RESET} Off gives every new box a normal network: any host, any port, nothing logged.")"
+        text+=$'\n'"$(warn "Off gives every new box a normal network: any host, any port, nothing logged.")"
       fi
       q="Turn it off?" ;;
     *)
       if [ "$_EGS_WIDEN" = 1 ]; then
-        text+=$'\n'"$(echo -e "  ${AMBER}!${RESET} Box ${_EGE_BOXS} will reach any host, as every box does. Each one is logged.")"
+        text+=$'\n'"$(warn "Box ${_EGE_BOXS} will reach any host, as every box does. Each one is logged.")"
         q="Save?"
       fi
       if [ "$_EGS_LOOSE" = 1 ]; then q="Save anyway?"; fi
@@ -34937,7 +34936,7 @@ _maybe_gate_on_docker_config() {
   echo -e "  ${AMBER}${BOLD}${rule}${RESET}"
   echo ""
   if [[ -n "${_DOCKER_GATE_SUMMARY:-}" ]]; then
-    echo -e "  ${AMBER}!${RESET} ${BOLD}${_DOCKER_GATE_SUMMARY}${RESET} ${DIM}Sessions will run slow or freeze under load.${RESET}"
+    warn "${BOLD}${_DOCKER_GATE_SUMMARY}${RESET} ${DIM}Sessions will run slow or freeze under load.${RESET}"
   fi
   echo -e "    ${DIM}Fix Docker with the steps above, then re-run ${RESET}${BOLD}cleat${RESET}${DIM}.${RESET}"
   echo -e "    ${DIM}To skip this stop from now on: ${RESET}${BOLD}CLEAT_NO_DOCKER_GATE=1${RESET}${DIM}.${RESET}"
@@ -35136,7 +35135,7 @@ _maybe_gate_on_disk_fill() {
   echo -e "  ${AMBER}${BOLD}  Docker's disk is almost full${RESET}"
   echo -e "  ${AMBER}${BOLD}${rule}${RESET}"
   echo ""
-  echo -e "  ${AMBER}!${RESET} ${BOLD}${subject} is ${pct}% full (${free_gb} GB free).${RESET} Writes across every Cleat box are about to fail."
+  warn "${BOLD}${subject} is ${pct}% full (${free_gb} GB free).${RESET} Writes across every Cleat box are about to fail."
   echo -e "    ${DIM}Every box shares this one disk, so one full disk stops them all.${RESET}"
   echo ""
   if (( reclaim_gb >= 1 )); then

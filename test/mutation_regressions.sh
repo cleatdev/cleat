@@ -33927,6 +33927,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "q_p3_every_question_drains" "egress pty: every question drains what was typed before it is drawn, also with no screen before it" "$CLI" "$EGRESS_PTY_BATS"
 
+
+# P4 of round Q: a warning printed with its mark by hand (an amber mark,
+# then plain text). The mutant puts the hand form back for the open screen.
+cat > "$SED_TMP" << 'SED'
+/^_egress_open_screen()/,/^}$/{
+  s/^    warn "[$]{BOLD}Open egress for every box, until you change it[$]{RESET}"$/    echo -e "  ${AMBER}!${RESET} ${BOLD}Open egress for every box, until you change it${RESET}"/
+}
+SED
+try "q_p4_warn_amber_to_end" "egress warnings: a warning is amber from its mark to its end" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

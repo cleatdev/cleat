@@ -78,7 +78,7 @@ sweep-removes-the-volume-of-a-create-in-flight~O18~FAIL~_egress_sweep_gateways#2
 hooks-without-the-flag-is-created~O14~FAIL~_egress_hooks_conflict~  cap_is_active hooks 2>/dev/null || return 1~  return 1~a caged create with the hooks capability and no escape flag
 a-capability-change-is-not-drift~O14~FAIL~_resolve_config_drift~  [[ "$stored_hash" == "$current_hash" ]] && return 0~  return 0~the launch of the escape over the caged box does not say its config changed
 summary-hides-the-void-claim~O14~FAIL~_egress_summary_row~    if [ "$(_egress_claim_void "$_c")" = void ]; then _word="$_word, claim void"; fi~    :~the launch summary does not say the claim is void
-status-hides-the-void-claim~O14~FAIL~_egress_claim_void_line~      echo -e "  ${AMBER}!${RESET} ${BOLD}The claim is void for this box${RESET}   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time"~      :~the session-end report does not say the claim is void
+status-hides-the-void-claim~O14~FAIL~_egress_claim_void_line~      warn "${BOLD}The claim is void for this box${RESET}   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time"~      :~the session-end report does not say the claim is void
 status-opens-without-the-void-claim~O14~FAIL~_egress_status_render~    [ "$lbl" = 1 ] && _egress_claim_void_line "$cname"~    :~status does not open with the claim-void line
 a-changed-create-fact-passes-the-gate~O14~FAIL~_egress_create_drift~  [ "$_EG_LABEL" = "$_want" ] && return 0~  return 0~the refusal does not name the escape
 host-hook-never-runs~O14~FAIL~_hook_bridge_watcher~        _execute_host_hook_bg "$_HOOK_EV_OUT" "$_HOOK_EV_DIR" "$_hb_ws" "${settings_files[@]+"${settings_files[@]}"}"~        :~no host command ran on the event the box wrote

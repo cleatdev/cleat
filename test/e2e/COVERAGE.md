@@ -137,7 +137,7 @@ Six things keep these numbers honest:
 - `C01` and its like are cases of `test/e2e/egress-claude.sh`, which runs the real Claude Code
   in the cage with nobody signed in, under the core pack alone. Three ways in: a made-up key
   that opens nothing, a scripted stand-in for the model inside the box and cleat's own session
-  path in a pseudo-terminal. `--list` prints all 19. C20 to C24 need a real API key and have
+  path in a pseudo-terminal. `--list` prints all 22. C20 to C24 need a real API key and have
   never run. The cases wait for words of Claude Code's screen and the image does not pin Claude
   Code. A case that ends `blind` proved nothing.
 - `L01` and its like are cases of `test/e2e/egress-login.sh`: a sign-in with no account, with
@@ -1044,4 +1044,18 @@ of the manual sheet of the release (the phase B record, section 6).
 | C12 | The claude of a session cleat opens carries `--session-id` with a lower-case version 4 uuid, its transcript is named by that id and the end prints `cleat resume two --id <its first 8>`. A second `cleat resume two --id` of the open conversation is refused before any launch line and names the other terminal's `/dev/` path | A signed-in session keeps the host's id. The paste test of four terminals on a Mac |
 | C13 | After `/clear` and a message the end names the conversation after the clear. `cleat resume two --id` of the one before it hands the model two answers, of the one after it one answer and the end of that resume names it again | The same on a signed-in Claude Code |
 | C14 | A session ended before any message prints `Session ended with no conversation to resume.` and no command | none |
+
+## What a box is told and its work folder: the cases on a real engine
+
+Round K of v1.7.0. Cleat adds a section for Claude to the CLAUDE.md a box reads and heals
+`.cleat.work/.gitignore` from inside the box at the start of a Claude session of its own. Three
+cases of `egress-claude.sh` show it in box two of the cage, caged and with no docker capability,
+nobody signed in. The box with no cage and the box with the docker capability are E87 of
+`egress-real.sh`. `prove-claude-bites.sh` has one break or more for each case.
+
+| Case | What it proves on a real engine | Left to a person |
+|---|---|---|
+| C15 | The CLAUDE.md of box two holds the section: its name, `cleat open --box two <port>`, the cage, no `CLEAT_HOST_PROJECT`, before the box notes and before `# Network access`. A request of `claude -p` to a second stand-in carries its words | Whether a signed-in session follows it. Its cost by `/context`. The word "Mac" on a Mac |
+| C16 | A session of `cleat claude two` with `[claude] cleat-section = off` reads no section and keeps the box notes. `.cleat.work/.gitignore` reads `*` after it | none |
+| C17 | With the switch on again the section is back. A `.cleat.work` planted as a link to a folder of the box stays a link and the folder it points to stays empty | none |
 

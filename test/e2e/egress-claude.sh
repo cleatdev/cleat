@@ -141,9 +141,9 @@ C11||step 2.25c by script: under the core pack alone a Bash turn and a WebFetch 
 C12||round S: a session of cleat runs under the id the host made, its end names it, a second resume of it is refused
 C13||round S: after /clear the end names the new conversation, each cleat resume --id opens the one its id names
 C14||round S: a session ended before any message prints no resume command that finds nothing
-C12||the section for Claude in a caged box: its name, cleat open --box, the cage, before the notes, read by the model
-C13||a session with the switch off: no section, and the box writes the .gitignore of a work folder Claude made
-C14||a session with the switch on again: the section is back, a planted .cleat.work link is never written through
+C15||the section for Claude in a caged box: its name, cleat open --box, the cage, before the notes, read by the model
+C16||a session with the switch off: no section, the box writes the .gitignore of a work folder Claude made
+C17||a session with the switch on again: the section is back, a planted .cleat.work link is never written through
 C20||real key: a message is answered by the model through the cage
 C21||real key: the model runs node fetch in a Bash turn and a listed host is reached
 C22||real key: the model fetches the docs page with WebFetch under the core pack alone
@@ -1306,7 +1306,7 @@ c_C09() {
 }
 
 # ── Cases: what a box is told and its work folder (round K of v1.7.0) ───────
-# The section cleat adds to the CLAUDE.md a box reads, right after the user's
+# C15 to C17. The section cleat adds to the CLAUDE.md a box reads, right after the user's
 # own and before the box notes. The .gitignore a Claude session of cleat's
 # own heals in .cleat.work from inside the box. Box two is caged,
 # named two and has no docker capability. The box without the cage and the
@@ -1323,7 +1323,7 @@ section_switch() {                       # <on|off>
   return 0
 }
 
-c_C12() {
+c_C15() {
   local i=0 n
   need_two || { fail "box two could not be made"; return 0; }
   box_claude_md two "$CN2"
@@ -1350,7 +1350,7 @@ c_C12() {
 }
 
 # The switch off at a real launch. The heal of a folder Claude made.
-c_C13() {
+c_C16() {
   local w="$PROJ/.cleat.work"
   need_two || { fail "box two could not be made"; return 0; }
   policy_box two core || return 0
@@ -1372,7 +1372,7 @@ c_C13() {
 }
 
 # The switch on again. A planted link at .cleat.work is never written through.
-c_C14() {
+c_C17() {
   local w="$PROJ/.cleat.work" t="/tmp/cleat-e2e-heal-dir"
   need_two || { fail "box two could not be made"; return 0; }
   policy_box two core || return 0

@@ -33975,7 +33975,7 @@ try "q_b24_off_terminal_kinds" "smoke: each verb that asks about a project .clea
 # mutant prints it as the file writes it.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_cmd_rows()/,/^}$/{
-  s@^  t="[$](_sanitize_repo_str "[$]1")"$@  t="$1"@
+  s@^  t="[$](_sanitize_repo_str "[$]{1//[$]'\\t'/ }")"$@  t="$1"@
 }
 SED
 try "q_q5_command_made_safe" "question: escapes, controls and direction marks of the file reach no terminal" "$CLI" "$TRUST_BATS"
@@ -34001,6 +34001,49 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "qf1_env_said_off_terminal" "trust: an off-terminal start whose only change is a host variable prints two lines" "$CLI" "$TRUST_BATS"
 try "qf1_env_said_declined" "trust: declining skips host variables and keeps KEY=VALUE lines" "$CLI" "$TRUST_BATS"
+
+# Round Q fix 1 (side b F1): a tab of the file is a space in every value of
+# the frame and of cleat trust --show. Each mutant lets the tab through.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_list()/,/^}$/{
+  s@_sanitize_repo_str "[$]{l//[$]'\\t'/ }"@_sanitize_repo_str "$l"@
+}
+SED
+try "qf1_tab_in_list" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@_sanitize_repo_str "[$]{1//[$]'\\t'/ }"@_sanitize_repo_str "$1"@
+}
+SED
+try "qf1_tab_in_command" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_trust_print_lines()/,/^}$/{
+  s@^    line="[$]{line//[$]'\\t'/ }"$@    :@
+}
+SED
+try "qf1_tab_in_show" "show: a tab of the file reaches no terminal" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@_sanitize_repo_str "[$]{l//[$]'\\t'/ }") changed"@_sanitize_repo_str "$l") changed"@
+}
+SED
+try "qf1_tab_in_script_path" "question: a tab in the path of a setup script whose bytes changed reaches no terminal" "$CLI" "$TRUST_BATS"
+
+# Round Q fix 1 (side b F1): a setup command is folded by the columns it
+# takes and a launch counts the rows of the frame the same way. The mutants
+# count characters.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^    _ui_width "[$]rest"$@    _UI_T=${#rest}@
+}
+SED
+try "qf1_fold_by_width" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_fits()/,/^}$/{
+  s@^    _ui_width "[$]_UI_T"$@    _UI_T=${#_UI_T}@
+}
+SED
+try "qf1_fits_by_width" "question: the rows of a launch are counted by the columns they take" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

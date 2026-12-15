@@ -9013,12 +9013,20 @@ _cfg_kinds_differ() {                    # <a> <b>
 }
 
 # Whether the printed lines <text> and the question under them fit the
-# window, where a person sits at one that told its size. Elsewhere yes.
+# window, where a person sits at one that told its size. Elsewhere yes. A
+# line is counted by the rows its display width takes, colour codes not
+# counted, so a wide character the terminal wraps is counted as drawn.
 _cfg_fits() {                            # <text>
-  local sz n
+  local sz n=0 cols l
   sz="$(_term_size measured)"
   [[ -n "$sz" ]] || return 0
-  n="$(printf '%s\n' "$1" | awk 'END { print NR }')"
+  cols="${sz#* }"
+  case "$cols" in ""|*[!0123456789]*|0) cols=80 ;; esac
+  while IFS= read -r l; do
+    _ui_plain "$l"
+    _ui_width "$_UI_T"
+    if [[ $_UI_T -gt $cols ]]; then n=$(( n + (_UI_T + cols - 1) / cols )); else n=$(( n + 1 )); fi
+  done <<< "$1"
   [[ $(( n + 2 )) -le "${sz%% *}" ]]
 }
 
@@ -9044,7 +9052,7 @@ _cfg_list() {                            # <text>
   local l out=""
   while IFS= read -r l; do
     [[ -n "$l" ]] || continue
-    out="${out:+$out, }$(_sanitize_repo_str "$l")"
+    out="${out:+$out, }$(_sanitize_repo_str "${l//$'\t'/ }")"
   done <<< "$1"
   printf '%s' "$out"
 }
@@ -9154,21 +9162,29 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
 # here-string the caller's loop reads.
 _cfg_cmd_rows() {                        # <command>
   local t cols="${_CFG_FRAME_COLS:-0}" room rest chunk pre row
-  t="$(_sanitize_repo_str "$1")"
+  t="$(_sanitize_repo_str "${1//$'\t'/ }")"
   t="${t//\\\\/\\}"
   case "$cols" in ""|*[!0123456789]*) cols=0 ;; esac
   room=$(( cols - 21 ))
   rest="$t"
   if [[ $cols -gt 0 && $room -lt 1 ]]; then room=1; fi
-  while [[ $cols -gt 0 && ${#rest} -gt $room ]]; do
-    chunk="${rest:0:$room}"
+  # By display width: a wide character takes two columns. The rows are cut
+  # off the front by their text, so no count of characters or bytes in
+  # another locale moves the cut.
+  while [[ $cols -gt 0 ]]; do
+    _ui_width "$rest"
+    [[ $_UI_T -gt $room ]] || break
+    _ui_fit "$rest" $(( room + 1 ))
+    chunk="${_UI_T%…}"
+    [[ -n "$chunk" ]] || chunk="${rest:0:1}"
     pre="${chunk% *}"
     if [[ "$pre" != "$chunk" && -n "${pre// /}" ]]; then
       row="$pre"
-      rest="${rest:$(( ${#pre} + 1 ))}"
+      rest="${rest#"$pre"}"
+      rest="${rest# }"
     else
       row="$chunk"
-      rest="${rest:$room}"
+      rest="${rest#"$chunk"}"
     fi
     _CFG_ROWS+="$(echo -e "                    ${BOLD}${row//\\/\\\\}${RESET}")"$'\n'
   done
@@ -9291,7 +9307,7 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
             _cfg_setup_approved "$project" "$h" && continue
             while IFS= read -r l; do
               case "$l" in
-                "script "*) _cfg_frame_row "Setup script" "$(_sanitize_repo_str "${l#script }") changed" ;;
+                "script "*) l="${l#script }"; _cfg_frame_row "Setup script" "$(_sanitize_repo_str "${l//$'\t'/ }") changed" ;;
               esac
             done <<< "$v"
             _cfg_frame_payload "$psec" "$v" "$limit"
@@ -45892,6 +45908,8 @@ _trust_approve() {                       # <project> <box> <yes>
 _trust_print_lines() {                   # <indent> <text>
   local line
   while IFS= read -r line; do
+    # A tab moves the cursor to a column of the box's choice: a space.
+    line="${line//$'\t'/ }"
     echo -e "$1$(_sanitize_repo_str "$line")"
   done <<< "$2"
 }

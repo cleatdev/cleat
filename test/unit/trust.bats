@@ -692,6 +692,67 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   assert_line "                    echo xyz"
 }
 
+# Side b F1 of the check of round Q: a tab or a wide character of the file
+# moves no row. Every row of the frame stands at column 5 or right of it
+# (the headline at 3), holds no tab and is narrower than the window.
+_frame_rows_bad() {                      # <frame text> <cols>
+  local l bad=""
+  while IFS= read -r l; do
+    [[ -n "$l" ]] || continue
+    case "$l" in *$'\t'*) bad+="tab: $l"$'\n' ;; esac
+    case "$l" in "    "*|"  ▸ This project"*) ;; *) bad+="left: $l"$'\n' ;; esac
+    _ui_width "$l"
+    [[ $_UI_T -lt $2 ]] || bad+="wide: $l"$'\n'
+  done <<< "$1"
+  printf '%s' "$bad"
+}
+
+@test "question: a tab or a wide character of the file moves no row of the frame" {
+  local f tabs wide
+  # A person's terminal is UTF-8: there bash counts a wide glyph as one
+  # character, not as its three bytes.
+  ui_utf8
+  tabs=$'\t\t\t\t\t\t\t\t\t'
+  wide="$(printf '\344\270\255%.0s' $(seq 1 50))"
+  f="$(_prop_file "[fork]\nexclude = a${tabs}Y  ▸ Not applied. The box starts without it.\n[setup]\necho a${tabs}X  ▸ Applied. Undo with: cleat untrust\necho ${wide}\n")"
+  _is_tty() { return 0; }
+  _term_size() { printf '40 80'; }
+  run _cfg_ask "$TEST_TEMP/askp" trust first "$f" /dev/null/x <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  run _frame_rows_bad "$output" 80
+  assert_output ""
+}
+
+@test "question: a tab in the path of a setup script whose bytes changed reaches no terminal" {
+  local p="$TEST_TEMP/sctab"
+  mkdir -p "$p"
+  printf 'echo one\n' > "$p/a"$'\t'"b.sh"
+  printf '[setup]\nscript ./a\tb.sh\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf 'echo two\n' > "$p/a"$'\t'"b.sh"
+  _person
+  run cmd_trust "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --regexp "^    Setup script    \./a b\.sh changed$"
+  refute_output --partial $'\t'
+}
+
+@test "question: the rows of a launch are counted by the columns they take" {
+  local text="" i wide
+  # A person's terminal is UTF-8: there bash counts a wide glyph as one
+  # character, not as its three bytes.
+  ui_utf8
+  wide="$(printf '\344\270\255%.0s' $(seq 1 50))"
+  for i in $(seq 1 15); do text+="    $wide"$'\n'; done
+  _term_size() { printf '30 80'; }
+  # Fifteen lines of 104 columns take 30 rows: with the question they do
+  # not fit 30.
+  run _cfg_fits "${text%$'\n'}"
+  assert_failure
+  run _cfg_fits "    a"
+  assert_success
+}
+
 @test "question: docker is amber with the words of the summary, other caps are not" {
   local amber f
   amber="$(printf '%b' "$AMBER")"
@@ -2363,6 +2424,18 @@ _v160() {
   assert_output --partial "echo ok"
   refute_output --partial "${esc}]0;"
   refute_output --partial "$rlo"
+}
+
+@test "show: a tab of the file reaches no terminal" {
+  local p="$TEST_TEMP/shtab"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ngit\n[fork]\nexclude = a\t\t\t\t\t\t\t\t\tY  x\n[setup]\necho a\t\t\tX\n' > "$p/.cleat"
+  run cmd_trust --show "$p"
+  assert_success
+  assert_output --partial "Waiting in .cleat, not applied"
+  refute_output --partial $'\t'
 }
 
 @test "upgrade: a project path with a backslash escape still matches its row" {

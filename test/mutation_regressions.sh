@@ -33739,7 +33739,7 @@ try "l13_cfg_by_text" "regression vNEXT: the config folder is matched by identit
 
 cat > "$SED_TMP" << 'SED'
 /^_cfg_dir_held_by() {/,/^}$/{
-  s/^  for start in "[$]CLEAT_CONFIG_DIR" /  for start in /
+  s/^  for start in "[$]CLEAT_CONFIG_DIR" "[$]phys"; do$/  for start in "$(CDPATH='' cd -P -- "$CLEAT_CONFIG_DIR" 2>\/dev\/null \&\& pwd -P)"; do/
 }
 SED
 try "l13_cfg_missing_let_through" "regression vNEXT: a box could be made of Cleat's config folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
@@ -33840,6 +33840,25 @@ cat > "$SED_TMP" << 'SED'
 s/r=[$]{d##[*]SessionStart?,?source?:?};/r=${d#*?source?:?};/
 SED
 try "q_p1_hook_source_anchored" "session hook: a working folder named like the field source cannot stand in for it" "$CLI" "$HOOKS_BATS"
+
+
+# P2 of round Q: a config folder not made yet behind a link. The mutant
+# walks the physical path only where the config folder exists, as round L
+# did, so the folder it would be made in through the link is let through.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_dir_held_by() {/,/^}$/{
+  s/^    \[\[ -n "[$]phys" \]\] && phys="[$]{phys%\/}[$]rest"$/    [[ -n "$rest" ]] \&\& phys=""/
+}
+SED
+try "q_p2_cfg_missing_behind_link" "regression vNEXT: a config folder not made yet behind a link is found where it would be made" "$CLI" "$REGRESSIONS"
+
+# P2 of round Q: the mutant returns for an empty HOME before the config test.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder() {/,/^}$/{
+  s/^    if \[\[ -n "[$]{HOME-}" \]\]; then$/    [[ -n "${HOME-}" ]] || return 0; if true; then/
+}
+SED
+try "q_p2_cfg_empty_home" "regression vNEXT: an empty HOME still refuses a folder that holds the config folder" "$CLI" "$REGRESSIONS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -3504,21 +3504,23 @@ _refuse_project_folder() {
   elif [[ -n "${HOME-}" && "$dir" -ef "$HOME" ]]; then
     error "Not starting a box of your home folder: it would write every file in it."
   else
-    [[ -n "${HOME-}" ]] || return 0
     # The folders above the physical path of the home folder, then those
     # above HOME as it is written: the folder that holds a link named in
-    # HOME holds the home folder too.
-    for start in "$(CDPATH='' cd -P -- "$HOME" 2>/dev/null && pwd -P)" "${HOME%/}"; do
-      hp="$start"
-      while :; do
-        case "$hp" in
-          */*) hp="${hp%/*}" ;;
-          *) break ;;
-        esac
-        [[ -n "$hp" ]] || break
-        if [[ "$dir" -ef "$hp" ]]; then held=1; break 2; fi
+    # HOME holds the home folder too. An empty HOME skips this walk, never
+    # the test of the config folder below.
+    if [[ -n "${HOME-}" ]]; then
+      for start in "$(CDPATH='' cd -P -- "$HOME" 2>/dev/null && pwd -P)" "${HOME%/}"; do
+        hp="$start"
+        while :; do
+          case "$hp" in
+            */*) hp="${hp%/*}" ;;
+            *) break ;;
+          esac
+          [[ -n "$hp" ]] || break
+          if [[ "$dir" -ef "$hp" ]]; then held=1; break 2; fi
+        done
       done
-    done
+    fi
     if [[ "$held" == 1 ]]; then
       error "Not starting a box of a folder that holds your home folder."
     elif _cfg_dir_held_by "$dir"; then
@@ -3544,14 +3546,27 @@ _refuse_project_folder() {
 # identity (-ef) of each folder of the walk up the config folder's path, as
 # written and as its physical path, never by text, as _cfg_containable judges
 # the store: a disk that does not tell capitals apart has two spellings for
-# one folder and a link has two paths. A config folder not made yet is
-# walked by its path as written, so the folder it would be made in counts.
-# A folder inside the config folder that does not hold it is no match.
-# Builtins only: no host tool starts in <dir>.
+# one folder and a link has two paths. The physical path is that of the
+# deepest folder of the config path that exists, with the rest of the path
+# after it, so a config folder not made yet behind a link is found where it
+# would be made. A folder inside the config folder that does not hold it is
+# no match. Builtins only: no host tool starts in <dir>.
 _cfg_dir_held_by() {                     # <dir>
-  local start a
+  local start a rest="" phys=""
   [[ -n "${1:-}" && -e "$1" ]] || return 1
-  for start in "$CLEAT_CONFIG_DIR" "$(CDPATH='' cd -P -- "$CLEAT_CONFIG_DIR" 2>/dev/null && pwd -P)"; do
+  a="${CLEAT_CONFIG_DIR%/}"
+  while [[ -n "$a" && ! -d "$a" ]]; do
+    rest="/${a##*/}$rest"
+    case "$a" in
+      */*) a="${a%/*}" ;;
+      *) a="" ;;
+    esac
+  done
+  if [[ -n "$a" ]]; then
+    phys="$(CDPATH='' cd -P -- "$a" 2>/dev/null && pwd -P)"
+    [[ -n "$phys" ]] && phys="${phys%/}$rest"
+  fi
+  for start in "$CLEAT_CONFIG_DIR" "$phys"; do
     a="${start%/}"
     while [[ -n "$a" ]]; do
       if [[ -e "$a" && "$a" -ef "$1" ]]; then return 0; fi

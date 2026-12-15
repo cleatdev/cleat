@@ -18555,16 +18555,18 @@ _hf_no_launch_call() {
   HOME="$TEST_TEMP/ab" run _refuse_project_folder "$TEST_TEMP/a"
   assert_success
   assert_output ""
-  # With HOME unset or empty only the root is refused.
+  # With HOME unset or empty only the root and a folder that holds the
+  # config folder are refused (the config test of P2 of round Q).
   local saved="$HOME"
+  mkdir -p "$TEST_TEMP/plain"
   unset HOME
-  run _refuse_project_folder "$TEST_TEMP"
+  run _refuse_project_folder "$TEST_TEMP/plain"
   assert_success
   assert_output ""
   run _refuse_project_folder /
   assert_failure
   HOME="$saved"
-  HOME="" run _refuse_project_folder "$TEST_TEMP"
+  HOME="" run _refuse_project_folder "$TEST_TEMP/plain"
   assert_success
 }
 
@@ -18624,6 +18626,44 @@ _HF_CFG="  ✖ Not starting a box here: the box would write Cleat's own config."
   run _refuse_project_folder "$TEST_TEMP/other"
   assert_success
   assert_output ""
+}
+
+@test "regression vNEXT: a config folder not made yet behind a link is found where it would be made" {
+  # P2 of round Q: the physical path of the deepest folder that exists, with
+  # the rest of the config path after it.
+  mkdir -p "$TEST_TEMP/real2/cfg" "$TEST_TEMP/named2"
+  ln -s "$TEST_TEMP/real2/cfg" "$TEST_TEMP/named2/cfg"
+  CLEAT_CONFIG_DIR="$TEST_TEMP/named2/cfg/cleat"
+  run test -e "$CLEAT_CONFIG_DIR"
+  assert_failure
+  run _refuse_project_folder "$TEST_TEMP/real2"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_CFG" "$_HF_RUN")"
+  run _refuse_project_folder "$TEST_TEMP/real2/cfg"
+  assert_failure
+  # Two missing folders after the link, and a sibling that is no match.
+  CLEAT_CONFIG_DIR="$TEST_TEMP/named2/cfg/xdg/cleat"
+  run _refuse_project_folder "$TEST_TEMP/real2"
+  assert_failure
+  mkdir -p "$TEST_TEMP/real3"
+  run _refuse_project_folder "$TEST_TEMP/real3"
+  assert_success
+}
+
+@test "regression vNEXT: an empty HOME still refuses a folder that holds the config folder" {
+  # P2 of round Q: the config test runs before the return for an empty HOME.
+  local saved="$HOME" x="$TEST_TEMP/xdg"
+  mkdir -p "$x/cleat"
+  CLEAT_CONFIG_DIR="$x/cleat"
+  HOME="" run _refuse_project_folder "$x"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_CFG" "$_HF_RUN")"
+  unset HOME
+  run _refuse_project_folder "$x/cleat"
+  assert_failure
+  HOME="$saved"
 }
 
 @test "regression vNEXT: the config folder is matched by identity on a disk that ignores case" {

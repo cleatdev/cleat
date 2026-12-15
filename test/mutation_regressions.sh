@@ -33991,6 +33991,17 @@ SED
 try "qf1_dropped_box_inherits" "question: a box section the file drops shows what the box gets from the bare sections" "$CLI" "$TRUST_BATS"
 try "qf1_dropped_main_names_docker" "question: a dropped section of the default box names the docker it would get" "$CLI" "$TRUST_BATS"
 
+# Round Q fix 1 (F1 of side a, F2 of side b): where the resolver of a launch
+# spoke of the host variables, the env view says nothing more of them. The
+# mutant lets the warning of round C follow the line off a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_env_view()/,/^}$/{
+  s@^  case "[$]_CFG_ENV_SAID" in .*@  :@
+}
+SED
+try "qf1_env_said_off_terminal" "trust: an off-terminal start whose only change is a host variable prints two lines" "$CLI" "$TRUST_BATS"
+try "qf1_env_said_declined" "trust: declining skips host variables and keeps KEY=VALUE lines" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

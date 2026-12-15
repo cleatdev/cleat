@@ -9480,6 +9480,10 @@ _CFG_DONE=""
 _CFG_PEND_P=0
 _CFG_PEND_S=0
 _CFG_ASK_DECLINED=0
+# The env files of this launch whose host variables the one question, the
+# line of a remembered no or the line off a terminal already spoke of, as
+# |file|box| entries: the warning of the env view says nothing more of them.
+_CFG_ENV_SAID=""
 # 1 when the project of the last resolve has a .cleat (read or refused), for
 # the row of the launch summary that names the project switch (B-28).
 _CFG_HAS_FILE=0
@@ -9595,11 +9599,13 @@ _resolve_project_config() {              # <project> <prompt|readonly>
       # Off a terminal the approved copy runs and one warning names what
       # this start would have asked about (B-24).
       w="$(_cfg_box_kinds "$vp" "$vc" "$ev" "$bs")"
+      [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="|$envf|$box|"
       _ui_say warn "Not applied from .cleat, no terminal to ask: ${w:-its changes}"
       echo -e "    ${DIM}Review it at a terminal: cleat trust${RESET}"
     elif [[ "$_CFG_ASK_DECLINED" != 1 ]] && _cfg_declined_is "$project" "$fp"; then
       # A proposal declined once is not asked about again at a launch, until
       # cleat trust or another change of the file (B-21).
+      [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="|$envf|$box|"
       _ui_say info "${DIM}.cleat has changes you declined. Review them: cleat trust${RESET}"
     else
       pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
@@ -9608,6 +9614,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
         how=first
         [[ $changed -eq 1 ]] && how=changed
         rc=0
+        [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="|$envf|$box|"
         _cfg_ask "$project" launch "$how" "$pf" "$copy" "$envb" "$names" "$okn" || rc=$?
         case "$rc" in
           0)
@@ -10320,6 +10327,8 @@ _warn_project_env_view() {
     return 0
   fi
   [[ -n "$_PENV_BARE" && "$_PENV_APPROVED" != 1 ]] || return 0
+  # The resolver of this launch already spoke of these host variables.
+  case "$_CFG_ENV_SAID" in *"|$file|$box|"*) return 0 ;; esac
   _WARNED_PROJECT_ENV="${_WARNED_PROJECT_ENV}|$file|$box|"
   while IFS= read -r n; do
     [[ -n "$n" ]] || continue

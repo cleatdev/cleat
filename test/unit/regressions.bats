@@ -8418,8 +8418,7 @@ EOF
   run cmd_run "$TEST_TEMP/project"
   unset CLEAT_R154_HOST_SECRET
   assert_success
-  assert_output --partial "Not passing the host variables"
-  assert_output --partial "CLEAT_R154_HOST_SECRET"
+  assert_output --partial "Not applied from .cleat, no terminal to ask: host variables"
   run assert_docker_run_has "$cname" "LITERAL_OK=1"
   assert_success
   run grep -q host-only-value "$DOCKER_CALLS"

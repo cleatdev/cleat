@@ -2202,7 +2202,7 @@ EOF
   }
 }
 
-@test "smoke: a bare key in an untrusted .cleat.env warns and stays out of docker run" {
+@test "smoke: a bare key in an untrusted .cleat.env warns once and stays out of docker run" {
   unset CLEAT_TRUST_PROJECT
   mkdir -p "$TEST_TEMP/project" "$CLEAT_CONFIG_DIR"
   printf '[caps]\nenv\n' > "$CLEAT_CONFIG_DIR/config"
@@ -2215,7 +2215,8 @@ EOF
   run cleat_bin_timeout 5 start
   unset SMOKE_R154
   refute_output --partial "unbound variable"
-  assert_output --partial "Not passing the host variables"
+  assert_output --partial "Not applied from .cleat, no terminal to ask: host variables"
+  refute_output --partial "Not passing the host variables"
   run grep -q 'SMOKE_LITERAL=1' "$DOCKER_CALLS"
   assert_success
   run grep -q 'smoke-host-value' "$DOCKER_CALLS"

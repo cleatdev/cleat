@@ -1049,9 +1049,25 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   unset R154_DECLINED
   assert_output --partial "LITERAL=kept"
   refute_output --partial "host-value"
+  # The question spoke of the names: no second warning follows it (Q6).
   run cat "$TEST_TEMP/declined.out"
-  assert_output --partial "Not passing the host variables"
-  assert_output --partial "R154_DECLINED"
+  refute_output --partial "Not passing the host variables"
+}
+
+@test "trust: an off-terminal start whose only change is a host variable prints two lines" {
+  local p="$TEST_TEMP/envonly"
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'R154_ENVONLY\nLITERAL=kept\n' > "$p/.cleat.env"
+  unset CLEAT_TRUST_PROJECT
+  _is_interactive() { return 1; }
+  _BOX=main
+  resolve_caps "$p" > "$TEST_TEMP/envonly.out" 2>&1
+  resolve_env_args "$p" >> "$TEST_TEMP/envonly.out" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/envonly.out"
+  assert_line --index 0 "  ! Not applied from .cleat, no terminal to ask: host variables"
+  assert_line --index 1 "    Review it at a terminal: cleat trust"
+  assert_equal "${#lines[@]}" 2
 }
 
 @test "trust: CLEAT_TRUST_PROJECT=1 approves env-file host variables and keeps them" {

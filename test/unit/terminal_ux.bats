@@ -300,7 +300,7 @@ _tx_colours() { AMBER='\033[38;5;214m'; RESET='\033[0m'; BOLD='\033[1m'; DIM='\0
   local t
   t="$(_sanitize_repo_str $'x\\033[0my')"
   run warn "Section [${t}] in .cleat is ignored ${DIM}(aside)${RESET}"
-  # Two amber escapes: the mark, and after the reset of the aside. None
+  # Two amber escapes: the mark and the one after the reset of the aside. None
   # where the section name spells a reset as text.
   run grep -o $'\033\\[38;5;214m' <<< "$output"
   assert_equal "${#lines[@]}" 2

@@ -918,7 +918,7 @@ swap_standin() {                         # <tail|head> <path> <target|fifo>
 # swap_call SECS PATH COMMAND...: COMMAND (a function of the CLI) in the
 # background, its output and status in files. Waits at most SECS. A run that
 # still waits then gets a writer for the FIFO at PATH, so no process of the
-# test is left behind, and the status is 124. Prints the output.
+# test is left behind. The status is then 124. Prints the output.
 swap_call() {                            # <secs> <path> <command...>
   local _secs="$1" _path="$2" _i=0 _pid _w
   shift 2

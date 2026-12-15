@@ -33448,7 +33448,7 @@ try "l10_warn_box_text_safe" "warn: text of the box made safe cannot switch the 
 
 # B-26: after an Enter on an empty line the kit writes the default word after
 # the bracket. First no word, then a word off a terminal, with the echo off,
-# in a window too small, and the colour of an earlier row not put back.
+# in a window too small or without the colour an earlier row left on.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask() {/,/^}$/{
   s/^        _ui_ask_said no "[$]shown" ;;$/        : ;;/

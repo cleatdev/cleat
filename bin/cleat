@@ -1173,8 +1173,12 @@ error()   { echo -e "  ${RED}✖${RESET} $1"; }
 # a [setup] line with one typographic character showed as a blank row in the
 # consent preview while it still ran. A post-session report aborted the whole
 # exec under set -e. _sessions_safe_str had the same fix in v1.5.0.
-_sanitize_repo_str() {
+#
+# With <tabs> a tab becomes a space, by tr: a substitution of the shell costs
+# bash 3.2 the cube of the matches, so a line of tabs held a launch.
+_sanitize_repo_str() {                   # <text> [tabs]
   local v="$1" p
+  if [[ "${2:-}" == tabs ]]; then v="$(printf '%s' "$v" | LC_ALL=C tr '\011' ' ')"; fi
   # The direction marks go first, whole: in a locale that is not UTF-8 the
   # strip of raw C1 bytes below would take their middle byte and leave the
   # rest of them as noise.
@@ -9276,7 +9280,7 @@ _cfg_cmd_rows() {                        # <command>
   local t cols="${_CFG_FRAME_COLS:-0}" room rest row look i=0 n p on off
   local rows=() IFS
   if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
-  t="$(_sanitize_repo_str "${1//$'\t'/ }")"
+  t="$(_sanitize_repo_str "$1" tabs)"
   t="${t//\\\\/\\}"
   case "$cols" in ""|*[!0123456789]*) cols=0 ;; esac
   room=$(( cols - 21 ))
@@ -9501,7 +9505,7 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
             _cfg_setup_approved "$project" "$h" && continue
             while IFS= read -r l; do
               case "$l" in
-                "script "*) l="${l#script }"; _cfg_frame_row "Setup script" "$(_sanitize_repo_str "${l//$'\t'/ }") changed" ;;
+                "script "*) l="${l#script }"; _cfg_frame_row "Setup script" "$(_sanitize_repo_str "$l" tabs) changed" ;;
               esac
             done <<< "$v"
             _cfg_frame_payload "$psec" "$v" "$limit"

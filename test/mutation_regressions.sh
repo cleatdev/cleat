@@ -34022,7 +34022,7 @@ SED
 try "qf1_tab_in_list" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_cfg_cmd_rows()/,/^}$/{
-  s@_sanitize_repo_str "[$]{1//[$]'\\t'/ }"@_sanitize_repo_str "$1"@
+  s@_sanitize_repo_str "[$]1" tabs)"@_sanitize_repo_str "$1")"@
 }
 SED
 try "qf1_tab_in_command" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"

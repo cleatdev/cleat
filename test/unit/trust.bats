@@ -1021,6 +1021,15 @@ _fold_within() {                         # <file of the line> <seconds> [frame]
   # "echo" alone, then 32000 wide characters of two columns, 29 a row of 59.
   run awk 'END { print NR }' "$d/wide.rows.plain"
   assert_output "1105"
+  # 8,000 tabs (fix 1, F8): each is a space, by tr. A substitution of the
+  # shell costs bash 3.2 the cube of the tabs, most of a minute here.
+  { printf 'echo '; printf 'a\t%.0s' $(seq 1 8000); } > "$d/tabs"
+  run _fold_within "$d/tabs" 8
+  assert_output "folded"
+  run grep -c $'\t' "$d/tabs.rows.plain"
+  assert_output "0"
+  run tr -cd 'a' < "$d/tabs.rows.plain"
+  assert_output "$(printf 'a%.0s' $(seq 1 8000))"
   # The whole frame of a longer line: a strip by a pattern that finds
   # nothing would cost most of a minute here, its square, against a few
   # seconds.

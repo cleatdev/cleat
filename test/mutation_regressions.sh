@@ -34051,7 +34051,8 @@ SED
 try "qf1_fold_by_width" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_cfg_fits()/,/^}$/{
-  s@^    _ui_width "[$]_UI_T"$@    _UI_T=${#_UI_T}@
+  s@^      _ui_width "[$]_UI_T"$@      _UI_T=${#_UI_T}@
+  s@^        _ui_width "[$]b"$@        _UI_T=${#b}@
 }
 SED
 try "qf1_fits_by_width" "question: the rows of a launch are counted by the columns they take" "$CLI" "$TRUST_BATS"
@@ -34254,6 +34255,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "tf1_a2_resources_per_key" "question: a dropped resources section is compared per key, never by its text" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 1 (F5 of its check): the rows that bound a launch are counted
+# one read a row. The mutant puts the bracket substitution back, the cube of
+# the text on bash 3.2 and its square on bash 5.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_rows_count()/,/^}$/{
+  s@^  while IFS= read -r l; do n=[$](( n + 1 )); done <<< "[$]1"$@  local t="${1//[!$'\\n']/}"; n=$(( ${#t} + 1 ))@
+}
+SED
+try "tf1_f5_rows_count_walk" "question: the rows of a launch are counted in one walk" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

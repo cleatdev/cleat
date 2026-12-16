@@ -1101,6 +1101,66 @@ _fold_sweep() {
 
 # T1 of round T: a launch builds no more rows than its window shows. A
 # frame taller than that is not asked, so the rest is never folded.
+# Fix 1 of round T (F5 of its check): the rows that bound a launch are
+# counted one read a row. A substitution by a bracket pattern cost bash 3.2
+# the cube of the text and bash 5 its square. Counted in a child with the
+# debug trap of bats off, bounded by the test's own poll: the mutant is slow,
+# not wrong.
+_count_within() {                        # <file of the text> <seconds>
+  local out="$1.n" pid n=0
+  (
+    trap - DEBUG
+    set +T
+    _CFG_FRAME_N=0
+    _CFG_FRAME_MAXROWS=0
+    _cfg_rows_count "$(cat "$1")"
+    printf '%s' "$_CFG_FRAME_N" > "$out.tmp"
+    mv "$out.tmp" "$out"
+  ) &
+  pid=$!
+  while [[ ! -f "$out" && $n -lt $(( $2 * 10 )) ]]; do
+    sleep 0.1
+    n=$(( n + 1 ))
+  done
+  if [[ ! -f "$out" ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    printf 'not counted within %s seconds\n' "$2"
+    return 1
+  fi
+  wait "$pid" 2>/dev/null || true
+  cat "$out"
+}
+
+@test "question: the rows of a launch are counted in one walk" {
+  local d="$TEST_TEMP/count" text="" i wide
+  ui_utf8
+  mkdir -p "$d"
+  head -c 20000 /dev/zero | tr '\0' 'a' > "$d/row"
+  run _count_within "$d/row" 4
+  assert_output "1"
+  head -c 300000 /dev/zero | tr '\0' 'a' | fold -w 59 > "$d/rows"
+  run _count_within "$d/rows" 4
+  assert_output "5085"
+  # A line longer than 256 characters is measured in blocks: 300 wide
+  # characters take 604 columns, 8 rows at 80, so it and 23 short lines
+  # do not fit 30 rows with the question. Counted by its characters they
+  # would.
+  wide="$(printf '\344\270\255%.0s' $(seq 1 300))"
+  text="    $wide"
+  for i in $(seq 1 23); do text+=$'\n'"    a"; done
+  _term_size() { printf '30 80'; }
+  run _cfg_fits "$text"
+  assert_failure
+  text="    $(printf 'a%.0s' $(seq 1 300))"
+  for i in $(seq 1 23); do text+=$'\n'"    a"; done
+  run _cfg_fits "$text"
+  assert_success
+  # A line of more characters than the window holds is over at once.
+  run _cfg_fits "$(printf 'a%.0s' $(seq 1 2401))"
+  assert_failure
+}
+
 @test "question: a launch stops building rows at the height of the window" {
   local f
   f="$(_prop_file "[setup]\necho $(head -c 20000 /dev/zero | tr '\0' 'a')\n")"

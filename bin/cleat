@@ -9075,18 +9075,38 @@ _cfg_kinds_differ() {                    # <a> <b>
 # window, where a person sits at one that told its size. Elsewhere yes. A
 # line is counted by the rows its display width takes, colour codes not
 # counted, so a wide character the terminal wraps is counted as drawn.
+#
+# A line of more characters than the window holds is over at once, since a
+# character takes a column at least. A long line is measured in blocks: a
+# measure of the whole line costs bash 3.2 the cube of its length.
 _cfg_fits() {                            # <text>
-  local sz n=0 cols l
+  local sz n=0 cols rows l b w
   sz="$(_term_size measured)"
   [[ -n "$sz" ]] || return 0
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   cols="${sz#* }"
   case "$cols" in ""|*[!0123456789]*|0) cols=80 ;; esac
+  rows="${sz%% *}"
+  case "$rows" in ""|*[!0123456789]*) rows=0 ;; esac
   while IFS= read -r l; do
     _ui_plain "$l"
-    _ui_width "$_UI_T"
+    [[ ${#_UI_T} -le $(( rows * cols )) ]] || return 1
+    if [[ ${#_UI_T} -gt 256 ]]; then
+      _CFG_BLK=()
+      _cfg_blocks "$_UI_T" 256
+      w=0
+      for b in "${_CFG_BLK[@]}"; do
+        _ui_width "$b"
+        w=$(( w + _UI_T ))
+      done
+      _CFG_BLK=()
+      _UI_T=$w
+    else
+      _ui_width "$_UI_T"
+    fi
     if [[ $_UI_T -gt $cols ]]; then n=$(( n + (_UI_T + cols - 1) / cols )); else n=$(( n + 1 )); fi
   done <<< "$1"
-  [[ $(( n + 2 )) -le "${sz%% *}" ]]
+  [[ $(( n + 2 )) -le "$rows" ]]
 }
 
 # One row of a question into _CFG_ROWS: a dim label at four spaces in a
@@ -9142,9 +9162,12 @@ _cfg_row_over() {                        # <text>
 
 # Counts the rows of <text> into _CFG_FRAME_N and marks a launch's frame
 # taller than the window.
+# One read a row: a substitution by a bracket pattern costs bash 3.2 the
+# cube of the text.
 _cfg_rows_count() {                      # <text>
-  local t="${1//[!$'\n']/}"
-  _CFG_FRAME_N=$(( _CFG_FRAME_N + ${#t} + 1 ))
+  local l n=0
+  while IFS= read -r l; do n=$(( n + 1 )); done <<< "$1"
+  _CFG_FRAME_N=$(( _CFG_FRAME_N + n ))
   if [[ $_CFG_FRAME_MAXROWS -gt 0 && $_CFG_FRAME_N -gt $_CFG_FRAME_MAXROWS ]]; then _CFG_FRAME_OVER=1; fi
   return 0
 }

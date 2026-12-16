@@ -4378,11 +4378,11 @@ try "vnext_setup_sanitize_strip_ctrl" "strips raw ESC, BEL, and DEL bytes" "$CLI
 # SANITIZER BACKSLASH DOUBLING: _sanitize_repo_str must double every
 # backslash so a literal `\033`-style sequence stays literal text once
 # echo -e sees it. Drop the doubling stage: the doubles-backslashes
-# assertion must fail. The doubling is a parameter expansion since v1.5.4,
-# not a sed.
+# assertion must fail. The doubling is one expression of the sed pinned to
+# C since round T, never a substitution of the shell.
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-s@"[$]{v//\\\\/\\\\\\\\}"@"$v"@
+s@^  \[\[ "[$]{3:-}" == single \]\] || s+=.*$@  :@
 }
 SED
 try "vnext_setup_sanitize_double_backslash" "doubles backslashes" "$CLI" "$PROVISION_BATS"
@@ -13984,21 +13984,19 @@ try "v154_render_sessions_c1_placeholder" "a C1 control spelled in UTF-8"
 
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-  /for p in "[$]{_C1_UTF8\[@\]}"/d
+  s@then s+=[$]'\\n'"[$]_SAN_SED_C1"; else@then :; else@
 }
 SED
 try "v154_render_repo_c1_stripped" "a C1 control spelled in UTF-8"
 
 cat > "$SED_TMP" << 'SED'
-/^_sanitize_repo_str()/,/^}$/{
-  s@v=[$]{v//"[$]p"/?}@v=${v//"$p"/}@
-}
+s@^_SAN_SED_C1="s/"[$]'\\302'"\[[$]_SAN_C1_BYTES\]/?/g"$@_SAN_SED_C1="s/"$'\\302'"[$_SAN_C1_BYTES]//g"@
 SED
 try "v154_render_repo_c1_placeholder" "a C1 control spelled in UTF-8"
 
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-  s@tr -d '\\000-\\010\\013-\\037\\177\\200-\\237')"$@tr -d '\\000-\\010\\013-\\037\\177')"@
+  s@else s+=[$]'\\n'"[$]_SAN_SED_RAW"; fi$@else :; fi@
 }
 SED
 try "v154_render_repo_raw_c1_outside_utf8" "a C1 control spelled in UTF-8"
@@ -14006,15 +14004,16 @@ try "v154_render_repo_raw_c1_outside_utf8" "a C1 control spelled in UTF-8"
 # A UTF-8 locale keeps the continuation bytes of an em dash.
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-  s@tr -d '\\000-\\010\\013-\\037\\177')"$@tr -d '\\000-\\010\\013-\\037\\177\\200-\\237')"@
+  s@then s+=[$]'\\n'"[$]_SAN_SED_C1"; else@then s+=$'\\n'"$_SAN_SED_RAW"; else@
 }
 SED
 try "v154_render_repo_keeps_utf8" "a setup preview line with a typographic character"
 
-# No sed: BSD sed refuses a non-ASCII byte and the report aborts under set -e.
+# No sed out of the C locale: BSD sed refuses a non-ASCII byte under a UTF-8
+# one and the report aborts under set -e.
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-  s@^  printf '%s' "[$]{v//\\\\/\\\\\\\\}"$@  printf '%s' "$v" | sed 's/\\\\/\\\\\\\\/g'@
+  s@ | LC_ALL=C sed "[$]s")"$@ | sed "$s")"@
 }
 SED
 try "v154_render_repo_no_sed" "a post-session browser report survives a non-ASCII URL"
@@ -31691,7 +31690,7 @@ try "c_snapshot_cut" "approved copy: the snapshot refuses a link, a FIFO and a f
 # B-17: the direction marks kept by the sanitizer.
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-  /for p in "\${_BIDI_UTF8\[@\]}"; do v=\${v\/\/"\$p"\/}; done/d
+  s@^  local s="[$]_SAN_SED_BIDI"$@  local s=""@
 }
 SED
 try "c_bidi_marks_kept" "regression v1.6.0: the direction marks of a setup line reached the screen"
@@ -33975,7 +33974,7 @@ try "q_b24_off_terminal_kinds" "smoke: each verb that asks about a project .clea
 # mutant prints it as the file writes it.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_cmd_rows()/,/^}$/{
-  s@^  t="[$](_sanitize_repo_str "[$]1" tabs)"$@  t="$1"@
+  s@^  t="[$](_sanitize_repo_str "[$]1" tabs single)"$@  t="$1"@
 }
 SED
 try "q_q5_command_made_safe" "question: escapes, controls and direction marks of the file reach no terminal" "$CLI" "$TRUST_BATS"
@@ -34022,7 +34021,7 @@ SED
 try "qf1_tab_in_list" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_cfg_cmd_rows()/,/^}$/{
-  s@_sanitize_repo_str "[$]1" tabs)"@_sanitize_repo_str "$1")"@
+  s@_sanitize_repo_str "[$]1" tabs single)"@_sanitize_repo_str "$1" "" single)"@
 }
 SED
 try "qf1_tab_in_command" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
@@ -34291,6 +34290,19 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "tf1_f1_reader_strip_guarded" "question: a long line of .cleat holds no launch" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 2 (R2 of its check): the C1 pairs are made safe by the sed,
+# never by a substitution of the shell. The mutant puts the substitution
+# back, the square of a line of them on bash 5 and the cube on bash 3.2.
+# The doubling of backslashes has no entry of its own: back in the shell
+# it costs bash 5 less than the bound of the test.
+cat > "$SED_TMP" << 'SED'
+/^_sanitize_repo_str()/,/^}$/{
+  s@then s+=[$]'\\n'"[$]_SAN_SED_C1"; else@then c1=1; else@
+  s|^  printf '%s' "[$]s"$|  if [[ -n "${c1:-}" ]]; then for p in "${_C1_UTF8[@]}"; do s=${s//"$p"/?}; done; fi; printf '%s' "$s"|
+}
+SED
+try "tf2_r2_c1_by_sed" "question: a line of C1 pairs holds no launch and no cleat trust --show" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

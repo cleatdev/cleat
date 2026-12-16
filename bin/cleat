@@ -1168,28 +1168,29 @@ error()   { echo -e "  ${RED}✖${RESET} $1"; }
 # that removing one pair can never join a lead byte to a later continuation
 # byte and form a fresh pair.
 #
-# No sed, with tr pinned to C. Stripping 0x80-0x9f turned an em dash into a
-# lone 0xe2. BSD sed under a UTF-8 LC_CTYPE exits non-zero on that, so on a Mac
-# a [setup] line with one typographic character showed as a blank row in the
-# consent preview while it still ran. A post-session report aborted the whole
-# exec under set -e. _sessions_safe_str had the same fix in v1.5.0.
+# Both tools pinned to C, which reads every byte as a character. Stripping
+# 0x80-0x9f turned an em dash into a lone 0xe2. BSD sed under a UTF-8
+# LC_CTYPE exits non-zero on that, so on a Mac a [setup] line with one
+# typographic character showed as a blank row in the consent preview while
+# it still ran. A post-session report aborted the whole exec under set -e.
 #
-# With <tabs> a tab becomes a space, by tr: a substitution of the shell costs
-# bash 3.2 the cube of the matches, so a line of tabs held a launch.
-_sanitize_repo_str() {                   # <text> [tabs]
-  local v="$1" p
-  if [[ "${2:-}" == tabs ]]; then v="$(printf '%s' "$v" | LC_ALL=C tr '\011' ' ')"; fi
-  # The direction marks go first, whole: in a locale that is not UTF-8 the
-  # strip of raw C1 bytes below would take their middle byte and leave the
-  # rest of them as noise.
-  for p in "${_BIDI_UTF8[@]}"; do v=${v//"$p"/}; done
-  if _has_unicode; then
-    v="$(printf '%s' "$v" | LC_ALL=C tr -d '\000-\010\013-\037\177')"
-  else
-    v="$(printf '%s' "$v" | LC_ALL=C tr -d '\000-\010\013-\037\177\200-\237')"
-  fi
-  for p in "${_C1_UTF8[@]}"; do v=${v//"$p"/?}; done
-  printf '%s' "${v//\\/\\\\}"
+# Every replacement is made by one sed over the text, never by a
+# substitution of the shell: those cost bash 5 the square and bash 3.2 the
+# cube of the matches, so a setup line of backslashes or of C1 pairs held a
+# launch for minutes. The control bytes go first, so no control between
+# the bytes of a mark or of a pair hides it. The direction marks go before
+# the raw C1 bytes: outside UTF-8 that strip would take their middle byte
+# and leave the rest of them as noise.
+#
+# With <tabs> a tab becomes a space. With <single> the backslashes are not
+# doubled, for a caller that prints with printf.
+_sanitize_repo_str() {                   # <text> [tabs] [single]
+  local s="$_SAN_SED_BIDI"
+  [[ "${2:-}" != tabs ]] || s+=$'\ns/\t/ /g'
+  if _has_unicode; then s+=$'\n'"$_SAN_SED_C1"; else s+=$'\n'"$_SAN_SED_RAW"; fi
+  [[ "${3:-}" == single ]] || s+=$'\ns/\\\\/\\\\\\\\/g'
+  s="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C sed "$s")"
+  printf '%s' "$s"
 }
 
 # The 32 C1 controls U+0080..U+009F in their UTF-8 spelling, C2 80..C2 9F.
@@ -1200,14 +1201,18 @@ _C1_UTF8=($'\302\200' $'\302\201' $'\302\202' $'\302\203' $'\302\204' $'\302\205
           $'\302\220' $'\302\221' $'\302\222' $'\302\223' $'\302\224' $'\302\225' $'\302\226' $'\302\227'
           $'\302\230' $'\302\231' $'\302\232' $'\302\233' $'\302\234' $'\302\235' $'\302\236' $'\302\237')
 
+# The same 32 bytes for sed, each spelled out in the bracket, never a range:
+# a C2 pair becomes '?' in a UTF-8 locale, a raw byte goes elsewhere.
+_SAN_C1_BYTES=$'\200\201\202\203\204\205\206\207\210\211\212\213\214\215\216\217\220\221\222\223\224\225\226\227\230\231\232\233\234\235\236\237'
+_SAN_SED_C1="s/"$'\302'"[$_SAN_C1_BYTES]/?/g"
+_SAN_SED_RAW="s/[$_SAN_C1_BYTES]//g"
+
 # The Unicode marks that change the order a line is shown in, in their UTF-8
 # spelling: U+200E and U+200F, the embeddings and overrides U+202A to U+202E
 # and the isolates U+2066 to U+2069. A setup line holding one showed its words
 # in another order than the shell reads them. Each is taken out whole, so no
 # byte of another character is touched.
-_BIDI_UTF8=($'\342\200\216' $'\342\200\217'
-            $'\342\200\252' $'\342\200\253' $'\342\200\254' $'\342\200\255' $'\342\200\256'
-            $'\342\201\246' $'\342\201\247' $'\342\201\250' $'\342\201\251')
+_SAN_SED_BIDI=$'s/\342\200[\216\217\252\253\254\255\256]//g\ns/\342\201[\246\247\250\251]//g'
 
 # ── Spinner ────────────────────────────────────────────────────────────────
 # _SPIN_PID is the frame loop of the running spinner. _SPIN_FLAG is the name
@@ -9320,8 +9325,7 @@ _cfg_cmd_rows() {                        # <command>
   local t cols="${_CFG_FRAME_COLS:-0}" room rest row look i=0 n p on off
   local rows=() IFS
   if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
-  t="$(_sanitize_repo_str "$1" tabs)"
-  t="${t//\\\\/\\}"
+  t="$(_sanitize_repo_str "$1" tabs single)"
   case "$cols" in ""|*[!0123456789]*) cols=0 ;; esac
   room=$(( cols - 21 ))
   if [[ $cols -gt 0 && $room -lt 1 ]]; then room=1; fi

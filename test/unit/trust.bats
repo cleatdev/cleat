@@ -1230,15 +1230,19 @@ _list_within() {                         # <file of the lines> <seconds> <rows>
 # pattern that finds nothing costs bash the square of the line. A launch
 # took over three minutes. In a child with the debug trap of bats off,
 # bounded by the test's own poll: the mutant is slow, not wrong.
-_launch_within() {                       # <project> <seconds>
-  local out="$1.out" pid n=0
+_launch_within() {                       # <project> <seconds> [show]
+  local out="$1.out" pid n=0 kids k
   rm -f "$out"
   (
     trap - DEBUG
     set +T
     _person
     _term_size() { printf '30 80'; }
-    resolve_caps "$1" <<< "n" > "$out.tmp" 2>&1 || true
+    if [[ "${3:-}" == show ]]; then
+      cmd_trust --show "$1" < /dev/null > "$out.tmp" 2>&1 || true
+    else
+      resolve_caps "$1" <<< "n" > "$out.tmp" 2>&1 || true
+    fi
     mv "$out.tmp" "$out"
   ) &
   pid=$!
@@ -1247,7 +1251,15 @@ _launch_within() {                       # <project> <seconds>
     n=$(( n + 1 ))
   done
   if [[ ! -f "$out" ]]; then
-    kill "$pid" 2>/dev/null || true
+    # The launch and all under it, by pid: a substitution still at work
+    # would hold the output of the test open past the bound.
+    kids="$(ps -A -o pid=,ppid= | awk -v root="$pid" '
+      { pp[$1] = $2 }
+      END { for (p in pp) { q = p; n = 0
+              while (q != root && q != "" && q > 1 && n < 50) { q = pp[q]; n++ }
+              if (q == root && p != root) print p } }')"
+    kill -KILL "$pid" 2>/dev/null || true
+    for k in $kids; do kill -KILL "$k" 2>/dev/null || true; done
     wait "$pid" 2>/dev/null || true
     printf 'not started within %s seconds\n' "$2"
     return 1
@@ -1266,6 +1278,50 @@ _launch_within() {                       # <project> <seconds>
   run cat "$p.out"
   assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
   refute_output --partial "aaaaaaaaaa"
+}
+
+# Round T fix 2 (R2 of its check): a setup line of backslashes or of C1
+# pairs is made safe by one sed, never by a substitution of the shell, so
+# neither holds a launch nor cleat trust --show. The bounds are the test's
+# own: the mutant is slow, not wrong.
+_c1_pairs_file() {                       # <file> <pairs>
+  local LC_ALL=C s
+  s="$(printf '\302\233')"
+  while [[ ${#s} -lt $(( $2 * 2 )) ]]; do s="$s$s"; done
+  { printf '[setup]\necho '; printf '%s' "${s:0:$(( $2 * 2 ))}"; printf '\n'; } > "$1"
+}
+
+@test "question: a line of backslashes holds no launch and no cleat trust --show" {
+  local p="$TEST_TEMP/bslaunch"
+  ui_utf8
+  mkdir -p "$p"
+  { printf '[setup]\necho '; head -c 250000 /dev/zero | tr '\0' '\\'; printf '\n'; } > "$p/.cleat"
+  run _launch_within "$p" 30
+  assert_output "started"
+  run cat "$p.out"
+  assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
+  refute_output --partial '\\\\\\\\\\'
+  run _launch_within "$p" 30 show
+  assert_output "started"
+  run cat "$p.out"
+  assert_output --partial 'echo \\\\\\\\\\'
+}
+
+@test "question: a line of C1 pairs holds no launch and no cleat trust --show" {
+  local p="$TEST_TEMP/c1launch"
+  ui_utf8
+  mkdir -p "$p"
+  _c1_pairs_file "$p/.cleat" 120000
+  run _launch_within "$p" 30
+  assert_output "started"
+  run cat "$p.out"
+  assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
+  refute_output --partial "$(printf '\302\233')"
+  run _launch_within "$p" 30 show
+  assert_output "started"
+  run cat "$p.out"
+  assert_output --partial "echo ??????????"
+  refute_output --partial "$(printf '\302\233')"
 }
 
 @test "question: a launch stops building rows at the height of the window" {

@@ -9873,8 +9873,9 @@ EOF
 # v1.5.4: the same unpinned sed, in the post-session browser reports, sits in a
 # plain assignment. Under the binary's set -euo pipefail a failing sed ended
 # exec_claude, cmd_shell and cmd_login right after the report heading, skipping
-# everything after it. The sed stand-in refuses any non-ASCII input, a superset
-# of what BSD sed refuses, so any sed on this path shows up on Linux too.
+# everything after it. The sed stand-in refuses any non-ASCII input outside
+# the C locale, as BSD sed does under a UTF-8 one, so any sed on this path
+# that is not pinned to C shows up on Linux too.
 @test "regression v1.5.4: a post-session browser report survives a non-ASCII URL under strict mode" {
   local log="$TEST_TEMP/proxy-log" real_sed
   mkdir -p "$TEST_TEMP/bsdsed"
@@ -9882,6 +9883,7 @@ EOF
   cat > "$TEST_TEMP/bsdsed/sed" <<EOF
 #!/bin/sh
 for a in "\$@"; do [ -f "\$a" ] && exec "$real_sed" "\$@"; done
+case "\${LC_ALL:-\${LC_CTYPE:-\${LANG:-C}}}" in C|POSIX) exec "$real_sed" "\$@" ;; esac
 t="\$(mktemp)"; cat > "\$t"
 if [ -n "\$(LC_ALL=C tr -d '\000-\177' < "\$t")" ]; then
   rm -f "\$t"; echo "sed: RE error: illegal byte sequence" >&2; exit 1

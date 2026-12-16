@@ -34133,10 +34133,11 @@ SED
 try "t_t3_inherited_key_from_copy" "question: an inherited resource row names only a change that is made" "$CLI" "$TRUST_BATS"
 
 # Round T, T4 (R3): a dropped box section that changes nothing says so under
-# the box. The mutant leaves a frame of a headline and no row.
+# the box. The mutant never says it (anchored on the number alone, since the
+# condition spans three lines).
 cat > "$SED_TMP" << 'SED'
 /^_cfg_frame_rows()/,/^}$/{
-  s@^    if \[\[ [$]dropped -eq 1 && .*@    if false; then@
+  s@^    if \[\[ [$]dropped -eq 1 @    if [[ $dropped -eq 9 @
 }
 SED
 try "t_t4_dropped_same_said" "question: a dropped box section that changes nothing says so under the box" "$CLI" "$TRUST_BATS"

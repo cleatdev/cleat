@@ -1194,7 +1194,8 @@ _fold_within() {                         # <file of the line> <seconds> [frame]
 # reaches the last column of the window and no empty row follows it. Every
 # width from 20 to 80 columns. Below 23 columns the indent of 20 and one
 # character of the command (two columns for a wide one) fill the window:
-# there only nothing is lost and no row is empty.
+# there only nothing is lost and no row is empty (a launch does not ask
+# there). No row begins with a combining mark split from its base (F2).
 _fold_sweep() {
   local wide=$'\344\270\255' cmds=() c cols row rows joined bad="" room
   trap - DEBUG
@@ -1206,7 +1207,9 @@ _fold_sweep() {
           "echo $(printf 'b%.0s' $(seq 1 $(( room - 4 ))))"
           "$(printf '%s%.0s' "$wide" $(seq 1 $(( room / 2 + 1 ))))"
           "echo $(printf "${wide}b %.0s" $(seq 1 30))"
-          "a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h")
+          "a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h"
+          "$(printf 'e\314\201%.0s' $(seq 1 $(( room + 3 ))))"
+          "echo $(printf 'xe\314\201\314\202%.0s' $(seq 1 $(( room / 2 + 2 ))))")
     for c in "${cmds[@]}"; do
       _CFG_ROWS=""
       _CFG_FRAME_COLS="$cols"
@@ -1216,7 +1219,9 @@ _fold_sweep() {
       joined=""
       while IFS= read -r row; do
         [[ -n "${row:20}" ]] || bad+="empty row at $cols: [$c]"$'\n'
-        _ui_width "$row"
+        ! _cfg_mark_first "${row:20}" || bad+="a mark split from its base at $cols: [$row]"$'\n'
+        # A combining mark draws no column: measured without the marks.
+        _ui_width "$(printf '%s' "$row" | LC_ALL=C sed $'s/\314[\200-\277]//g;s/\315[\200-\257]//g')"
         [[ $_UI_T -lt $cols || $cols -lt 23 ]] || bad+="last column at $cols: [$row]"$'\n'
         joined+="${row:20}"
       done <<< "$rows"
@@ -1240,6 +1245,26 @@ _fold_sweep() {
   assert_line --index 1 "                    a"
   run _fold_sweep
   assert_output ""
+}
+
+# F6 of round T (X10 of round T2): below 23 columns a folded row of a
+# command reaches the last column, so a launch there does not ask. It
+# prints the one line naming cleat trust. From 23 columns it asks.
+@test "question: a launch in a window narrower than 23 columns does not ask" {
+  local f
+  ui_utf8
+  f="$(_prop_file '[setup]\necho hello\n')"
+  _is_tty() { return 0; }
+  _term_size() { printf '60 22'; }
+  run _ask "$f" first <<< "y"
+  assert_equal "$status" 2
+  refute_output --partial "Apply it"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "Review it:"
+  _term_size() { printf '60 23'; }
+  run _ask "$f" first <<< "y"
+  assert_success
+  assert_output --partial "Apply it"
 }
 
 # T1 of round T: a launch builds no more rows than its window shows. A

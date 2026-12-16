@@ -9534,6 +9534,12 @@ _cfg_cmd_rows() {                        # <command>
       fi
       [[ -n "$row" ]] || row="${rest:0:1}"
       rest="${rest:${#row}}"
+      # A combining mark stays with its base character (F2 of round T): the
+      # row takes the marks after its last character, which draw no column.
+      while _cfg_mark_first "$rest"; do
+        row+="${rest:0:1}"
+        rest="${rest:1}"
+      done
     fi
     rows[${#rows[@]}]="$on$row$off"
     _CFG_FRAME_N=$(( _CFG_FRAME_N + 1 ))
@@ -9553,6 +9559,22 @@ _cfg_cmd_rows() {                        # <command>
   IFS=$'\n'
   _CFG_ROWS+="${rows[*]}"$'\n'
   return 0
+}
+
+# Whether <text> begins with a combining mark, by its bytes: the blocks of
+# combining marks U+0300 to U+036F, U+1AB0 to U+1AFF, U+1DC0 to U+1DFF,
+# U+20D0 to U+20FF and U+FE20 to U+FE2F. Every byte is spelled out, never a
+# range, which would follow the locale.
+_CFG_MARK_315=$'\200\201\202\203\204\205\206\207\210\211\212\213\214\215\216\217\220\221\222\223\224\225\226\227\230\231\232\233\234\235\236\237\240\241\242\243\244\245\246\247\250\251\252\253\254\255\256\257'
+_CFG_MARK_252=$'\260\261\262\263\264\265\266\267\270\271\272\273\274\275\276\277'
+_CFG_MARK_203=$'\220\221\222\223\224\225\226\227\230\231\232\233\234\235\236\237\240\241\242\243\244\245\246\247\250\251\252\253\254\255\256\257\260\261\262\263\264\265\266\267\270\271\272\273\274\275\276\277'
+_CFG_MARK_270=$'\240\241\242\243\244\245\246\247\250\251\252\253\254\255\256\257'
+_cfg_mark_first() {                      # <text>
+  local LC_ALL=C
+  case "${1:0:3}" in
+    $'\314'*|$'\315'["$_CFG_MARK_315"]*|$'\341\252'["$_CFG_MARK_252"]|$'\341\253'?|$'\341\267'?|$'\342\203'["$_CFG_MARK_203"]|$'\357\270'["$_CFG_MARK_270"]) return 0 ;;
+  esac
+  return 1
 }
 
 # Cuts <text> into _CFG_BLK, blocks of at most <size> characters in their
@@ -9794,6 +9816,12 @@ _cfg_ask() {                             # <project> <launch|trust|show> <first|
     return 2
   fi
   if [[ "$2" == launch ]]; then
+    # Below 23 columns the indent of a command and one character of it, two
+    # columns for a wide one, fill the window: a folded row would reach its
+    # last column, so a launch there does not ask (F6 of round T).
+    case "${_CFG_FRAME_COLS:-}" in ""|*[!0123456789]*) ;; *)
+      if [[ $_CFG_FRAME_COLS -gt 0 && $_CFG_FRAME_COLS -lt 23 ]]; then _CFG_FRAME_OVER=1; fi ;;
+    esac
     if [[ $_CFG_FRAME_OVER == 1 ]]; then
       _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
       return 2

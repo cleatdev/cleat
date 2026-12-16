@@ -806,6 +806,26 @@ _assert_pin_held() {
   _assert_pin_held
 }
 
+# F3 of round T (X10 of round T2): the three rows of a box a policy write
+# did not reach are warning rows at four spaces, amber from their mark to
+# their end and amber again after the dim Fix.
+@test "egress apply: every row of a box not given the change is amber from its mark to its end" {
+  local a=$'\033[38;5;214m' r=$'\033[0m'
+  _held_pin_box
+  sed 's/^catalogue_rev = 1$/catalogue_rev = x1/' "$TEST_TEMP/pin-before" > "$GPIN"
+  AMBER='\033[38;5;214m'; RESET='\033[0m'; BOLD='\033[1m'; DIM='\033[2m'
+  run _egress_apply_now ""
+  assert_output --partial "    ${a}! $CN was not given the change: its egress pin could not be read."
+  assert_output --partial "Fix:${r}${a} "
+  _egress_apply_mode() { _EG_APPLY_WHY=contained; return 1; }
+  run _egress_apply_now ""
+  assert_output --partial "    ${a}! $CN was not given the change. Its policy file is within its own reach, as said above.${r}"
+  _egress_apply_mode() { _EG_APPLY_WHY=reload; return 1; }
+  run _egress_apply_now ""
+  assert_output --partial "    ${a}! ${CN}'s gateway did not take the change. This is not a policy denial."
+  assert_output --partial "Fix:${r}${a} "
+}
+
 @test "egress pin: review says a pin cannot be read instead of nothing is held" {
   _held_pin_box
   sed 's/^catalogue_rev = 1$/catalogue_rev = x1/' "$TEST_TEMP/pin-before" > "$GPIN"

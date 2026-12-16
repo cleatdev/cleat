@@ -34484,6 +34484,39 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x9_decline_stage_under_lock" "question: a no keeps an approval another terminal wrote while it waited for the lock" "$CLI" "$TRUST_BATS"
 
+# Round T2, X10 (F2 of round T): the fold never splits a base character from
+# its combining mark. The mutant leaves the marks to the next row.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^      while _cfg_mark_first "[$]rest"; do$@      while false; do@
+}
+SED
+try "x10_mark_with_its_base" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
+
+# X10 (F6 of round T): below 23 columns a launch does not ask. The mutant
+# asks there.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask()/,/^}$/{
+  s@^      if \[\[ [$]_CFG_FRAME_COLS -gt 0 && [$]_CFG_FRAME_COLS -lt 23 \]\]; then _CFG_FRAME_OVER=1; fi ;;$@      : ;;@
+}
+SED
+try "x10_narrow_window_no_ask" "question: a launch in a window narrower than 23 columns does not ask" "$CLI" "$TRUST_BATS"
+
+# X10 (F3 of round T): the three rows of a box a policy write did not reach
+# are amber from their mark to their end. Each mutant prints one by hand.
+cat > "$SED_TMP" << 'SED'
+s@^  warn_row "[$]{1} was not given the change: [$]{2}\.  [$]{DIM}Fix:[$]{RESET} [$]{3}"$@  echo -e "    ${AMBER}!${RESET} ${1} was not given the change: ${2}.  ${DIM}Fix:${RESET} ${3}"@
+SED
+try "x10_missed_row_amber" "egress apply: every row of a box not given the change is amber from its mark to its end" "$CLI" "$EGRESS_CATALOGUE_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^          warn_row "[$]{n} was not given the change\. Its policy file@          echo -e "    ${AMBER}!${RESET} ${n} was not given the change. Its policy file@
+SED
+try "x10_contained_row_amber" "egress apply: every row of a box not given the change is amber from its mark to its end" "$CLI" "$EGRESS_CATALOGUE_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^          warn_row "[$]{n}'s gateway did not take the change@          echo -e "    ${AMBER}!${RESET} ${n}'s gateway did not take the change@
+SED
+try "x10_take_row_amber" "egress apply: every row of a box not given the change is amber from its mark to its end" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

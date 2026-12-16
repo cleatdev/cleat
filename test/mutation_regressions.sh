@@ -33850,7 +33850,7 @@ try "k5_guard_names_work_folder" "no cd and no read of the working folder outsid
 # it, the last such text. The mutant reads the first text shaped like it, so
 # a working folder named like the field stands in for it.
 cat > "$SED_TMP" << 'SED'
-s/r=[$]{d##[*]SessionStart?,?source?:?};/r=${d#*?source?:?};/
+s@r=[$]{d#[*]'"'"'\\"hook_event_name\\":\\"SessionStart\\",\\"source\\":\\"'"'"'};@r=${d#*?source?:?};@
 SED
 try "q_p1_hook_source_anchored" "session hook: a working folder named like the field source cannot stand in for it" "$CLI" "$HOOKS_BATS"
 
@@ -34191,6 +34191,14 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "t_t11_memo_box_name_hashed" "question: the memo of declined proposals is bounded and keeps its lines" "$CLI" "$TRUST_BATS"
+
+# Round T, T13 (side a F3): the hook finds the field by the quoted key before
+# it. The mutant reads it as round Q did, by the last text shaped like the
+# field with any byte for a quote, which a model named so stands in for.
+cat > "$SED_TMP" << 'SED'
+s@r=[$]{d#[*]'"'"'\\"hook_event_name\\":\\"SessionStart\\",\\"source\\":\\"'"'"'};@r=${d##*SessionStart?,?source?:?};@
+SED
+try "t_t13_hook_quoted_key" "session hook: a folder or a model named like the field with its quotes cannot stand in for it" "$CLI" "$HOOKS_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

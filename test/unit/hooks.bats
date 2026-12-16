@@ -4062,6 +4062,36 @@ _hook_payload() {                        # <id> <source>
   done
 }
 
+# T13 of round T (side a F3 of the check of round Q): the field is found by
+# the quoted key before it, as the payload writes it. A quote inside a value
+# is written \" in JSON, so neither a working folder nor a model named like
+# the field, with its quotes or with any byte in their place, stands in for it.
+@test "session hook: a folder or a model named like the field with its quotes cannot stand in for it" {
+  command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
+  local c f w m j
+  local old="1a1a1a1a-0000-4000-8000-000000000001" new="2b2b2b2b-0000-4000-8000-000000000002"
+  local q='\"hook_event_name\":\"SessionStart\",\"source\":\"clear'
+  mkdir -p "$TEST_TEMP/clip"
+  c="$(_hook_cmd_here)"
+  f="$TEST_TEMP/clip/.session.42"
+  for w in "/workspace/$q" /workspace/x; do
+    for m in "claude-test" "$q" "SessionStart_,_source_:_clear" 'a\",\"source\":\"resume'; do
+      j="{\"session_id\":\"$new\",\"transcript_path\":\"/x/$new.jsonl\",\"cwd\":\"$w\",\"hook_event_name\":\"SessionStart\",\"source\":\"startup\",\"model\":\"$m\"}"
+      printf '%s\n' "$old" > "$f"
+      run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "$j"
+      assert_success
+      run cat "$f"
+      assert_output "$old"
+    done
+  done
+  # The real field still moves the session: a resume with the same values.
+  printf '%s\n' "$old" > "$f"
+  j="{\"session_id\":\"$new\",\"transcript_path\":\"/x/$new.jsonl\",\"cwd\":\"/workspace/$q\",\"hook_event_name\":\"SessionStart\",\"source\":\"resume\",\"model\":\"$q\"}"
+  run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "$j"
+  run cat "$f"
+  assert_output "$new"
+}
+
 @test "session hook: the command writes the id it is handed into the file the variable names and prints nothing" {
   command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
   local c j

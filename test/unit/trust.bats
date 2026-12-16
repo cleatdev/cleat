@@ -1324,6 +1324,54 @@ _c1_pairs_file() {                       # <file> <pairs>
   refute_output --partial "$(printf '\302\233')"
 }
 
+# Round T fix 2 (R5 of its check): the readers trim the blanks of a line
+# by _trim_ws, never by a strip as long as the run, so a run of blanks at
+# either end holds no launch. A CR is a blank there, though read under IFS
+# leaves it.
+@test "question: a run of blanks at the end of a line holds no launch" {
+  local p c
+  ui_utf8
+  for c in ' ' '\r'; do
+    p="$TEST_TEMP/blanks$(printf '%s' "$c" | od -An -tx1 | tr -d ' ')"
+    mkdir -p "$p"
+    { printf '[setup]\necho a'; head -c 250000 /dev/zero | tr '\0' "$(printf "$c")"; printf '\n'; } > "$p/.cleat"
+    run _launch_within "$p" 60
+    assert_output "started"
+    run cat "$p.out"
+    assert_output --partial "echo a"
+    refute_output --partial "asks for more than fits here"
+  done
+  p="$TEST_TEMP/blanks-lead"
+  mkdir -p "$p"
+  { printf '[setup]\n'; head -c 250000 /dev/zero | tr '\0' ' '; printf 'echo b\n'; } > "$p/.cleat"
+  run _launch_within "$p" 60
+  assert_output "started"
+  run cat "$p.out"
+  assert_output --partial "echo b"
+}
+
+# The trim itself: both ends, or one, of any blank of the class.
+@test "question: the trim of a reader takes the blanks of each end it is asked for" {
+  _trim_ws $' \t a b \r\r'
+  run printf '[%s]' "$_TRIM_T"
+  assert_output "[a b]"
+  _trim_ws $' \t a b \r' lead
+  run printf '[%s]' "$_TRIM_T"
+  assert_output "[a b "$'\r'"]"
+  _trim_ws $' \t a b \r' tail
+  run printf '[%s]' "$_TRIM_T"
+  assert_output "[ "$'\t'" a b]"
+  _trim_ws "   "
+  run printf '[%s]' "$_TRIM_T"
+  assert_output "[]"
+  _trim_ws ""
+  run printf '[%s]' "$_TRIM_T"
+  assert_output "[]"
+  _trim_ws "a"
+  run printf '[%s]' "$_TRIM_T"
+  assert_output "[a]"
+}
+
 @test "question: a launch stops building rows at the height of the window" {
   local f
   f="$(_prop_file "[setup]\necho $(head -c 20000 /dev/zero | tr '\0' 'a')\n")"

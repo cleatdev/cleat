@@ -5138,6 +5138,46 @@ _seed_macos_credentials() {
   return 0
 }
 
+# Trims the blanks at the ends of <text> into _TRIM_T: both ends, or the
+# <lead> or the <tail> one alone. A reader calls it only for a line that
+# begins or ends with a blank. A box writes the lines it is read from, so a
+# run of blanks can be as long as the read bound. A strip by a pattern as
+# long as the run costs its square on every bash and held a launch for
+# minutes. Here the run is found by doubling and then by halving, each step
+# one match over a part of the text. The blanks are those of the C locale
+# (space, tab, CR, LF, VT, FF): there a part is cut by its bytes, never
+# counted from the start of the line, and no byte of a wider character is
+# one of them.
+_TRIM_T=""
+_trim_ws() {                             # <text> [lead|tail]
+  local LC_ALL=C t="$1" n lo hi m
+  if [[ "${2:-}" != tail ]]; then
+    n=${#t}; lo=0; hi=1
+    while [[ $hi -le $n && "${t:0:$hi}" != *[![:space:]]* ]]; do
+      lo=$hi; hi=$(( hi * 2 ))
+    done
+    [[ $hi -le $n ]] || hi=$(( n + 1 ))
+    while [[ $(( hi - lo )) -gt 1 ]]; do
+      m=$(( (lo + hi) / 2 ))
+      if [[ "${t:0:$m}" != *[![:space:]]* ]]; then lo=$m; else hi=$m; fi
+    done
+    t="${t:$lo}"
+  fi
+  if [[ "${2:-}" != lead ]]; then
+    n=${#t}; lo=0; hi=1
+    while [[ $hi -le $n && "${t:$(( n - hi ))}" != *[![:space:]]* ]]; do
+      lo=$hi; hi=$(( hi * 2 ))
+    done
+    [[ $hi -le $n ]] || hi=$(( n + 1 ))
+    while [[ $(( hi - lo )) -gt 1 ]]; do
+      m=$(( (lo + hi) / 2 ))
+      if [[ "${t:$(( n - m ))}" != *[![:space:]]* ]]; then lo=$m; else hi=$m; fi
+    done
+    t="${t:0:$(( n - lo ))}"
+  fi
+  _TRIM_T="$t"
+}
+
 # ── Per-box sections ────────────────────────────────────────────────────────
 #
 # A project's .cleat can scope any section to one box:
@@ -5175,8 +5215,7 @@ _cleat_section_present() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
     [[ "$line" == "$want" ]] && return 0
   done <<< "$_text"
   return 1
@@ -5217,8 +5256,7 @@ _read_caps_from_file() {
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     # Strip leading/trailing whitespace
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
     # Skip empty lines and comments
     [[ -z "$line" || "$line" == \#* ]] && continue
     # Section header
@@ -5256,8 +5294,7 @@ _read_setup_from_file() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
     [[ -z "$line" || "$line" == \#* ]] && continue
     if [[ "$line" == "["*"]" ]]; then
       [[ "$line" == "$_want" ]] && in_setup=true || in_setup=false
@@ -5384,8 +5421,8 @@ _write_caps_to_file() {
       # [setup] between the two blocks was swallowed and deleted outright.
       # Found 2026-07-31. The preserved text keeps the original line, not the
       # trimmed one: other sections keep the user's own formatting.
-      _h="${line#"${line%%[![:space:]]*}"}"
-      _h="${_h%"${_h##*[![:space:]]}"}"
+      _h="$line"
+      case "$_h" in [[:space:]]*|*[[:space:]]) _trim_ws "$_h"; _h="$_TRIM_T" ;; esac
       if [[ "$_h" == "[$_sec]" ]]; then
         in_caps=true
         continue
@@ -5545,8 +5582,8 @@ _write_resources_to_file() {
       # stale duplicate WINS every read, because _read_section_from_file
       # returns on its first match, so a memory the user had just raised
       # silently kept the old value.
-      _h="${line#"${line%%[![:space:]]*}"}"
-      _h="${_h%"${_h##*[![:space:]]}"}"
+      _h="$line"
+      case "$_h" in [[:space:]]*|*[[:space:]]) _trim_ws "$_h"; _h="$_TRIM_T" ;; esac
       if [[ "$_h" == "[$_sec]" ]]; then
         in_res=true
         continue
@@ -5660,8 +5697,7 @@ _build_setup_payload() {
       "script "*|"script	"*)
         local path="${line#script}"
         # Trim surrounding whitespace, then one leading "./".
-        path="${path#"${path%%[![:space:]]*}"}"
-        path="${path%"${path##*[![:space:]]}"}"
+        case "$path" in [[:space:]]*|*[[:space:]]) _trim_ws "$path"; path="$_TRIM_T" ;; esac
         path="${path#./}"
         # Repo-controlled text rendered via warn()'s echo -e: sanitize the
         # display copy, keep the raw path for the actual file operations.
@@ -5777,8 +5813,7 @@ _read_section_from_file() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
     [[ -z "$line" || "$line" == \#* ]] && continue
     if [[ "$line" == "["*"]" ]]; then
       [[ "$line" == "[$section]" ]] && in_section=true || in_section=false
@@ -5788,8 +5823,8 @@ _read_section_from_file() {
     [[ "$line" == *"="* ]] || continue
     k="${line%%=*}"
     v="${line#*=}"
-    k="${k%"${k##*[![:space:]]}"}"
-    v="${v#"${v%%[![:space:]]*}"}"
+    case "$k" in *[[:space:]]) _trim_ws "$k" tail; k="$_TRIM_T" ;; esac
+    case "$v" in [[:space:]]*) _trim_ws "$v" lead; v="$_TRIM_T" ;; esac
     if [[ "$k" == "$key" ]]; then
       echo "$v"
       return 0
@@ -6841,8 +6876,7 @@ _agent_name() {
   local f="$1" line
   line="$(grep -m1 '^name:' "$f" 2>/dev/null)" || true
   line="${line#name:}"
-  line="${line#"${line%%[![:space:]]*}"}"
-  line="${line%"${line##*[![:space:]]}"}"
+  case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
   printf '%s' "$line"
 }
 
@@ -7939,8 +7973,7 @@ _read_section_all_from_file() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
     [[ -z "$line" || "$line" == \#* ]] && continue
     if [[ "$line" == "["*"]" ]]; then
       [[ "$line" == "[$section]" ]] && in_section=true || in_section=false
@@ -7949,9 +7982,8 @@ _read_section_all_from_file() {
     $in_section || continue
     [[ "$line" == *"="* ]] || continue
     k="${line%%=*}"; v="${line#*=}"
-    k="${k%"${k##*[![:space:]]}"}"
-    v="${v#"${v%%[![:space:]]*}"}"
-    v="${v%"${v##*[![:space:]]}"}"
+    case "$k" in *[[:space:]]) _trim_ws "$k" tail; k="$_TRIM_T" ;; esac
+    case "$v" in [[:space:]]*|*[[:space:]]) _trim_ws "$v"; v="$_TRIM_T" ;; esac
     [[ "$k" == "$key" && -n "$v" ]] && printf '%s\n' "$v"
   done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")
 }
@@ -8559,8 +8591,7 @@ _cfg_boxes_of() {                        # <file>
     # line that has the CR or the BOM is stripped (round T, T1).
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
     case "$line" in "[box."*"]") ;; *) continue ;; esac
     name="${line#\[box.}"
     name="${name%\]}"
@@ -10142,8 +10173,7 @@ _warn_unknown_cleat_sections() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
     [[ -z "$line" || "$line" == \#* ]] && continue
     [[ "$line" == "["*"]" ]] || continue
     name="${line#[}"; name="${name%]}"
@@ -10495,8 +10525,7 @@ _parse_env_file() {
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     # Strip leading/trailing whitespace
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
     # Skip empty lines and comments
     [[ -z "$line" || "$line" == \#* ]] && continue
     if [[ "$line" == *=* ]]; then
@@ -13286,8 +13315,7 @@ _bridge_origin_write() {
       _h="$line"
       case "$_h" in *$'\r') _h="${_h%$'\r'}" ;; esac
       case "$_h" in $'\xef\xbb\xbf'*) _h="${_h#$'\xef\xbb\xbf'}" ;; esac
-      _h="${_h#"${_h%%[![:space:]]*}"}"
-      _h="${_h%"${_h##*[![:space:]]}"}"
+      case "$_h" in [[:space:]]*|*[[:space:]]) _trim_ws "$_h"; _h="$_TRIM_T" ;; esac
       if [[ "$_h" == "[browser]" ]]; then in_sec=true; continue; fi
       if $in_sec; then
         if [[ "$_h" == "["*"]" ]]; then in_sec=false; preserved+="$line"$'\n'; continue; fi
@@ -13299,10 +13327,10 @@ _bridge_origin_write() {
         case "$_h" in
           *=*)
             _k="${_h%%=*}"
-            _k="${_k%"${_k##*[![:space:]]}"}"
+            case "$_k" in *[[:space:]]) _trim_ws "$_k" tail; _k="$_TRIM_T" ;; esac
             if [ "$_k" = "origin" ]; then
               _v="${_h#*=}"
-              _v="${_v#"${_v%%[![:space:]]*}"}"
+              case "$_v" in [[:space:]]*) _trim_ws "$_v" lead; _v="$_TRIM_T" ;; esac
               existing+="$_v"$'\n'
               continue
             fi ;;
@@ -18186,15 +18214,14 @@ _write_egress_to_file() {
       _h="$line"
       case "$_h" in *$'\r') _h="${_h%$'\r'}" ;; esac
       case "$_h" in $'\xef\xbb\xbf'*) _h="${_h#$'\xef\xbb\xbf'}" ;; esac
-      _h="${_h#"${_h%%[![:space:]]*}"}"
-      _h="${_h%"${_h##*[![:space:]]}"}"
+      case "$_h" in [[:space:]]*|*[[:space:]]) _trim_ws "$_h"; _h="$_TRIM_T" ;; esac
       if [[ "$_h" == "[egress]" ]]; then in_sec=true; continue; fi
       if $in_sec; then
         if [[ "$_h" == "["*"]" ]]; then in_sec=false; preserved+="$line"$'\n'; continue; fi
         case "$_h" in
           *=*)
             _k="${_h%%=*}"
-            _k="${_k%"${_k##*[![:space:]]}"}"
+            case "$_k" in *[[:space:]]) _trim_ws "$_k" tail; _k="$_TRIM_T" ;; esac
             case "$_k" in mode|pack|deny|allow) continue ;; esac ;;
         esac
         if [ -n "$_h" ]; then others+="$line"$'\n'; fi
@@ -18669,10 +18696,10 @@ _egress_default_tick() {
 _egress_remote_hosts() {                 # <project>
   local _line _u _h
   while IFS= read -r _line; do
-    _line="${_line#"${_line%%[![:space:]]*}"}"
+    case "$_line" in [[:space:]]*) _trim_ws "$_line" lead; _line="$_TRIM_T" ;; esac
     case "$_line" in url*=*) ;; *) continue ;; esac
     _u="${_line#*=}"
-    _u="${_u#"${_u%%[![:space:]]*}"}"
+    case "$_u" in [[:space:]]*) _trim_ws "$_u" lead; _u="$_TRIM_T" ;; esac
     case "$_u" in *://*) _u="${_u#*://}" ;; esac
     case "$_u" in *@*) _u="${_u#*@}" ;; esac
     _h="${_u%%[/:]*}"
@@ -18744,7 +18771,7 @@ _egress_warn_unknown_keys() {            # <file>
   _EG_WARNED_KEY_FILES="${_EG_WARNED_KEY_FILES}|$_f|"
   while IFS= read -r _line; do
     _k="${_line%%=*}"
-    _k="${_k%"${_k##*[![:space:]]}"}"
+    case "$_k" in *[[:space:]]) _trim_ws "$_k" tail; _k="$_TRIM_T" ;; esac
     case "$_k" in mode|pack|allow|deny) continue ;; esac
     case "|$_seen|" in *"|$_k|"*) continue ;; esac
     _seen="${_seen:+$_seen|}$_k"
@@ -19197,8 +19224,7 @@ _egress_write_pin() {
       _h="$line"
       case "$_h" in *$'\r') _h="${_h%$'\r'}" ;; esac
       case "$_h" in $'\xef\xbb\xbf'*) _h="${_h#$'\xef\xbb\xbf'}" ;; esac
-      _h="${_h#"${_h%%[![:space:]]*}"}"
-      _h="${_h%"${_h##*[![:space:]]}"}"
+      case "$_h" in [[:space:]]*|*[[:space:]]) _trim_ws "$_h"; _h="$_TRIM_T" ;; esac
       if [[ "$_h" == "[pin]" ]]; then in_sec=true; continue; fi
       if $in_sec; then
         if [[ "$_h" == "["*"]" ]]; then in_sec=false; preserved+="$line"$'\n'; fi
@@ -21141,7 +21167,7 @@ _egress_origin_is_ssh() {                # <project>
   { _text="$(_read_unlinked_bounded "$1/.git/config" 65536 | LC_ALL=C tr '\200-\377' '?')"; } 2>/dev/null || _text=""
   while IFS= read -r _line; do
     case "$_line" in *$'\r') _line="${_line%$'\r'}" ;; esac
-    _line="${_line#"${_line%%[![:space:]]*}"}"
+    case "$_line" in [[:space:]]*) _trim_ws "$_line" lead; _line="$_TRIM_T" ;; esac
     case "$_line" in
       "["*)
         _hdr="$(printf '%s' "$_line" | LC_ALL=C tr -d ' \t')"
@@ -21156,8 +21182,7 @@ _egress_origin_is_ssh() {                # <project>
     [ "$_k" = url ] || continue
     case "$_line" in *=*) ;; *) continue ;; esac
     _u="${_line#*=}"
-    _u="${_u#"${_u%%[![:space:]]*}"}"
-    _u="${_u%"${_u##*[![:space:]]}"}"
+    case "$_u" in [[:space:]]*|*[[:space:]]) _trim_ws "$_u"; _u="$_TRIM_T" ;; esac
     _u="${_u#\"}"; _u="${_u%\"}"
     break
   done <<< "$_text"
@@ -27881,8 +27906,7 @@ _egress_project_ignores() {              # <project .cleat>
   while IFS= read -r line; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
     case "$line" in
       "[egress]"|"[box."*".egress]") return 0 ;;
     esac
@@ -47091,8 +47115,8 @@ _write_kits_to_file() {
       case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
       case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, same hygiene as the readers
       # Trimmed header match, same parity fix as _write_caps_to_file.
-      _h="${line#"${line%%[![:space:]]*}"}"
-      _h="${_h%"${_h##*[![:space:]]}"}"
+      _h="$line"
+      case "$_h" in [[:space:]]*|*[[:space:]]) _trim_ws "$_h"; _h="$_TRIM_T" ;; esac
       if [[ "$_h" == "[kits]" ]]; then
         in_kits=true
         continue

@@ -14517,7 +14517,7 @@ try "vnext_egress_never_vanish" "an empty egress header is still emitted once mo
 # is kept as text beside a second, appended block.
 cat > "$SED_TMP" << 'SED'
 /^_write_egress_to_file()/,/^}$/{
-  s@^      _h="[$]{_h#"[$]{_h%%.*@      :@
+  s@^      case "[$]_h" in \[\[:space:\]\]\*|\*\[\[:space:\]\]) _trim_ws "[$]_h";@      case "$_h" in *[[:space:]]) _trim_ws "$_h" tail;@
 }
 SED
 try "vnext_egress_writer_indented_header" "an indented egress header is replaced not duplicated" "$CLI" "$EGRESS_CONFIG_BATS"
@@ -34303,6 +34303,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "tf2_r2_c1_by_sed" "question: a line of C1 pairs holds no launch and no cleat trust --show" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 2 (R5 of its check): the readers trim a line by _trim_ws.
+# The mutant puts the strip of the blanks at the end back in
+# _cleat_section_present, the square of a run of blanks.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_present()/,/^}$/{
+  s@^    case "[$]line" in \[\[:space:\]\]\*|\*\[\[:space:\]\]) _trim_ws "[$]line"; line="[$]_TRIM_T" ;; esac$@    line="${line%"${line##*[![:space:]]}"}"@
+}
+SED
+try "tf2_r5_reader_trim_linear" "question: a run of blanks at the end of a line holds no launch" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

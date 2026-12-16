@@ -34002,6 +34002,16 @@ SED
 try "qf1_env_said_off_terminal" "trust: an off-terminal start whose only change is a host variable prints two lines" "$CLI" "$TRUST_BATS"
 try "qf1_env_said_declined" "trust: declining skips host variables and keeps KEY=VALUE lines" "$CLI" "$TRUST_BATS"
 
+# Round Q fix 2 (R5): only .cleat.env, the file cleat trust with no box asks
+# about, silences the env view's warning. The mutant silences it for a box's
+# own env file too, so a declined box is never told cleat trust <box>.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^  \[\[ "[$]envf" != "[$]project/[.]cleat[.]env" \]\] || said=@  said=@
+}
+SED
+try "qf2_env_said_box_file" "trust: a no to a box's own env file still names the command that asks about it" "$CLI" "$TRUST_BATS"
+
 # Round Q fix 1 (side b F1): a tab of the file is a space in every value of
 # the frame and of cleat trust --show. Each mutant lets the tab through.
 cat > "$SED_TMP" << 'SED'

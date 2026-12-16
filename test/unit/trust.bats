@@ -1297,6 +1297,39 @@ _frame_rows_bad() {                      # <frame text> <cols>
   assert_output --partial "R154_MAIN=main-value"
 }
 
+@test "trust: a no to a box's own env file still names the command that asks about it" {
+  local p="$TEST_TEMP/azno"
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf 'R154_AZNO\n' > "$p/.cleat.az.env"
+  export R154_AZNO=az-secret
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
+  _BOX=az
+  resolve_caps "$p" > "$TEST_TEMP/azno.1" 2>&1 <<< "n"
+  resolve_env_args "$p" >> "$TEST_TEMP/azno.1" 2>&1
+  _BOX=main
+  run cmd_trust "$p" <<< "y"
+  assert_success
+  _CFG_DONE=""
+  _CFG_ENV_SAID=""
+  _WARNED_PROJECT_ENV=""
+  _PENV_OF=""
+  _CFG_ASK_DECLINED=0
+  _BOX=az
+  resolve_caps "$p" > "$TEST_TEMP/azno.2" 2>&1 <<< "n"
+  resolve_env_args "$p" >> "$TEST_TEMP/azno.2" 2>&1
+  run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
+  unset R154_AZNO
+  refute_output --partial "az-secret"
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/azno.2"
+  assert_output --partial "changes you declined"
+  assert_output --partial "R154_AZNO"
+  assert_output --partial "cleat trust az"
+}
+
 @test "trust --list: a project approved for env-file host variables turns yellow when a name is added" {
   GREEN='<G>'; YELLOW='<Y>'
   local p="$TEST_TEMP/listenv"

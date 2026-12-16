@@ -9505,6 +9505,7 @@ _CFG_ASK_DECLINED=0
 # The env files of this launch whose host variables the one question, the
 # line of a remembered no or the line off a terminal already spoke of, as
 # |file|box| entries: the warning of the env view says nothing more of them.
+# Only .cleat.env goes in, the file cleat trust with no box asks about.
 _CFG_ENV_SAID=""
 # 1 when the project of the last resolve has a .cleat (read or refused), for
 # the row of the launch summary that names the project switch (B-28).
@@ -9513,6 +9514,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   local project="$1" mode="${2:-prompt}" box="${_BOX:-main}"
   local copy changed=0 dp=0 ds=0 envf envb names="" okn="" gate=0 rc w
   local prop_p copy_p prop_s copy_s pf full vp="" vc="" bp bs ev=0 h fp how
+  local said=""
   _SETUP_DECLARED=0
   _SETUP_TRUSTED=0
   [[ -n "$project" ]] || return 0
@@ -9578,6 +9580,10 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     [[ "$names" == "$okn" ]] || dp=1
   fi
   [[ $gate -eq 1 ]] || envb=""
+  # Only where cleat trust with no box asks about this env file do the lines
+  # below, which name cleat trust, speak for it. A box's own env file keeps
+  # the warning of the env view, which names cleat trust <box>.
+  [[ "$envf" != "$project/.cleat.env" ]] || said="|$envf|$box|"
   # The switches, each for its class alone (B-11). The project switch acts in
   # readonly mode too, as it did, the setup switch only where setup can run.
   if [[ $dp -eq 1 ]] && [[ "${CLEAT_TRUST_PROJECT:-}" == "1" || "${_CLI_TRUST_PROJECT:-0}" == "1" ]]; then
@@ -9621,13 +9627,13 @@ _resolve_project_config() {              # <project> <prompt|readonly>
       # Off a terminal the approved copy runs and one warning names what
       # this start would have asked about (B-24).
       w="$(_cfg_box_kinds "$vp" "$vc" "$ev" "$bs")"
-      [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="|$envf|$box|"
+      [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="$said"
       _ui_say warn "Not applied from .cleat, no terminal to ask: ${w:-its changes}"
       echo -e "    ${DIM}Review it at a terminal: cleat trust${RESET}"
     elif [[ "$_CFG_ASK_DECLINED" != 1 ]] && _cfg_declined_is "$project" "$fp"; then
       # A proposal declined once is not asked about again at a launch, until
       # cleat trust or another change of the file (B-21).
-      [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="|$envf|$box|"
+      [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="$said"
       _ui_say info "${DIM}.cleat has changes you declined. Review them: cleat trust${RESET}"
     else
       pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
@@ -9636,7 +9642,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
         how=first
         [[ $changed -eq 1 ]] && how=changed
         rc=0
-        [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="|$envf|$box|"
+        [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="$said"
         _cfg_ask "$project" launch "$how" "$pf" "$copy" "$envb" "$names" "$okn" || rc=$?
         case "$rc" in
           0)

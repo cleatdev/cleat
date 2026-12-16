@@ -33975,7 +33975,7 @@ try "q_b24_off_terminal_kinds" "smoke: each verb that asks about a project .clea
 # mutant prints it as the file writes it.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_cmd_rows()/,/^}$/{
-  s@^  t="[$](_sanitize_repo_str "[$]{1//[$]'\\t'/ }")"$@  t="$1"@
+  s@^  t="[$](_sanitize_repo_str "[$]1" tabs)"$@  t="$1"@
 }
 SED
 try "q_q5_command_made_safe" "question: escapes, controls and direction marks of the file reach no terminal" "$CLI" "$TRUST_BATS"
@@ -34034,7 +34034,7 @@ SED
 try "qf1_tab_in_show" "show: a tab of the file reaches no terminal" "$CLI" "$TRUST_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_cfg_frame_rows()/,/^}$/{
-  s@_sanitize_repo_str "[$]{l//[$]'\\t'/ }") changed"@_sanitize_repo_str "$l") changed"@
+  s@_sanitize_repo_str "[$]l" tabs) changed"@_sanitize_repo_str "$l") changed"@
 }
 SED
 try "qf1_tab_in_script_path" "question: a tab in the path of a setup script whose bytes changed reaches no terminal" "$CLI" "$TRUST_BATS"

@@ -1015,7 +1015,8 @@ _no_mark_in() {                          # <text>
   _person
   _term_size() { printf '30 80'; }
   run resolve_caps "$p" <<< "n"
-  assert_output --partial "$(printf 'echo a\342?\200\256b')"
+  # The bytes left around the inner '?' are no whole character: '?' each.
+  assert_output --partial "echo a????b ????c ????d ????e"
   run _no_mark_in "$output"
   assert_output "none"
   run cmd_trust --show "$p"

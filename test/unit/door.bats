@@ -1,0 +1,401 @@
+#!/usr/bin/env bats
+# ─────────────────────────────────────────────────────────────────────────────
+# The door (U1 and U2 of round T2): every file of a project that a box can
+# write and Cleat reads as config is measured before the shell reads a line
+# of it. A file over a limit is refused whole (bin/cleat, _door_within).
+#
+# Coverage:
+#   1. The worst files that pass the door: each limit met exactly (65536
+#      bytes, 1000 lines, a line of 2048 bytes, 32 box sections, the limits
+#      of a script) with each hostile kind of byte, in each kind of section,
+#      against an approved copy whose box sections the file drops and keeps.
+#      A launch of a person at 30x80, a launch off a terminal, a readonly
+#      resolve, cleat trust and cleat trust --show each end inside the
+#      ceiling.
+#   2. A file a bound over each limit is refused in under a second.
+#   3. The measure itself on hostile bytes: a NUL, a long line, no final
+#      newline, CRLF, a link, a FIFO.
+# ─────────────────────────────────────────────────────────────────────────────
+
+load "../setup"
+
+setup() {
+  _common_setup
+  unset CLEAT_TRUST_PROJECT
+  source_cli
+  CLEAT_CONFIG_DIR="$TEST_TEMP/cleat-config"
+  CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
+  CLEAT_GLOBAL_ENV="$CLEAT_CONFIG_DIR/env"
+  CLEAT_TRUST_FILE="$CLEAT_CONFIG_DIR/trust"
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  # The env capability can be on, so the host variables of an env file
+  # are asked about and shown.
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+}
+
+teardown() { _common_teardown; }
+
+# The ceiling of one command, in tenths of a second: four times the slowest
+# one measured on bash 5 and bash 3.2.57 (4.1 s, a cleat trust of combining
+# marks on bash 3.2.57, the record of round T2), never more than 20 s.
+# DOOR_CEILING overrides it for a measurement, DOOR_TIMES names a file each
+# run appends its time to.
+_DOOR_CEILING="${DOOR_CEILING:-164}"
+
+# One unit of each hostile kind of byte, as bytes.
+_door_unit() {                           # <kind>
+  case "$1" in
+    spaces) printf ' ' ;;
+    tabs) printf '\t' ;;
+    cr) printf '\r' ;;
+    backslash) printf '\\' ;;
+    c1) printf '\302\233' ;;
+    marks) printf '\342\200\256' ;;
+    nested) printf '\342\342\200\256\200\256' ;;
+    wide) printf '\344\270\255' ;;
+    combining) printf 'e\314\201' ;;
+    word) printf 'a' ;;
+    bom) printf '\357\273\277' ;;
+  esac
+}
+
+_DOOR_KINDS="spaces tabs cr backslash c1 marks nested wide combining word bom"
+
+# A line of exactly <len> bytes with its newline: <prefix>, then 'a' to
+# make up what whole units cannot, then <unit> repeated. The unit goes
+# last, so a run of blanks stays at the end of the line.
+_door_line() {                           # <prefix> <unit> <len>
+  local LC_ALL=C p="$1" u="$2" n s r
+  n=$(( $3 - 1 - ${#p} ))
+  s="$u"
+  while [[ ${#s} -lt $n ]]; do s="$s$s"; done
+  r=$(( n % ${#u} ))
+  s="${s:0:$(( n - r ))}"
+  printf '%s' "$p"
+  [[ $r -eq 0 ]] || printf 'a%.0s' $(seq 1 "$r")
+  printf '%s\n' "$s"
+}
+
+# The approved copy every worst file is a change of: 16 box sections the
+# file keeps and 16 it drops.
+_door_copy() {                           # <project>
+  local i
+  {
+    printf '[caps]\ngit\n'
+    for i in $(seq 1 16); do printf '[box.k%s.caps]\ngit\n' "$i"; done
+    for i in $(seq 1 16); do printf '[box.d%s.caps]\ngit\n' "$i"; done
+  } > "$1/.cleat"
+  printf 'DOOR_OLD\n' > "$1/.cleat.env"
+  approve_cleat "$1"
+}
+
+# Shape long: a .cleat of exactly 65536 bytes, 32 box sections and lines of
+# 2048 bytes in every kind of section, an env file of exactly 65536 bytes in
+# lines of 2048 and a script of exactly 65536 bytes in lines of 4096.
+# Shape many: 1000 lines and 65536 bytes in each config file, 2000 lines
+# and 65536 bytes in the script.
+_door_files() {                          # <project> <kind> <long|many>
+  local p="$1" u fixed i n left each extra len
+  u="$(_door_unit "$2")"
+  {
+    printf '[caps]\ngit\n'
+    if [[ "$3" == long ]]; then
+      _door_line "" "$u" 2049
+      printf '[resources]\n'
+      _door_line "memory = " "$u" 2049
+      printf '[fork]\n'
+      _door_line "exclude = " "$u" 2049
+    else
+      for i in $(seq 1 100); do _door_line "" "$u" 20; done
+      printf '[resources]\nmemory = 8g\n'
+      printf '[fork]\n'
+      for i in $(seq 1 200); do _door_line "exclude = x$i" "$u" 40; done
+    fi
+    # Box sections: k1 to k16 kept from the copy (k1 with a line of the
+    # kind), n1 to n16 new, d1 to d16 of the copy dropped.
+    printf '[box.k1.caps]\ngit\n'
+    if [[ "$3" == long ]]; then _door_line "" "$u" 2049; else _door_line "" "$u" 20; fi
+    for i in $(seq 2 16); do printf '[box.k%s.caps]\ngit\n' "$i"; done
+    for i in $(seq 1 16); do printf '[box.n%s.fork]\n' "$i"; _door_line "exclude = n$i" "$u" 24; done
+    printf '[setup]\nscript ./s.sh\n'
+  } > "$p/.cleat.head"
+  # The setup lines fill the file to its limits exactly.
+  fixed="$(wc -c < "$p/.cleat.head" | tr -d ' ')"
+  left=$(( 65536 - fixed ))
+  if [[ "$3" == long ]]; then
+    {
+      cat "$p/.cleat.head"
+      while [[ $left -gt 2049 ]]; do _door_line "echo " "$u" 2049; left=$(( left - 2049 )); done
+      [[ $left -lt 8 ]] || _door_line "echo " "$u" "$left"
+    } > "$p/.cleat"
+  else
+    n=$(( 1000 - $(wc -l < "$p/.cleat.head" | tr -d ' ') ))
+    each=$(( left / n ))
+    extra=$(( left % n ))
+    {
+      cat "$p/.cleat.head"
+      for i in $(seq 1 "$n"); do
+        len=$each
+        [[ $i -gt $extra ]] || len=$(( each + 1 ))
+        _door_line "echo " "$u" "$len"
+      done
+    } > "$p/.cleat"
+  fi
+  rm -f "$p/.cleat.head"
+  # The env file: bare names and values of the kind.
+  {
+    if [[ "$3" == long ]]; then
+      for i in $(seq 1 31); do printf 'DOOR_N%s\n' "$i"; _door_line "DOOR_V$i=" "$u" 2049; done
+    else
+      for i in $(seq 1 500); do printf 'DOOR_N%s\n' "$i"; done
+    fi
+  } > "$p/.cleat.env"
+  fixed="$(wc -c < "$p/.cleat.env" | tr -d ' ')"
+  left=$(( 65536 - fixed ))
+  if [[ "$3" == long ]]; then
+    [[ $left -lt 12 ]] || _door_line "DOOR_W=" "$u" "$left" >> "$p/.cleat.env"
+  else
+    n=$(( 1000 - $(wc -l < "$p/.cleat.env" | tr -d ' ') ))
+    each=$(( left / n ))
+    extra=$(( left % n ))
+    for i in $(seq 1 "$n"); do
+      len=$each
+      [[ $i -gt $extra ]] || len=$(( each + 1 ))
+      _door_line "DOOR_V$i=" "$u" "$len"
+    done >> "$p/.cleat.env"
+  fi
+  # The script.
+  if [[ "$3" == long ]]; then
+    for i in $(seq 1 16); do _door_line "echo " "$u" 4096; done > "$p/s.sh"
+  else
+    each=$(( 65536 / 2000 ))
+    extra=$(( 65536 % 2000 ))
+    for i in $(seq 1 2000); do
+      len=$each
+      [[ $i -gt $extra ]] || len=$(( each + 1 ))
+      _door_line "echo " "$u" "$len"
+    done > "$p/s.sh"
+  fi
+}
+
+# One command of <project> in a child with the debug trap of bats off,
+# bounded by the test's own poll, killed by process id past <tenths> of a
+# second.
+# <how> is launch (a person at 30x80), offterm, readonly, trust (a person
+# who answers no) or show.
+_door_run() {                            # <project> <tenths> <how>
+  local out="$1.$3.out" pid n=0 kids k
+  rm -f "$out"
+  (
+    trap - DEBUG
+    set +T
+    _term_size() { printf '30 80'; }
+    case "$3" in
+      launch) _is_interactive() { return 0; }; _is_tty() { return 0; }
+        resolve_caps "$1" <<< "n" > "$out.tmp" 2>&1 || true ;;
+      offterm) _is_interactive() { return 1; }; _is_tty() { return 1; }
+        resolve_caps "$1" < /dev/null > "$out.tmp" 2>&1 || true ;;
+      readonly) resolve_caps "$1" readonly < /dev/null > "$out.tmp" 2>&1 || true ;;
+      trust) _is_interactive() { return 0; }; _is_tty() { return 0; }
+        ( cmd_trust "$1" ) <<< "n" > "$out.tmp" 2>&1 || true ;;
+      show) ( cmd_trust --show "$1" ) < /dev/null > "$out.tmp" 2>&1 || true ;;
+    esac
+    mv "$out.tmp" "$out"
+  ) &
+  pid=$!
+  while [[ ! -f "$out" && $n -lt $2 ]]; do
+    sleep 0.1
+    n=$(( n + 1 ))
+  done
+  if [[ ! -f "$out" ]]; then
+    kids="$(ps -A -o pid=,ppid= | awk -v root="$pid" '
+      { pp[$1] = $2 }
+      END { for (p in pp) { q = p; n = 0
+              while (q != root && q != "" && q > 1 && n < 50) { q = pp[q]; n++ }
+              if (q == root && p != root) print p } }')"
+    kill -KILL "$pid" 2>/dev/null || true
+    for k in $kids; do kill -KILL "$k" 2>/dev/null || true; done
+    wait "$pid" 2>/dev/null || true
+    printf 'not ended within %s tenths of a second\n' "$2"
+    return 1
+  fi
+  wait "$pid" 2>/dev/null || true
+  if [[ -n "${DOOR_TIMES:-}" ]]; then
+    printf '%s %s %s.%s\n' "${1##*/}" "$3" $(( n / 10 )) $(( n % 10 )) >> "$DOOR_TIMES"
+  fi
+  printf 'ended\n'
+}
+
+# The five commands of one worst file, each inside the ceiling.
+_door_worst() {                          # <kind>
+  local shape p how
+  ui_utf8
+  for shape in long many; do
+    p="$TEST_TEMP/$1-$shape"
+    mkdir -p "$p"
+    _door_copy "$p"
+    _door_files "$p" "$1" "$shape"
+    # The files meet the limits exactly and pass the door.
+    run wc -c < "$p/.cleat"
+    assert_output --regexp '^ *65536$'
+    run _door_within "$p/.cleat" 65536 cfg
+    assert_success
+    run _door_within "$p/.cleat.env" 65536 cfg
+    assert_success
+    run _door_within "$p/s.sh" 65536 script
+    assert_success
+    for how in launch offterm readonly trust show; do
+      run _door_run "$p" "$_DOOR_CEILING" "$how"
+      assert_output "ended"
+    done
+    # The launch read the file: it asked or named cleat trust, it did not
+    # refuse it.
+    run cat "$p.launch.out"
+    refute_output --partial "is larger than"
+    assert_output --regexp "Apply the changes|Review it: cleat trust"
+  done
+}
+
+@test "door: the worst files of spaces pass and end inside the ceiling" { _door_worst spaces; }
+@test "door: the worst files of tabs pass and end inside the ceiling" { _door_worst tabs; }
+@test "door: the worst files of carriage returns pass and end inside the ceiling" { _door_worst cr; }
+@test "door: the worst files of backslashes pass and end inside the ceiling" { _door_worst backslash; }
+@test "door: the worst files of C1 pairs pass and end inside the ceiling" { _door_worst c1; }
+@test "door: the worst files of direction marks pass and end inside the ceiling" { _door_worst marks; }
+@test "door: the worst files of nested direction marks pass and end inside the ceiling" { _door_worst nested; }
+@test "door: the worst files of wide characters pass and end inside the ceiling" { _door_worst wide; }
+@test "door: the worst files of combining marks pass and end inside the ceiling" { _door_worst combining; }
+@test "door: the worst files of one long word pass and end inside the ceiling" { _door_worst word; }
+@test "door: the worst files of BOMs pass and end inside the ceiling" { _door_worst bom; }
+
+# Whether _cfg_snapshot of <project> ends within a second with the state
+# over.
+_door_refused_within_a_second() {        # <project>
+  local out="$1.snap" pid n=0
+  rm -f "$out"
+  (
+    trap - DEBUG
+    set +T
+    _cfg_snapshot "$1" || true
+    printf '%s\n' "$_CFG_SNAP_STATE" > "$out.tmp"
+    _cfg_snap_drop
+    mv "$out.tmp" "$out"
+  ) &
+  pid=$!
+  while [[ ! -f "$out" && $n -lt 10 ]]; do
+    sleep 0.1
+    n=$(( n + 1 ))
+  done
+  if [[ ! -f "$out" ]]; then
+    kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    printf 'not refused within a second\n'
+    return 1
+  fi
+  wait "$pid" 2>/dev/null || true
+  cat "$out"
+}
+
+@test "door: a file a bound over each limit is refused in under a second" {
+  local p="$TEST_TEMP/over" i
+  mkdir -p "$p"
+  # 65537 bytes in short lines.
+  { printf '[setup]\n'; for i in $(seq 1 999); do printf 'echo %059d\n' "$i"; done; } > "$p/.cleat"
+  printf 'echo %0*d\n' $(( 65537 - $(wc -c < "$p/.cleat" | tr -d ' ') - 6 )) 0 >> "$p/.cleat"
+  run wc -c < "$p/.cleat"
+  assert_output --regexp '^ *65537$'
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  # 1001 lines.
+  { printf '[setup]\n'; for i in $(seq 1 1000); do printf 'echo %s\n' "$i"; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  # A line of 2049 bytes.
+  { printf '[setup]\n'; _door_line "echo " a 2050; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  # 33 box sections.
+  { for i in $(seq 1 33); do printf '[box.b%s.caps]\ngit\n' "$i"; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  # Each at its limit passes.
+  { printf '[setup]\n'; for i in $(seq 1 999); do printf 'echo %s\n' "$i"; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "ok"
+  { printf '[setup]\n'; _door_line "echo " a 2049; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "ok"
+  { for i in $(seq 1 32); do printf '[box.b%s.caps]\ngit\n' "$i"; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "ok"
+  # The largest file the read takes, of many short lines: the shell would
+  # take seconds to read it, the door refuses it first.
+  { printf '[setup]\n'; head -c 262000 /dev/zero | tr '\0' '\n' | sed 's/^/e/'; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+}
+
+@test "door: a setup script a bound over each limit is refused" {
+  local p="$TEST_TEMP/sover" i
+  mkdir -p "$p"
+  printf '[setup]\nscript ./s.sh\n' > "$p/.cleat"
+  # 65537 bytes.
+  { for i in $(seq 1 1999); do printf 'echo %026d\n' "$i"; done; } > "$p/s.sh"
+  printf 'echo %0*d\n' $(( 65537 - $(wc -c < "$p/s.sh" | tr -d ' ') - 6 )) 0 >> "$p/s.sh"
+  run wc -c < "$p/s.sh"
+  assert_output --regexp '^ *65537$'
+  run _build_setup_payload "$p" main "$p/.cleat"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "  ! Setup script s.sh is larger than a setup script may be. It is not read."
+  assert_output --partial "    The limits: 64 KB, 2000 lines, 4096 bytes a line."
+  # 2001 lines.
+  { for i in $(seq 1 2001); do printf 'echo %s\n' "$i"; done; } > "$p/s.sh"
+  run _build_setup_payload "$p" main "$p/.cleat"
+  assert_failure
+  # A line of 4097 bytes.
+  _door_line "echo " a 4098 > "$p/s.sh"
+  run _build_setup_payload "$p" main "$p/.cleat"
+  assert_failure
+  # At each limit it is read.
+  { for i in $(seq 1 2000); do printf 'echo %s\n' "$i"; done; } > "$p/s.sh"
+  run _build_setup_payload "$p" main "$p/.cleat"
+  assert_success
+  _door_line "echo " a 4097 > "$p/s.sh"
+  run _build_setup_payload "$p" main "$p/.cleat"
+  assert_success
+}
+
+@test "door: the measure is safe on a NUL, a long line, no final newline, CRLF, a link and a FIFO" {
+  local p="$TEST_TEMP/hostile" i
+  mkdir -p "$p"
+  # A NUL with a long line after it is over on every awk: one counts the
+  # bytes after it, another stops at it and counts fewer than the size.
+  { printf '[setup]\necho a'; printf '\000'; head -c 3000 /dev/zero | tr '\0' b; printf '\n'; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  # A line of 1 MiB: the read takes at most the bound, the door refuses.
+  { printf '[setup]\necho '; head -c 1048576 /dev/zero | tr '\0' a; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  # No final newline: 1000 lines, the last without one, pass.
+  { printf '[setup]\n'; for i in $(seq 1 998); do printf 'echo %s\n' "$i"; done; printf 'echo end'; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "ok"
+  # CRLF: the CR is a byte of the line.
+  { printf '[setup]\r\n'; _door_line "echo " a 2049 | tr '\n' '\r'; printf '\n'; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  { printf '[setup]\r\n'; _door_line "echo " a 2048 | tr '\n' '\r'; printf '\n'; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "ok"
+  # A link and a FIFO: the reader that refuses them decides first.
+  rm -f "$p/.cleat"
+  ln -s /dev/zero "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "refused"
+  rm -f "$p/.cleat"
+  mkfifo "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "refused"
+}

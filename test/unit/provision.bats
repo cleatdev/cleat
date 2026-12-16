@@ -275,10 +275,10 @@ _person() {
 }
 
 @test "build_setup_payload: a script at the limits of the door is inlined whole" {
-  # The boundary of the refusal of the door (round T2): 262144 bytes in
+  # The boundary of the refusal of the door (round T2): 65536 bytes in
   # lines of 4096 are allowed and every byte of them reaches the payload.
   local i
-  for i in $(seq 1 64); do head -c 4095 /dev/zero | tr '\0' '#'; printf '\n'; done > "$PROJECT/exact.sh"
+  for i in $(seq 1 16); do head -c 4095 /dev/zero | tr '\0' '#'; printf '\n'; done > "$PROJECT/exact.sh"
   printf '[setup]\nscript exact.sh\n' > "$PROJECT/.cleat"
   local rc=0
   _build_setup_payload "$PROJECT" main "$PROJECT/.cleat" > "$TEST_TEMP/payload" 2>&1 || rc=$?
@@ -286,7 +286,7 @@ _person() {
   assert_output "0"
   local begin="# cleat setup: begin script exact.sh" end="# cleat setup: end script exact.sh"
   run _path_size "$TEST_TEMP/payload"
-  assert_output "$(( ${#begin} + 1 + 262144 + 1 + ${#end} + 1 ))"
+  assert_output "$(( ${#begin} + 1 + 65536 + 1 + ${#end} + 1 ))"
 }
 
 @test "setup_payload_hash: stable for an identical payload, changes on any inline edit" {

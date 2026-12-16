@@ -1184,14 +1184,66 @@ error()   { echo -e "  ${RED}✖${RESET} $1"; }
 #
 # With <tabs> a tab becomes a space. With <single> the backslashes are not
 # doubled, for a caller that prints with printf.
+#
+# In a UTF-8 locale a byte that is no part of a whole character becomes '?'
+# too, by one awk after the sed (round T2): never deleted, so no two bytes
+# around it join. A terminal draws such a byte as a glyph of its own anyway,
+# and bash 3.2 measured a line of them a hundred times slower than a line of
+# letters, which let a nested direction mark hold cleat trust for twenty
+# seconds.
 _sanitize_repo_str() {                   # <text> [tabs] [single]
   local s="$_SAN_SED_BIDI"
   [[ "${2:-}" != tabs ]] || s+=$'\ns/\t/ /g'
   if _has_unicode; then s+=$'\n'"$_SAN_SED_C1"; else s+=$'\n'"$_SAN_SED_RAW"; fi
   [[ "${3:-}" == single ]] || s+=$'\ns/\\\\/\\\\\\\\/g'
-  s="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C sed "$s")"
+  if _has_unicode; then
+    s="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C sed "$s" | LC_ALL=C awk "$_SAN_AWK_UTF8")"
+  else
+    s="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C sed "$s")"
+  fi
   printf '%s' "$s"
 }
+
+# Every byte of a line that is no part of a whole UTF-8 character as '?'.
+# A run of ASCII is copied whole, so the work is the length of the line.
+_SAN_AWK_UTF8='
+BEGIN { for (i = 128; i < 256; i++) o[sprintf("%c", i)] = i }
+{
+  s = $0
+  n = length(s)
+  out = ""
+  st = 1
+  i = 1
+  while (i <= n) {
+    c = substr(s, i, 1)
+    if (!(c in o)) { i++; continue }
+    if (i > st) out = out substr(s, st, i - st)
+    b = o[c]
+    k = 0
+    lo = 128
+    hi = 191
+    if (b >= 194 && b <= 223) k = 1
+    else if (b == 224) { k = 2; lo = 160 }
+    else if ((b >= 225 && b <= 236) || b == 238 || b == 239) k = 2
+    else if (b == 237) { k = 2; hi = 159 }
+    else if (b == 240) { k = 3; lo = 144 }
+    else if (b >= 241 && b <= 243) k = 3
+    else if (b == 244) { k = 3; hi = 143 }
+    ok = (k > 0 && i + k <= n)
+    for (j = 1; ok && j <= k; j++) {
+      d = substr(s, i + j, 1)
+      v = (d in o) ? o[d] : 0
+      if (j == 1) { if (v < lo || v > hi) ok = 0 }
+      else if (v < 128 || v > 191) ok = 0
+    }
+    if (ok) { out = out substr(s, i, k + 1); i += k + 1 }
+    else { out = out "?"; i++ }
+    st = i
+  }
+  if (n >= st) out = out substr(s, st)
+  print out
+}'
+
 
 # The 32 C1 controls U+0080..U+009F in their UTF-8 spelling, C2 80..C2 9F.
 # Matched as whole pairs, never as a bracket range: a range of high bytes means
@@ -5353,12 +5405,15 @@ _CONFIG_FILE_MAX_BYTES=262144
 # reader cheap, so no place has to be hunted. The global config is the user's
 # own and keeps its bound alone. The approved copy is measured the same way
 # (_cfg_has_copy): one an earlier build made over a limit is no approval.
+# A script is bounded at 64 KB and 2000 lines, not the 256 KB and 5000 lines
+# first ruled: cleat trust shows every line of it folded. A script of
+# combining marks that large held it past seven seconds on bash 3.2.
 _DOOR_CFG_BYTES=65536
 _DOOR_CFG_LINES=1000
 _DOOR_CFG_LINE=2048
 _DOOR_CFG_BOXES=32
-_DOOR_SCRIPT_BYTES=262144
-_DOOR_SCRIPT_LINES=5000
+_DOOR_SCRIPT_BYTES=65536
+_DOOR_SCRIPT_LINES=2000
 _DOOR_SCRIPT_LINE=4096
 
 # Whether <file> is within the limits of <cfg|script>. <size> is its size by
@@ -5394,7 +5449,7 @@ _door_within() {                         # <file> <size or empty> <cfg|script>
 # The dim row of the limits under a refusal of the door.
 _door_limits_row() {                     # <cfg|script>
   if [[ "$1" == script ]]; then
-    echo -e "    ${DIM}The limits: 256 KB, 5000 lines, 4096 bytes a line.${RESET}"
+    echo -e "    ${DIM}The limits: 64 KB, 2000 lines, 4096 bytes a line.${RESET}"
   else
     echo -e "    ${DIM}The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections.${RESET}"
   fi
@@ -8786,21 +8841,98 @@ _cfg_body() {                            # <file> <box or empty> <kind>
 # upgrade). The kinds of later rounds (the rm capability, [ports],
 # [browser]) are never written: no copy can carry what nobody was asked about.
 _cfg_canon() {                           # <p file> <s file> [<only>]
-  local p="$1" s="$2" only="${3-__all__}" b k f sec boxes
-  boxes="$( { _cfg_boxes_of "$p"; printf '\n'; _cfg_boxes_of "$s"; } | awk 'NF' | LC_ALL=C sort -u)"
+  local p="$1" s="$2" only="${3-__all__}" b k f sec boxes dp ds ip is n
+  if [[ "$s" == "$p" ]]; then
+    boxes="$(_cfg_boxes_of "$p")"
+  else
+    boxes="$( { _cfg_boxes_of "$p"; printf '\n'; _cfg_boxes_of "$s"; } | awk 'NF' | LC_ALL=C sort -u)"
+  fi
+  # Each file is cut into its sections once. A body is read from its
+  # section alone: a read of the whole file for every box and kind cost a
+  # file of 32 box sections and 1000 lines seconds a call (F4 of round T).
+  dp="$(_cfg_split "$p")" || dp=""
+  ds="$dp"
+  if [[ "$s" != "$p" ]]; then ds="$(_cfg_split "$s")" || ds=""; fi
+  ip=""
+  is=""
+  if [[ -n "$dp" ]]; then ip="$(cat "$dp/index" 2>/dev/null)"; fi
+  if [[ -n "$ds" ]]; then is="$(cat "$ds/index" 2>/dev/null)"; fi
   for b in "" $boxes; do
     for k in caps resources setup fork; do
-      f="$p"
-      [[ "$k" != setup ]] || f="$s"
       if [[ -n "$b" ]]; then sec="box.$b.$k"; else sec="$k"; fi
       if [[ "$only" != __all__ ]]; then
         case $'\n'"$only"$'\n' in *$'\n'"$sec"$'\n'*) ;; *) continue ;; esac
+      fi
+      if [[ "$k" == setup ]]; then f="$ds" n=$'\n'"$is"; else f="$dp" n=$'\n'"$ip"; fi
+      if [[ -n "$f" ]]; then
+        # The section's own file, or none: a section the file does not hold.
+        case "$n" in *$'\n'"[$sec]"$'\t'*) ;; *) continue ;; esac
+        n="${n#*$'\n'"[$sec]"$'\t'}"
+        f="$f/s.${n%%$'\n'*}"
+      else
+        f="$p"
+        [[ "$k" != setup ]] || f="$s"
       fi
       _cfg_body "$f" "$b" "$k" || continue
       printf '[%s]\n' "$sec"
       if [[ -n "$_CFG_BODY" ]]; then printf '%s\n' "$_CFG_BODY"; fi
     done
   done
+  if [[ -n "$dp" ]]; then rm -rf "$dp" 2>/dev/null || true; fi
+  if [[ -n "$ds" && "$ds" != "$dp" ]]; then rm -rf "$ds" 2>/dev/null || true; fi
+}
+
+# The classes of a canonical text <canon>: p its capabilities, resources and
+# fork excludes, s its setup sections. The canonical form of one file read
+# for both classes holds each section once, so the canonical form of <p> for
+# class P against nothing for class S is this text without the setup
+# sections (and the other way round): one canonical read serves the three.
+_cfg_canon_part() {                      # <canon> <p|s>
+  [[ -n "$1" ]] || return 0
+  printf '%s\n' "$1" | CLEAT_AWK_V="$2" awk '
+    BEGIN { v = ENVIRON["CLEAT_AWK_V"] }
+    /^\[.*\]$/ { keep = ((v == "s") == ($0 ~ /setup\]$/)) }
+    keep { print }'
+}
+
+# A canonical text into a file as _cfg_canon writes it: nothing for none.
+_cfg_canon_put() {                       # <canon>
+  if [[ -n "$1" ]]; then printf '%s\n' "$1"; fi
+}
+
+# <file> cut into its sections in a fresh folder, printed: <folder>/index
+# holds one line a section (its header and a number). <folder>/s.<number>
+# holds the header and every line of that section, in order, from every place
+# the header stands. A line is told as the readers tell it (one CR at the end
+# and a BOM at the start stripped, the blanks of the C locale trimmed, a
+# blank line and a comment skipped, a header any line in brackets) and
+# written as the file holds it, so a reader of the section's file reads it
+# once, as it reads the whole file. A NUL is dropped as the shell drops it.
+# rc 1 when the folder cannot be made.
+_cfg_split() {                           # <file>
+  local d
+  d="$(mktemp -d "${TMPDIR:-/tmp}/cleat-sec.XXXXXX" 2>/dev/null)" || return 1
+  : > "$d/index"
+  if [[ -f "$1" ]]; then
+    { _read_bounded "$1" "$_BOX_FILE_READ_MAX"; } 2>/dev/null | LC_ALL=C tr -d '\000' | LC_ALL=C awk -v D="$d" '
+      {
+        raw = $0
+        sub(/\r$/, "")
+        sub(/^\357\273\277/, "")
+        sub(/^[ \t\r\013\014]+/, "")
+        sub(/[ \t\r\013\014]+$/, "")
+        if ($0 == "" || substr($0, 1, 1) == "#") next
+        if ($0 ~ /^\[.*\]$/) {
+          if (!($0 in id)) { id[$0] = ++n; print $0 "\t" n >> (D "/index"); close(D "/index"); first = 1 } else first = 0
+          if (f != "") close(f)
+          f = D "/s." id[$0]
+          if (first) print raw >> f
+          next
+        }
+        if (f != "") print raw >> f
+      }' 2>/dev/null || { rm -rf "$d" 2>/dev/null; return 1; }
+  fi
+  printf '%s' "$d"
 }
 
 # The lines of section <sec> of a canonical copy <file>. rc 1 when the copy
@@ -8812,6 +8944,54 @@ _cfg_sec() {                             # <file> <sec>
     /^\[.*\]$/ { inside = ($0 == s); if (inside) found = 1; next }
     inside { print }
     END { exit (found ? 0 : 1) }' "$1" 2>/dev/null
+}
+
+# The sections of the canonical file <file> into memory for _cfg_sec_of,
+# under the side <p|c>: its headers and their bodies, each read once.
+_CFG_SECP_H=()
+_CFG_SECP_B=()
+_CFG_SECC_H=()
+_CFG_SECC_B=()
+_cfg_secs_load() {                       # <file> <p|c>
+  local l n=-1 h=() b=()
+  if [[ -f "$1" ]]; then
+    while IFS= read -r l || [[ -n "$l" ]]; do
+      if [[ "$l" == "["*"]" ]]; then
+        n=$(( n + 1 ))
+        h[$n]="$l"
+        b[$n]=""
+        continue
+      fi
+      [[ $n -ge 0 ]] || continue
+      b[$n]="${b[$n]}$l"$'\n'
+    done < "$1"
+  fi
+  if [[ "$2" == p ]]; then
+    _CFG_SECP_H=("${h[@]+"${h[@]}"}")
+    _CFG_SECP_B=("${b[@]+"${b[@]}"}")
+  else
+    _CFG_SECC_H=("${h[@]+"${h[@]}"}")
+    _CFG_SECC_B=("${b[@]+"${b[@]}"}")
+  fi
+}
+
+# _cfg_sec of the side <p|c> loaded by _cfg_secs_load, into _CFG_SEC_T.
+# rc 1 when that file does not hold the section.
+_CFG_SEC_T=""
+_cfg_sec_of() {                          # <p|c> <sec>
+  local i=0 n
+  _CFG_SEC_T=""
+  if [[ "$1" == p ]]; then n=${#_CFG_SECP_H[@]}; else n=${#_CFG_SECC_H[@]}; fi
+  while [[ $i -lt $n ]]; do
+    if [[ "$1" == p ]]; then
+      if [[ "${_CFG_SECP_H[$i]}" == "[$2]" ]]; then _CFG_SEC_T="${_CFG_SECP_B[$i]%$'\n'}"; return 0; fi
+    elif [[ "${_CFG_SECC_H[$i]}" == "[$2]" ]]; then
+      _CFG_SEC_T="${_CFG_SECC_B[$i]%$'\n'}"
+      return 0
+    fi
+    i=$(( i + 1 ))
+  done
+  return 1
 }
 
 # The section names of a canonical copy <file>, one per line.
@@ -8857,28 +9037,37 @@ _CFG_PL_SEC=()
 _CFG_PL=()
 _CFG_PL_H=""
 _cfg_payloads() {                        # <file> <project> [loud]
-  local f="$1" b pl rc h=""
+  local f="$1" b pl rc h="" d="" idx="" sec sf
   _CFG_PL_SEC=()
   _CFG_PL=()
   _CFG_PL_H=""
   [[ -f "$f" ]] || return 0
+  # The file cut into its sections once: a box's setup is built from its
+  # section's own file, never by a read of the whole file a box (round T2).
+  d="$(_cfg_split "$f")" || d=""
+  if [[ -n "$d" ]]; then idx=$'\n'"$(cat "$d/index" 2>/dev/null)"; fi
   for b in "" $(_cfg_boxes_of "$f"); do
-    if [[ -n "$b" ]]; then
-      _cleat_section_present "$f" "box.$b.setup" || continue
+    if [[ -n "$b" ]]; then sec="box.$b.setup"; else sec=setup; fi
+    sf="$f"
+    if [[ -n "$d" ]]; then
+      case "$idx" in *$'\n'"[$sec]"$'\t'*) ;; *) continue ;; esac
+      sf="${idx#*$'\n'"[$sec]"$'\t'}"
+      sf="$d/s.${sf%%$'\n'*}"
     else
-      _cleat_section_present "$f" setup || continue
+      _cleat_section_present "$f" "$sec" || continue
     fi
     rc=0
     if [[ "${3:-}" == loud ]]; then
-      pl="$(_build_setup_payload "$2" "$b" "$f")" || rc=$?
+      pl="$(_build_setup_payload "$2" "$b" "$sf")" || rc=$?
     else
-      pl="$(_build_setup_payload "$2" "$b" "$f" 2>/dev/null)" || rc=$?
+      pl="$(_build_setup_payload "$2" "$b" "$sf" 2>/dev/null)" || rc=$?
     fi
     [[ $rc -eq 0 && -n "$pl" ]] || continue
     if [[ -n "$b" ]]; then _CFG_PL_SEC+=("box.$b.setup"); else _CFG_PL_SEC+=(setup); fi
     _CFG_PL+=("$pl")
     h+="$(_setup_payload_hash "$pl")"$'\n'
   done
+  if [[ -n "$d" ]]; then rm -rf "$d" 2>/dev/null || true; fi
   _CFG_PL_H="$(printf '%s' "$h" | awk 'NF' | LC_ALL=C sort -u)"
 }
 
@@ -9328,6 +9517,13 @@ _cfg_row_over() {                        # <text>
 # taller than the window.
 # One read a row: a substitution by a bracket pattern costs bash 3.2 the
 # cube of the text.
+# One row more, counted without a here-string (a file a row on bash 3.2).
+_cfg_row_one() {
+  _CFG_FRAME_N=$(( _CFG_FRAME_N + 1 ))
+  if [[ $_CFG_FRAME_MAXROWS -gt 0 && $_CFG_FRAME_N -gt $_CFG_FRAME_MAXROWS ]]; then _CFG_FRAME_OVER=1; fi
+  return 0
+}
+
 _cfg_rows_count() {                      # <text>
   local l n=0
   while IFS= read -r l; do n=$(( n + 1 )); done <<< "$1"
@@ -9444,7 +9640,10 @@ _cfg_frame_row() {                       # <label> <value>
 # under their first character, never cut. A launch shows at most
 # _CFG_FRAME_LIMIT of them in all and counts the rest (<limit> 0: no bound).
 _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
-  local i=0 pl="" line found=0 _UI_SAY_HANG=20
+  local i=0 pl="" line found=0 _UI_SAY_HANG=20 room on off
+  # The kit's one counting locale once for every line, as _cfg_cmd_rows sets
+  # it: each line then sets no locale of its own (round T2).
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   while [[ $i -lt ${#_CFG_PL_SEC[@]} ]]; do
     if [[ "${_CFG_PL_SEC[$i]}" == "$1" ]]; then pl="${_CFG_PL[$i]}"; found=1; break; fi
     i=$((i + 1))
@@ -9452,6 +9651,16 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
   # A payload that cannot be built (a bad script line) approves nothing: its
   # lines are shown as the file writes them.
   [[ $found -eq 1 ]] || pl="$2"
+  # Made safe once, whole, rather than one sanitizer a line: a script of
+  # 5000 lines cost cleat trust half a minute that way (round T2).
+  pl="$(_sanitize_repo_str "$pl" tabs single)"
+  # A line of ASCII that fits the room is one row, as _cfg_cmd_rows would
+  # make it, without a call a line.
+  case "${_CFG_FRAME_COLS:-}" in ""|*[!0123456789]*) room=0 ;; *) room=$(( _CFG_FRAME_COLS - 21 )) ;; esac
+  on=""
+  off=""
+  printf -v on '%b' "                    ${BOLD}"
+  [[ -z "$RESET" ]] || printf -v off '%b' "$RESET"
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     [[ $_CFG_FRAME_OVER != 1 ]] || break
@@ -9460,7 +9669,12 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
       continue
     fi
     _CFG_FRAME_PL=$((_CFG_FRAME_PL + 1))
-    _cfg_cmd_rows "$line"
+    if [[ $room -ge 1 && ${#line} -le $room && "$line" != *[![:ascii:]]* ]]; then
+      _CFG_ROWS+="$on$line$off"$'\n'
+      _cfg_row_one
+      continue
+    fi
+    _cfg_cmd_rows "$line" safe
   done <<< "$pl"
 }
 
@@ -9480,20 +9694,33 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
 # once the frame is taller than the window (_CFG_FRAME_MAXROWS): such a
 # frame is not asked anyway.
 _CFG_BLK=()
-_cfg_cmd_rows() {                        # <command>
-  local t cols="${_CFG_FRAME_COLS:-0}" room rest row look i=0 n p on off
+_cfg_cmd_rows() {                        # <command> [safe]
+  local t cols="${_CFG_FRAME_COLS:-0}" room rest row look i=0 n p on off=""
   local rows=() IFS
   if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
-  t="$(_sanitize_repo_str "$1" tabs single)"
+  # <safe>: the caller made the command safe already, with the whole of its
+  # payload in one call.
+  if [[ "${2:-}" == safe ]]; then t="$1"; else t="$(_sanitize_repo_str "$1" tabs single)"; fi
   case "$cols" in ""|*[!0123456789]*) cols=0 ;; esac
   room=$(( cols - 21 ))
   if [[ $cols -gt 0 && $room -lt 1 ]]; then room=1; fi
-  on="$(echo -e "                    ${BOLD}")"
-  off="$(echo -e "${RESET}")"
+  # The bold of a row by builtins: two subshells a command cost a payload of
+  # thousands of lines seconds. An empty result leaves no older bytes.
+  printf -v on '%b' "                    ${BOLD}"
+  [[ -z "$RESET" ]] || printf -v off '%b' "$RESET"
   if [[ $cols -eq 0 ]]; then
     _CFG_ROWS+="$on$t$off"$'\n'
-    _cfg_rows_count ""
+    _cfg_row_one
     return 0
+  fi
+  # A command that fits the room is one row, as most are: no blocks.
+  if [[ ${#t} -le $room ]]; then
+    _ui_width "$t"
+    if [[ $_UI_T -le $room ]]; then
+      _CFG_ROWS+="$on$t$off"$'\n'
+      _cfg_row_one
+      return 0
+    fi
   fi
   # Room for a row and the character after it, twice over.
   look=$(( 2 * room + 4 ))
@@ -9528,9 +9755,14 @@ _cfg_cmd_rows() {                        # <command>
       _ui_width "$row"
       if [[ $_UI_T -gt $room && $_UI_T -eq ${#row} ]]; then
         row="${row:0:$room}"
-      elif [[ $_UI_T -gt $room ]]; then
-        _ui_fit_walk "$row" $(( room + 1 ))
-        row="${_UI_T%…}"
+      else
+        # At most one column too wide, so the last character or two go:
+        # a character is one column or two (round T2, a second walk a row
+        # cost a line of wide characters twice the time).
+        while [[ $_UI_T -gt $room && ${#row} -gt 1 ]]; do
+          row="${row:0:$(( ${#row} - 1 ))}"
+          _ui_width "$row"
+        done
       fi
       [[ -n "$row" ]] || row="${rest:0:1}"
       rest="${rest:${#row}}"
@@ -9552,7 +9784,7 @@ _cfg_cmd_rows() {                        # <command>
   done
   if [[ -n "$rest" ]]; then
     rows[${#rows[@]}]="$on$rest$off"
-    _cfg_rows_count ""
+    _cfg_row_one
   fi
   _CFG_BLK=()
   # One join: a string that grows a row at a time is copied whole each time.
@@ -9616,6 +9848,10 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
     esac
   fi
   net="$(_cfg_setup_net "$project")"
+  # The sections of both canonical files read once into memory: one awk a
+  # section and a box cost a file of 32 box sections seconds (round T2).
+  _cfg_secs_load "$prop" p
+  _cfg_secs_load "$copy" c
   boxes="$( { _cfg_boxes_of "$prop"; printf '\n'; if [[ "$how" == changed ]]; then _cfg_boxes_of "$copy"; fi; } | awk 'NF' | LC_ALL=C sort -u)"
   case $'\n'"$boxes"$'\n' in
     *$'\n'main$'\n'*) boxes="main"$'\n'"$(printf '%s\n' "$boxes" | awk '$0 != "main"')" ;;
@@ -9623,8 +9859,8 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
   # The copy's bare resources: what a box inherits per key where its own
   # section, now dropped, did not name the key.
   if [[ "$how" == changed ]]; then
-    cbare="$(_cfg_sec "$copy" resources)" || cbare=""
-    pbare="$(_cfg_sec "$prop" resources)" || pbare=""
+    if _cfg_sec_of c resources; then cbare="$_CFG_SEC_T"; else cbare=""; fi
+    if _cfg_sec_of p resources; then pbare="$_CFG_SEC_T"; else pbare=""; fi
   fi
   for b in "" $boxes; do
     [[ $_CFG_FRAME_OVER != 1 ]] || break
@@ -9649,16 +9885,16 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
         continue
       fi
       if [[ -n "$b" ]]; then sec="box.$b.$k"; else sec="$k"; fi
-      v="$(_cfg_sec "$prop" "$sec")" || v="__none__"
+      if _cfg_sec_of p "$sec"; then v="$_CFG_SEC_T"; else v="__none__"; fi
       w="__none__"
-      if [[ "$how" == changed ]]; then w="$(_cfg_sec "$copy" "$sec")" || w="__none__"; fi
+      if [[ "$how" == changed ]] && _cfg_sec_of c "$sec"; then w="$_CFG_SEC_T"; fi
       psec="$sec"
       inh=0
       if [[ "$how" == changed && -n "$b" && "$v" == __none__ && "$w" != __none__ ]]; then
         # The file dropped this box's own section: the box gets the bare one
         # of the proposal. Its rows show what it would get by that, compared
         # with the box's old section, so a yes approves nothing unseen.
-        v="$(_cfg_sec "$prop" "$k")" || v=""
+        if _cfg_sec_of p "$k"; then v="$_CFG_SEC_T"; else v=""; fi
         psec="$k"
         inh=1
         dropped=1
@@ -9767,7 +10003,7 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
     # where what the box gets stays the same: a bare change it inherits is
     # a bare row. The box has no group then.
     if [[ $dropped -eq 1 && "$_CFG_FRAME_NOTED" == 0 && $_CFG_FRAME_OVER != 1 ]] \
-      && _cfg_box_same "$prop" "$copy" "$b"; then
+      && _cfg_box_same "$b"; then
       _cfg_row_note "Box $b"
       _CFG_FRAME_NOTED=1
       _cfg_row_note "Own section removed. What it gets stays the same."
@@ -9867,37 +10103,63 @@ _cfg_box_view() {                        # <file> <box> <p|s>
   _read_section_all_from_file "$f" "$(_scoped_section "$f" "$b" fork)" exclude | LC_ALL=C sort -u
 }
 
-# What the box <box> reads of the canonical file <file>, from its sections
-# alone, in one pass: the box's own caps, setup and fork section where it has
-# one, else the bare one (without its header, so a dropped section equal to
-# the bare one reads the same), then the box's own resources section with a
-# mark of whether it is there and the bare one, since resources fall back
-# per key.
-_cfg_box_secs() {                        # <file> <box>
-  CLEAT_AWK_B="$2" awk '
-    BEGIN { b = ENVIRON["CLEAT_AWK_B"] }
-    /^\[.*\]$/ { s = substr($0, 2, length($0) - 2); seen[s] = 1; next }
-    { body[s] = body[s] $0 "\n" }
-    END {
-      n = split("caps setup fork", k, " ")
-      for (i = 1; i <= n; i++) {
-        x = "box." b "." k[i]
-        if (x in seen) printf "%s\n%s", k[i], body[x]; else printf "%s\n%s", k[i], body[k[i]]
-      }
-      x = "box." b ".resources"
-      printf "own %s\n%s", ((x in seen) ? "+" : "-"), body[x]
-      printf "bare %s\n%s", (("resources" in seen) ? "+" : "-"), body["resources"]
-    }' "$1" 2>/dev/null
+# Whether the box <box> gets the same from the proposal and from the copy
+# of a frame (S3 and S4 of the last check of round T): its view built from
+# the canonical sections _cfg_frame_rows holds in memory, side by side, the
+# capabilities, memory, CPUs and fork excludes first, then the setup lines.
+# No reader reads a file for it: four readers of each file a box cost
+# cleat trust the square of the dropped boxes.
+_cfg_box_same() {                        # <box>
+  local a
+  _cfg_box_view_mem p "$1" p
+  a="$_CFG_VIEW_T"
+  _cfg_box_view_mem c "$1" p
+  [[ "$a" == "$_CFG_VIEW_T" ]] || return 1
+  _cfg_box_view_mem p "$1" s
+  a="$_CFG_VIEW_T"
+  _cfg_box_view_mem c "$1" s
+  [[ "$a" == "$_CFG_VIEW_T" ]]
 }
 
-# Whether the box <box> gets the same from the canonical files <prop> and
-# <copy>: its sections compared first, its views built only where those
-# differ (S4 of the last check of round T), the capabilities, memory, CPUs
-# and fork excludes, then the setup lines.
-_cfg_box_same() {                        # <prop> <copy> <box>
-  [[ "$(_cfg_box_secs "$1" "$3")" != "$(_cfg_box_secs "$2" "$3")" ]] || return 0
-  [[ "$(_cfg_box_view "$1" "$3" p)" == "$(_cfg_box_view "$2" "$3" p)" ]] || return 1
-  [[ "$(_cfg_box_view "$1" "$3" s)" == "$(_cfg_box_view "$2" "$3" s)" ]]
+# What the box <box> reads from the side <p|c> loaded by _cfg_secs_load,
+# into _CFG_VIEW_T: its own section of a kind where it has one, else the
+# bare one. For resources each key comes from its own section, else from the
+# bare one. <p|s>: the kinds of class P or the setup lines.
+_CFG_VIEW_T=""
+_cfg_box_view_mem() {                    # <p|c> <box> <p|s>
+  local k own="" bare="" out="" v
+  if [[ "$3" == s ]]; then
+    _CFG_VIEW_T=""
+    if _cfg_sec_of "$1" "box.$2.setup" || _cfg_sec_of "$1" setup; then _CFG_VIEW_T="$_CFG_SEC_T"; fi
+    return 0
+  fi
+  for k in caps fork; do
+    out+="[$k]"$'\n'
+    if _cfg_sec_of "$1" "box.$2.$k" || _cfg_sec_of "$1" "$k"; then
+      [[ -z "$_CFG_SEC_T" ]] || out+="$_CFG_SEC_T"$'\n'
+    fi
+  done
+  if _cfg_sec_of "$1" "box.$2.resources"; then own="$_CFG_SEC_T"; fi
+  if _cfg_sec_of "$1" resources; then bare="$_CFG_SEC_T"; fi
+  out+="[resources]"$'\n'
+  for k in memory cpus; do
+    v=""
+    if _cfg_key_of "$own" "$k" || _cfg_key_of "$bare" "$k"; then v="$_CFG_KEY_T"; fi
+    out+="$k = $v"$'\n'
+  done
+  _CFG_VIEW_T="$out"
+}
+
+# The value of <key> in the canonical lines <body> (`<key> = <value>`), into
+# _CFG_KEY_T. rc 1 when no line names it.
+_CFG_KEY_T=""
+_cfg_key_of() {                          # <body> <key>
+  local l
+  _CFG_KEY_T=""
+  while IFS= read -r l; do
+    case "$l" in "$2 = "*) _CFG_KEY_T="${l#"$2 = "}"; return 0 ;; esac
+  done <<< "$1"
+  return 1
 }
 
 # The kinds of a change for one box, in the words of the line off a terminal
@@ -10014,7 +10276,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   local project="$1" mode="${2:-prompt}" box="${_BOX:-main}"
   local copy changed=0 dp=0 ds=0 envf envb names="" okn="" gate=0 rc w
   local prop_p copy_p prop_s copy_s pf full vp="" vc="" bp bs ev=0 h fp how
-  local said=""
+  local said="" cs cc
   _SETUP_DECLARED=0
   _SETUP_TRUSTED=0
   [[ "$_CFG_ONLY_READ" != 1 ]] || mode=readonly
@@ -10064,10 +10326,13 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     rm -f "$_CFG_D/carried" 2>/dev/null || true
     if [[ -n "$w" ]]; then _ui_say info "${DIM}Carried over: $(_sanitize_repo_str "$w"). A change of them now asks first.${RESET}"; fi
   fi
-  prop_p="$(_cfg_canon "$_CFG_SNAP" "$_CFG_NO_APPROVAL")"
-  copy_p="$(_cfg_canon "$copy" "$_CFG_NO_APPROVAL")"
-  prop_s="$(_cfg_canon "$_CFG_NO_APPROVAL" "$_CFG_SNAP")"
-  copy_s="$(_cfg_canon "$_CFG_NO_APPROVAL" "$copy")"
+  # One canonical read of each file serves both classes (_cfg_canon_part).
+  cs="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
+  cc="$(_cfg_canon "$copy" "$copy")"
+  prop_p="$(_cfg_canon_part "$cs" p)"
+  copy_p="$(_cfg_canon_part "$cc" p)"
+  prop_s="$(_cfg_canon_part "$cs" s)"
+  copy_s="$(_cfg_canon_part "$cc" s)"
   if [[ "$mode" == readonly ]]; then
     _cfg_payloads "$_CFG_SNAP" "$project"
   else
@@ -10109,7 +10374,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     copy="$(_project_caps_file "$project")"
     full="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || full=""
     if [[ -n "$full" ]]; then
-      _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$full" 2>/dev/null || true
+      _cfg_canon_put "$cs" > "$full" 2>/dev/null || true
       vp="$(_cfg_box_view "$full" "$box" p)"
       vc="$(_cfg_box_view "$copy" "$box" p)"
       [[ $dp -eq 1 && "$vp" != "$vc" ]] && bp=1
@@ -10129,7 +10394,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     fi
   fi
   if [[ $(( bp + bs )) -gt 0 ]]; then
-    fp="$(_cfg_fingerprint "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$_CFG_PL_H" "$names")"
+    fp="$(_cfg_fingerprint "$cs" "$_CFG_PL_H" "$names")"
     if ! _is_interactive; then
       # Off a terminal the approved copy runs and one warning names what
       # this start would have asked about (B-24).
@@ -10145,7 +10410,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     else
       pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
       if [[ -n "$pf" ]]; then
-        _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$pf" 2>/dev/null || true
+        _cfg_canon_put "$cs" > "$pf" 2>/dev/null || true
         how=first
         [[ $changed -eq 1 ]] && how=changed
         rc=0
@@ -46366,7 +46631,7 @@ cmd_trust() {
 # lines were shown changes nothing: what is approved is the snapshot shown.
 _trust_approve() {                       # <project> <box> <yes>
   local project="$1" box="$2" yes="$3" copy envf envb names="" okn="" gate=0 dp=0 ds=0
-  local prop_p copy_p prop_s copy_s pf n_cmds caps fp how rc
+  local prop_p copy_p prop_s copy_s pf n_cmds caps fp how rc cs cc
   if ! _cfg_snapshot "$project"; then
     _cfg_say_refused "$project"
     exit 1
@@ -46387,10 +46652,12 @@ _trust_approve() {                       # <project> <box> <yes>
     echo -e "    ${DIM}Nothing to trust. This project has no capability config.${RESET}"
     exit 1
   fi
-  prop_p="$(_cfg_canon "$_CFG_SNAP" "$_CFG_NO_APPROVAL")"
-  copy_p="$(_cfg_canon "$copy" "$_CFG_NO_APPROVAL")"
-  prop_s="$(_cfg_canon "$_CFG_NO_APPROVAL" "$_CFG_SNAP")"
-  copy_s="$(_cfg_canon "$_CFG_NO_APPROVAL" "$copy")"
+  cs="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
+  cc="$(_cfg_canon "$copy" "$copy")"
+  prop_p="$(_cfg_canon_part "$cs" p)"
+  copy_p="$(_cfg_canon_part "$cc" p)"
+  prop_s="$(_cfg_canon_part "$cs" s)"
+  copy_s="$(_cfg_canon_part "$cc" s)"
   _cfg_payloads "$_CFG_SNAP" "$project" loud
   [[ "$prop_p" == "$copy_p" ]] || dp=1
   [[ "$prop_s" == "$copy_s" && "$_CFG_PL_H" == "$(_cfg_store_setup "$project")" ]] || ds=1
@@ -46408,14 +46675,14 @@ _trust_approve() {                       # <project> <box> <yes>
     info "Nothing to approve. .cleat is as you approved it."
     return 0
   fi
-  fp="$(_cfg_fingerprint "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$_CFG_PL_H" "$names")"
+  fp="$(_cfg_fingerprint "$cs" "$_CFG_PL_H" "$names")"
   if _is_interactive; then
     # The one question of a launch in full: every kind of the file, every
     # box, every payload line (Q13). A yes clears the memo of a no, a no
     # writes it.
     pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
     if [[ -z "$pf" ]]; then _cfg_snap_drop; error "Could not read .cleat."; exit 1; fi
-    _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$pf" 2>/dev/null || true
+    _cfg_canon_put "$cs" > "$pf" 2>/dev/null || true
     how=first
     [[ -f "$copy" ]] && how=changed
     rc=0
@@ -46470,12 +46737,15 @@ _trust_approve() {                       # <project> <box> <yes>
 # terminal and off one (Y7 of the lead's rulings): a pipe into a pager or
 # into cat ends on a terminal too.
 _trust_print_lines() {                   # <indent> <text>
-  local line
+  local line t
+  # Made safe once, whole: one sanitizer a line cost a file of 1000 lines
+  # seconds (round T2). A tab moves the cursor to a column of the box's
+  # choice: a space, by the tr of the sanitizer, never a substitution of the
+  # shell (R3).
+  t="$(_sanitize_repo_str "$2" tabs)"
   while IFS= read -r line; do
-    # A tab moves the cursor to a column of the box's choice: a space, by
-    # the tr of the sanitizer, never a substitution of the shell (R3).
-    echo -e "$1$(_sanitize_repo_str "$line" tabs)"
-  done <<< "$2"
+    echo -e "$1$line"
+  done <<< "$t"
 }
 
 # cleat trust --show: the approved copy, what waits in the file and the
@@ -46483,11 +46753,13 @@ _trust_print_lines() {                   # <indent> <text>
 # for a terminal (escapes, controls and direction marks), whether or not
 # stdout is one.
 _trust_show() {                          # <project>
-  local project="$1" copy prop="" i envf envb names="" okn="" pf how box="${_BOX:-main}"
+  local project="$1" copy i envf envb names="" okn="" pf how box="${_BOX:-main}" cs="" cc="" ok=0 ph=""
   copy="$(_project_caps_file "$project")"
   # First the frame of cleat trust in full, every box and every payload
   # line, asking nothing: the lines a launch counted as not shown are here.
+  # One snapshot serves the frame and what waits in the file (round T2).
   if _cfg_snapshot "$project"; then
+    ok=1
     envf="$(_project_env_file "$project" "$box")"
     envb="${envf##*/}"
     _project_env_view "$envf" "$box"
@@ -46500,17 +46772,19 @@ _trust_show() {                          # <project>
       envb=""
     fi
     _cfg_payloads "$_CFG_SNAP" "$project"
-    if [[ "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" != "$(_cfg_canon "$copy" "$copy")" || "$_CFG_PL_H" != "$(_cfg_store_setup "$project")" || "$names" != "$okn" ]]; then
+    ph="$_CFG_PL_H"
+    cs="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
+    cc="$(_cfg_canon "$copy" "$copy")"
+    if [[ "$cs" != "$cc" || "$ph" != "$(_cfg_store_setup "$project")" || "$names" != "$okn" ]]; then
       pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
       if [[ -n "$pf" ]]; then
-        _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" > "$pf" 2>/dev/null || true
+        _cfg_canon_put "$cs" > "$pf" 2>/dev/null || true
         how=first
         [[ -f "$copy" ]] && how=changed
         _cfg_ask "$project" show "$how" "$pf" "$copy" "$envb" "$names" "$okn" || true
         rm -f "$pf" 2>/dev/null || true
       fi
     fi
-    _cfg_snap_drop
   fi
   echo ""
   _ui_path "$project"
@@ -46524,14 +46798,12 @@ _trust_show() {                          # <project>
   else
     echo -e "  ${BOLD}No approved .cleat for $(_sanitize_repo_str "$_UI_T")${RESET}"
   fi
-  if _cfg_snapshot "$project"; then
-    prop="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
-    _cfg_payloads "$_CFG_SNAP" "$project"
-    if [[ "$prop" != "$(_cfg_canon "$copy" "$copy")" || "$_CFG_PL_H" != "$(_cfg_store_setup "$project")" ]]; then
+  if [[ $ok -eq 1 ]]; then
+    if [[ "$cs" != "$cc" || "$ph" != "$(_cfg_store_setup "$project")" ]]; then
       echo ""
       echo -e "  ${BOLD}Waiting in .cleat, not applied${RESET}"
-      if [[ -n "$prop" ]]; then
-        _trust_print_lines "    " "$prop"
+      if [[ -n "$cs" ]]; then
+        _trust_print_lines "    " "$cs"
       else
         echo -e "    ${DIM}(an empty .cleat)${RESET}"
       fi

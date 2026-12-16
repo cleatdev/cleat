@@ -8104,7 +8104,7 @@ EOF
 }
 
 # Refused whole, before a byte of it is read, rather than cut at the read bound.
-# Since round T2 the door refuses it from 256 KB.
+# Since round T2 the door refuses it from 64 KB.
 @test "regression v1.5.4: a setup script over 1 MiB is refused before it is read" {
   local p="$TEST_TEMP/big-proj"
   mkdir -p "$p"
@@ -8113,7 +8113,7 @@ EOF
   run _build_setup_payload "$p" main "$p/.cleat"
   assert_failure
   assert_output --partial "is larger than a setup script may be. It is not read."
-  assert_output --partial "The limits: 256 KB, 5000 lines, 4096 bytes a line."
+  assert_output --partial "The limits: 64 KB, 2000 lines, 4096 bytes a line."
   refute_output --partial "# cleat setup: begin script"
 }
 
@@ -9868,8 +9868,10 @@ EOF
     assert_output "$(printf 'a\302?\233z')"
     run _sanitize_repo_str "$in"
     assert_output "$want"
+    # Since round T2 a byte that is no part of a whole character is '?' too
+    # in a UTF-8 locale.
     run _sanitize_repo_str "$nested"
-    assert_output "$(printf 'a\302?\233z')"
+    assert_output "a???z"
   done
   LANG="C"
   run _sessions_safe_str "$in"

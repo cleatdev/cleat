@@ -64,6 +64,7 @@ START_RESUME_BATS="$REPO_ROOT/test/unit/start_resume.bats"
 IDLE_SWEEP_BATS="$REPO_ROOT/test/unit/idle_sweep.bats"
 IMAGE_REBUILD_BATS="$REPO_ROOT/test/unit/image_rebuild_check.bats"
 TRUST_BATS="$REPO_ROOT/test/unit/trust.bats"
+DOOR_BATS="$REPO_ROOT/test/unit/door.bats"
 DOCKER_COMMANDS_BATS="$REPO_ROOT/test/unit/docker_commands.bats"
 KITS_BATS="$REPO_ROOT/test/unit/kits.bats"
 AUTOSTART_BATS="$REPO_ROOT/test/unit/autostart.bats"
@@ -4502,7 +4503,7 @@ try "v1.2.5_setup_sanitize_cr_gap" "neutralizes a carriage return" "$CLI" "$REGR
 # shares the identical call shape, is left untouched): the col4-preservation
 # assertion must fail.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_stage()/,/^}$/{
+/^_cfg_stage_fill()/,/^}$/{
   s@for f in config raw setup env; do@for f in config raw env; do@
 }
 SED
@@ -31984,7 +31985,7 @@ try "c_edit_reread_after_write" "config edit: a line the box writes" "$CLI" "$CO
 # cleat trust --show prints the box's bytes raw on a terminal.
 cat > "$SED_TMP" << 'SED'
 /^_trust_print_lines()/,/^}$/{
-  s@^    echo -e "\$1\$(_sanitize_repo_str "\$line" tabs)"$@    printf '%s%s\\n' "$1" "$line"@
+  s@^  t="\$(_sanitize_repo_str "\$2" tabs)"$@  t="$2"@
 }
 SED
 try "c_show_raw" "show: the copy, what waits and the approved setup, box text made safe" "$CLI" "$TRUST_BATS"
@@ -32133,7 +32134,7 @@ try "c_y6_save_whole_list" "config edit: a " "$CLI" "$CONFIG_BATS"
 # direction mark reach the terminal the pipe ends on.
 cat > "$SED_TMP" << 'SED'
 /^_trust_print_lines()/,/^}$/{
-  s@^    echo -e "[$]1[$](_sanitize_repo_str "[$]line" tabs)"$@    if _is_tty; then echo -e "$1$(_sanitize_repo_str "$line" tabs)"; else printf '%s%s\\n' "$1" "$line"; fi@
+  s@^  t="[$](_sanitize_repo_str "[$]2" tabs)"$@  if _is_tty; then t="$(_sanitize_repo_str "$2" tabs)"; else t="$2"; fi@
 }
 SED
 try "c_y7_show_raw_on_pipe" "show: the copy, what waits and the approved setup" "$CLI" "$TRUST_BATS"
@@ -33935,7 +33936,7 @@ try "q_y13_whole_file_named" "question: a change of a named box's section asks o
 # The mutant draws it from the file in the project, read again.
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^        _cfg_canon "[$]_CFG_SNAP" "[$]_CFG_SNAP" > "[$]pf" 2>/dev/null || true$@        _cfg_canon "$project/.cleat" "$project/.cleat" > "$pf" 2>/dev/null || true@
+  s@^        _cfg_canon_put "[$]cs" > "[$]pf" 2>/dev/null || true$@        _cfg_canon "$project/.cleat" "$project/.cleat" > "$pf" 2>/dev/null || true@
 }
 SED
 try "q_frame_from_snapshot" "question: the frame and the copy take the one snapshot" "$CLI" "$TRUST_BATS"
@@ -33951,8 +33952,8 @@ try "q_memo_any_proposal" "question: a no is remembered for that proposal, a cha
 
 # B-21: a yes of cleat trust clears the memo. The mutant keeps it.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_stage()/,/^}$/{
-  s@^    if \[\[ "[$]{2:-0}" == 1 && -f "[$]_CFG_D/declined" && ! -L "[$]_CFG_D/declined" \]\]; then@    if [[ -f "$_CFG_D/declined" ]]; then@
+/^_cfg_stage_fill()/,/^}$/{
+  s@^  if \[\[ "[$]{3:-0}" == 1 && -f "[$]_CFG_D/declined" && ! -L "[$]_CFG_D/declined" \]\]; then@  if [[ -f "$_CFG_D/declined" ]]; then@
 }
 SED
 try "q_trust_yes_clears_memo" "question: a no is remembered for that proposal, a change of the file asks again" "$CLI" "$TRUST_BATS"
@@ -33979,8 +33980,8 @@ try "q_b24_off_terminal_kinds" "smoke: each verb that asks about a project .clea
 # Q5: a setup command of the file is made safe before it is printed. The
 # mutant prints it as the file writes it.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_cmd_rows()/,/^}$/{
-  s@^  t="[$](_sanitize_repo_str "[$]1" tabs single)"$@  t="$1"@
+/^_cfg_frame_payload()/,/^}$/{
+  s@^  pl="[$](_sanitize_repo_str "[$]pl" tabs single)"$@  :@
 }
 SED
 try "q_q5_command_made_safe" "question: escapes, controls and direction marks of the file reach no terminal" "$CLI" "$TRUST_BATS"
@@ -34033,7 +34034,7 @@ SED
 try "qf1_tab_in_command" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_trust_print_lines()/,/^}$/{
-  s@^    echo -e "[$]1[$](_sanitize_repo_str "[$]line" tabs)"$@    echo -e "$1$(_sanitize_repo_str "$line")"@
+  s@^  t="[$](_sanitize_repo_str "[$]2" tabs)"$@  t="$(_sanitize_repo_str "$2")"@
 }
 SED
 try "qf1_tab_in_show" "show: a tab of the file reaches no terminal" "$CLI" "$TRUST_BATS"
@@ -34327,7 +34328,7 @@ try "tf2_r5_reader_trim_linear" "question: a run of blanks at the end of a line 
 # drops both compares (since round T2 they stand in _cfg_box_same).
 cat > "$SED_TMP" << 'SED'
 /^_cfg_box_same()/,/^}$/{
-  s@^  \[\[ "[$](_cfg_box_view "[$]1" "[$]3" p)" == .*@  return 0@
+  s@^  local a$@  return 0@
 }
 SED
 try "tf2_r1_same_row_by_views" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
@@ -34405,16 +34406,17 @@ try "x4_trim_short_path" "question: a short line is trimmed by the two patterns,
 # compare behind the row of a dropped box section. The mutant drops it alone.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_box_same()/,/^}$/{
-  s@^  \[\[ "[$](_cfg_box_view "[$]1" "[$]3" s)" == .*@  true@
+  s@^  \[\[ "[$]a" == "[$]_CFG_VIEW_T" \]\]$@  true@
 }
 SED
 try "x6_setup_compare_alone" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
 
-# The sections compared first hold the bare resources too, since a box
-# falls back to them per key. The mutant leaves them out.
+# The view of a box takes the bare resources too, since a box falls back to
+# them per key. The mutant leaves them out (since round T2 the views are
+# built from the sections in memory, _cfg_box_view_mem).
 cat > "$SED_TMP" << 'SED'
-/^_cfg_box_secs()/,/^}$/{
-  s@^      printf "bare .*@      printf ""@
+/^_cfg_box_view_mem()/,/^}$/{
+  s@^    if _cfg_key_of "[$]own" "[$]k" || _cfg_key_of "[$]bare" "[$]k"; then v="[$]_CFG_KEY_T"; fi$@    if _cfg_key_of "$own" "$k"; then v="$_CFG_KEY_T"; fi@
 }
 SED
 try "x6_box_secs_bare_resources" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
@@ -34516,6 +34518,46 @@ cat > "$SED_TMP" << 'SED'
 s@^          warn_row "[$]{n}'s gateway did not take the change@          echo -e "    ${AMBER}!${RESET} ${n}'s gateway did not take the change@
 SED
 try "x10_take_row_amber" "egress apply: every row of a box not given the change is amber from its mark to its end" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
+# Round T2, X3 (U2): the door at its limits. Each mutant raises one limit a
+# hundredfold, so a file a bound over it passes.
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_BYTES=65536$@_DOOR_CFG_BYTES=6553600@
+SED
+try "x3_cfg_bytes_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_LINES=1000$@_DOOR_CFG_LINES=100000@
+SED
+try "x3_cfg_lines_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_LINE=2048$@_DOOR_CFG_LINE=204800@
+SED
+try "x3_cfg_line_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_BOXES=32$@_DOOR_CFG_BOXES=3200@
+SED
+try "x3_cfg_boxes_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_SCRIPT_BYTES=65536$@_DOOR_SCRIPT_BYTES=6553600@
+SED
+try "x3_script_bytes_raised" "door: a setup script a bound over each limit is refused" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_SCRIPT_LINES=2000$@_DOOR_SCRIPT_LINES=200000@
+SED
+try "x3_script_lines_raised" "door: a setup script a bound over each limit is refused" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_SCRIPT_LINE=4096$@_DOOR_SCRIPT_LINE=409600@
+SED
+try "x3_script_line_raised" "door: a setup script a bound over each limit is refused" "$CLI" "$DOOR_BATS"
+
+# The measure taken after the read: the mutant has the shell read the copy
+# whole before the door looks at it, so a large file holds the refusal.
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^    if ! _door_within "[$]tmp" "[$]sz" "[$]{2:-cfg}"; then$@    if ! { _cfg_canon "$tmp" "$tmp" > /dev/null 2>\&1; _door_within "$tmp" "$sz" "${2:-cfg}"; }; then@
+}
+SED
+try "x3_measure_after_read" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

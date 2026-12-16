@@ -651,6 +651,30 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   refute_output --partial "Memory"
 }
 
+# Fix 1 of round T (A2 of its check): resources resolve per key. A dropped
+# box section whose text equals the new bare section, or an empty one, still
+# changes a key the copy's bare section named. The box shows that change and
+# never the row that says nothing changes.
+@test "question: a dropped resources section is compared per key, never by its text" {
+  local f c="$TEST_TEMP/copy.canon"
+  f="$(_prop_file '[resources]\nmemory = 8g\n')"
+  printf '[resources]\ncpus = 2\n[box.ci.resources]\nmemory = 8g\n' > "$c"
+  run _ask "$f" changed "$c" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 3 "    Box ci"
+  assert_line --index 4 "    CPUs            2 → all"
+  assert_line --index 5 "    Until you say yes, the box keeps the .cleat you approved."
+  refute_output --partial "Own section removed"
+  f="$(_prop_file '[caps]\ngit\n')"
+  printf '[caps]\ngit\n[resources]\nmemory = 16g\n[box.ci.resources]\n' > "$c"
+  run _ask "$f" changed "$c" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 1 "    Memory          16g → default"
+  assert_line --index 2 "    Box ci"
+  assert_line --index 3 "    Memory          16g → default"
+  refute_output --partial "Own section removed"
+}
+
 # T4 of round T (R3 of the check of round Q): a dropped box section that
 # changes nothing for its box leaves no frame of a headline alone. A launch
 # of that box still asks nothing.

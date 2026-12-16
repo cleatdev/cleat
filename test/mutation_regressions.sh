@@ -34246,6 +34246,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "tf1_a1_upgrade_launch_readonly" "regression vNEXT: cleat upgrade-claude asked the one question after its recreate had removed the box"
 
+# Round T, fix 1 (A2 of its check): an inherited resources section is
+# compared per key. The mutant puts the compare of its text back.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^          \[\[ "[$]inh" == 1 || "[$]v" != "[$]w" \]\] || continue$@          [[ "$v" != "$w" ]] || continue@
+}
+SED
+try "tf1_a2_resources_per_key" "question: a dropped resources section is compared per key, never by its text" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

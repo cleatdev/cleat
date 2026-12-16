@@ -9447,7 +9447,9 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
             if [[ -n "$r" ]]; then _cfg_frame_row "Removed" "$(_cfg_cap_words "$r")"; fi
           fi ;;
         resources)
-          [[ "$v" != "$w" ]] || continue
+          # Resources resolve per key, so an inherited section is compared
+          # per key below, never by its text.
+          [[ "$inh" == 1 || "$v" != "$w" ]] || continue
           [[ "$v" != __none__ ]] || v=""
           [[ "$w" != __none__ ]] || w=""
           for key in memory cpus; do

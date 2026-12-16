@@ -1125,7 +1125,7 @@ A change is judged by meaning, not bytes. A comment, blank lines, CRLF or a reor
 
 The file is never rewritten to match the copy by itself, since Cleat cannot tell whether the box, your own editor or a teammate's commit changed it. `cleat trust --revert` writes the approved version back when you ask for it.
 
-Cleat reads `.cleat` once per launch, through a reader that refuses a link, a FIFO and a file over 256 KB whole. What it shows you is what it records: a file rewritten while you read the question changes nothing. Only capabilities Cleat knows count. `even-more-dangerous` (or its earlier name `unsafe-rm`), `[ports]` and `[browser]` are not read from a project file. An approval belongs to the project folder itself, known by its inode and its birth time: a new folder at the same path (a fresh clone) is asked about as a project first seen. Where the system gives no birth time (GNU coreutils before 8.31, some network and FUSE mounts) the inode alone is kept, so a folder made again at the same path may keep the approval of the folder that was there. When Cleat's config folder lies inside a folder a box can write (a dotfiles repo that holds `XDG_CONFIG_HOME`), nothing of the project's `.cleat` is read and one line says why.
+Cleat reads `.cleat` once per launch, through a reader that refuses a link and a FIFO. Every file of a project that a box can write and Cleat reads as config is measured before a line of it is read: a `.cleat`, a `.cleat.env` or a box's own `.cleat.<box>.env` holds at most 64 KB, 1000 lines, 2048 bytes a line and 32 box sections. A setup script holds at most 64 KB, 2000 lines and 4096 bytes a line. A file over a limit is refused whole: nothing of it applies, the start goes on with the copy you approved and one line names the file with a row of the limits. `cleat trust` says the same and approves nothing. No real project config comes near these limits. They keep a file the box wrote from holding your start. What it shows you is what it records: a file rewritten while you read the question changes nothing. Only capabilities Cleat knows count. `even-more-dangerous` (or its earlier name `unsafe-rm`), `[ports]` and `[browser]` are not read from a project file. An approval belongs to the project folder itself, known by its inode and its birth time: a new folder at the same path (a fresh clone) is asked about as a project first seen. Where the system gives no birth time (GNU coreutils before 8.31, some network and FUSE mounts) the inode alone is kept, so a folder made again at the same path may keep the approval of the folder that was there. When Cleat's config folder lies inside a folder a box can write (a dotfiles repo that holds `XDG_CONFIG_HOME`), nothing of the project's `.cleat` is read and one line says why.
 
 A bare `KEY` line in the project env file (`.cleat.env`, or `.cleat.<box>.env`) copies a variable from your shell into the box, so its names are part of the same approval. A name passes only when it is one you approved.
 
@@ -1202,8 +1202,9 @@ instead of writing commands inline. List as many `script` directives as you
 like, mixed with inline commands, in any order. Copy-paste examples live in
 [`examples/setup/`](examples/setup): `dotnet` (inline commands), `python` (one
 script file) and `rust` (two script files). A script must live inside the
-project, must not be a symlink and must be at most 1 MiB. One that breaks any of
-these is refused and setup is skipped for that run.
+project, must not be a symlink and must hold at most 64 KB, 2000 lines and 4096
+bytes a line. One that breaks any of these is refused and setup is skipped for
+that run.
 
 Setup is part of the one question a start asks about `.cleat`, but its
 switch is its own: `CLEAT_TRUST_SETUP=1` (or `--trust-setup`) approves it
@@ -1356,8 +1357,8 @@ cannot hang a launch by planting one there.
 `cleat config` never edits a project file through a link. The project folder is
 the box's workspace, so the new `.cleat` is built under `~/.config/cleat` and
 renamed into the project, where nothing at the final name is followed. A
-`.cleat` that is a symlink, a directory or larger than 256 KB is refused with
-`Refusing to edit`. To edit a shared `.cleat`, edit the file the link points to.
+`.cleat` that is a symlink, a directory or over the limits of a project config is
+refused with `Refusing to edit`. To edit a shared `.cleat`, edit the file the link points to.
 `.cleat.env` is never created over a link either. Project edits need
 `~/.config/cleat` to be writable.
 

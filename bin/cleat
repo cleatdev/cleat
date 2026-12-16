@@ -9720,8 +9720,7 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
     # where what the box gets stays the same: a bare change it inherits is
     # a bare row. The box has no group then.
     if [[ $dropped -eq 1 && "$_CFG_FRAME_NOTED" == 0 && $_CFG_FRAME_OVER != 1 ]] \
-      && [[ "$(_cfg_box_view "$prop" "$b" p)" == "$(_cfg_box_view "$copy" "$b" p)" ]] \
-      && [[ "$(_cfg_box_view "$prop" "$b" s)" == "$(_cfg_box_view "$copy" "$b" s)" ]]; then
+      && _cfg_box_same "$prop" "$copy" "$b"; then
       _cfg_row_note "Box $b"
       _CFG_FRAME_NOTED=1
       _cfg_row_note "Own section removed. What it gets stays the same."
@@ -9813,6 +9812,39 @@ _cfg_box_view() {                        # <file> <box> <p|s>
   printf '[resources]\nmemory = %s\ncpus = %s\n' "$(_read_resource_from_file "$f" memory "$b")" "$(_read_resource_from_file "$f" cpus "$b")"
   printf '[fork]\n'
   _read_section_all_from_file "$f" "$(_scoped_section "$f" "$b" fork)" exclude | LC_ALL=C sort -u
+}
+
+# What the box <box> reads of the canonical file <file>, from its sections
+# alone, in one pass: the box's own caps, setup and fork section where it has
+# one, else the bare one (without its header, so a dropped section equal to
+# the bare one reads the same), then the box's own resources section with a
+# mark of whether it is there and the bare one, since resources fall back
+# per key.
+_cfg_box_secs() {                        # <file> <box>
+  CLEAT_AWK_B="$2" awk '
+    BEGIN { b = ENVIRON["CLEAT_AWK_B"] }
+    /^\[.*\]$/ { s = substr($0, 2, length($0) - 2); seen[s] = 1; next }
+    { body[s] = body[s] $0 "\n" }
+    END {
+      n = split("caps setup fork", k, " ")
+      for (i = 1; i <= n; i++) {
+        x = "box." b "." k[i]
+        if (x in seen) printf "%s\n%s", k[i], body[x]; else printf "%s\n%s", k[i], body[k[i]]
+      }
+      x = "box." b ".resources"
+      printf "own %s\n%s", ((x in seen) ? "+" : "-"), body[x]
+      printf "bare %s\n%s", (("resources" in seen) ? "+" : "-"), body["resources"]
+    }' "$1" 2>/dev/null
+}
+
+# Whether the box <box> gets the same from the canonical files <prop> and
+# <copy>: its sections compared first, its views built only where those
+# differ (S4 of the last check of round T), the capabilities, memory, CPUs
+# and fork excludes, then the setup lines.
+_cfg_box_same() {                        # <prop> <copy> <box>
+  [[ "$(_cfg_box_secs "$1" "$3")" != "$(_cfg_box_secs "$2" "$3")" ]] || return 0
+  [[ "$(_cfg_box_view "$1" "$3" p)" == "$(_cfg_box_view "$2" "$3" p)" ]] || return 1
+  [[ "$(_cfg_box_view "$1" "$3" s)" == "$(_cfg_box_view "$2" "$3" s)" ]]
 }
 
 # The kinds of a change for one box, in the words of the line off a terminal
@@ -46375,9 +46407,9 @@ _trust_approve() {                       # <project> <box> <yes>
 _trust_print_lines() {                   # <indent> <text>
   local line
   while IFS= read -r line; do
-    # A tab moves the cursor to a column of the box's choice: a space.
-    line="${line//$'\t'/ }"
-    echo -e "$1$(_sanitize_repo_str "$line")"
+    # A tab moves the cursor to a column of the box's choice: a space, by
+    # the tr of the sanitizer, never a substitution of the shell (R3).
+    echo -e "$1$(_sanitize_repo_str "$line" tabs)"
   done <<< "$2"
 }
 

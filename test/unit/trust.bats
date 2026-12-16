@@ -732,6 +732,24 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   assert_line --index 1 "    Excludes added  b"
   refute_output --partial "Own section removed"
   refute_output --partial "Box ci"
+  # The setup half of the compare (S3 of the last check of round T): ci's
+  # setup lines change though its dropped section was its capabilities.
+  f="$(_prop_file '[caps]\ngit\n[setup]\necho b\n')"
+  printf '[caps]\ngit\n[setup]\necho a\n[box.ci.caps]\ngit\n' > "$c"
+  run _ask "$f" changed "$c" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "echo b"
+  refute_output --partial "Own section removed"
+  refute_output --partial "Box ci"
+  # The sections are compared first (X6 of round T2): a box that keeps its
+  # own resources section still falls back to the bare one per key, so a
+  # bare CPUs taken out reaches it though its own section is the same.
+  f="$(_prop_file '[caps]\ngit\n[resources]\nmemory = 8g\n[box.ci.resources]\nmemory = 8g\n')"
+  printf '[caps]\ngit\n[resources]\nmemory = 8g\ncpus = 2\n[box.ci.caps]\ngit\n[box.ci.resources]\nmemory = 8g\n' > "$c"
+  run _ask "$f" changed "$c" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 1 "    CPUs            2 → all"
+  refute_output --partial "Own section removed"
   # The launch of ci is asked and says no false row.
   mkdir -p "$p"
   printf '[caps]\ngit\n[resources]\nmemory = 8g\n[box.ci.caps]\ngit\n' > "$p/.cleat"

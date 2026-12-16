@@ -32133,7 +32133,7 @@ try "c_y6_save_whole_list" "config edit: a " "$CLI" "$CONFIG_BATS"
 # direction mark reach the terminal the pipe ends on.
 cat > "$SED_TMP" << 'SED'
 /^_trust_print_lines()/,/^}$/{
-  s@^    echo -e "[$]1[$](_sanitize_repo_str "[$]line")"$@    if _is_tty; then echo -e "$1$(_sanitize_repo_str "$line")"; else printf '%s%s\\n' "$1" "$line"; fi@
+  s@^    echo -e "[$]1[$](_sanitize_repo_str "[$]line" tabs)"$@    if _is_tty; then echo -e "$1$(_sanitize_repo_str "$line" tabs)"; else printf '%s%s\\n' "$1" "$line"; fi@
 }
 SED
 try "c_y7_show_raw_on_pipe" "show: the copy, what waits and the approved setup" "$CLI" "$TRUST_BATS"
@@ -34033,7 +34033,7 @@ SED
 try "qf1_tab_in_command" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_trust_print_lines()/,/^}$/{
-  s@^    line="[$]{line//[$]'\\t'/ }"$@    :@
+  s@^    echo -e "[$]1[$](_sanitize_repo_str "[$]line" tabs)"$@    echo -e "$1$(_sanitize_repo_str "$line")"@
 }
 SED
 try "qf1_tab_in_show" "show: a tab of the file reaches no terminal" "$CLI" "$TRUST_BATS"
@@ -34323,10 +34323,10 @@ try "tf2_r5_reader_trim_linear" "question: a run of blanks at the end of a line 
 
 # Round T, fix 2 (R1 of its check): the row that says a dropped box section
 # changes nothing stands only where the box's views are equal. The mutant
-# drops both compares.
+# drops both compares (since round T2 they stand in _cfg_box_same).
 cat > "$SED_TMP" << 'SED'
-/^_cfg_frame_rows()/,/^}$/{
-  s@^      && \[\[ "[$](_cfg_box_view "[$]prop" "[$]b" [ps])" == "[$](_cfg_box_view "[$]copy" "[$]b" [ps])" \]\]@      \&\& true@
+/^_cfg_box_same()/,/^}$/{
+  s@^  \[\[ "[$](_cfg_box_view "[$]1" "[$]3" p)" == .*@  return 0@
 }
 SED
 try "tf2_r1_same_row_by_views" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
@@ -34399,6 +34399,24 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "x4_trim_short_path" "question: a short line is trimmed by the two patterns, never by the walk" "$CLI" "$TRUST_BATS"
+
+# Round T2, X6 (S3 of the last check of round T): the setup half of the
+# compare behind the row of a dropped box section. The mutant drops it alone.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_same()/,/^}$/{
+  s@^  \[\[ "[$](_cfg_box_view "[$]1" "[$]3" s)" == .*@  true@
+}
+SED
+try "x6_setup_compare_alone" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
+
+# The sections compared first hold the bare resources too, since a box
+# falls back to them per key. The mutant leaves them out.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_secs()/,/^}$/{
+  s@^      printf "bare .*@      printf ""@
+}
+SED
+try "x6_box_secs_bare_resources" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

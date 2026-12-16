@@ -9172,13 +9172,30 @@ _cfg_rows_count() {                      # <text>
   return 0
 }
 
-# A comma joined list of the lines of <text>, each made safe.
+# A comma joined list of the lines of <text>, made safe. The lines are
+# joined once and made safe in one call, never a subshell a line. A launch
+# stops once the list is longer than its window holds: such a value is not
+# folded and the frame is not asked (_cfg_row_over), so a long list the box
+# wrote holds no start.
 _cfg_list() {                            # <text>
-  local l out=""
+  local l b=() n=0 max=0 out="" part
+  if [[ $_CFG_FRAME_MAXROWS -gt 0 ]]; then max=$(( _CFG_FRAME_MAXROWS * ${_CFG_FRAME_COLS:-80} )); fi
   while IFS= read -r l; do
     [[ -n "$l" ]] || continue
-    out="${out:+$out, }$(_sanitize_repo_str "${l//$'\t'/ }")"
+    b[${#b[@]}]="$l"
+    n=$(( n + ${#l} + 2 ))
+    if [[ $max -gt 0 && $n -gt $max ]]; then
+      part="$(printf '%s, ' "${b[@]}")"
+      out="${out:+$out, }$(_sanitize_repo_str "${part%, }" tabs)"
+      b=()
+      n=0
+      [[ ${#out} -le $max ]] || break
+    fi
   done <<< "$1"
+  if [[ ${#b[@]} -gt 0 ]]; then
+    part="$(printf '%s, ' "${b[@]}")"
+    out="${out:+$out, }$(_sanitize_repo_str "${part%, }" tabs)"
+  fi
   printf '%s' "$out"
 }
 

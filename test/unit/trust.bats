@@ -1161,6 +1161,68 @@ _count_within() {                        # <file of the text> <seconds>
   assert_failure
 }
 
+# Fix 1 of round T (F9 of its check): a list is joined once and made safe in
+# one call, never a subshell a line (10,000 lines took most of a minute), and
+# a launch stops building it once it is longer than the window holds. Built
+# in a child with the debug trap of bats off, bounded by the test's own poll.
+_list_within() {                         # <file of the lines> <seconds> <rows>
+  local out="$1.list" pid n=0
+  rm -f "$out"
+  (
+    trap - DEBUG
+    set +T
+    _CFG_FRAME_MAXROWS="$3"
+    _CFG_FRAME_COLS=80
+    _cfg_list "$(cat "$1")" > "$out.tmp"
+    mv "$out.tmp" "$out"
+  ) &
+  pid=$!
+  while [[ ! -f "$out" && $n -lt $(( $2 * 10 )) ]]; do
+    sleep 0.1
+    n=$(( n + 1 ))
+  done
+  if [[ ! -f "$out" ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    printf 'not built within %s seconds\n' "$2"
+    return 1
+  fi
+  wait "$pid" 2>/dev/null || true
+  printf 'built\n'
+}
+
+@test "question: a long list is made safe in one call and a launch stops building it" {
+  local d="$TEST_TEMP/list" full l f
+  ui_utf8
+  mkdir -p "$d"
+  { seq 1 9999 | sed 's/^/dir/'; printf 'a\tb\033[31m\n'; } > "$d/lines"
+  full="$(seq 1 9999 | sed 's/^/dir/' | paste -sd, - | sed 's/,/, /g'), a b[31m"
+  # cleat trust: the whole list, every line made safe (the tab a space, the
+  # escape gone).
+  run _list_within "$d/lines" 4 0
+  assert_output "built"
+  run cat "$d/lines.list"
+  assert_output "$full"
+  # A launch at 30 rows of 80 stops past 2,400 characters, the list it
+  # built the start of the whole one.
+  run _list_within "$d/lines" 4 30
+  assert_output "built"
+  l="$(cat "$d/lines.list")"
+  run test "${#l}" -gt 2400
+  assert_success
+  run test "${#l}" -lt 5000
+  assert_success
+  run test "${full:0:${#l}}" = "$l"
+  assert_success
+  # The frame of that launch is over and asks nothing.
+  _is_tty() { return 0; }
+  _term_size() { printf '30 80'; }
+  f="$(_prop_file "[fork]\n$(seq 1 3000 | sed 's/^/exclude = dir/' | tr '\n' '|' | sed 's/|/\\n/g')")"
+  _cfg_frame_rows "$TEST_TEMP/askp" "$f" /dev/null/x first "" "" "" "$_CFG_FRAME_LIMIT"
+  run printf '%s\n' "$_CFG_FRAME_OVER"
+  assert_output "1"
+}
+
 @test "question: a launch stops building rows at the height of the window" {
   local f
   f="$(_prop_file "[setup]\necho $(head -c 20000 /dev/zero | tr '\0' 'a')\n")"

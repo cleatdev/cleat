@@ -34016,7 +34016,7 @@ try "qf2_env_said_box_file" "trust: a no to a box's own env file still names the
 # the frame and of cleat trust --show. Each mutant lets the tab through.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_list()/,/^}$/{
-  s@_sanitize_repo_str "[$]{l//[$]'\\t'/ }"@_sanitize_repo_str "$l"@
+  s@_sanitize_repo_str "[$]{part%, }" tabs)"@_sanitize_repo_str "${part%, }")"@
 }
 SED
 try "qf1_tab_in_list" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
@@ -34265,6 +34265,22 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "tf1_f5_rows_count_walk" "question: the rows of a launch are counted in one walk" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 1 (F9 of its check): a list is made safe in one call and a
+# launch stops building it past the window. The first mutant makes every
+# line safe in a subshell of its own again. The second never stops.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_list()/,/^}$/{
+  s|^    b\[[$]{#b\[@\]}\]="[$]l"$|    b[${#b[@]}]="$(_sanitize_repo_str "$l")"|
+}
+SED
+try "tf1_f9_list_one_call" "question: a long list is made safe in one call and a launch stops building it" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_list()/,/^}$/{
+  s@^      \[\[ [$]{#out} -le [$]max \]\] || break$@      :@
+}
+SED
+try "tf1_f9_list_stops" "question: a long list is made safe in one call and a launch stops building it" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

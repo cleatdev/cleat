@@ -34141,6 +34141,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t_t4_dropped_same_said" "question: a dropped box section that changes nothing says so under the box" "$CLI" "$TRUST_BATS"
 
+# Round T, T6 (side b F4): changed host variables show what is added and
+# what is gone. The mutant shows the whole new list as added.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^          a="[$](_cfg_nl_minus "[$](printf '%s\\n' "[$]names" .*@          a="$(printf '%s\\n' "$names" | tr ',' '\\n')"@
+}
+SED
+try "t_t6_variables_added_gone" "question: changed host variables show what is added and what is gone" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

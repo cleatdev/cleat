@@ -637,7 +637,7 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
 
 # T3 of round T (R2 of the check of round Q): an inherited row of a resource
 # says only a change that is made. A key the dropped box section did not name
-# was the copy's bare value, and a key whose value stays is not shown.
+# was the copy's bare value. A key whose value stays is not shown.
 @test "question: an inherited resource row names only a change that is made" {
   local f c="$TEST_TEMP/copy.canon"
   f="$(_prop_file '[resources]\nmemory = 16g\ncpus = 8\n')"
@@ -676,6 +676,25 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   run resolve_caps "$p" <<< "y"
   refute_output --partial "Apply"
   refute_output --partial "Own section removed"
+}
+
+# T6 of round T (side b F4): a changed set of host variables shows what is
+# added and what is gone, as the capabilities do, not the whole new list.
+@test "question: changed host variables show what is added and what is gone" {
+  local f c="$TEST_TEMP/copy.canon"
+  f="$(_prop_file '[caps]\ngit\n')"
+  printf '[caps]\ngit\n' > "$c"
+  run _ask "$f" changed "$c" ".cleat.env" "AWS_PROFILE,BAR" "AWS_PROFILE,FOO" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 1 "    Variables added BAR"
+  assert_line --index 2 "    Variables gone  FOO"
+  assert_line --index 3 "    Until you say yes, the box keeps the .cleat you approved."
+  refute_output --partial "AWS_PROFILE"
+  # Every name taken out: only the row of what is gone.
+  run _ask "$f" changed "$c" ".cleat.env" "" "FOO" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 1 "    Variables gone  FOO"
+  refute_output --partial "Variables added"
 }
 
 @test "question: the rows are folded for a person at a window of 80 columns, never cut" {

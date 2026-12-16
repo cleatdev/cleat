@@ -9050,7 +9050,9 @@ Setup script
 Added
 Removed
 Excludes added
-Excludes gone"
+Excludes gone
+Variables added
+Variables gone"
 _cfg_row() {                             # <label> <value>
   local pad _UI_SAY_HANG=20
   printf -v pad '%-15s ' "$1"
@@ -9353,11 +9355,11 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
         if [[ "$how" == first ]]; then
           [[ -n "$names" ]] && _cfg_frame_row "Host variables" "$(_cfg_list "$(printf '%s\n' "$names" | tr ',' '\n')")"
         elif [[ "$names" != "$okn" ]]; then
-          if [[ -n "$names" ]]; then
-            _cfg_frame_row "Host variables" "$(_cfg_list "$(printf '%s\n' "$names" | tr ',' '\n')")"
-          else
-            _cfg_frame_row "Host variables" "none"
-          fi
+          # Added and taken out, as for every list (T6 of round T).
+          a="$(_cfg_nl_minus "$(printf '%s\n' "$names" | tr ',' '\n')" "$(printf '%s\n' "$okn" | tr ',' '\n')")"
+          r="$(_cfg_nl_minus "$(printf '%s\n' "$okn" | tr ',' '\n')" "$(printf '%s\n' "$names" | tr ',' '\n')")"
+          if [[ -n "$a" ]]; then _cfg_frame_row "Variables added" "$(_cfg_list "$a")"; fi
+          if [[ -n "$r" ]]; then _cfg_frame_row "Variables gone" "$(_cfg_list "$r")"; fi
         fi
         continue
       fi

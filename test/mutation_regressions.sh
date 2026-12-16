@@ -34325,6 +34325,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "tf2_r1_same_row_by_views" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
 
+# Round T2, X5 (U4): a direction mark becomes '?', never nothing. The
+# mutant deletes it again, so a mark nested in another joins into a new one.
+cat > "$SED_TMP" << 'SED'
+s@^\(_SAN_SED_BIDI=.*\)\]/?/g\\ns/\(.*\)\]/?/g'$@\1]//g\\ns/\2]//g'@
+SED
+try "x5_bidi_marks_deleted" "question: a direction mark nested in another reaches no frame and no cleat trust --show" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

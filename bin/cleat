@@ -1210,9 +1210,10 @@ _SAN_SED_RAW="s/[$_SAN_C1_BYTES]//g"
 # The Unicode marks that change the order a line is shown in, in their UTF-8
 # spelling: U+200E and U+200F, the embeddings and overrides U+202A to U+202E
 # and the isolates U+2066 to U+2069. A setup line holding one showed its words
-# in another order than the shell reads them. Each is taken out whole, so no
-# byte of another character is touched.
-_SAN_SED_BIDI=$'s/\342\200[\216\217\252\253\254\255\256]//g\ns/\342\201[\246\247\250\251]//g'
+# in another order than the shell reads them. Each becomes '?' whole, as a C1
+# pair does, never nothing: taking one out joined the bytes around it into a
+# new mark (U4 of round T2), and no byte of another character is touched.
+_SAN_SED_BIDI=$'s/\342\200[\216\217\252\253\254\255\256]/?/g\ns/\342\201[\246\247\250\251]/?/g'
 
 # ── Spinner ────────────────────────────────────────────────────────────────
 # _SPIN_PID is the frame loop of the running spinner. _SPIN_FLAG is the name

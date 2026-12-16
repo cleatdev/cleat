@@ -19723,19 +19723,20 @@ even-more-dangerous"
 # B-17 of round C: _sanitize_repo_str stripped the C0 and C1 controls but not
 # the Unicode marks that change the order a line is shown in. A setup line
 # that held U+202E showed its words in another order than the shell reads
-# them, in the consent preview and in cleat setup --show.
+# them, in the consent preview and in cleat setup --show. Each becomes '?'
+# since round T2 (U4), never nothing.
 @test "regression v1.6.0: the direction marks of a setup line reached the screen" {
   source_cli
   local m out
   for m in $'‎' $'‏' $'‪' $'‫' $'‬' $'‭' $'‮' $'⁦' $'⁧' $'⁨' $'⁩'; do
     out="$(_sanitize_repo_str "echo a${m}b")"
     run printf '%s' "$out"
-    assert_output "echo ab"
+    assert_output "echo a?b"
   done
   # Bytes as bytes, whatever the locale the shell was started under.
   out="$(_sanitize_repo_str "$(printf 'x\342\200\256y\342\201\251z')")"
   run printf '%s' "$out"
-  assert_output "xyz"
+  assert_output "x?y?z"
 }
 
 # Round C of v1.7.0 (B-5): the host reads a project config only through its

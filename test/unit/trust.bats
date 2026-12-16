@@ -909,8 +909,43 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   refute_output --partial "$rlo"
   refute_output --partial "$cr"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line "    Fork excludes   a[2Jb, cd"
-  assert_line "                    echo xyz"
+  assert_line "    Fork excludes   a[2Jb, c?d"
+  assert_line "                    echo x?yz"
+}
+
+# U4 of round T2 (S1 of the last check of round T): a direction mark becomes
+# '?', never nothing, so the bytes around a mark nested in another cannot
+# join into a new one. Each kind inside each kind, at a launch and in
+# cleat trust --show.
+_nested_marks() {
+  printf 'echo a\342\342\200\256\200\256b \342\342\201\246\201\246c'
+  printf ' \342\342\200\256\201\251d \342\342\201\246\200\256e\n'
+}
+
+_no_mark_in() {                          # <text>
+  local m
+  for m in '\342\200\216' '\342\200\217' '\342\200\252' '\342\200\253' '\342\200\254' \
+           '\342\200\255' '\342\200\256' '\342\201\246' '\342\201\247' '\342\201\250' '\342\201\251'; do
+    case "$1" in *"$(printf "$m")"*) printf 'mark %s\n' "$m"; return 1 ;; esac
+  done
+  printf 'none\n'
+}
+
+@test "question: a direction mark nested in another reaches no frame and no cleat trust --show" {
+  local p="$TEST_TEMP/nested"
+  ui_utf8
+  mkdir -p "$p"
+  { printf '[setup]\n'; _nested_marks; } > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$p" <<< "n"
+  assert_output --partial "$(printf 'echo a\342?\200\256b')"
+  run _no_mark_in "$output"
+  assert_output "none"
+  run cmd_trust --show "$p"
+  assert_output --partial "Waiting in .cleat, not applied"
+  run _no_mark_in "$output"
+  assert_output "none"
 }
 
 # Side b F1 of the check of round Q: a tab or a wide character of the file

@@ -34236,6 +34236,16 @@ s@Print it all in full and ask nothing"$@Print the approved .cleat and what wait
 SED
 try "t_t16_show_help_line" "cmd_trust --help: --show prints it all in full and asks nothing, inside 78 columns" "$CLI" "$TRUST_BATS"
 
+# Round T, fix 1 (A1 of its check): the launch cleat upgrade-claude makes
+# after its recreate resolves readonly too. The mutant lets it resolve as a
+# launch does, which asks once the box is gone.
+cat > "$SED_TMP" << 'SED'
+/^cmd_upgrade_claude()/,/^}$/{
+  s@^        cmd_run "[$]project" readonly$@        cmd_run "$project"@
+}
+SED
+try "tf1_a1_upgrade_launch_readonly" "regression vNEXT: cleat upgrade-claude asked the one question after its recreate had removed the box"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

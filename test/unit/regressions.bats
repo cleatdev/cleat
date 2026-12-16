@@ -11313,6 +11313,30 @@ _vnext_destroy_box() {
   assert_output --partial "LAUNCH"
 }
 
+# Fix 1 of round T (A1 of its check): the check before the teardown read the
+# copy, but the launch after the recreate asked the one question once the box
+# was gone. A yes to what the live policy refuses was refused only after the
+# box and its gateway were removed. The launch reads the copy too now.
+@test "regression vNEXT: cleat upgrade-claude asked the one question after its recreate had removed the box" {
+  _vnext_caged_project_box git
+  unset CLEAT_TRUST_PROJECT
+  printf '[caps]\ndocker\n' > "$TEST_TEMP/project/.cleat"
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  _upgrade_claude_image() { return 0; }
+  _ui_ask() { return 0; }
+  _cfg_ask() { echo "ONE-QUESTION-ASKED"; return 0; }
+  _maybe_prompt_image_rebuild() { :; }
+  _maybe_prompt_claude_update() { :; }
+  container_exists() { ! grep -q "^docker rm -f $CN" "$DOCKER_CALLS"; }
+  is_running() { return 1; }
+  cd "$TEST_TEMP/project"
+  run cmd_upgrade_claude latest <<< ""
+  refute_output --partial "ONE-QUESTION-ASKED"
+  refute_output --partial "the docker capability hands the box the Docker daemon"
+  assert_output --partial "Removed"
+}
+
 @test "regression vNEXT: a gateway image rebuild forced every box to be recreated" {
   # A CVE rebuild moves the gateway digest. Neither the fingerprint nor the
   # create-time label may move with it, or every caged box would be recreated.

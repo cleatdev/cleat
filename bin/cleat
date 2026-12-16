@@ -32163,7 +32163,8 @@ cmd_upgrade_claude() {
       if _ui_ask y "Recreate ${BOLD}${cname}${RESET} now to use it?"; then
         # The create in cmd_run refuses what a live policy forbids, so that
         # refusal comes before the box goes. Only a yes asks it: a no keeps
-        # the box and creates nothing.
+        # the box and creates nothing. The check and the launch both read
+        # the copy alone, so the launch refuses nothing the check let pass.
         _egress_refuse_before_teardown "$cname" "$project" readonly || exit 1
         if is_running "$cname"; then
           docker stop "$cname" > /dev/null 2>&1 || true
@@ -32172,7 +32173,7 @@ cmd_upgrade_claude() {
         _egress_teardown "$cname" keep || true
         _account_wipe_run_dir "${cname}"
         success "Removed ${BOLD}${cname}${RESET}."
-        cmd_run "$project"
+        cmd_run "$project" readonly
         return
       fi
     fi
@@ -32422,7 +32423,7 @@ _project_history_store() {
 }
 
 cmd_run() {
-  local project box
+  local project box cfg_mode="${2:-prompt}"
   project="$(resolve_project "${1:-}")" || exit 1
   # This launch takes the cage answer of the section and the compose once.
   _EGRESS_FRAG_LAUNCH=1
@@ -32496,8 +32497,10 @@ cmd_run() {
     exit 1
   fi
 
-  # Resolve capabilities and env for this run
-  resolve_caps "$project"
+  # Resolve capabilities and env for this run. cleat upgrade-claude passes
+  # readonly: its recreate makes the box from the copy it checked before
+  # the box went, so nothing is asked or applied after the removal.
+  resolve_caps "$project" "$cfg_mode"
   resolve_env_args "$project"
 
   # ── Egress (EGRESS-SPEC.md 8.2) ──

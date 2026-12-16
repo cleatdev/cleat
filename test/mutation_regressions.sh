@@ -34429,6 +34429,51 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x7_upgrade_teardown_fails" "regression vNEXT: cleat upgrade-claude asked the one question where its teardown failed"
 
+# Round T2, X8 (A3 of round T): only a frame that was shown spoke of the
+# host variables. The mutant notes the env file before a frame too tall for
+# the window, which prints the line naming cleat trust alone.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^        \[\[ [$]ev -eq 0 || [$]rc -eq 2 \]\] || _CFG_ENV_SAID+="[$]said"$@        [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="$said"@
+}
+SED
+try "x8_said_after_shown_frame" "trust: a frame too tall for the window still names a host variable that is not passed" "$CLI" "$TRUST_BATS"
+
+# X8 (A4 of round T): each of the three notes of what the resolver spoke of
+# has an entry of its own. The question.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^        \[\[ [$]ev -eq 0 || [$]rc -eq 2 \]\] || _CFG_ENV_SAID+="[$]said"$@        :@
+}
+SED
+try "x8_said_question" "trust: declining skips host variables and keeps KEY=VALUE lines" "$CLI" "$TRUST_BATS"
+
+# The line off a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  /Off a terminal the approved copy runs/,/no terminal to ask/s@^      \[\[ [$]ev -eq 0 \]\] || _CFG_ENV_SAID+="[$]said"$@      :@
+}
+SED
+try "x8_said_off_terminal" "trust: an off-terminal start whose only change is a host variable prints two lines" "$CLI" "$TRUST_BATS"
+
+# The line of a remembered no.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  /A proposal declined once is not asked/,/_ui_say info/s@^      \[\[ [$]ev -eq 0 \]\] || _CFG_ENV_SAID+="[$]said"$@      :@
+}
+SED
+try "x8_said_declined" "trust: a remembered no speaks of the host variables once" "$CLI" "$TRUST_BATS"
+
+# X8 (A6 of round T): a box that keeps its own resources section and stops
+# naming a key shows no row where the project's value is the same. The
+# mutant shows it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^              \[\[ "[$]a" != "[$]r" \]\] || continue$@              :@
+}
+SED
+try "x8_kept_key_project_value" "question: a box section that stops naming a key shows no row where the project's value is the same" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

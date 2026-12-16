@@ -712,6 +712,26 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   refute_output --partial "Own section removed"
 }
 
+# A6 of round T: a box that keeps its own resources section and stops
+# naming a key gets the project's value there. No row where that value is
+# the same, a row where it is not.
+@test "question: a box section that stops naming a key shows no row where the project's value is the same" {
+  local f c="$TEST_TEMP/copy.canon"
+  f="$(_prop_file '[caps]\ngh\n[resources]\ncpus = 1\n[box.ci.resources]\nmemory = 4g\n')"
+  printf '[resources]\ncpus = 1\n[box.ci.resources]\nmemory = 4g\ncpus = 1\n' > "$c"
+  run _ask "$f" changed "$c" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "Added"
+  refute_output --partial "CPUs"
+  refute_output --partial "Box ci"
+  f="$(_prop_file '[caps]\ngh\n[resources]\ncpus = 2\n[box.ci.resources]\nmemory = 4g\n')"
+  run _ask "$f" changed "$c" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "    CPUs            1 → 2"
+  assert_output --partial "    Box ci"
+  assert_output --partial "    CPUs            1 → the project's"
+}
+
 # Fix 2 of round T (R1 of its check): the row that says a dropped box
 # section changes nothing stands only where what the box gets stays the
 # same. A bare change of memory or of the fork excludes reaches the box
@@ -2080,6 +2100,49 @@ _door_over_lines() {                     # <name>
   assert_line --index 0 "  ! Not applied from .cleat, no terminal to ask: host variables"
   assert_line --index 1 "    Review it at a terminal: cleat trust"
   assert_equal "${#lines[@]}" 2
+}
+
+# A3 of round T: a frame too tall for the window prints only the line that
+# names cleat trust, so it spoke of no host variable: the env view still
+# names the one that is not passed.
+@test "trust: a frame too tall for the window still names a host variable that is not passed" {
+  local p="$TEST_TEMP/tallenv" i
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'CHK_TALLVAR\n' > "$p/.cleat.env"
+  { printf '[setup]\n'; for i in $(seq 1 30); do printf 'echo %s\n' "$i"; done; } > "$p/.cleat"
+  _person
+  _term_size() { printf '10 80'; }
+  _BOX=main
+  resolve_caps "$p" <<< "n" > "$TEST_TEMP/tallenv.out" 2>&1
+  resolve_env_args "$p" >> "$TEST_TEMP/tallenv.out" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/tallenv.out"
+  assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
+  assert_output --partial "Not passing the host variables .cleat.env asks for: CHK_TALLVAR"
+}
+
+# A4 of round T: the line of a remembered no spoke of the host variables,
+# so the env view names them no more at that start.
+@test "trust: a remembered no speaks of the host variables once" {
+  local p="$TEST_TEMP/declenv"
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'CHK_DECLVAR\n' > "$p/.cleat.env"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  _BOX=main
+  resolve_caps "$p" <<< "n" > "$TEST_TEMP/declenv.1" 2>&1
+  run cat "$TEST_TEMP/declenv.1"
+  assert_output --partial "CHK_DECLVAR"
+  _CFG_DONE=""
+  _CFG_ENV_SAID=""
+  _WARNED_PROJECT_ENV=""
+  resolve_caps "$p" <<< "n" > "$TEST_TEMP/declenv.2" 2>&1
+  resolve_env_args "$p" >> "$TEST_TEMP/declenv.2" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/declenv.2"
+  assert_output --partial ".cleat has changes you declined. Review them: cleat trust"
+  refute_output --partial "Not passing the host variables"
 }
 
 @test "trust: CLEAT_TRUST_PROJECT=1 approves env-file host variables and keeps them" {

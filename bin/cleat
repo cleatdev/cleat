@@ -9565,7 +9565,7 @@ _cfg_blocks() {                          # <text> <size>
 # payloads of the snapshot are in _CFG_PL_SEC and _CFG_PL (_cfg_payloads).
 _cfg_frame_rows() {                      # <project> <prop> <copy> <first|changed> <env file name> <names> <approved names> <limit>
   local project="$1" prop="$2" copy="$3" how="$4" envb="$5" names="$6" okn="$7" limit="${8:-0}"
-  local boxes b k sec psec inh v w a r key pv cv dflt label net l h sz="" cbare="" dropped
+  local boxes b k sec psec inh v w a r key pv cv dflt label net l h sz="" cbare="" pbare="" dropped
   _CFG_ROWS=""
   _CFG_FRAME_PL=0
   _CFG_FRAME_MORE=0
@@ -9588,7 +9588,10 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
   esac
   # The copy's bare resources: what a box inherits per key where its own
   # section, now dropped, did not name the key.
-  if [[ "$how" == changed ]]; then cbare="$(_cfg_sec "$copy" resources)" || cbare=""; fi
+  if [[ "$how" == changed ]]; then
+    cbare="$(_cfg_sec "$copy" resources)" || cbare=""
+    pbare="$(_cfg_sec "$prop" resources)" || pbare=""
+  fi
   for b in "" $boxes; do
     [[ $_CFG_FRAME_OVER != 1 ]] || break
     _CFG_FRAME_GROUP="$b"
@@ -9656,6 +9659,16 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
               cv="$(printf '%s\n' "$cbare" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
             fi
             [[ "$pv" != "$cv" ]] || continue
+            # A box that keeps its own section and stops naming a key (or
+            # starts) gets the project's value there: no row where that
+            # value is the same on both sides (A6 of round T).
+            if [[ "$how" == changed && -n "$b" && "$inh" == 0 ]] && [[ -z "$pv" || -z "$cv" ]]; then
+              a="$pv"
+              r="$cv"
+              [[ -n "$a" ]] || a="$(printf '%s\n' "$pbare" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
+              [[ -n "$r" ]] || r="$(printf '%s\n' "$cbare" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
+              [[ "$a" != "$r" ]] || continue
+            fi
             label="Memory"
             dflt="default"
             if [[ "$key" == cpus ]]; then label="CPUs"; dflt="all"; fi
@@ -10096,8 +10109,11 @@ _resolve_project_config() {              # <project> <prompt|readonly>
         how=first
         [[ $changed -eq 1 ]] && how=changed
         rc=0
-        [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="$said"
         _cfg_ask "$project" launch "$how" "$pf" "$copy" "$envb" "$names" "$okn" || rc=$?
+        # Only a frame that was shown spoke of the host variables: one too
+        # tall for the window printed the line naming cleat trust alone, so
+        # the env view still names them (A3 of round T).
+        [[ $ev -eq 0 || $rc -eq 2 ]] || _CFG_ENV_SAID+="$said"
         case "$rc" in
           0)
             if _cfg_approve "$project" PS "$envb" "$names"; then

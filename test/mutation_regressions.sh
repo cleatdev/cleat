@@ -31849,7 +31849,7 @@ try "c_drain_trust_pty" "a y typed ahead in a real terminal is drained" "$CLI" "
 # After a no the launch asks again (J f).
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^    elif \[\[ "[$]_CFG_ASK_DECLINED" != 1 \]\] && _cfg_declined_is "[$]project" "[$]fp"; then$@    elif false; then@
+  s@^    elif \[\[ "[$]_CFG_ASK_DECLINED" != 1 \]\] && _cfg_declined_is "[$]project" "[$]box" "[$]fp"; then$@    elif false; then@
 }
 SED
 try "c_declined_ignored" "question: a no is remembered for that proposal" "$CLI" "$TRUST_BATS"
@@ -33939,7 +33939,7 @@ try "q_frame_from_snapshot" "question: the frame and the copy take the one snaps
 # remembers any no for any proposal, so a changed file is not asked again.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_declined_is()/,/^}$/{
-  s@^  \[\[ "[$]m" == "[$]2" \]\]$@  true@
+  s@^    \[\[ "[$]m" != "[$]want" \]\] || return 0$@    return 0@
 }
 SED
 try "q_memo_any_proposal" "question: a no is remembered for that proposal, a change of the file asks again" "$CLI" "$TRUST_BATS"
@@ -34168,6 +34168,29 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "t_t10_yes_not_kept_said" "question: a yes the store cannot keep says so in one line" "$CLI" "$TRUST_BATS"
+
+# Round T, T11 (side a F2): the memo holds one fingerprint a box. The first
+# mutant keeps no line of another box, so a no at one box takes the place of
+# a no at another, as in round Q. The second keeps no bound. The third writes
+# the box's name itself, so a name with a newline breaks the lines.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_memo_merge()/,/^}$/{
+  s@^      _cfg_memo_line_ok "[$]l" || continue$@      continue@
+}
+SED
+try "t_t11_memo_a_box" "question: a no is remembered for each box apart" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_memo_merge()/,/^}$/{
+  s@^  while \[\[ [$]kept -ge [$]_CFG_DECLINED_MAX \]\]; do$@  while false; do@
+}
+SED
+try "t_t11_memo_bounded" "question: the memo of declined proposals is bounded and keeps its lines" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_key()/,/^}$/{
+  s@^  printf '%s' "[$]1" | _md5 | awk '{ print [$]1 }'$@  printf '%s' "$1"@
+}
+SED
+try "t_t11_memo_box_name_hashed" "question: the memo of declined proposals is bounded and keeps its lines" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

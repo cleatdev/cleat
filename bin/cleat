@@ -8231,8 +8231,10 @@ _fork_prune_excludes() {
 #             per line. Each approval of setup replaces the set
 #   env       <env file name> TAB <approved host variable names, comma
 #             joined>, one line per env file
-#   declined  there after a no at a launch. No launch asks again until an
-#             approval (cleat trust asks always)
+#   declined  there after a no: one line a box, the md5 of its name and the
+#             fingerprint of the proposal declined there. No launch of that
+#             box asks about that proposal again until an approval (cleat
+#             trust asks always)
 #   carried   the words of the one line the upgrade prints once
 #
 # Three classes of change (B-11 of the design). P: capabilities (never the rm
@@ -8434,7 +8436,7 @@ _cfg_sweep() {
 # its lock. path and ino are written here. The old folder moves aside before
 # the new one moves in: a reader between the two finds no approval, which
 # applies less, never more. Returns 1 when that cannot be done.
-_cfg_commit() {                          # <project> <stage>
+_cfg_commit() {                          # <project> <stage> [<memo line>]
   local root="$CLEAT_CONFIG_DIR/approved" lock owner rc=0 ino aside
   case "$1" in
     ""|*$'\t'*|*$'\n'*|*$'\r'*) rm -rf "$2" 2>/dev/null; return 1 ;;
@@ -8452,6 +8454,9 @@ _cfg_commit() {                          # <project> <stage>
   fi
   owner="$_OPEN_TAKEN_OWNER"
   _cfg_sweep
+  # A no at one box joins the memo as it is now, read under the lock, so two
+  # starts that say no at once keep both (T11).
+  if [[ -n "${3:-}" ]] && ! _cfg_memo_merge "$_CFG_D" "$3" "$2/declined"; then rc=1; fi
   aside="$root/.old.$_CFG_ID.$$"
   if [[ -e "$_CFG_D" || -L "$_CFG_D" ]]; then mv -f "$_CFG_D" "$aside" 2>/dev/null || rc=1; fi
   if [[ $rc -eq 0 ]]; then mv "$2" "$_CFG_D" 2>/dev/null || rc=1; fi
@@ -8787,14 +8792,56 @@ _cfg_approve() {                         # <project> <P|S|PS> [<env file name> <
   _cfg_commit "$1" "$st"
 }
 
-# Remember a no for <project>: the fingerprint <fp> of the proposal declined
-# (B-21), under the store's lock. That proposal is not asked about again at a
-# launch. Another one is.
-_cfg_decline() {                         # <project> <fp>
+# Remember a no for <project> at the box <box>: the fingerprint <fp> of the
+# proposal declined (B-21). That proposal is not asked about again at a launch
+# of that box. Another one is. The memo holds one line a box, the md5 of the
+# box's name and the fingerprint (T11 of round T), so a no at one box never
+# takes the place of a no at another and no box name puts its own text in the
+# file. The line is merged into the memo under the store's lock
+# (_cfg_commit), at most _CFG_DECLINED_MAX lines, the newest kept.
+_CFG_DECLINED_MAX=32
+_cfg_decline() {                         # <project> <box> <fp>
   local st
-  st="$(_cfg_stage "$1")" || return 0
-  ( umask 077 && printf '%s\n' "${2:-}" > "$st/declined" ) 2>/dev/null || true
-  _cfg_commit "$1" "$st" || true
+  [[ -n "${3:-}" ]] || return 0
+  st="$(_cfg_stage "$1" 1)" || return 0
+  _cfg_commit "$1" "$st" "$(_cfg_box_key "$2") $3" || true
+}
+
+# The key of a box in the memo: the md5 of its name, hex only.
+_cfg_box_key() {                         # <box>
+  printf '%s' "$1" | _md5 | awk '{ print $1 }'
+}
+
+# The memo of the store <dir> with the line <key> <fp> in place of any line of
+# that key, into <out>. A line that is not a key and a fingerprint (the one
+# fingerprint an older store wrote, a broken line) is dropped: such a box is
+# asked once more, never less.
+_cfg_memo_merge() {                      # <dir> <key fp> <out>
+  local l out="" n=0 kept=0 key="${2%% *}"
+  if [[ -f "$1/declined" && ! -L "$1/declined" ]]; then
+    while IFS= read -r l && [[ $n -lt $_CFG_DECLINED_MAX ]]; do
+      n=$(( n + 1 ))
+      case "$l" in "$key "*) continue ;; esac
+      _cfg_memo_line_ok "$l" || continue
+      out+="$l"$'\n'
+      kept=$(( kept + 1 ))
+    done < "$1/declined"
+  fi
+  # The oldest lines go first where the memo is full.
+  while [[ $kept -ge $_CFG_DECLINED_MAX ]]; do
+    out="${out#*$'\n'}"
+    kept=$(( kept - 1 ))
+  done
+  out+="$2"$'\n'
+  ( umask 077 && printf '%s' "$out" > "$3" ) 2>/dev/null
+}
+
+# Whether <line> is a line of the memo: two md5s, hex, one space between.
+_cfg_memo_line_ok() {                    # <line>
+  case "$1" in
+    *[!0123456789abcdef\ ]*) return 1 ;;
+  esac
+  [[ ${#1} -eq 65 && "${1:32:1}" == " " && "${1:0:32}" != *" "* && "${1:33}" != *" "* ]]
 }
 
 # The upgrade (B-12). The trust file of v1.6 and before is turned into
@@ -9593,15 +9640,20 @@ _cfg_fingerprint() {                     # <canonical text> <payload md5s> <name
   printf '%s\n--\n%s\n--\n%s\n' "$1" "$2" "$3" | _md5 | awk '{ print $1 }'
 }
 
-# Whether the declined memo of <project> holds the fingerprint <fp>. The memo
-# is host-only: a regular file of the store, never a link.
-_cfg_declined_is() {                     # <project> <fp>
-  local m=""
-  [[ -n "$2" ]] || return 1
+# Whether the declined memo of <project> holds the fingerprint <fp> for the
+# box <box>. The memo is host-only: a regular file of the store, never a
+# link, read to its bound only.
+_cfg_declined_is() {                     # <project> <box> <fp>
+  local m="" n=0 want
+  [[ -n "${3:-}" ]] || return 1
   _cfg_store_ok "$1" || return 1
   [[ -f "$_CFG_D/declined" && ! -L "$_CFG_D/declined" ]] || return 1
-  { IFS= read -r m < "$_CFG_D/declined"; } 2>/dev/null || true
-  [[ "$m" == "$2" ]]
+  want="$(_cfg_box_key "$2") $3"
+  while IFS= read -r m && [[ $n -lt $_CFG_DECLINED_MAX ]]; do
+    n=$(( n + 1 ))
+    [[ "$m" != "$want" ]] || return 0
+  done < "$_CFG_D/declined" 2>/dev/null
+  return 1
 }
 
 # Whether the file of <project> holds a change of meaning its copy does not:
@@ -9783,7 +9835,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
       [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="$said"
       _ui_say warn "Not applied from .cleat, no terminal to ask: ${w:-its changes}"
       echo -e "    ${DIM}Review it at a terminal: cleat trust${RESET}"
-    elif [[ "$_CFG_ASK_DECLINED" != 1 ]] && _cfg_declined_is "$project" "$fp"; then
+    elif [[ "$_CFG_ASK_DECLINED" != 1 ]] && _cfg_declined_is "$project" "$box" "$fp"; then
       # A proposal declined once is not asked about again at a launch, until
       # cleat trust or another change of the file (B-21).
       [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="$said"
@@ -9810,7 +9862,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
               echo ""
             fi ;;
           1)
-            _cfg_decline "$project" "$fp"
+            _cfg_decline "$project" "$box" "$fp"
             if [[ $changed -eq 1 ]]; then
               _cfg_receipt "Kept the approved .cleat. The changes stay in the file."
             elif [[ "$_CFG_ASK_DECLINED" == 1 ]]; then
@@ -46030,7 +46082,7 @@ _trust_approve() {                       # <project> <box> <yes>
     _cfg_ask "$project" trust "$how" "$pf" "$copy" "$envb" "$names" "$okn" || rc=$?
     rm -f "$pf" 2>/dev/null || true
     if [[ $rc -ne 0 ]]; then
-      _cfg_decline "$project" "$fp"
+      _cfg_decline "$project" "$box" "$fp"
       _cfg_snap_drop
       if [[ "$how" == changed ]]; then
         _cfg_receipt "Kept the approved .cleat. The changes stay in the file."

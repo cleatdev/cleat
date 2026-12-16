@@ -720,6 +720,74 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   assert_output "$(printf '[caps]\ngit')"
 }
 
+# T11 of round T (side a F2): the memo holds one fingerprint a box. A no at
+# the default box and a no at a named box with an env file of its own do not
+# take each other's place, so neither is asked again at every start.
+@test "question: a no is remembered for each box apart" {
+  local p="$TEST_TEMP/membox" b out
+  mkdir -p "$p"
+  printf '[caps]\nenv\ngit\n' > "$p/.cleat"
+  printf 'FOO\n' > "$p/.cleat.env"
+  printf 'BAR\n' > "$p/.cleat.work.env"
+  approve_cleat "$p"
+  printf '[caps]\nenv\ngit\ndocker\n' > "$p/.cleat"
+  _person
+  for b in main work; do
+    _BOX=$b
+    _CFG_DONE=""
+    run resolve_caps "$p" <<< "n"
+    assert_output --partial "Apply the changes?"
+  done
+  for b in main work main work; do
+    _BOX=$b
+    _CFG_DONE=""
+    run resolve_caps "$p" <<< "n"
+    refute_output --partial "Apply the changes?"
+    assert_output --partial ".cleat has changes you declined. Review them: cleat trust"
+  done
+  # The memo is two lines, each two md5s: no box name of its own text.
+  _cfg_dir "$p"
+  run awk 'END { print NR }' "$_CFG_D/declined"
+  assert_output "2"
+  run grep -cvE '^[0123456789abcdef]{32} [0123456789abcdef]{32}$' "$_CFG_D/declined"
+  assert_output "0"
+  # A yes of cleat trust clears the memo of every box, as before.
+  _BOX=""
+  run cmd_trust "$p" <<< "y"
+  run test -e "$_CFG_D/declined"
+  assert_failure
+}
+
+# T11: the memo is bounded and a box name of any text cannot break its lines.
+# The one fingerprint an older store wrote is no line of a box: that box is
+# asked once more, never less.
+@test "question: the memo of declined proposals is bounded and keeps its lines" {
+  local p="$TEST_TEMP/membound" i
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  _cfg_dir "$p"
+  printf 'f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0\n' > "$_CFG_D/declined"
+  run _cfg_declined_is "$p" main "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
+  assert_failure
+  _cfg_decline "$p" $'a box\nwith a line' "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  run _cfg_declined_is "$p" $'a box\nwith a line' "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  assert_success
+  run _cfg_declined_is "$p" "a box" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  assert_failure
+  for i in $(seq 1 40); do
+    _cfg_decline "$p" "box$i" "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  done
+  run awk 'END { print NR }' "$_CFG_D/declined"
+  assert_output "$_CFG_DECLINED_MAX"
+  run _cfg_declined_is "$p" box40 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  assert_success
+  run _cfg_declined_is "$p" box1 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  assert_failure
+  run grep -cvE '^[0123456789abcdef]{32} [0123456789abcdef]{32}$' "$_CFG_D/declined"
+  assert_output "0"
+}
+
 @test "question: the rows are folded for a person at a window of 80 columns, never cut" {
   local f long
   long="$(printf 'dir%.0s' $(seq 1 13))"

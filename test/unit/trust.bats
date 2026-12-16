@@ -1223,6 +1223,51 @@ _list_within() {                         # <file of the lines> <seconds> <rows>
   assert_output "1"
 }
 
+# Fix 1 of round T (F1 of its check): a whole launch of a .cleat with one
+# setup line of 250,000 characters (the read bound is 256 KB), a person at
+# 30x80. The readers of the
+# file strip a CR or a BOM only from a line that has one: a strip by a
+# pattern that finds nothing costs bash the square of the line. A launch
+# took over three minutes. In a child with the debug trap of bats off,
+# bounded by the test's own poll: the mutant is slow, not wrong.
+_launch_within() {                       # <project> <seconds>
+  local out="$1.out" pid n=0
+  rm -f "$out"
+  (
+    trap - DEBUG
+    set +T
+    _person
+    _term_size() { printf '30 80'; }
+    resolve_caps "$1" <<< "n" > "$out.tmp" 2>&1 || true
+    mv "$out.tmp" "$out"
+  ) &
+  pid=$!
+  while [[ ! -f "$out" && $n -lt $(( $2 * 10 )) ]]; do
+    sleep 0.1
+    n=$(( n + 1 ))
+  done
+  if [[ ! -f "$out" ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    printf 'not started within %s seconds\n' "$2"
+    return 1
+  fi
+  wait "$pid" 2>/dev/null || true
+  printf 'started\n'
+}
+
+@test "question: a long line of .cleat holds no launch" {
+  local p="$TEST_TEMP/longlaunch"
+  ui_utf8
+  mkdir -p "$p"
+  { printf '[setup]\necho '; head -c 250000 /dev/zero | tr '\0' 'a'; printf '\n'; } > "$p/.cleat"
+  run _launch_within "$p" 30
+  assert_output "started"
+  run cat "$p.out"
+  assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
+  refute_output --partial "aaaaaaaaaa"
+}
+
 @test "question: a launch stops building rows at the height of the window" {
   local f
   f="$(_prop_file "[setup]\necho $(head -c 20000 /dev/zero | tr '\0' 'a')\n")"

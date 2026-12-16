@@ -5168,8 +5168,8 @@ _cleat_section_present() {
   # keep bash 5's warning about a NUL byte the box wrote off the terminal.
   { _text="$(_read_bounded "$file" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
   while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    line="${line#$'\xef\xbb\xbf'}"
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     [[ "$line" == "$want" ]] && return 0
@@ -5209,8 +5209,8 @@ _read_caps_from_file() {
   # dropped. Matches the env-file parser (_parse_env_file).
   while IFS= read -r line || [[ -n "$line" ]]; do
     # Strip carriage return (CRLF from Windows editors)
-    line="${line%$'\r'}"
-    line="${line#$'\xef\xbb\xbf'}"   # UTF-8 BOM, silently voided the first section
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     # Strip leading/trailing whitespace
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
@@ -5249,8 +5249,8 @@ _read_setup_from_file() {
   local _want; _want="[$(_scoped_section "$file" "$_box" setup)]"
   local in_setup=false
   while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    line="${line#$'\xef\xbb\xbf'}"   # UTF-8 BOM, silently voided the first section
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     [[ -z "$line" || "$line" == \#* ]] && continue
@@ -5369,8 +5369,8 @@ _write_caps_to_file() {
     # at EOF and the last line is lost, corrupting a section this writer must keep
     # byte-for-byte. Matches _read_section_from_file / _write_kits_to_file / _write_resources_to_file.
     while IFS= read -r line || [[ -n "$line" ]]; do
-      line="${line%$'\r'}"
-      line="${line#$'\xef\xbb\xbf'}"   # UTF-8 BOM, same hygiene as the readers
+      case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+      case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, same hygiene as the readers
       # Match the header the way every READER does: trimmed. Comparing the raw
       # line meant an indented `  [caps]` was a section to _read_caps_from_file
       # and ordinary preserved text to this writer, which then appended a
@@ -5534,8 +5534,8 @@ _write_resources_to_file() {
     # no-trailing-newline final section, and match a CRLF `[resources]\r` header so
     # the old section is REPLACED (not duplicated into two [resources] blocks).
     while IFS= read -r line || [[ -n "$line" ]]; do
-      line="${line%$'\r'}"
-      line="${line#$'\xef\xbb\xbf'}"   # UTF-8 BOM, same hygiene as the readers
+      case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+      case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, same hygiene as the readers
       # Trimmed header match, same parity fix as _write_caps_to_file. Here the
       # stale duplicate WINS every read, because _read_section_from_file
       # returns on its first match, so a memory the user had just raised
@@ -5770,8 +5770,8 @@ _read_section_from_file() {
   # non-zero at EOF and the configured value is silently dropped, falling back
   # to the default. Matches _read_caps_from_file and _parse_env_file.
   while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    line="${line#$'\xef\xbb\xbf'}"   # UTF-8 BOM, silently voided the first section
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     [[ -z "$line" || "$line" == \#* ]] && continue
@@ -7932,8 +7932,8 @@ _read_section_all_from_file() {
   [[ -f "$file" && -r "$file" ]] || return 0
   local in_section=false line k v
   while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    line="${line#$'\xef\xbb\xbf'}"   # UTF-8 BOM, silently voided the first section
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     [[ -z "$line" || "$line" == \#* ]] && continue
@@ -10136,8 +10136,8 @@ _warn_unknown_cleat_sections() {
   base="${shown_as:-$(basename "$file")}"
   local line name
   while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    line="${line#$'\xef\xbb\xbf'}"   # UTF-8 BOM, silently voided the first section
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     [[ -z "$line" || "$line" == \#* ]] && continue
@@ -10488,8 +10488,8 @@ _parse_env_file() {
   [[ -f "$file" && -r "$file" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     # Strip carriage return (CRLF from Windows editors)
-    line="${line%$'\r'}"
-    line="${line#$'\xef\xbb\xbf'}"   # UTF-8 BOM, silently voided the first section
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     # Strip leading/trailing whitespace
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
@@ -13279,8 +13279,9 @@ _bridge_origin_write() {
   mkdir -p "$(dirname "$file")" 2>/dev/null || true
   if [[ -f "$file" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
-      _h="${line%$'\r'}"
-      _h="${_h#$'\xef\xbb\xbf'}"
+      _h="$line"
+      case "$_h" in *$'\r') _h="${_h%$'\r'}" ;; esac
+      case "$_h" in $'\xef\xbb\xbf'*) _h="${_h#$'\xef\xbb\xbf'}" ;; esac
       _h="${_h#"${_h%%[![:space:]]*}"}"
       _h="${_h%"${_h##*[![:space:]]}"}"
       if [[ "$_h" == "[browser]" ]]; then in_sec=true; continue; fi
@@ -18178,8 +18179,9 @@ _write_egress_to_file() {
   fi
   if [[ -f "$file" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
-      _h="${line%$'\r'}"
-      _h="${_h#$'\xef\xbb\xbf'}"
+      _h="$line"
+      case "$_h" in *$'\r') _h="${_h%$'\r'}" ;; esac
+      case "$_h" in $'\xef\xbb\xbf'*) _h="${_h#$'\xef\xbb\xbf'}" ;; esac
       _h="${_h#"${_h%%[![:space:]]*}"}"
       _h="${_h%"${_h##*[![:space:]]}"}"
       if [[ "$_h" == "[egress]" ]]; then in_sec=true; continue; fi
@@ -18194,7 +18196,7 @@ _write_egress_to_file() {
         if [ -n "$_h" ]; then others+="$line"$'\n'; fi
         continue
       fi
-      preserved+="${line#$'\xef\xbb\xbf'}"$'\n'
+      case "$line" in $'\xef\xbb\xbf'*) preserved+="${line#$'\xef\xbb\xbf'}"$'\n' ;; *) preserved+="$line"$'\n' ;; esac
     done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")
   fi
   tmp="$file.cleat-tmp.$$"
@@ -19188,8 +19190,9 @@ _egress_write_pin() {
   mkdir -p "$(dirname "$file")" 2>/dev/null || true
   if [ -f "$file" ]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
-      _h="${line%$'\r'}"
-      _h="${_h#$'\xef\xbb\xbf'}"
+      _h="$line"
+      case "$_h" in *$'\r') _h="${_h%$'\r'}" ;; esac
+      case "$_h" in $'\xef\xbb\xbf'*) _h="${_h#$'\xef\xbb\xbf'}" ;; esac
       _h="${_h#"${_h%%[![:space:]]*}"}"
       _h="${_h%"${_h##*[![:space:]]}"}"
       if [[ "$_h" == "[pin]" ]]; then in_sec=true; continue; fi
@@ -19197,7 +19200,7 @@ _egress_write_pin() {
         if [[ "$_h" == "["*"]" ]]; then in_sec=false; preserved+="$line"$'\n'; fi
         continue
       fi
-      preserved+="${line#$'\xef\xbb\xbf'}"$'\n'
+      case "$line" in $'\xef\xbb\xbf'*) preserved+="${line#$'\xef\xbb\xbf'}"$'\n' ;; *) preserved+="$line"$'\n' ;; esac
     done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")
   fi
   tmp="$file.cleat-tmp.$$"
@@ -21133,7 +21136,7 @@ _egress_origin_is_ssh() {                # <project>
   # process substitution would then still be writing (rule 16).
   { _text="$(_read_unlinked_bounded "$1/.git/config" 65536 | LC_ALL=C tr '\200-\377' '?')"; } 2>/dev/null || _text=""
   while IFS= read -r _line; do
-    _line="${_line%$'\r'}"
+    case "$_line" in *$'\r') _line="${_line%$'\r'}" ;; esac
     _line="${_line#"${_line%%[![:space:]]*}"}"
     case "$_line" in
       "["*)
@@ -27872,8 +27875,8 @@ _egress_project_ignores() {              # <project .cleat>
   # keep bash 5's warning about a NUL byte the box wrote off the terminal.
   { _text="$(_read_bounded "$f" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
   while IFS= read -r line; do
-    line="${line%$'\r'}"
-    line="${line#$'\xef\xbb\xbf'}"
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     case "$line" in
@@ -47081,8 +47084,8 @@ _write_kits_to_file() {
   local preserved="" in_kits=false line _h
   if [[ -f "$file" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
-      line="${line%$'\r'}"
-      line="${line#$'\xef\xbb\xbf'}"   # UTF-8 BOM, same hygiene as the readers
+      case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+      case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, same hygiene as the readers
       # Trimmed header match, same parity fix as _write_caps_to_file.
       _h="${line#"${line%%[![:space:]]*}"}"
       _h="${_h%"${_h##*[![:space:]]}"}"

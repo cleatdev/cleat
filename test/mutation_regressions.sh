@@ -5409,7 +5409,7 @@ try "status_box_positional" "box positional is a BOX, not a phantom project" "$C
 
 # CONFIG BOM: an editor's BOM voided the first section in silence.
 cat > "$SED_TMP" << 'SED'
-s@    line="${line#$'\\xef\\xbb\\xbf'}"   # UTF-8 BOM, silently voided the first section@    :@
+s@    case "$line" in $'\\xef\\xbb\\xbf'\*) line="${line#$'\\xef\\xbb\\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section@    :@
 SED
 try "config_bom_strip" "UTF-8 BOM does not void the first section" "$CLI" "$CONFIG_BATS"
 
@@ -5423,7 +5423,7 @@ try "fork_excludes_box_aware" "excludes come from its own" "$CLI" "$FORK_BATS"
 # WRITER BOM HYGIENE: the readers strip a BOM, the writers did not, so a BOM'd
 # .cleat still duplicated its section on write and left a "disabled" cap active.
 cat > "$SED_TMP" << 'SED'
-s@      line="${line#$'\\xef\\xbb\\xbf'}"   # UTF-8 BOM, same hygiene as the readers@      :@
+s@      case "$line" in $'\\xef\\xbb\\xbf'\*) line="${line#$'\\xef\\xbb\\xbf'}" ;; esac   # UTF-8 BOM, same hygiene as the readers@      :@
 SED
 try "writer_bom_strip" "BOM.d file is replaced, not duplicated" "$CLI" "$CONFIG_BATS"
 
@@ -34281,6 +34281,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "tf1_f9_list_stops" "question: a long list is made safe in one call and a launch stops building it" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 1 (F1 of its check): the readers of .cleat strip a CR only
+# from a line that has one. The mutant strips it from every line in
+# _cleat_section_present again, the square of a long line.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_present()/,/^}$/{
+  s@^    case "[$]line" in [*][$]'\\r') line="[$]{line%[$]'\\r'}" ;; esac$@    line="${line%$'\\r'}"@
+}
+SED
+try "tf1_f1_reader_strip_guarded" "question: a long line of .cleat holds no launch" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

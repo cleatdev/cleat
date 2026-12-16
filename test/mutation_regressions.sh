@@ -15050,7 +15050,7 @@ try "vnext_egress_refuse_before_run_teardown" "cleat run removed a stopped caged
 # the caps of the project it is handed. Without that the interlocks read none.
 cat > "$SED_TMP" << 'SED'
 /^_egress_refuse_before_recreate()/,/^}$/{
-  /^  if \[ -n "[$]{2:-}" \]; then resolve_caps "[$]2"; fi$/d
+  /^  if \[ -n "[$]{2:-}" \]; then resolve_caps "[$]2" "[$]{3:-prompt}"; fi$/d
 }
 SED
 try "vnext_egress_refuse_before_run_caps" "cleat run removed a stopped caged box before the capability refusal"
@@ -15059,7 +15059,7 @@ try "vnext_egress_refuse_before_run_caps" "cleat run removed a stopped caged box
 # policy is live.
 cat > "$SED_TMP" << 'SED'
 /^_egress_refuse_before_recreate()/,/^}$/{
-  /^  if \[ -n "[$]{2:-}" \]; then resolve_caps "[$]2"; fi$/d
+  /^  if \[ -n "[$]{2:-}" \]; then resolve_caps "[$]2" "[$]{3:-prompt}"; fi$/d
   /^  local _ws$/a\
   if [ -n "${2:-}" ]; then resolve_caps "$2"; fi
 }
@@ -15068,7 +15068,7 @@ try "vnext_egress_refuse_before_caps_gated" "resolves the caps it is handed only
 
 cat > "$SED_TMP" << 'SED'
 /^cmd_upgrade_claude()/,/^}$/{
-  /^        _egress_refuse_before_teardown "[$]cname" "[$]project" || exit 1$/d
+  /^        _egress_refuse_before_teardown "[$]cname" "[$]project" readonly || exit 1$/d
 }
 SED
 try "vnext_egress_refuse_before_upgrade_recreate" "the Claude Code upgrade recreate removed a caged box before the capability refusal"
@@ -15077,9 +15077,9 @@ try "vnext_egress_refuse_before_upgrade_recreate" "the Claude Code upgrade recre
 # that removes nothing.
 cat > "$SED_TMP" << 'SED'
 /^cmd_upgrade_claude()/,/^}$/{
-  /^        _egress_refuse_before_teardown "[$]cname" "[$]project" || exit 1$/d
+  /^        _egress_refuse_before_teardown "[$]cname" "[$]project" readonly || exit 1$/d
   /^      if _ui_ask y "Recreate /i\
-      _egress_refuse_before_teardown "$cname" "$project" || exit 1
+      _egress_refuse_before_teardown "$cname" "$project" readonly || exit 1
 }
 SED
 try "vnext_egress_refuse_before_upgrade_on_yes" "a declined Claude Code upgrade recreate keeps the box and refuses nothing" "$CLI" "$EGRESS_REQUIRE_BATS"
@@ -17552,7 +17552,7 @@ try "vnext_egress_teardown_relay_run" "a teardown that refreshes no image refuse
 
 cat > "$SED_TMP" << 'SED'
 /^cmd_upgrade_claude()/,/^}$/{
-  s@^        _egress_refuse_before_teardown "[$]cname" "[$]project" || exit 1$@        _egress_refuse_before_recreate "$cname" "$project" || exit 1@
+  s@^        _egress_refuse_before_teardown "[$]cname" "[$]project" readonly || exit 1$@        _egress_refuse_before_recreate "$cname" "$project" readonly || exit 1@
 }
 SED
 try "vnext_egress_teardown_relay_upgrade" "a teardown that refreshes no image refuses an image older than the relay first" "$CLI" "$EGRESS_REQUIRE_BATS"
@@ -17646,7 +17646,7 @@ try "vnext_egress_fork_heal_refuses_first" "the fork heal removed the box before
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_prekit_offer()/,/^}$/{
-  /^    _BOX="[$]box" _egress_refuse_before_teardown "[$]cname" "[$]_kp" || exit 1$/d
+  /^    _BOX="[$]box" _egress_refuse_before_teardown "[$]cname" "[$]_kp" readonly || exit 1$/d
 }
 SED
 try "vnext_egress_kit_rebuild_refuses_first" "the kit rebuild removed a box the next launch refused to create"
@@ -34199,6 +34199,22 @@ cat > "$SED_TMP" << 'SED'
 s@r=[$]{d#[*]'"'"'\\"hook_event_name\\":\\"SessionStart\\",\\"source\\":\\"'"'"'};@r=${d##*SessionStart?,?source?:?};@
 SED
 try "t_t13_hook_quoted_key" "session hook: a folder or a model named like the field with its quotes cannot stand in for it" "$CLI" "$HOOKS_BATS"
+
+# Round T, T14 (side a F4): cleat kit on a box made before kits and cleat
+# upgrade-claude resolve the project config readonly on their way to a
+# recreate. Each mutant resolves it as a launch does, which asks.
+cat > "$SED_TMP" << 'SED'
+/^_kit_prekit_offer()/,/^}$/{
+  s@ "[$]_kp" readonly || exit 1$@ "$_kp" || exit 1@
+}
+SED
+try "t_t14_kit_readonly" "regression vNEXT: cleat kit on a box made before kits asked the one question of the project config"
+cat > "$SED_TMP" << 'SED'
+/^cmd_upgrade_claude()/,/^}$/{
+  s@ "[$]project" readonly || exit 1$@ "$project" || exit 1@
+}
+SED
+try "t_t14_upgrade_readonly" "regression vNEXT: cleat upgrade-claude asked the one question of the project config before its recreate"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

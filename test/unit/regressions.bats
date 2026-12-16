@@ -11276,6 +11276,43 @@ _vnext_destroy_box() {
   assert_output "0"
 }
 
+# T14 of round T (side a F4 of the check of round Q): cleat kit on a box made
+# before kits and cleat upgrade-claude are no launch. Where they resolve the
+# project config on their way to a recreate under a live policy, they
+# resolve it readonly: a person at a terminal is never asked the one
+# question there.
+@test "regression vNEXT: cleat kit on a box made before kits asked the one question of the project config" {
+  _vnext_destroy_box
+  unset CLEAT_TRUST_PROJECT
+  printf '[caps]\ngit\n\n[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[caps]\ngh\n' > "$TEST_TEMP/project/.cleat"
+  container_exists() { [ "$1" = "$CN" ]; }
+  _container_has_kit_mounts() { return 1; }
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  cd "$TEST_TEMP/project"
+  run _kit_prekit_offer plan-big main "$CN" <<< "n"
+  refute_output --partial "Apply it?"
+  refute_output --partial "asks for more than a plain box"
+  assert_output --partial "needs a rebuild"
+}
+
+@test "regression vNEXT: cleat upgrade-claude asked the one question of the project config before its recreate" {
+  _vnext_caged_project_box git
+  unset CLEAT_TRUST_PROJECT
+  printf '[caps]\ngh\n' > "$TEST_TEMP/project/.cleat"
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  _upgrade_claude_image() { return 0; }
+  # The launch after the recreate is a start of the box, as cleat run is.
+  cmd_run() { echo "LAUNCH"; }
+  cd "$TEST_TEMP/project"
+  run cmd_upgrade_claude latest <<< ""
+  refute_output --partial "Apply it?"
+  refute_output --partial "asks for more than a plain box"
+  assert_output --partial "LAUNCH"
+}
+
 @test "regression vNEXT: a gateway image rebuild forced every box to be recreated" {
   # A CVE rebuild moves the gateway digest. Neither the fingerprint nor the
   # create-time label may move with it, or every caged box would be recreated.

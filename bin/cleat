@@ -9954,6 +9954,9 @@ _CFG_ENV_SAID=""
 # 1 when the project of the last resolve has a .cleat (read or refused), for
 # the row of the launch summary that names the project switch (B-28).
 _CFG_HAS_FILE=0
+# 1 for the whole of a verb that never asks (cleat upgrade-claude): every
+# resolve of this process is readonly.
+_CFG_ONLY_READ=0
 _resolve_project_config() {              # <project> <prompt|readonly>
   local project="$1" mode="${2:-prompt}" box="${_BOX:-main}"
   local copy changed=0 dp=0 ds=0 envf envb names="" okn="" gate=0 rc w
@@ -9961,6 +9964,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   local said=""
   _SETUP_DECLARED=0
   _SETUP_TRUSTED=0
+  [[ "$_CFG_ONLY_READ" != 1 ]] || mode=readonly
   [[ -n "$project" ]] || return 0
   if [[ "$_CFG_DONE" == "$project|prompt" || "$_CFG_DONE" == "$project|$mode" ]]; then
     _cfg_setup_state "$project" "$box"
@@ -32384,6 +32388,11 @@ cmd_rebuild() {
 # Usage: cleat upgrade-claude [stable|latest|VERSION]   (default: latest)
 cmd_upgrade_claude() {
   local channel="${1:-latest}"
+  # One rule for this verb (X7 of round T2): from its first line to its last
+  # every resolve of a project config is readonly, the check before its
+  # teardown, the launch after its recreate and any resolve of a teardown
+  # that failed. It never asks the one question and never writes a yes.
+  _CFG_ONLY_READ=1
 
   # Validate strictly. The channel is interpolated into the container's shell
   # command, so anything but `stable`, `latest`, or a bare semver would be a
@@ -32420,7 +32429,7 @@ cmd_upgrade_claude() {
         # refusal comes before the box goes. Only a yes asks it: a no keeps
         # the box and creates nothing. The check and the launch both read
         # the copy alone, so the launch refuses nothing the check let pass.
-        _egress_refuse_before_teardown "$cname" "$project" readonly || exit 1
+        _egress_refuse_before_teardown "$cname" "$project" || exit 1
         if is_running "$cname"; then
           docker stop "$cname" > /dev/null 2>&1 || true
         fi
@@ -32428,7 +32437,7 @@ cmd_upgrade_claude() {
         _egress_teardown "$cname" keep || true
         _account_wipe_run_dir "${cname}"
         success "Removed ${BOLD}${cname}${RESET}."
-        cmd_run "$project" readonly
+        cmd_run "$project"
         return
       fi
     fi

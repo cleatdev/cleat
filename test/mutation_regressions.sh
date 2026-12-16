@@ -15071,7 +15071,7 @@ try "vnext_egress_refuse_before_caps_gated" "resolves the caps it is handed only
 
 cat > "$SED_TMP" << 'SED'
 /^cmd_upgrade_claude()/,/^}$/{
-  /^        _egress_refuse_before_teardown "[$]cname" "[$]project" readonly || exit 1$/d
+  /^        _egress_refuse_before_teardown "[$]cname" "[$]project" || exit 1$/d
 }
 SED
 try "vnext_egress_refuse_before_upgrade_recreate" "the Claude Code upgrade recreate removed a caged box before the capability refusal"
@@ -15080,9 +15080,9 @@ try "vnext_egress_refuse_before_upgrade_recreate" "the Claude Code upgrade recre
 # that removes nothing.
 cat > "$SED_TMP" << 'SED'
 /^cmd_upgrade_claude()/,/^}$/{
-  /^        _egress_refuse_before_teardown "[$]cname" "[$]project" readonly || exit 1$/d
+  /^        _egress_refuse_before_teardown "[$]cname" "[$]project" || exit 1$/d
   /^      if _ui_ask y "Recreate /i\
-      _egress_refuse_before_teardown "$cname" "$project" readonly || exit 1
+      _egress_refuse_before_teardown "$cname" "$project" || exit 1
 }
 SED
 try "vnext_egress_refuse_before_upgrade_on_yes" "a declined Claude Code upgrade recreate keeps the box and refuses nothing" "$CLI" "$EGRESS_REQUIRE_BATS"
@@ -17555,7 +17555,7 @@ try "vnext_egress_teardown_relay_run" "a teardown that refreshes no image refuse
 
 cat > "$SED_TMP" << 'SED'
 /^cmd_upgrade_claude()/,/^}$/{
-  s@^        _egress_refuse_before_teardown "[$]cname" "[$]project" readonly || exit 1$@        _egress_refuse_before_recreate "$cname" "$project" readonly || exit 1@
+  s@^        _egress_refuse_before_teardown "[$]cname" "[$]project" || exit 1$@        _egress_refuse_before_recreate "$cname" "$project" || exit 1@
 }
 SED
 try "vnext_egress_teardown_relay_upgrade" "a teardown that refreshes no image refuses an image older than the relay first" "$CLI" "$EGRESS_REQUIRE_BATS"
@@ -31984,7 +31984,7 @@ try "c_edit_reread_after_write" "config edit: a line the box writes" "$CLI" "$CO
 # cleat trust --show prints the box's bytes raw on a terminal.
 cat > "$SED_TMP" << 'SED'
 /^_trust_print_lines()/,/^}$/{
-  s@^    echo -e "\$1\$(_sanitize_repo_str "\$line")"$@    printf '%s%s\\n' "$1" "$line"@
+  s@^    echo -e "\$1\$(_sanitize_repo_str "\$line" tabs)"$@    printf '%s%s\\n' "$1" "$line"@
 }
 SED
 try "c_show_raw" "show: the copy, what waits and the approved setup, box text made safe" "$CLI" "$TRUST_BATS"
@@ -34218,7 +34218,7 @@ SED
 try "t_t14_kit_readonly" "regression vNEXT: cleat kit on a box made before kits asked the one question of the project config"
 cat > "$SED_TMP" << 'SED'
 /^cmd_upgrade_claude()/,/^}$/{
-  s@ "[$]project" readonly || exit 1$@ "$project" || exit 1@
+  s@^  _CFG_ONLY_READ=1$@  :@
 }
 SED
 try "t_t14_upgrade_readonly" "regression vNEXT: cleat upgrade-claude asked the one question of the project config before its recreate"
@@ -34245,10 +34245,11 @@ try "t_t16_show_help_line" "cmd_trust --help: --show prints it all in full and a
 
 # Round T, fix 1 (A1 of its check): the launch cleat upgrade-claude makes
 # after its recreate resolves readonly too. The mutant lets it resolve as a
-# launch does, which asks once the box is gone.
+# launch does, which asks once the box is gone. Since round T2 (X7) one rule
+# holds the whole verb: the mutant takes the rule out of the resolver.
 cat > "$SED_TMP" << 'SED'
-/^cmd_upgrade_claude()/,/^}$/{
-  s@^        cmd_run "[$]project" readonly$@        cmd_run "$project"@
+/^_resolve_project_config()/,/^}$/{
+  s@^  \[\[ "[$]_CFG_ONLY_READ" != 1 \]\] || mode=readonly$@  :@
 }
 SED
 try "tf1_a1_upgrade_launch_readonly" "regression vNEXT: cleat upgrade-claude asked the one question after its recreate had removed the box"
@@ -34417,6 +34418,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "x6_box_secs_bare_resources" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
+
+# Round T2, X7 (R4 of the check of fix 1 of round T): cleat upgrade-claude
+# resolves readonly from its first line to its last, a failed teardown
+# included. The mutant takes the rule out of the verb.
+cat > "$SED_TMP" << 'SED'
+/^cmd_upgrade_claude()/,/^}$/{
+  s@^  _CFG_ONLY_READ=1$@  :@
+}
+SED
+try "x7_upgrade_teardown_fails" "regression vNEXT: cleat upgrade-claude asked the one question where its teardown failed"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

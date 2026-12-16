@@ -11365,6 +11365,38 @@ _vnext_destroy_box() {
   assert_output --partial "Removed"
 }
 
+# X7 of round T2 (R4 of the check of fix 1 of round T): where the teardown
+# of cleat upgrade-claude failed, the box still stood and cmd_run's own
+# check before its teardown resolved the project config as a launch does: it
+# asked the one question and wrote the yes into the copy. One rule now: the
+# verb resolves readonly from its first line to its last.
+@test "regression vNEXT: cleat upgrade-claude asked the one question where its teardown failed" {
+  local p="$TEST_TEMP/project" copy
+  _vnext_caged_project_box git
+  unset CLEAT_TRUST_PROJECT
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ngit\ndocker\n' > "$p/.cleat"
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  _upgrade_claude_image() { return 0; }
+  _ui_ask() { return 0; }
+  _cfg_ask() { echo "ONE-QUESTION-ASKED"; return 0; }
+  _maybe_prompt_image_rebuild() { :; }
+  _maybe_prompt_claude_update() { :; }
+  _egress_teardown() { echo "TEARDOWN-FAILS"; return 1; }
+  container_exists() { return 0; }
+  is_running() { return 1; }
+  cd "$p"
+  run cmd_upgrade_claude latest <<< ""
+  assert_output --partial "TEARDOWN-FAILS"
+  refute_output --partial "ONE-QUESTION-ASKED"
+  refute_output --partial "Applied"
+  copy="$(_project_caps_file "$p")"
+  run cat "$copy"
+  assert_output "$(printf '[caps]\ngit')"
+}
+
 @test "regression vNEXT: a gateway image rebuild forced every box to be recreated" {
   # A CVE rebuild moves the gateway digest. Neither the fingerprint nor the
   # create-time label may move with it, or every caged box would be recreated.

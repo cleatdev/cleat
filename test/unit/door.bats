@@ -36,11 +36,11 @@ setup() {
 teardown() { _common_teardown; }
 
 # The ceiling of one command, in tenths of a second: four times the slowest
-# one measured on bash 5 and bash 3.2.57 (4.1 s, a cleat trust of combining
+# one measured on bash 5 and bash 3.2.57 (4.2 s, a cleat trust of combining
 # marks on bash 3.2.57, the record of round T2), never more than 20 s.
 # DOOR_CEILING overrides it for a measurement, DOOR_TIMES names a file each
 # run appends its time to.
-_DOOR_CEILING="${DOOR_CEILING:-164}"
+_DOOR_CEILING="${DOOR_CEILING:-168}"
 
 # One unit of each hostile kind of byte, as bytes.
 _door_unit() {                           # <kind>

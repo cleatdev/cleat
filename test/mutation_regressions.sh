@@ -12778,8 +12778,8 @@ SED
 try "v154_boxread_tail_timed" "hook spool swapped for a FIFO before the window read"
 
 # The [setup] script is read bounded and refused past the door. `cat` blocks
-# on a FIFO swapped in after the checks, and without the door the script is
-# cut at the read bound instead of refused. Since round T2 the script is read
+# on a FIFO swapped in after the checks. Without the door the script is cut
+# at the read bound instead of refused. Since round T2 the script is read
 # through one host-only copy (_config_snapshot): the first mutant reads the
 # live name in its place, the second takes the refusal of the door out.
 cat > "$SED_TMP" << 'SED'

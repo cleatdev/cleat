@@ -5331,7 +5331,7 @@ _CONFIG_FILE_MAX_BYTES=262144
 # over the host-only copy, its bytes, its lines, its longest line and its box
 # sections. A file over a limit is refused whole, as one that cannot be read
 # is. The shell costs the square or the cube of a text in many of its
-# substitutions, and three checks of round T found another slow place each
+# substitutions. Three checks of round T found another slow place each
 # time a project config was bounded only by 256 KiB. These limits keep every
 # reader cheap, so no place has to be hunted. The global config is the user's
 # own and keeps its bound alone. The approved copy is measured the same way
@@ -5346,7 +5346,7 @@ _DOOR_SCRIPT_LINE=4096
 
 # Whether <file> is within the limits of <cfg|script>. <size> is its size by
 # stat where the caller has it: an awk that ends a line at a NUL (BSD awk)
-# counts fewer bytes than that, and such a file is refused too. One process,
+# counts fewer bytes than that. Such a file is refused too. One process,
 # which stops at the first limit passed. A failing awk refuses.
 _door_within() {                         # <file> <size or empty> <cfg|script>
   local b l w x out=""
@@ -5389,7 +5389,7 @@ _door_limits_row() {                     # <cfg|script>
 # or swapped between the check and the open. Returns 3, printing nothing,
 # when FILE is over the limits of the door for <cfg|script> (cfg when none).
 # The global config is host-only and may be a dotfiles link (stow, chezmoi),
-# so it alone is still read through one, and it alone keeps the bound of
+# so it alone is still read through one. It alone keeps the bound of
 # 256 KiB in place of the door (rc 1 over it).
 _config_snapshot() {
   local src="$1" tmp sz
@@ -5834,10 +5834,10 @@ _build_setup_payload() {
         # a truncated script would run as something the user never wrote.
         # One host-only copy, measured, then printed. The script sits in the
         # box's workspace, so a FIFO swapped in after the checks above hung
-        # the launch on `cat`, and a link to /dev/zero grew host memory
-        # without end: the reader that refuses a link, a FIFO and a device
-        # decides first. A won race yields nothing, and the payload hash then
-        # fails the approval match.
+        # the launch on `cat`. A link to /dev/zero grew host memory without
+        # end. The reader that refuses a link, a FIFO and a device decides
+        # first. A won race yields nothing. The payload hash then fails the
+        # approval match.
         local snap rc=0
         snap="$(_config_snapshot "$full" script)" || rc=$?
         if [[ $rc -eq 3 ]]; then
@@ -8472,7 +8472,7 @@ _cfg_containable() {                     # <project>
 # Whether <project> has an approved copy a reader may take. Sets _CFG_D.
 # An approved copy over a limit of the door, which only an earlier build
 # could write, is no approval: the project is asked about as one first seen,
-# never read unmeasured. Measured once per process and store, and again after
+# never read unmeasured. Measured once per process and store, again after
 # _cfg_commit. A subshell inherits the verdict of its parent.
 _CFG_COPY_SEEN=""
 _CFG_COPY_OVER=0

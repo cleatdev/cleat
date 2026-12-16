@@ -8104,7 +8104,7 @@ EOF
 }
 
 # Refused whole, before a byte of it is read, rather than cut at the read bound.
-# Since round T2 the door refuses it, and from 256 KB.
+# Since round T2 the door refuses it from 256 KB.
 @test "regression v1.5.4: a setup script over 1 MiB is refused before it is read" {
   local p="$TEST_TEMP/big-proj"
   mkdir -p "$p"

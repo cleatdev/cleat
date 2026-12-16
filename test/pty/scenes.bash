@@ -58,7 +58,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -902,4 +902,22 @@ scene_cleat_boxes() {
   SCENE_CMD=(run)
   SCENE_SEED=cleat_boxes
   SCENE_STEPS=("at:Apply it? [y/N]" snap:asks "key:n<ENTER>" exit)
+}
+
+scene_cleat_small() {
+  SCENE_ABOUT="The first start in a window too short for the frame: no frame and no question, one amber line names cleat trust, the box starts without it."
+  SCENE_FORM=question
+  SCENE_SIZES="10x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_first
+  SCENE_STEPS=(exit)
+}
+
+scene_cleat_dropped() {
+  SCENE_ABOUT="cleat run after the file dropped the section of the default box that narrowed it to git: under the dim line of the box what it would get from the bare section, docker added in amber with its words and git removed, then n and the receipt that keeps the approved copy."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_dropped
+  SCENE_STEPS=("at:Apply the changes? [y/N]" snap:asks "key:n<ENTER>" exit)
 }

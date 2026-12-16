@@ -31,7 +31,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 407 frames of 100 walks in 77 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 410 frames of 102 walks in 79 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-emptied">account-emptied</a><br>
@@ -50,9 +50,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#cleat-changed">cleat-changed</a><br>
 <a href="#cleat-ctrl-c">cleat-ctrl-c</a><br>
 <a href="#cleat-declined">cleat-declined</a><br>
+<a href="#cleat-dropped">cleat-dropped</a><br>
 <a href="#cleat-first">cleat-first</a><br>
 <a href="#cleat-long">cleat-long</a><br>
 <a href="#cleat-narrow">cleat-narrow</a><br>
+<a href="#cleat-small">cleat-small</a><br>
 <a href="#cleat-trust">cleat-trust</a><br>
 <a href="#config-ctrl-c">config-ctrl-c</a><br>
 <a href="#config-egress-off">config-egress-off</a><br>
@@ -1303,6 +1305,72 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 </div>
+<h2 id="cleat-dropped">cleat-dropped</h2>
+<p>cleat run after the file dropped the section of the default box that narrowed it to git: under the dim line of the box what it would get from the bare section, docker added in amber with its words and git removed, then n and the receipt that keeps the approved copy.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">an approved .cleat that narrowed the default box to git, then the file dropped that box section, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 8 col 30</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat changed since you approved it
+    <i class="s1">Box main</i>
+    <i class="s1">Added</i>           <i class="s7">docker (breaks isolation)</i>
+    <i class="s1">Removed</i>         git
+    Until you say yes, the box keeps the .cleat you approved.
+    Apply the changes? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 12 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat changed since you approved it
+    <i class="s1">Box main</i>
+    <i class="s1">Added</i>           <i class="s7">docker (breaks isolation)</i>
+    <i class="s1">Removed</i>         git
+    Until you say yes, the box keeps the .cleat you approved.
+    Apply the changes? [y/N] n
+  <i class="s3">▸</i> Kept the approved .cleat. The changes stay in the file.
+
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
 <h2 id="cleat-first">cleat-first</h2>
 <p>cleat run of a project whose .cleat asks for host access, a host variable, memory and setup, nothing approved: the frame in the maintainer&#x27;s words, then n, the default word no is not written after a typed answer, the receipt, then the box starts without it.</p>
 <p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen</span></p>
@@ -1484,6 +1552,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-small">cleat-small</h2>
+<p>The first start in a window too short for the frame: no frame and no question, one amber line names cleat trust, the box starts without it.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen</span></p>
+<h3>80 columns by 10 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+  <i class="s7">! .cleat asks for more than fits here. Review it: cleat trust</i>
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
 
 
 

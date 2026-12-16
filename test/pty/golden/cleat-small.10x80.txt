@@ -1,0 +1,18 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    cleat-small
+about    The first start in a window too short for the frame: no frame and no question, one amber line names cleat trust, the box starts without it.
+command  cleat run
+window   10x80 (rows x columns)
+setup    a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen
+steps    exit
+ended    exit 0, terminal sane
+
+=== end: main screen, cursor at row 4 col 1
+  1|  ✔ Image ready (cached)
+  2|  ! .cleat asks for more than fits here. Review it: cleat trust
+  3|  ✔ Container started
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  2 3-63 fg=214: ! .cleat asks for more than fits here. Review it: cleat trust
+  3 3-21 fg=green: ✔ Container started

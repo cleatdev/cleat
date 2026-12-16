@@ -474,6 +474,16 @@ pty_seed_cleat_declined() {
   PTY_SEED_ABOUT="the .cleat of the first start with a no remembered for it, the release news seen"
 }
 
+# An approved .cleat that narrowed the default box to git, then the file
+# dropped that box section: the box would get docker from the bare section.
+pty_seed_cleat_dropped() {
+  _pty_seed_cleat_base
+  printf '[caps]\ndocker\n\n[box.main.caps]\ngit\n' > "$PROJECT/.cleat"
+  _pty_seed_approve || return 1
+  printf '[caps]\ndocker\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="an approved .cleat that narrowed the default box to git, then the file dropped that box section, the release news seen"
+}
+
 # A .cleat whose [setup] holds 17 commands, two more than a launch shows.
 pty_seed_cleat_long() {
   local i=0 body=""

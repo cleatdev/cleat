@@ -5324,12 +5324,73 @@ _read_setup_from_file() {
 # approved copy (_cfg_snapshot), which takes this same reader.
 _CONFIG_FILE_MAX_BYTES=262144
 
+# ── The door (U1 of round T2) ────────────────────────────────────────────────
+# Every file of a project that a box can write and Cleat reads as config (a
+# project's .cleat, each env file, a setup script a config names) is
+# measured before the shell reads a line of it: by one awk under the C locale
+# over the host-only copy, its bytes, its lines, its longest line and its box
+# sections. A file over a limit is refused whole, as one that cannot be read
+# is. The shell costs the square or the cube of a text in many of its
+# substitutions, and three checks of round T found another slow place each
+# time a project config was bounded only by 256 KiB. These limits keep every
+# reader cheap, so no place has to be hunted. The global config is the user's
+# own and keeps its bound alone. The approved copy is measured the same way
+# (_cfg_has_copy): one an earlier build made over a limit is no approval.
+_DOOR_CFG_BYTES=65536
+_DOOR_CFG_LINES=1000
+_DOOR_CFG_LINE=2048
+_DOOR_CFG_BOXES=32
+_DOOR_SCRIPT_BYTES=262144
+_DOOR_SCRIPT_LINES=5000
+_DOOR_SCRIPT_LINE=4096
+
+# Whether <file> is within the limits of <cfg|script>. <size> is its size by
+# stat where the caller has it: an awk that ends a line at a NUL (BSD awk)
+# counts fewer bytes than that, and such a file is refused too. One process,
+# which stops at the first limit passed. A failing awk refuses.
+_door_within() {                         # <file> <size or empty> <cfg|script>
+  local b l w x out=""
+  if [[ "$3" == script ]]; then
+    b="$_DOOR_SCRIPT_BYTES" l="$_DOOR_SCRIPT_LINES" w="$_DOOR_SCRIPT_LINE" x=-1
+  else
+    b="$_DOOR_CFG_BYTES" l="$_DOOR_CFG_LINES" w="$_DOOR_CFG_LINE" x="$_DOOR_CFG_BOXES"
+  fi
+  out="$(LC_ALL=C awk -v B="$b" -v L="$l" -v W="$w" -v X="$x" -v S="${2:-}" '
+    BEGIN { FS = "\n"; t = 0; n = 0; bad = 0 }
+    {
+      k = length($0)
+      t += k + 1
+      s = $0
+      sub(/^\357\273\277/, "", s)
+      sub(/^[ \t\r\013\014]+/, "", s)
+      if (substr(s, 1, 5) == "[box.") n++
+      if (k > W || NR > L || t > B + 1 || (X >= 0 && n > X)) { bad = 1; exit }
+    }
+    END {
+      if (bad) { print "over"; exit }
+      if (S != "" && (S + 0 > B || (t != S + 0 && t != S + 1))) { print "over"; exit }
+      print "ok"
+    }' "$1" 2>/dev/null)" || return 1
+  [[ "$out" == ok ]]
+}
+
+# The dim row of the limits under a refusal of the door.
+_door_limits_row() {                     # <cfg|script>
+  if [[ "$1" == script ]]; then
+    echo -e "    ${DIM}The limits: 256 KB, 5000 lines, 4096 bytes a line.${RESET}"
+  else
+    echo -e "    ${DIM}The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections.${RESET}"
+  fi
+}
+
 # A host-only copy of FILE's bytes, printed as a path the caller removes. An
 # absent FILE copies as empty. Returns 2 when $CLEAT_CONFIG_DIR cannot hold the
-# copy. Returns 1, printing nothing, when FILE is a link, not a regular file,
-# over the bound or swapped between the check and the open. The global config
-# is host-only and may be a dotfiles link (stow, chezmoi), so it alone is still
-# read through one.
+# copy. Returns 1, printing nothing, when FILE is a link, not a regular file
+# or swapped between the check and the open. Returns 3, printing nothing,
+# when FILE is over the limits of the door for <cfg|script> (cfg when none).
+# The global config is host-only and may be a dotfiles link (stow, chezmoi),
+# so it alone is still read through one, and it alone keeps the bound of
+# 256 KiB in place of the door (rc 1 over it).
 _config_snapshot() {
   local src="$1" tmp sz
   mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || return 2
@@ -5349,7 +5410,12 @@ _config_snapshot() {
     fi
   fi
   sz="$(_path_size "$tmp")"
-  if [[ "$sz" -gt "$_CONFIG_FILE_MAX_BYTES" ]]; then
+  if [[ "$src" != "$CLEAT_GLOBAL_CONFIG" ]]; then
+    # The door: the copy is measured before the shell reads a line of it.
+    if ! _door_within "$tmp" "$sz" "${2:-cfg}"; then
+      rm -f "$tmp" 2>/dev/null; return 3
+    fi
+  elif [[ "$sz" -gt "$_CONFIG_FILE_MAX_BYTES" ]]; then
     rm -f "$tmp" 2>/dev/null; return 1
   fi
   printf '%s' "$tmp"
@@ -5380,6 +5446,9 @@ _config_refuse() {
   local shown="${1/#${HOME}/~}"
   if [[ "${2:-1}" -eq 2 ]]; then
     error "Could not write ${shown}: ${CLEAT_CONFIG_DIR/#${HOME}/~} is not writable."
+  elif [[ "${2:-1}" -eq 3 ]]; then
+    error "Refusing to edit ${shown}: it is larger than a project config may be."
+    _door_limits_row cfg
   elif [[ "$1" == "$CLEAT_GLOBAL_CONFIG" ]]; then
     error "Refusing to edit ${shown}: it is over 256 KB."
   else
@@ -5761,19 +5830,27 @@ _build_setup_payload() {
             *) up="" ;;
           esac
         done
-        # Refused whole rather than cut at the read bound below: a truncated
-        # script would run as something the user never wrote.
-        if [ "$(_path_size "$full")" -gt "$_BOX_FILE_READ_MAX" ]; then
-          warn "Project [setup] script is larger than 1 MiB: ${BOLD}${path_disp}${RESET}" >&2
+        # Through the door (U1 of round T2), refused whole rather than cut:
+        # a truncated script would run as something the user never wrote.
+        # One host-only copy, measured, then printed. The script sits in the
+        # box's workspace, so a FIFO swapped in after the checks above hung
+        # the launch on `cat`, and a link to /dev/zero grew host memory
+        # without end: the reader that refuses a link, a FIFO and a device
+        # decides first. A won race yields nothing, and the payload hash then
+        # fails the approval match.
+        local snap rc=0
+        snap="$(_config_snapshot "$full" script)" || rc=$?
+        if [[ $rc -eq 3 ]]; then
+          warn "Setup script ${BOLD}${path_disp}${RESET} is larger than a setup script may be. It is not read." >&2
+          _door_limits_row script >&2
           return 1
         fi
 
         echo "# cleat setup: begin script $path"
-        # Bounded. The script sits in the box's workspace, so a FIFO swapped in
-        # after the checks above hung the launch on `cat`, and a link to
-        # /dev/zero grew host memory without end. A won race yields nothing, or
-        # at most the cap, and the payload hash then fails the approval match.
-        _read_bounded "$full" "$_BOX_FILE_READ_MAX"
+        if [[ $rc -eq 0 && -n "$snap" ]]; then
+          cat -- "$snap" 2>/dev/null || true
+          rm -f "$snap" 2>/dev/null || true
+        fi
         printf '\n'
         echo "# cleat setup: end script $path"
         ;;
@@ -8393,11 +8470,23 @@ _cfg_containable() {                     # <project>
 }
 
 # Whether <project> has an approved copy a reader may take. Sets _CFG_D.
+# An approved copy over a limit of the door, which only an earlier build
+# could write, is no approval: the project is asked about as one first seen,
+# never read unmeasured. Measured once per process and store, and again after
+# _cfg_commit. A subshell inherits the verdict of its parent.
+_CFG_COPY_SEEN=""
+_CFG_COPY_OVER=0
 _cfg_has_copy() {                        # <project>
   [[ -n "$1" ]] || return 1
   _cfg_containable "$1" || return 1
   _cfg_store_ok "$1" || return 1
-  [[ -f "$_CFG_D/config" && ! -L "$_CFG_D/config" ]]
+  [[ -f "$_CFG_D/config" && ! -L "$_CFG_D/config" ]] || return 1
+  if [[ "$_CFG_COPY_SEEN" != "$_CFG_D" ]]; then
+    _CFG_COPY_SEEN="$_CFG_D"
+    _CFG_COPY_OVER=0
+    _door_within "$_CFG_D/config" "" cfg || _CFG_COPY_OVER=1
+  fi
+  [[ "$_CFG_COPY_OVER" == 0 ]]
 }
 
 # W7: the store within a box's reach, said once per process.
@@ -8508,6 +8597,7 @@ _cfg_commit() {                          # <project> <stage> [<memo line>]
   aside="$root/.old.$_CFG_ID.$$"
   if [[ -e "$_CFG_D" || -L "$_CFG_D" ]]; then mv -f "$_CFG_D" "$aside" 2>/dev/null || rc=1; fi
   if [[ $rc -eq 0 ]]; then mv "$2" "$_CFG_D" 2>/dev/null || rc=1; fi
+  _CFG_COPY_SEEN=""
   rm -rf "$aside" 2>/dev/null || true
   _open_unlock_one "$lock" "$owner"
   if [[ $rc -ne 0 ]]; then rm -rf "$2" 2>/dev/null || true; fi
@@ -8516,10 +8606,11 @@ _cfg_commit() {                          # <project> <stage> [<memo line>]
 
 # The one read of a project's .cleat (B-9): a host-only copy of its bytes,
 # its path in _CFG_SNAP, taken through the reader that refuses a link, a FIFO
-# and a device. Refused whole, never cut, over 256 KiB or when it reads empty
-# while it is not. _CFG_SNAP_STATE is absent (no file there: an empty
-# proposal), ok, refused (rc 1, _CFG_SNAP empty) or unreadable (rc 1: the
-# config folder cannot hold the copy). The copy sits in Cleat's
+# and a device. Refused whole, never cut, over the limits of the door or
+# when it reads empty while it is not. _CFG_SNAP_STATE is absent (no file
+# there: an empty proposal), ok, refused (rc 1, _CFG_SNAP empty), over (rc 1:
+# over a limit of the door) or unreadable (rc 1: the config folder cannot
+# hold the copy). The copy sits in Cleat's
 # config folder, never in TMPDIR. The caller removes it (_cfg_snap_drop).
 _CFG_SNAP=""
 _CFG_SNAP_STATE=""
@@ -8538,6 +8629,7 @@ _cfg_snapshot() {                        # <project>
     _CFG_SNAP=""
     _CFG_SNAP_STATE=refused
     if [[ $rc -eq 2 ]]; then _CFG_SNAP_STATE=unreadable; fi
+    if [[ $rc -eq 3 ]]; then _CFG_SNAP_STATE=over; fi
     return 1
   fi
   _CFG_SNAP_STATE=ok
@@ -8565,8 +8657,14 @@ _cfg_hold_snap() {
   _READ_HELD_FILE="$_CFG_SNAP"
 }
 
-# W8: a refused snapshot.
+# W8: a refused snapshot. One over a limit of the door says so with one
+# dim row of the limits: nothing of the file applies (U1 of round T2).
 _cfg_say_refused() {                     # <project>
+  if [[ "$_CFG_SNAP_STATE" == over ]]; then
+    _ui_say warn ".cleat is larger than a project config may be. It is not read."
+    _door_limits_row cfg
+    return 0
+  fi
   if [[ "$_CFG_SNAP_STATE" == unreadable ]]; then
     _ui_path "$CLEAT_CONFIG_DIR"
     _ui_say warn "Could not read .cleat: $(_sanitize_repo_str "$_UI_T") cannot be written."
@@ -9834,6 +9932,9 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     return 0
   fi
   _cfg_dir "$project"
+  # Measures the copy once here, so the readers in subshells below inherit
+  # the verdict of the door rather than each measuring again.
+  _cfg_has_copy "$project" || true
   _CFG_HAS_FILE=0
   if ! _cfg_snapshot "$project"; then
     _CFG_HAS_FILE=1
@@ -9874,6 +9975,9 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     gate=1
     names="$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"
     okn="$(printf '%s\n' "$_PENV_OKN" | _canonical_caps)"
+    # An env file over a limit of the door changes nothing: its names are
+    # the approved ones and none of it passes (the env view says so).
+    [[ "$_PENV_OVER" != 1 ]] || names="$okn"
     [[ "$names" == "$okn" ]] || dp=1
   fi
   [[ $gate -eq 1 ]] || envb=""
@@ -10571,6 +10675,8 @@ _parse_env_file() {
 #                   bare NAME (already name-checked by _parse_env_file)
 #   _PENV_BARE      the bare names, sorted, no repeats, one per line
 #   _PENV_LINK      1 when the file is a symlink and was not read
+#   _PENV_OVER      1 when the file is over a limit of the door and was not
+#                   read: nothing of it applies, its names change nothing
 #   _PENV_OKN       the names the approved copy of the project approved for
 #                   this env file, one per line (_cfg_env_names). A bare name
 #                   resolves only by its membership here
@@ -10579,12 +10685,13 @@ _parse_env_file() {
 _PENV=""
 _PENV_BARE=""
 _PENV_LINK=0
+_PENV_OVER=0
 _PENV_APPROVED=0
 _PENV_OKN=""
 _PENV_OF=""
 _project_env_view() {
-  local file="$1" box="$2" snap n
-  _PENV=""; _PENV_BARE=""; _PENV_LINK=0; _PENV_APPROVED=0
+  local file="$1" box="$2" snap n rc=0
+  _PENV=""; _PENV_BARE=""; _PENV_LINK=0; _PENV_OVER=0; _PENV_APPROVED=0
   _PENV_OF="$file|$box"
   _PENV_OKN="$(_cfg_env_names "${file%/*}" "${file##*/}")"
   if [[ -L "$file" ]]; then
@@ -10592,11 +10699,17 @@ _project_env_view() {
     return 0
   fi
   [[ -f "$file" ]] || return 0
-  snap="$(mktemp "${TMPDIR:-/tmp}/cleat-env.XXXXXX" 2>/dev/null)" || {
+  # Through the door (U1 of round T2): measured before a line is read.
+  snap="$(_config_snapshot "$file" cfg)" || rc=$?
+  if [[ $rc -eq 3 ]]; then
+    _PENV_OVER=1
+    return 0
+  elif [[ $rc -eq 2 ]]; then
     warn "Could not read ${BOLD}$(basename "$file")${RESET}: its variables are skipped this run" >&2
     return 0
-  }
-  _read_unlinked_bounded "$file" "$_BOX_FILE_READ_MAX" > "$snap"
+  elif [[ $rc -ne 0 || -z "$snap" ]]; then
+    return 0
+  fi
   _PENV="$(_parse_env_file "$snap" entries)"
   rm -f "$snap"
   [[ -n "$_PENV" ]] || return 0
@@ -10656,6 +10769,11 @@ _warn_project_env_view() {
     echo -e "    ${DIM}Make it a regular file, or name the file you meant with ${BOLD}--env-file${RESET}${DIM}.${RESET}"
     return 0
   fi
+  if [[ "$_PENV_OVER" == 1 ]]; then
+    _WARNED_PROJECT_ENV="${_WARNED_PROJECT_ENV}|$file|$box|"
+    _env_say_over "$file"
+    return 0
+  fi
   [[ -n "$_PENV_BARE" && "$_PENV_APPROVED" != 1 ]] || return 0
   # The resolver of this launch already spoke of these host variables.
   case "$_CFG_ENV_SAID" in *"|$file|$box|"*) return 0 ;; esac
@@ -10674,6 +10792,12 @@ _warn_project_env_view() {
   [[ "$box" == main ]] || target=" $box"
   warn "Not passing the host variables ${BOLD}${base}${RESET} asks for: ${BOLD}${shown}${RESET} ${DIM}(the project is not trusted for them)${RESET}"
   echo -e "    ${DIM}Approve them with ${BOLD}cleat trust${target}${RESET}${DIM} or ${BOLD}--trust-project${RESET}${DIM}. Its KEY=VALUE lines still apply.${RESET}"
+}
+
+# The two lines of an env file over a limit of the door, named as it is.
+_env_say_over() {                        # <file>
+  warn "$(_sanitize_repo_str "${1##*/}") is larger than a project config may be. It is not read."
+  _door_limits_row cfg
 }
 
 # Resolve all env vars to pass to the container.
@@ -46137,6 +46261,12 @@ _trust_approve() {                       # <project> <box> <yes>
   envf="$(_project_env_file "$project" "$box")"
   envb="${envf##*/}"
   _project_env_view "$envf" "$box"
+  if [[ "$_PENV_OVER" == 1 ]]; then
+    # Refused whole, as the launch refuses it: nothing is approved.
+    _cfg_snap_drop
+    _env_say_over "$envf"
+    exit 1
+  fi
   if [[ "$_CFG_SNAP_STATE" == absent && ! -f "$copy" && -z "$_PENV_BARE" ]]; then
     _cfg_snap_drop
     error "No .cleat file found in ${BOLD}$(_sanitize_repo_str "$project")${RESET}"
@@ -46247,9 +46377,11 @@ _trust_show() {                          # <project>
     envf="$(_project_env_file "$project" "$box")"
     envb="${envf##*/}"
     _project_env_view "$envf" "$box"
+    if [[ "$_PENV_OVER" == 1 ]]; then _env_say_over "$envf"; fi
     if _cfg_env_gate "$box" "$_CFG_SNAP" "$copy" || [[ -n "$_PENV_BARE" ]]; then
       names="$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"
       okn="$(printf '%s\n' "$_PENV_OKN" | _canonical_caps)"
+      [[ "$_PENV_OVER" != 1 ]] || names="$okn"
     else
       envb=""
     fi

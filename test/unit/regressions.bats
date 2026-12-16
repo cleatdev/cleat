@@ -8064,15 +8064,39 @@ EOF
   assert_success
 }
 
+# _rd_swap_on_open for a reader that opens its file in a child bash
+# (_read_unlinked_bounded), where the name is not the last argument: the
+# stand-in of bash swaps the name handed to it anywhere.
+_rd_swap_on_open_bash() {
+  local target="$1" d real
+  [ -n "${_RD_ORIG_PATH:-}" ] || _RD_ORIG_PATH="$PATH"
+  d="$(mktemp -d "$TEST_TEMP/swap.XXXXXX")"
+  real="$(PATH="$_RD_ORIG_PATH"; command -v bash)"
+  cat > "$d/bash" <<EOF
+#!/bin/sh
+for a in "\$@"; do
+  if [ "\$a" = "$target" ] && mkdir "$d/fired" 2>/dev/null; then
+    rm -f "$target"
+    mkfifo "$target"
+  fi
+done
+exec "$real" "\$@"
+EOF
+  chmod +x "$d/bash"
+  PATH="$d:$_RD_ORIG_PATH"
+  _RD_SWAP_DIR="$d"
+}
+
 # The script passed -f, -L and the containment checks, then `cat` opened
-# whatever the box had put at the name by then.
+# whatever the box had put at the name by then. Since round T2 the script is
+# read through one host-only copy, whose open runs in a child bash.
 @test "regression v1.5.4: a setup script swapped for a FIFO after its checks does not hang the payload" {
   local p="$TEST_TEMP/setup-proj"
   mkdir -p "$p"
   printf '[setup]\nscript provision.sh\n' > "$p/.cleat"
   printf 'echo provisioned\n' > "$p/provision.sh"
   _BOX_FILE_READ_SECS=1
-  _rd_swap_on_open "$p/provision.sh"
+  _rd_swap_on_open_bash "$p/provision.sh"
   _rd_finishes_within 8 "$p/provision.sh" _build_setup_payload "$p" main "$p/.cleat" \
     || fail "the setup payload blocked on a script swapped for a FIFO"
   run test -d "$_RD_SWAP_DIR/fired"
@@ -8080,6 +8104,7 @@ EOF
 }
 
 # Refused whole, before a byte of it is read, rather than cut at the read bound.
+# Since round T2 the door refuses it, and from 256 KB.
 @test "regression v1.5.4: a setup script over 1 MiB is refused before it is read" {
   local p="$TEST_TEMP/big-proj"
   mkdir -p "$p"
@@ -8087,7 +8112,8 @@ EOF
   head -c 1048577 /dev/zero | tr '\0' '#' > "$p/big.sh"
   run _build_setup_payload "$p" main "$p/.cleat"
   assert_failure
-  assert_output --partial "larger than 1 MiB"
+  assert_output --partial "is larger than a setup script may be. It is not read."
+  assert_output --partial "The limits: 256 KB, 5000 lines, 4096 bytes a line."
   refute_output --partial "# cleat setup: begin script"
 }
 

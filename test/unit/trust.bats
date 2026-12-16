@@ -537,6 +537,16 @@ _person() {
 
 # ── The one question ────────────────────────────────────────────────────────
 
+# The door lifted (U1 of round T2), for a test of a helper behind it: the
+# linear helpers of round T stay (U3), so a test of their cost still builds
+# lines and lists the door would refuse at a launch.
+_door_lift() {
+  _DOOR_CFG_BYTES=262144
+  _DOOR_CFG_LINES=1000000
+  _DOOR_CFG_LINE=262144
+  _DOOR_CFG_BOXES=100000
+}
+
 # The canonical proposal of <file contents> in a file, for _cfg_ask.
 _prop_file() {
   local p="$TEST_TEMP/askp" f="$TEST_TEMP/askp.canon"
@@ -1260,6 +1270,7 @@ _list_within() {                         # <file of the lines> <seconds> <rows>
 
 @test "question: a long list is made safe in one call and a launch stops building it" {
   local d="$TEST_TEMP/list" full l f
+  _door_lift
   ui_utf8
   mkdir -p "$d"
   { seq 1 9999 | sed 's/^/dir/'; printf 'a\tb\033[31m\n'; } > "$d/lines"
@@ -1337,6 +1348,7 @@ _launch_within() {                       # <project> <seconds> [show]
 
 @test "question: a long line of .cleat holds no launch" {
   local p="$TEST_TEMP/longlaunch"
+  _door_lift
   ui_utf8
   mkdir -p "$p"
   { printf '[setup]\necho '; head -c 250000 /dev/zero | tr '\0' 'a'; printf '\n'; } > "$p/.cleat"
@@ -1360,6 +1372,7 @@ _c1_pairs_file() {                       # <file> <pairs>
 
 @test "question: a line of backslashes holds no launch and no cleat trust --show" {
   local p="$TEST_TEMP/bslaunch"
+  _door_lift
   ui_utf8
   mkdir -p "$p"
   { printf '[setup]\necho '; head -c 250000 /dev/zero | tr '\0' '\\'; printf '\n'; } > "$p/.cleat"
@@ -1376,6 +1389,7 @@ _c1_pairs_file() {                       # <file> <pairs>
 
 @test "question: a line of C1 pairs holds no launch and no cleat trust --show" {
   local p="$TEST_TEMP/c1launch"
+  _door_lift
   ui_utf8
   mkdir -p "$p"
   _c1_pairs_file "$p/.cleat" 120000
@@ -1397,6 +1411,7 @@ _c1_pairs_file() {                       # <file> <pairs>
 # leaves it.
 @test "question: a run of blanks at the end of a line holds no launch" {
   local p c
+  _door_lift
   ui_utf8
   for c in ' ' '\r'; do
     p="$TEST_TEMP/blanks$(printf '%s' "$c" | od -An -tx1 | tr -d ' ')"
@@ -1441,6 +1456,7 @@ _c1_pairs_file() {                       # <file> <pairs>
 
 @test "question: a launch stops building rows at the height of the window" {
   local f
+  _door_lift
   f="$(_prop_file "[setup]\necho $(head -c 20000 /dev/zero | tr '\0' 'a')\n")"
   _is_tty() { return 0; }
   _term_size() { printf '30 80'; }
@@ -1766,8 +1782,149 @@ _c1_pairs_file() {                       # <file> <pairs>
   run cap_is_active docker
   assert_failure
   run cat "$TEST_TEMP/big.out"
-  assert_output --partial ".cleat is a link, not a regular file or over 256 KB. Not read."
-  assert_output --partial "Nothing of it applies."
+  assert_output --partial ".cleat is larger than a project config may be. It is not read."
+  assert_output --partial "The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections."
+  # The user's own global config is not measured by the door: it keeps
+  # the bound of 256 KiB alone.
+  { printf '[caps]\ngit\n#'; head -c 262144 /dev/zero | tr '\0' a; printf '\n'; } > "$CLEAT_GLOBAL_CONFIG"
+  run _config_snapshot "$CLEAT_GLOBAL_CONFIG"
+  assert_failure 1
+  { printf '[caps]\ngit\n#'; head -c 70000 /dev/zero | tr '\0' a; printf '\n'; } > "$CLEAT_GLOBAL_CONFIG"
+  run _config_snapshot "$CLEAT_GLOBAL_CONFIG"
+  assert_success
+}
+
+# U1 of round T2: a .cleat over a limit of the door is refused whole, as one
+# that cannot be read: one amber line and one dim row, nothing of it
+# applies, the approved copy runs and nothing is asked. cleat trust and
+# --show say the same and approve nothing. Off a terminal the same two
+# lines, readonly none.
+_door_over_lines() {                     # <name>
+  printf '  ! %s is larger than a project config may be. It is not read.\n' "$1"
+  printf '    The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections.'
+}
+
+@test "door: a .cleat over a limit is refused whole at a launch, off a terminal, readonly and in cleat trust" {
+  local p="$TEST_TEMP/door1" i
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  { printf '[caps]\ngit\ndocker\n'; for i in $(seq 1 1000); do printf '# c\n'; done; } > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  resolve_caps "$p" <<< "y" > "$TEST_TEMP/door1.out" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/door1.out"
+  assert_output "$(_door_over_lines .cleat)"
+  run cap_is_active git
+  assert_success
+  run cap_is_active docker
+  assert_failure
+  _CFG_DONE=""
+  _is_interactive() { return 1; }
+  _is_tty() { return 1; }
+  run resolve_caps "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "$(_door_over_lines .cleat)"
+  _CFG_DONE=""
+  run resolve_caps "$p" readonly
+  assert_output ""
+  _person
+  run cmd_trust "$p" <<< "y"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "$(_door_over_lines .cleat)"
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit')"
+  run cmd_trust --show "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "$(_door_over_lines .cleat)"
+  refute_output --partial "docker"
+}
+
+# An env file over a limit is refused whole the same way, named as it is:
+# none of its lines pass, its names change nothing, nothing is asked and
+# cleat trust approves nothing.
+@test "door: an env file over a limit is refused whole and named as it is" {
+  local p="$TEST_TEMP/door2" i
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  { printf 'FOO=bar\nDOOR_HOST_NAME\n'; for i in $(seq 1 1000); do printf '# c\n'; done; } > "$p/.cleat.env"
+  cp "$p/.cleat.env" "$p/.cleat.ci.env"
+  export DOOR_HOST_NAME=secret
+  _person
+  _term_size() { printf '30 80'; }
+  resolve_caps "$p" <<< "y" > "$TEST_TEMP/door2.out" 2>&1
+  resolve_env_args "$p" >> "$TEST_TEMP/door2.out" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/door2.out"
+  assert_output "$(_door_over_lines .cleat.env)"
+  run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
+  refute_output --partial "FOO=bar"
+  refute_output --partial "secret"
+  run cmd_trust "$p" <<< "y"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "$(_door_over_lines .cleat.env)"
+  run _copy_of "$p"
+  assert_failure
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  run cmd_trust --show "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "$(_door_over_lines .cleat.env)"
+  rm -f "$p/.cleat"
+  # A box's own env file, named as it is.
+  _BOX=ci
+  _CFG_DONE=""
+  _WARNED_PROJECT_ENV=""
+  resolve_caps "$p" <<< "y" > "$TEST_TEMP/door2b.out" 2>&1
+  resolve_env_args "$p" >> "$TEST_TEMP/door2b.out" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/door2b.out"
+  assert_output "$(_door_over_lines .cleat.ci.env)"
+}
+
+# An env file over a limit after its names were approved: the frame of a
+# change of .cleat says nothing of them and a yes keeps them approved.
+@test "door: an env file over a limit changes no approved name" {
+  local p="$TEST_TEMP/door3" i
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  printf 'DOOR_NAME_A\n' > "$p/.cleat.env"
+  approve_cleat "$p"
+  { printf 'DOOR_NAME_B\n'; for i in $(seq 1 1000); do printf '# c\n'; done; } > "$p/.cleat.env"
+  printf '[caps]\ngit\nssh\n' > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$p" <<< "y"
+  assert_output --partial "Added"
+  refute_output --partial "Variables"
+  refute_output --partial "DOOR_NAME"
+  run _cfg_env_names "$p" .cleat.env
+  assert_output "DOOR_NAME_A"
+}
+
+# An approved copy over a limit, which only an earlier build could write,
+# is no approval: the project is asked about as one first seen.
+@test "door: an approved copy over a limit reads as no approval" {
+  local p="$TEST_TEMP/door4" i
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  run _cfg_has_copy "$p"
+  assert_success
+  _cfg_dir "$p"
+  { printf '[caps]\ngit\n'; for i in $(seq 1 1000); do printf 'ssh\n'; done; } > "$_CFG_D/config"
+  _CFG_COPY_SEEN=""
+  run _cfg_has_copy "$p"
+  assert_failure
+  resolve_caps "$p" readonly > /dev/null 2>&1
+  run cap_is_active git
+  assert_failure
+  _CFG_DONE=""
+  _person
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$p" <<< "n"
+  assert_output --partial "This project's .cleat asks for more than a plain box"
+  refute_output --partial "ssh"
 }
 
 @test "trust: a .cleat swapped for a link keeps the approved copy" {
@@ -2241,7 +2398,7 @@ _canon_of() {
   { printf '[caps]\ngit\n'; head -c 262144 /dev/zero | tr '\0' '#'; printf '\n[box.dev.caps]\n'; } > "$p/.cleat"
   _cfg_snapshot "$p" || true
   run printf '%s' "$_CFG_SNAP_STATE"
-  assert_output "refused"
+  assert_output "over"
   run printf '%s' "$_CFG_SNAP"
   assert_output ""
 }

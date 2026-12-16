@@ -2715,7 +2715,8 @@ hooks"
   cp "$proj/.cleat" "$TEST_TEMP/before"
   run _write_caps_to_file "$proj/.cleat" git
   assert_failure
-  assert_output --partial "over 256 KB"
+  assert_output --partial "it is larger than a project config may be."
+  assert_output --partial "The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections."
   cmp -s "$proj/.cleat" "$TEST_TEMP/before" || { echo "changed"; return 1; }
 }
 

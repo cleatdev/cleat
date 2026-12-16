@@ -12777,19 +12777,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v154_boxread_tail_timed" "hook spool swapped for a FIFO before the window read"
 
-# The [setup] script is read bounded and refused past 1 MiB. `cat` blocks on a
-# FIFO swapped in after the checks, and without the size check the script is
-# cut at the read bound instead of refused.
+# The [setup] script is read bounded and refused past the door. `cat` blocks
+# on a FIFO swapped in after the checks, and without the door the script is
+# cut at the read bound instead of refused. Since round T2 the script is read
+# through one host-only copy (_config_snapshot): the first mutant reads the
+# live name in its place, the second takes the refusal of the door out.
 cat > "$SED_TMP" << 'SED'
 /^_build_setup_payload()/,/^}$/{
-  s@^        _read_bounded "[$]full" "[$]_BOX_FILE_READ_MAX"$@        cat "$full"@
+  s@^        snap="[$](_config_snapshot "[$]full" script)" || rc=[$]?$@        snap="$full"@
 }
 SED
 try "v154_boxread_setup_script" "setup script swapped for a FIFO after its checks"
 
 cat > "$SED_TMP" << 'SED'
 /^_build_setup_payload()/,/^}$/{
-  s@-gt "[$]_BOX_FILE_READ_MAX" \]; then@-lt 0 ]; then@
+  s@^        if \[\[ [$]rc -eq 3 \]\]; then$@        if false; then@
 }
 SED
 try "v154_boxread_setup_size_cap" "setup script over 1 MiB is refused"
@@ -12982,10 +12984,12 @@ try "v154_cmd_trust_prints_recorded" "cleat trust prints the caps it records"
 # holds that the inert line approves nothing real.
 
 # The snapshot copy loses its byte cap, so a link to /dev/zero swapped in after
-# the -f check fills the host temp directory.
+# the -f check fills the host temp directory. Since round T2 a project file
+# is held by the door and the bound of 256 KiB is the global config's alone,
+# which the test reads too.
 cat > "$SED_TMP" << 'SED'
 /^_config_snapshot()/,/^}$/{
-  s@^  if \[\[ "\$sz" -gt "\$_CONFIG_FILE_MAX_BYTES" \]\]; then$@  if [[ "$sz" -gt 999999999 ]]; then@
+  s@^  elif \[\[ "\$sz" -gt "\$_CONFIG_FILE_MAX_BYTES" \]\]; then$@  elif [[ "$sz" -gt 999999999 ]]; then@
 }
 SED
 try "v154_caps_snapshot_bounded" "a .cleat over 256 KiB is refused whole and nothing of it applies" "$CLI" "$TRUST_BATS"
@@ -31679,10 +31683,12 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_canon_unsorted" "approved copy: comments, CRLF, a BOM, blank lines, a second header" "$CLI" "$TRUST_BATS"
 
-# The snapshot of .cleat cut at its bound instead of refused whole.
+# The snapshot of .cleat cut at its bound instead of refused whole: since
+# round T2 the mutant takes the door out, so the copy is cut at the bound of
+# its read.
 cat > "$SED_TMP" << 'SED'
 /^_config_snapshot()/,/^}$/{
-  s@^  if \[\[ "\$sz" -gt "\$_CONFIG_FILE_MAX_BYTES" \]\]; then$@  if false; then@
+  s@^    if ! _door_within "\$tmp" "\$sz" "\${2:-cfg}"; then$@    if false; then@
 }
 SED
 try "c_snapshot_cut" "approved copy: the snapshot refuses a link, a FIFO and a file over 256 KiB whole" "$CLI" "$TRUST_BATS"
@@ -34331,6 +34337,59 @@ cat > "$SED_TMP" << 'SED'
 s@^\(_SAN_SED_BIDI=.*\)\]/?/g\\ns/\(.*\)\]/?/g'$@\1]//g\\ns/\2]//g'@
 SED
 try "x5_bidi_marks_deleted" "question: a direction mark nested in another reaches no frame and no cleat trust --show" "$CLI" "$TRUST_BATS"
+
+# Round T2, X2 (U1): the door. A .cleat over a limit says the two lines of
+# the door. The mutant says the words of a link in their place.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_say_refused()/,/^}$/{
+  s@^  if \[\[ "[$]_CFG_SNAP_STATE" == over \]\]; then$@  if false; then@
+}
+SED
+try "x2_over_said" "door: a .cleat over a limit is refused whole at a launch" "$CLI" "$TRUST_BATS"
+
+# An env file over a limit is refused by the door and named. The mutant
+# reads it as one that could not be copied, silently.
+cat > "$SED_TMP" << 'SED'
+/^_project_env_view()/,/^}$/{
+  s@^  if \[\[ [$]rc -eq 3 \]\]; then$@  if false; then@
+}
+SED
+try "x2_env_over_flag" "door: an env file over a limit is refused whole and named as it is" "$CLI" "$TRUST_BATS"
+
+# The names of an env file over a limit change nothing. The mutant reads
+# them as none, so the frame says the approved ones are gone.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    \[\[ "[$]_PENV_OVER" != 1 \]\] || names="[$]okn"$@    :@
+}
+SED
+try "x2_env_over_names" "door: an env file over a limit changes no approved name" "$CLI" "$TRUST_BATS"
+
+# cleat trust refuses an env file over a limit and approves nothing. The
+# mutant goes on as if it held nothing.
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  s@^  if \[\[ "[$]_PENV_OVER" == 1 \]\]; then$@  if false; then@
+}
+SED
+try "x2_trust_env_over" "door: an env file over a limit is refused whole and named as it is" "$CLI" "$TRUST_BATS"
+
+# cleat trust --show says the two lines of an env file over a limit. The
+# mutant says nothing of it.
+cat > "$SED_TMP" << 'SED'
+/^_trust_show()/,/^}$/{
+  s@^    if \[\[ "[$]_PENV_OVER" == 1 \]\]; then _env_say_over "[$]envf"; fi$@    :@
+}
+SED
+try "x2_show_env_over" "door: an env file over a limit is refused whole and named as it is" "$CLI" "$TRUST_BATS"
+
+# An approved copy over a limit is no approval. The mutant takes it as one.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_has_copy()/,/^}$/{
+  s@^    _door_within "[$]_CFG_D/config" "" cfg || _CFG_COPY_OVER=1$@    :@
+}
+SED
+try "x2_copy_over" "door: an approved copy over a limit reads as no approval" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

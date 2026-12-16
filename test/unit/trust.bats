@@ -635,6 +635,49 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   assert_line --index 3 "    Removed         git"
 }
 
+# T3 of round T (R2 of the check of round Q): an inherited row of a resource
+# says only a change that is made. A key the dropped box section did not name
+# was the copy's bare value, and a key whose value stays is not shown.
+@test "question: an inherited resource row names only a change that is made" {
+  local f c="$TEST_TEMP/copy.canon"
+  f="$(_prop_file '[resources]\nmemory = 16g\ncpus = 8\n')"
+  printf '[resources]\nmemory = 16g\n[box.ci.resources]\ncpus = 1\n' > "$c"
+  run _ask "$f" changed "$c" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 1 "    CPUs            all → 8"
+  assert_line --index 2 "    Box ci"
+  assert_line --index 3 "    CPUs            1 → 8"
+  assert_line --index 4 "    Until you say yes, the box keeps the .cleat you approved."
+  refute_output --partial "Memory"
+}
+
+# T4 of round T (R3 of the check of round Q): a dropped box section that
+# changes nothing for its box leaves no frame of a headline alone. A launch
+# of that box still asks nothing.
+@test "question: a dropped box section that changes nothing says so under the box" {
+  local f c="$TEST_TEMP/copy.canon" dim p="$TEST_TEMP/same"
+  dim="$(printf '%b' "$DIM")"
+  f="$(_prop_file '[caps]\ngit\n')"
+  printf '[caps]\ngit\n[box.ci.caps]\ngit\n' > "$c"
+  run _ask "$f" changed "$c" <<< "n"
+  assert_output --partial "${dim}Own section removed. What it gets stays the same."
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ This project's .cleat changed since you approved it"
+  assert_line --index 1 "    Box ci"
+  assert_line --index 2 "    Own section removed. What it gets stays the same."
+  assert_line --index 3 "    Until you say yes, the box keeps the .cleat you approved."
+  # The launch of ci asks nothing and says nothing of it.
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[box.ci.caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  _person
+  _BOX=ci
+  run resolve_caps "$p" <<< "y"
+  refute_output --partial "Apply"
+  refute_output --partial "Own section removed"
+}
+
 @test "question: the rows are folded for a person at a window of 80 columns, never cut" {
   local f long
   long="$(printf 'dir%.0s' $(seq 1 13))"

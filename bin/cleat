@@ -9315,7 +9315,7 @@ _cfg_blocks() {                          # <text> <size>
 # payloads of the snapshot are in _CFG_PL_SEC and _CFG_PL (_cfg_payloads).
 _cfg_frame_rows() {                      # <project> <prop> <copy> <first|changed> <env file name> <names> <approved names> <limit>
   local project="$1" prop="$2" copy="$3" how="$4" envb="$5" names="$6" okn="$7" limit="${8:-0}"
-  local boxes b k sec psec inh v w a r key pv cv dflt label net l h sz=""
+  local boxes b k sec psec inh v w a r key pv cv dflt label net l h sz="" cbare="" dropped
   _CFG_ROWS=""
   _CFG_FRAME_PL=0
   _CFG_FRAME_MORE=0
@@ -9336,10 +9336,14 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
   case $'\n'"$boxes"$'\n' in
     *$'\n'main$'\n'*) boxes="main"$'\n'"$(printf '%s\n' "$boxes" | awk '$0 != "main"')" ;;
   esac
+  # The copy's bare resources: what a box inherits per key where its own
+  # section, now dropped, did not name the key.
+  if [[ "$how" == changed ]]; then cbare="$(_cfg_sec "$copy" resources)" || cbare=""; fi
   for b in "" $boxes; do
     [[ $_CFG_FRAME_OVER != 1 ]] || break
     _CFG_FRAME_GROUP="$b"
     _CFG_FRAME_NOTED=0
+    dropped=0
     for k in caps env resources fork setup; do
       [[ $_CFG_FRAME_OVER != 1 ]] || break
       if [[ "$k" == env ]]; then
@@ -9370,6 +9374,7 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
         v="$(_cfg_sec "$prop" "$k")" || v=""
         psec="$k"
         inh=1
+        dropped=1
       fi
       case "$k" in
         caps)
@@ -9393,6 +9398,11 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
           for key in memory cpus; do
             pv="$(printf '%s\n' "$v" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
             cv="$(printf '%s\n' "$w" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
+            # A key the dropped section did not name was the copy's bare
+            # value before: a row says only a change that is made.
+            if [[ "$inh" == 1 && -z "$cv" ]]; then
+              cv="$(printf '%s\n' "$cbare" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
+            fi
             [[ "$pv" != "$cv" ]] || continue
             label="Memory"
             dflt="default"
@@ -9453,6 +9463,13 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
       # and Deletes, each a row of its own (B-23), once the canonical form
       # holds them.
     done
+    # A dropped section that changes nothing for its box still says so
+    # under the box's name: no frame is a headline with no row (T4).
+    if [[ $dropped -eq 1 && "$_CFG_FRAME_NOTED" == 0 && $_CFG_FRAME_OVER != 1 ]]; then
+      _cfg_row_note "Box $b"
+      _CFG_FRAME_NOTED=1
+      _cfg_row_note "Own section removed. What it gets stays the same."
+    fi
   done
   _CFG_FRAME_GROUP=""
   if [[ $_CFG_FRAME_MORE -gt 0 ]]; then

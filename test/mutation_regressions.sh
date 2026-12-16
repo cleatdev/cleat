@@ -34122,6 +34122,25 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t_t7_receipt_folds" "question: the receipts fold under their words in a narrow window" "$CLI" "$TRUST_BATS"
 
+# Round T, T3 (R2): a key a dropped box section did not name was the copy's
+# bare value. The mutant takes the default instead and names a change of
+# memory that is not made.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^            if \[\[ "[$]inh" == 1 && -z "[$]cv" \]\]; then$@            if false; then@
+}
+SED
+try "t_t3_inherited_key_from_copy" "question: an inherited resource row names only a change that is made" "$CLI" "$TRUST_BATS"
+
+# Round T, T4 (R3): a dropped box section that changes nothing says so under
+# the box. The mutant leaves a frame of a headline and no row.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^    if \[\[ [$]dropped -eq 1 && .*@    if false; then@
+}
+SED
+try "t_t4_dropped_same_said" "question: a dropped box section that changes nothing says so under the box" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

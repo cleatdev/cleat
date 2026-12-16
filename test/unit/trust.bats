@@ -697,6 +697,29 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   refute_output --partial "Variables added"
 }
 
+# T10 of round T (side b F9, side a F8): a yes at a launch whose approval
+# cannot be written is answered by the one error line cleat trust prints,
+# and the box starts with the copy as it was.
+@test "question: a yes the store cannot keep says so in one line" {
+  local p="$TEST_TEMP/rostore"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ngit\ngh\n' > "$p/.cleat"
+  chmod 0500 "$CLEAT_CONFIG_DIR/approved"
+  _person
+  run resolve_caps "$p" <<< "y"
+  chmod 0700 "$CLEAT_CONFIG_DIR/approved"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  refute_output --partial "Applied"
+  # The bracket, then the one error line (here behind it: an answer read
+  # from a here-string is not echoed) and the blank line that ends the frame.
+  run awk 'NF { last = $0 } END { print last }' <<< "$output"
+  assert_output "    Apply the changes? [y/N]   ✖ Could not write the approval under $CLEAT_CONFIG_DIR"
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit')"
+}
+
 @test "question: the rows are folded for a person at a window of 80 columns, never cut" {
   local f long
   long="$(printf 'dir%.0s' $(seq 1 13))"

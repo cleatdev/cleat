@@ -1527,3 +1527,23 @@ _s_ask() {                               # <first|changed>
   run cmd_setup <<< "n"
   assert_output --partial "Apply it?"
 }
+
+# T9 of round T: no box starts in cleat setup, so a no on a project first
+# seen is answered as cleat trust answers it.
+@test "cmd_setup: a no on a project first seen says nothing was approved, no box starts" {
+  printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
+  _person
+  mock_docker_ps "$CNAME"
+  run cmd_setup <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "▸ Nothing was approved."
+  refute_output --partial "The box starts without it."
+  # A launch keeps its own words.
+  _CFG_DONE=""
+  _CFG_ASK_DECLINED=0
+  _cfg_dir "$PROJECT"
+  rm -f "$_CFG_D/declined"
+  run resolve_caps "$PROJECT" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "▸ Not applied. The box starts without it."
+}

@@ -34150,6 +34150,25 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t_t6_variables_added_gone" "question: changed host variables show what is added and what is gone" "$CLI" "$TRUST_BATS"
 
+# Round T, T9 (side b F8, side a F7): no box starts in cleat setup, so its no
+# on a project first seen says what cleat trust says. The mutant prints the
+# receipt of a launch.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^            elif \[\[ "[$]_CFG_ASK_DECLINED" == 1 \]\]; then$@            elif false; then@
+}
+SED
+try "t_t9_setup_no_receipt" "cmd_setup: a no on a project first seen says nothing was approved, no box starts" "$CLI" "$PROVISION_BATS"
+
+# Round T, T10 (side b F9, side a F8): a yes the store cannot keep is answered
+# by one error line. The mutant says nothing after the yes, as round Q did.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^              error "Could not write the approval under .*@              :@
+}
+SED
+try "t_t10_yes_not_kept_said" "question: a yes the store cannot keep says so in one line" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -9651,6 +9651,9 @@ _cfg_pending() {                         # <project>
 _CFG_DONE=""
 _CFG_PEND_P=0
 _CFG_PEND_S=0
+# 1 in cleat setup's run mode, the explicit verb: it asks past a remembered
+# no. After a no on a project first seen it says what cleat trust says,
+# since no box starts there.
 _CFG_ASK_DECLINED=0
 # The env files of this launch whose host variables the one question, the
 # line of a remembered no or the line off a terminal already spoke of, as
@@ -9800,11 +9803,18 @@ _resolve_project_config() {              # <project> <prompt|readonly>
               dp=0
               ds=0
               _cfg_receipt "Applied. Undo with: cleat untrust"
+            else
+              # A yes the store could not keep (T10): the line cleat trust
+              # prints. The box starts with the copy as it was.
+              error "Could not write the approval under ${CLEAT_CONFIG_DIR/#${HOME}/~}"
+              echo ""
             fi ;;
           1)
             _cfg_decline "$project" "$fp"
             if [[ $changed -eq 1 ]]; then
               _cfg_receipt "Kept the approved .cleat. The changes stay in the file."
+            elif [[ "$_CFG_ASK_DECLINED" == 1 ]]; then
+              _cfg_receipt "Nothing was approved."
             else
               _cfg_receipt "Not applied. The box starts without it."
             fi ;;

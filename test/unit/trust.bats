@@ -865,6 +865,34 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
 # T11: the memo is bounded and a box name of any text cannot break its lines.
 # The one fingerprint an older store wrote is no line of a box: that box is
 # asked once more, never less.
+# A5 of round T (X9 of round T2): a decline staged the store before it took
+# the store's lock, so an approval in another terminal between that copy and
+# its commit was undone. The stand-in of the lock makes the other terminal's
+# approval land right there: the decline fills its stage under the lock now.
+@test "question: a no keeps an approval another terminal wrote while it waited for the lock" {
+  local p="$TEST_TEMP/race" fp
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  eval "$(declare -f _open_lock_take | sed '1s/^_open_lock_take/_real_lock_take/')"
+  _open_lock_take() {
+    if [[ ! -e "$TEST_TEMP/other-terminal" ]]; then
+      : > "$TEST_TEMP/other-terminal"
+      printf '[caps]\nssh\n' > "$p/.cleat"
+      approve_cleat "$p"
+    fi
+    _real_lock_take "$@"
+  }
+  fp="$(printf '%032d' 7)"
+  _cfg_decline "$p" main "$fp"
+  run test -e "$TEST_TEMP/other-terminal"
+  assert_success
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\nssh')"
+  run _cfg_declined_is "$p" main "$fp"
+  assert_success
+}
+
 @test "question: the memo of declined proposals is bounded and keeps its lines" {
   local p="$TEST_TEMP/membound" i
   mkdir -p "$p"

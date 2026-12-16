@@ -34474,6 +34474,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x8_kept_key_project_value" "question: a box section that stops naming a key shows no row where the project's value is the same" "$CLI" "$TRUST_BATS"
 
+# Round T2, X9 (A5 of round T): a decline fills its stage under the store's
+# lock. The mutant copies the store before the lock again.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_decline()/,/^}$/{
+  s@^  st="[$](_cfg_stage "[$]1" 0 empty)" || return 0$@  st="$(_cfg_stage "$1" 1)" || return 0@
+  s@ fill || true$@ || true@
+}
+SED
+try "x9_decline_stage_under_lock" "question: a no keeps an approval another terminal wrote while it waited for the lock" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -13231,11 +13231,12 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v154_c3_global_link_followed" "a global config kept as a dotfiles link" "$CLI" "$CONFIG_BATS"
 
-# No bound: a .cleat of any size is copied into the config dir.
+# No bound: a global config of any size is read. The door refuses a project's
+# .cleat at 64 KB first, so the bound is held by the global config's test.
 cat > "$SED_TMP" << 'SED'
 s@^_CONFIG_FILE_MAX_BYTES=262144$@_CONFIG_FILE_MAX_BYTES=99999999@
 SED
-try "v154_c3_size_bound" "an oversized" "$CLI" "$CONFIG_BATS"
+try "v154_c3_size_bound" "a .cleat over 256 KiB is refused whole" "$CLI" "$TRUST_BATS"
 
 # A read refused because the name changed around its open comes back empty, and
 # the edit is then written over it, dropping every other section.

@@ -2333,6 +2333,8 @@ _door_over_lines() {                     # <name>
   assert_output "R154_X"
   run ls -A "$TEST_TEMP/tmp"
   assert_output ""
+  run ls -A "$CLEAT_CONFIG_DIR"
+  refute_output --partial ".snap."
 }
 
 @test "trust: a box's own env file is decided for that box alone" {

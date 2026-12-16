@@ -18,8 +18,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 .diff .m{color:#e06c75}.diff .p{color:#98c379}
 .s0{font-weight:700}
 .s1{opacity:.55}
-.s10{color:#e06c75}
-.s11{color:#ffaf00;opacity:.55}
+.s10{color:#ffaf00;opacity:.55}
+.s11{color:#e06c75}
 .s2{color:#56b6c2}
 .s3{color:#61afef}
 .s4{color:#98c379}
@@ -1564,14 +1564,14 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen</span></p>
 <h3>80 columns by 10 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+<figure><figcaption>end <span>main screen, cursor at row 8 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
   <i class="s7">! .cleat asks for more than fits here. Review it: cleat trust</i>
+  <i class="s7">! Not passing the host variables</i> <i class="s8">.cleat.env</i> <i class="s7">asks for:</i> <i class="s8">AWS_PROFILE</i> <i class="s10">(the project</i>
+ <i class="s10">is not trusted for them)</i>
+    <i class="s1">Approve them with</i> <i class="s6">cleat trust</i> <i class="s1">or</i> <i class="s6">--trust-project</i><i class="s1">. Its KEY=VALUE lines still</i>
+<i class="s1">apply.</i>
   <i class="s4">✔ Container started</i>
 <b class="cur"> </b>
-
-
-
-
 
 </pre></figure>
 </div>
@@ -3800,7 +3800,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">web</i>         ~/work/web
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -3830,7 +3830,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -3854,13 +3854,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
     <i class="s1">The path of a project, like ~/work/site. Esc goes back.</i>
-    <i class="s10">✖ site is no path Cleat can find.</i>
-      <i class="s10">It starts with neither / nor ~/.</i>
+    <i class="s11">✖ site is no path Cleat can find.</i>
+      <i class="s11">It starts with neither / nor ~/.</i>
 
   <i class="s1">On save:</i> 4 trusted, 1 forgotten
   <i class="s0">Project path &gt;</i> <b class="cur"> </b>
@@ -3878,13 +3878,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
     <i class="s1">The path of a project, like ~/work/site. Esc goes back.</i>
-    <i class="s10">✖ site is no path Cleat can find.</i>
-      <i class="s10">It starts with neither / nor ~/.</i>
+    <i class="s11">✖ site is no path Cleat can find.</i>
+      <i class="s11">It starts with neither / nor ~/.</i>
 
   <i class="s1">On save:</i> 4 trusted, 1 forgotten
   <i class="s0">Project path &gt;</i> ~/work/site<b class="cur"> </b>
@@ -3902,7 +3902,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">site</i>        ~/work/site
     [+] Another project
@@ -3926,7 +3926,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">site</i>        ~/work/site
     [+] Another project
@@ -3956,7 +3956,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -4154,7 +4154,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -4178,7 +4178,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -4208,7 +4208,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -4232,7 +4232,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s4">✔</i>] api-server  <i class="s1">~/work/api-server           setup</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">web</i>         ~/work/web
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                 <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site             gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site             gone</i>
     [+] Another project
 
     <i class="s1">Its .cleat asks for nothing beyond the defaults.</i>
@@ -4427,7 +4427,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -4451,7 +4451,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -4475,7 +4475,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">docs</i>        ~/work/docs                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
@@ -4499,12 +4499,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-  <i class="s2">▸</i> [<i class="s10">✖</i>] <i class="s0">old-site</i>    ~/work/old-site               <i class="s1">gone</i>
+  <i class="s2">▸</i> [<i class="s11">✖</i>] <i class="s0">old-site</i>    ~/work/old-site               <i class="s1">gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
     [+] Another project
 
-    <i class="s10">✖ ~/work/old-site is gone, so its tick cannot be put back.</i>
-      <i class="s10">The row leaves the list at the next save.</i>
+    <i class="s11">✖ ~/work/old-site is gone, so its tick cannot be put back.</i>
+      <i class="s11">The row leaves the list at the next save.</i>
 
 
   <i class="s1">On save:</i> 3 trusted, 2 forgotten
@@ -4523,7 +4523,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -4547,7 +4547,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
     [<i class="s4">✔</i>] web         <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -4620,11 +4620,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Projects (space toggles, → opens)         3-4 of 5</i>
     [<i class="s4">✔</i>] docs        <i class="s1">~/work/docs</i>           <i class="s7">! changed</i>
-  <i class="s2">▸</i> [<i class="s10">✖</i>] <i class="s0">old-site</i>    ~/work/old-site       <i class="s1">gone</i>
+  <i class="s2">▸</i> [<i class="s11">✖</i>] <i class="s0">old-site</i>    ~/work/old-site       <i class="s1">gone</i>
     [+] Another project
 
-    <i class="s10">✖ ~/work/old-site is gone, so its tick cannot b…</i>
-      <i class="s10">The row leaves the list at the next save.</i>
+    <i class="s11">✖ ~/work/old-site is gone, so its tick cannot b…</i>
+      <i class="s11">The row leaves the list at the next save.</i>
 
 
   <i class="s1">On save:</i> 3 trusted, 2 forgotten
@@ -4635,7 +4635,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s7">! A demo of the screen kit. It reads no file and …</i>
 
   <i class="s1">Projects (space toggles, → opens)         4-5 of 5</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -4648,7 +4648,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <figure><figcaption>end <span>main screen, cursor at row 16 col 1</span></figcaption><pre style="width:54ch">  <i class="s7">! A demo of the screen kit. It reads no file and …</i>
 
   <i class="s1">Projects (space toggles, → opens)         4-5 of 5</i>
-    [<i class="s10">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
+    [<i class="s11">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
     [<i class="s4">✔</i>] infra       <i class="s1">~/work/infra</i>
   <i class="s2">▸</i> [+] <i class="s0">Another project</i>
 
@@ -4676,7 +4676,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">api-server</i>     ~/work/api-server             <i class="s1">setup</i>
     [<i class="s4">✔</i>] web            <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs           <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
     [+] Another project
@@ -4695,7 +4695,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Projects (space toggles, → opens)                                   2-7 of 9</i>
     [<i class="s4">✔</i>] web            <i class="s1">~/work/web</i>
     [<i class="s4">✔</i>] docs           <i class="s1">~/work/docs</i>                   <i class="s7">! changed</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">data-pipeline</i>  ~/work/data-pipeline
@@ -4713,7 +4713,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s7">! A demo of the screen kit. It reads no file and saves nothing.</i>
 
   <i class="s1">Projects (space toggles, → opens)                                   4-9 of 9</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
     [<i class="s4">✔</i>] data-pipeline  <i class="s1">~/work/data-pipeline</i>
@@ -4733,7 +4733,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s7">! A demo of the screen kit. It reads no file and saves nothing.</i>
 
   <i class="s1">Projects (space toggles, → opens)                                   4-9 of 9</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">data-pipeline</i>  ~/work/data-pipeline
@@ -4750,7 +4750,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:80ch">  <i class="s7">! A demo of the screen kit. It reads no file and saves nothing.</i>
 
   <i class="s1">Projects (space toggles, → opens)                                   4-9 of 9</i>
-    [<i class="s10">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s11">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
     [<i class="s4">✔</i>] infra          <i class="s1">~/work/infra</i>
     [<i class="s4">✔</i>] mobile         <i class="s1">~/work/mobile</i>
   <i class="s2">▸</i> [<i class="s4">✔</i>] <i class="s0">data-pipeline</i>  ~/work/data-pipeline
@@ -4872,7 +4872,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     <i class="s1">Its exact name, like registry.example.com.</i>
     <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
-    <i class="s10">✖ Letters, digits, dots and dashes only. No spaces.</i>
+    <i class="s11">✖ Letters, digits, dots and dashes only. No spaces.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -5083,7 +5083,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     <i class="s1">Its exact name, like registry.example.com.</i>
     <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
-    <i class="s10">✖ Letters, digits, dots and dashes only. No spaces.</i>
+    <i class="s11">✖ Letters, digits, dots and dashes only. No spaces.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -7975,7 +7975,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     <i class="s1">Its exact name, like registry.example.com.</i>
     <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
-    <i class="s10">✖ Letters, digits, dots and dashes only. No spaces.</i>
+    <i class="s11">✖ Letters, digits, dots and dashes only. No spaces.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -9812,7 +9812,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>asks <span>main screen, cursor at row 7 col 22</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9836,7 +9836,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>deleted <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9860,7 +9860,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>trash <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9884,7 +9884,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 22 col 1</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9914,7 +9914,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens-on-the-trash <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9938,7 +9938,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>restored <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9962,7 +9962,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>sessions <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -9986,7 +9986,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 23 col 1</span></figcaption><pre style="width:80ch">
-  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s11">(9 MB apparent)</i>
+  <i class="s7">! This removes session</i> <i class="s8">33333333</i> <i class="s10">(9 MB apparent)</i>
     <i class="s1">Title: Title 3 of the walk</i>
     <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
     <i class="s1">It moves to the trash, recoverable for 30 days with</i>
@@ -10840,7 +10840,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">-name drops either. mode strict or mode off sets the mode.</i>
   <i class="s1">done saves. q leaves.</i>
   &gt; not a host
-    <i class="s10">✖</i> Letters, digits, dots and dashes only. No spaces.
+    <i class="s11">✖</i> Letters, digits, dots and dashes only. No spaces.
 
   Mode strict <i class="s1">(only the hosts ticked below)</i>
     [✔] github           git, gh and tarballs

@@ -8535,8 +8535,10 @@ _cfg_boxes_of() {                        # <file>
   [[ -f "$1" ]] || return 0
   { _text="$(_read_bounded "$1" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
   while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    line="${line#$'\xef\xbb\xbf'}"
+    # A strip that finds nothing costs bash the square of the line: only a
+    # line that has the CR or the BOM is stripped (round T, T1).
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     case "$line" in "[box."*"]") ;; *) continue ;; esac
@@ -9037,14 +9039,40 @@ _CFG_ROWS=""
 _cfg_row() {                             # <label> <value>
   local pad _UI_SAY_HANG=20
   printf -v pad '%-16s' "$1"
+  _cfg_row_over "$2" && return 0
   _ui_refold "$(echo -e "    ${DIM}${pad}${RESET}$2")"
   _CFG_ROWS+="$_UI_T"$'\n'
+  _cfg_rows_count "$_UI_T"
 }
 
 # A dim line of its own into _CFG_ROWS (the name of a box above its rows).
 _cfg_row_note() {                        # <text>
   _ui_refold "$(echo -e "    ${DIM}$1${RESET}")"
   _CFG_ROWS+="$_UI_T"$'\n'
+  _cfg_rows_count "$_UI_T"
+}
+
+# rc 0 when a launch builds no more rows: the frame is taller than the
+# window already, or the value <text> alone takes more rows than the window
+# has (a character takes a column at least), so it is not folded at all.
+_cfg_row_over() {                        # <text>
+  [[ $_CFG_FRAME_MAXROWS -gt 0 ]] || return 1
+  [[ $_CFG_FRAME_OVER != 1 ]] || return 0
+  _ui_plain "$1"
+  if [[ ${#_UI_T} -gt $(( _CFG_FRAME_MAXROWS * ${_CFG_FRAME_COLS:-80} )) ]]; then
+    _CFG_FRAME_OVER=1
+    return 0
+  fi
+  return 1
+}
+
+# Counts the rows of <text> into _CFG_FRAME_N and marks a launch's frame
+# taller than the window.
+_cfg_rows_count() {                      # <text>
+  local t="${1//[!$'\n']/}"
+  _CFG_FRAME_N=$(( _CFG_FRAME_N + ${#t} + 1 ))
+  if [[ $_CFG_FRAME_MAXROWS -gt 0 && $_CFG_FRAME_N -gt $_CFG_FRAME_MAXROWS ]]; then _CFG_FRAME_OVER=1; fi
+  return 0
 }
 
 # A comma joined list of the lines of <text>, each made safe.
@@ -9088,6 +9116,11 @@ _CFG_FRAME_MORE=0
 _CFG_FRAME_GROUP=""
 _CFG_FRAME_NOTED=0
 _CFG_FRAME_COLS=""
+# The rows of the frame so far, the most a launch builds (the window's rows,
+# 0 for no bound) and 1 once there were more: then the launch does not ask.
+_CFG_FRAME_N=0
+_CFG_FRAME_MAXROWS=0
+_CFG_FRAME_OVER=0
 
 # A list of capability names, one per line, in the words of the frame: docker
 # amber with the words of the summary, the rest as they are.
@@ -9143,6 +9176,7 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
   [[ $found -eq 1 ]] || pl="$2"
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
+    [[ $_CFG_FRAME_OVER != 1 ]] || break
     if [[ "$3" -gt 0 && $_CFG_FRAME_PL -ge "$3" ]]; then
       _CFG_FRAME_MORE=$((_CFG_FRAME_MORE + 1))
       continue
@@ -9160,35 +9194,101 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
 # row, as a script reads it. The window is measured once by _cfg_frame_rows
 # into _CFG_FRAME_COLS: a measure taken here would read the size from the
 # here-string the caller's loop reads.
+#
+# The cost is linear in the command (a box writes it, up to the read bound
+# of a file): it is cut once into blocks, and each row is found in a buffer
+# of a few rows only. Every cut is made under the one locale the kit counts
+# in, so a count of characters never meets a count of bytes. A launch stops
+# once the frame is taller than the window (_CFG_FRAME_MAXROWS): such a
+# frame is not asked anyway.
+_CFG_BLK=()
 _cfg_cmd_rows() {                        # <command>
-  local t cols="${_CFG_FRAME_COLS:-0}" room rest chunk pre row
+  local t cols="${_CFG_FRAME_COLS:-0}" room rest row look i=0 n p on off
+  local rows=() IFS
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   t="$(_sanitize_repo_str "${1//$'\t'/ }")"
   t="${t//\\\\/\\}"
   case "$cols" in ""|*[!0123456789]*) cols=0 ;; esac
   room=$(( cols - 21 ))
-  rest="$t"
   if [[ $cols -gt 0 && $room -lt 1 ]]; then room=1; fi
-  # By display width: a wide character takes two columns. The rows are cut
-  # off the front by their text, so no count of characters or bytes in
-  # another locale moves the cut.
-  while [[ $cols -gt 0 ]]; do
-    _ui_width "$rest"
-    [[ $_UI_T -gt $room ]] || break
-    _ui_fit "$rest" $(( room + 1 ))
-    chunk="${_UI_T%…}"
-    [[ -n "$chunk" ]] || chunk="${rest:0:1}"
-    pre="${chunk% *}"
-    if [[ "$pre" != "$chunk" && -n "${pre// /}" ]]; then
-      row="$pre"
-      rest="${rest#"$pre"}"
-      rest="${rest# }"
-    else
-      row="$chunk"
-      rest="${rest#"$chunk"}"
+  on="$(echo -e "                    ${BOLD}")"
+  off="$(echo -e "${RESET}")"
+  if [[ $cols -eq 0 ]]; then
+    _CFG_ROWS+="$on$t$off"$'\n'
+    _cfg_rows_count ""
+    return 0
+  fi
+  # Room for a row and the character after it, twice over.
+  look=$(( 2 * room + 4 ))
+  [[ $look -ge 256 ]] || look=256
+  _CFG_BLK=()
+  _cfg_blocks "$t" "$look"
+  t=""
+  n=${#_CFG_BLK[@]}
+  rest=""
+  while :; do
+    while [[ ${#rest} -lt $look && $i -lt $n ]]; do
+      rest+="${_CFG_BLK[$i]}"
+      _CFG_BLK[$i]=""
+      i=$(( i + 1 ))
+    done
+    # A character takes one column at least: only a rest of fewer
+    # characters than the room is measured.
+    if [[ ${#rest} -le $room ]]; then
+      _ui_width "$rest"
+      [[ $_UI_T -gt $room ]] || break
     fi
-    _CFG_ROWS+="$(echo -e "                    ${BOLD}${row//\\/\\\\}${RESET}")"$'\n'
+    # The most of the rest that fits the room and one column more: a space
+    # there ends a row that fits.
+    p="${rest:0:$(( room + 1 ))}"
+    _ui_width "$p"
+    if [[ $_UI_T -gt $(( room + 1 )) ]]; then _ui_fit_walk "$p" $(( room + 2 )); p="${_UI_T%…}"; fi
+    row="${p% *}"
+    if [[ "$row" != "$p" && -n "${row// /}" ]]; then
+      rest="${rest:$(( ${#row} + 1 ))}"
+    else
+      row="$p"
+      _ui_width "$row"
+      if [[ $_UI_T -gt $room && $_UI_T -eq ${#row} ]]; then
+        row="${row:0:$room}"
+      elif [[ $_UI_T -gt $room ]]; then
+        _ui_fit_walk "$row" $(( room + 1 ))
+        row="${_UI_T%…}"
+      fi
+      [[ -n "$row" ]] || row="${rest:0:1}"
+      rest="${rest:${#row}}"
+    fi
+    rows[${#rows[@]}]="$on$row$off"
+    _CFG_FRAME_N=$(( _CFG_FRAME_N + 1 ))
+    if [[ $_CFG_FRAME_MAXROWS -gt 0 && $_CFG_FRAME_N -gt $_CFG_FRAME_MAXROWS ]]; then
+      _CFG_FRAME_OVER=1
+      rest=""
+      i=$n
+    fi
+    [[ -n "$rest" || $i -lt $n ]] || break
   done
-  _CFG_ROWS+="$(echo -e "                    ${BOLD}${rest//\\/\\\\}${RESET}")"$'\n'
+  if [[ -n "$rest" ]]; then
+    rows[${#rows[@]}]="$on$rest$off"
+    _cfg_rows_count ""
+  fi
+  _CFG_BLK=()
+  # One join: a string that grows a row at a time is copied whole each time.
+  IFS=$'\n'
+  _CFG_ROWS+="${rows[*]}"$'\n'
+  return 0
+}
+
+# Cuts <text> into _CFG_BLK, blocks of at most <size> characters in their
+# order, by halves: the work is the length of the text times the depth.
+_cfg_blocks() {                          # <text> <size>
+  local h
+  if [[ ${#1} -le $2 ]]; then
+    _CFG_BLK[${#_CFG_BLK[@]}]="$1"
+    return 0
+  fi
+  h=$(( ${#1} / 2 ))
+  _cfg_blocks "${1:0:$h}" "$2"
+  _cfg_blocks "${1:$h}" "$2"
 }
 
 # The rows of the frame into _CFG_ROWS (B-22, B-23, B-25). <prop> and <copy>
@@ -9204,17 +9304,29 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
   _CFG_ROWS=""
   _CFG_FRAME_PL=0
   _CFG_FRAME_MORE=0
+  _CFG_FRAME_N=0
+  _CFG_FRAME_OVER=0
+  _CFG_FRAME_MAXROWS=0
   if _is_tty; then sz="$(_term_size measured)"; fi
   _CFG_FRAME_COLS="${sz#* }"
+  # A launch builds no more rows than its window shows: a frame taller than
+  # that is not asked (J3), so a long value of the file holds no start.
+  if [[ "$limit" -gt 0 && -n "$sz" ]]; then
+    case "${sz%% *}" in ""|*[!0123456789]*) ;; *)
+      case "$_CFG_FRAME_COLS" in ""|*[!0123456789]*) ;; *) _CFG_FRAME_MAXROWS="${sz%% *}" ;; esac ;;
+    esac
+  fi
   net="$(_cfg_setup_net "$project")"
   boxes="$( { _cfg_boxes_of "$prop"; printf '\n'; if [[ "$how" == changed ]]; then _cfg_boxes_of "$copy"; fi; } | awk 'NF' | LC_ALL=C sort -u)"
   case $'\n'"$boxes"$'\n' in
     *$'\n'main$'\n'*) boxes="main"$'\n'"$(printf '%s\n' "$boxes" | awk '$0 != "main"')" ;;
   esac
   for b in "" $boxes; do
+    [[ $_CFG_FRAME_OVER != 1 ]] || break
     _CFG_FRAME_GROUP="$b"
     _CFG_FRAME_NOTED=0
     for k in caps env resources fork setup; do
+      [[ $_CFG_FRAME_OVER != 1 ]] || break
       if [[ "$k" == env ]]; then
         # The host variables of the env file of the box being started, in
         # the bare group.
@@ -9370,6 +9482,10 @@ _cfg_ask() {                             # <project> <launch|trust|show> <first|
     return 2
   fi
   if [[ "$2" == launch ]]; then
+    if [[ $_CFG_FRAME_OVER == 1 ]]; then
+      _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
+      return 2
+    fi
     if [[ $_CFG_FRAME_MORE -gt 0 ]]; then
       printf '%s\n' "$text"
       _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"

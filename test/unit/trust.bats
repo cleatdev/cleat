@@ -753,6 +753,175 @@ _frame_rows_bad() {                      # <frame text> <cols>
   assert_success
 }
 
+# T1 of round T: a setup line the box wrote holds no start. The fold of one
+# line is one walk, so its cost grows with the line and not with its square.
+# The frame is built in a child with the debug trap of bats off (it costs
+# each command of the walk fifty times over), bounded by the test's own
+# poll: the mutant is slow, not wrong. Nothing is cut: the rows put together
+# are the line (J3).
+_fold_timed() {                          # <file of the line> <out>
+  local line
+  trap - DEBUG
+  set +T
+  line="$(cat "$1")"
+  _is_tty() { return 0; }
+  _term_size() { printf '30 80'; }
+  _CFG_FRAME_COLS=80
+  _CFG_FRAME_MAXROWS=0
+  _CFG_ROWS=""
+  _cfg_cmd_rows "$line"
+  printf '%s' "$_CFG_ROWS" > "$2.tmp"
+  mv "$2.tmp" "$2"
+}
+
+# The whole frame of cleat trust --show for a canonical file whose setup
+# line is in <file of the line>: what reads the file for the frame and puts
+# the frame together is linear too.
+_frame_timed() {                         # <file of the line> <out>
+  local f="$1.canon"
+  trap - DEBUG
+  set +T
+  { printf '[setup]\n'; cat "$1"; printf '\n'; } > "$f"
+  _is_tty() { return 0; }
+  _term_size() { printf '30 80'; }
+  _CFG_PL_SEC=()
+  _CFG_PL=()
+  _cfg_ask "$TEST_TEMP/askp" show first "$f" /dev/null/x "" "" "" > "$2.tmp" || true
+  mv "$2.tmp" "$2"
+}
+
+_fold_within() {                         # <file of the line> <seconds> [frame]
+  local out="$1.rows" pid n=0
+  if [[ "${3:-}" == frame ]]; then
+    out="$1.frame"
+    _frame_timed "$1" "$out" &
+  else
+    _fold_timed "$1" "$out" &
+  fi
+  pid=$!
+  while [[ ! -f "$out" && $n -lt $(( $2 * 10 )) ]]; do
+    sleep 0.1
+    n=$(( n + 1 ))
+  done
+  if [[ ! -f "$out" ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    printf 'not folded within %s seconds\n' "$2"
+    return 1
+  fi
+  wait "$pid" 2>/dev/null || true
+  # The rows put together, each without its column and its bold, are the
+  # line: a row that ended at a space lost only that space.
+  sed $'s/\033\\[[0-9;]*m//g; s/^                    //' "$out" > "$out.plain"
+  printf 'folded\n'
+}
+
+@test "question: a long setup line is folded in one walk and nothing of it is cut" {
+  local d="$TEST_TEMP/longline" w
+  ui_utf8
+  mkdir -p "$d"
+  head -c 200000 /dev/zero | tr '\0' 'a' > "$d/ascii"
+  w="$(printf '\344\270\255%.0s' $(seq 1 32000))"
+  printf 'echo %s' "$w" > "$d/wide"
+  run _fold_within "$d/ascii" 8
+  assert_output "folded"
+  run awk '{ n += length($0) } END { print NR, n }' "$d/ascii.rows.plain"
+  assert_output "3390 200000"
+  run _fold_within "$d/wide" 8
+  assert_output "folded"
+  # "echo" alone, then 32000 wide characters of two columns, 29 a row of 59.
+  run awk 'END { print NR }' "$d/wide.rows.plain"
+  assert_output "1105"
+  # The whole frame of a longer line: a strip by a pattern that finds
+  # nothing would cost most of a minute here, its square, against a few
+  # seconds.
+  mkdir -p "$TEST_TEMP/askp"
+  head -c 900000 /dev/zero | tr '\0' 'a' > "$d/long"
+  run _fold_within "$d/long" 25 frame
+  assert_output "folded"
+  # A blank line, the headline, the setup row, 15255 rows of the line and
+  # the consequence.
+  run awk 'END { print NR }' "$d/long.frame"
+  assert_output "15259"
+  run sed -n 1p "$d/wide.rows.plain"
+  assert_output "echo"
+  run tr -d '\n' < <(sed 1d "$d/wide.rows.plain")
+  assert_output "$w"
+}
+
+# T2 of round T (R1 of the check of round Q): no row of a folded command
+# reaches the last column of the window and no empty row follows it. Every
+# width from 20 to 80 columns. Below 23 columns the indent of 20 and one
+# character of the command (two columns for a wide one) fill the window:
+# there only nothing is lost and no row is empty.
+_fold_sweep() {
+  local wide=$'\344\270\255' cmds=() c cols row rows joined bad="" room
+  trap - DEBUG
+  set +T
+  for cols in $(seq 20 80); do
+    room=$(( cols - 21 ))
+    [[ $room -ge 1 ]] || room=1
+    cmds=("$(printf 'a%.0s' $(seq 1 $(( room + 1 ))))"
+          "echo $(printf 'b%.0s' $(seq 1 $(( room - 4 ))))"
+          "$(printf '%s%.0s' "$wide" $(seq 1 $(( room / 2 + 1 ))))"
+          "echo $(printf "${wide}b %.0s" $(seq 1 30))"
+          "a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h")
+    for c in "${cmds[@]}"; do
+      _CFG_ROWS=""
+      _CFG_FRAME_COLS="$cols"
+      _CFG_FRAME_MAXROWS=0
+      _cfg_cmd_rows "$c"
+      rows="$(printf '%s' "$_CFG_ROWS" | sed $'s/\033\\[[0-9;]*m//g')"
+      joined=""
+      while IFS= read -r row; do
+        [[ -n "${row:20}" ]] || bad+="empty row at $cols: [$c]"$'\n'
+        _ui_width "$row"
+        [[ $_UI_T -lt $cols || $cols -lt 23 ]] || bad+="last column at $cols: [$row]"$'\n'
+        joined+="${row:20}"
+      done <<< "$rows"
+      [[ "${c// /}" == "${joined// /}" ]] || bad+="lost at $cols: [$c]"$'\n'
+    done
+  done
+  printf '%s' "$bad"
+}
+
+@test "question: no row of a folded command reaches the last column or is empty" {
+  local i
+  ui_utf8
+  # A command exactly one column wider than the room at 80 columns: one row
+  # of the room's 59 columns, then one of a single character.
+  _CFG_ROWS=""
+  _CFG_FRAME_COLS=80
+  _CFG_FRAME_MAXROWS=0
+  _cfg_cmd_rows "$(printf 'a%.0s' $(seq 1 60))"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "${_CFG_ROWS%$'\n'}"
+  assert_line --index 0 "                    $(printf 'a%.0s' $(seq 1 59))"
+  assert_line --index 1 "                    a"
+  run _fold_sweep
+  assert_output ""
+}
+
+# T1 of round T: a launch builds no more rows than its window shows. A
+# frame taller than that is not asked, so the rest is never folded.
+@test "question: a launch stops building rows at the height of the window" {
+  local f
+  f="$(_prop_file "[setup]\necho $(head -c 20000 /dev/zero | tr '\0' 'a')\n")"
+  _is_tty() { return 0; }
+  _term_size() { printf '30 80'; }
+  _cfg_frame_rows "$TEST_TEMP/askp" "$f" /dev/null/x first "" "" "" "$_CFG_FRAME_LIMIT"
+  run printf '%s\n' "$_CFG_FRAME_N"
+  assert_output "31"
+  run _ask "$f" first <<< "y"
+  assert_equal "$status" 2
+  assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
+  refute_output --partial "Apply it"
+  refute_output --partial "aaaaaaaaaa"
+  # cleat trust builds every row and asks.
+  _cfg_frame_rows "$TEST_TEMP/askp" "$f" /dev/null/x first "" "" "" 0
+  run printf '%s\n' "$_CFG_FRAME_OVER"
+  assert_output "0"
+}
+
 @test "question: docker is amber with the words of the summary, other caps are not" {
   local amber f
   amber="$(printf '%b' "$AMBER")"

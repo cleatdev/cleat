@@ -34044,7 +34044,8 @@ try "qf1_tab_in_script_path" "question: a tab in the path of a setup script whos
 # count characters.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_cmd_rows()/,/^}$/{
-  s@^    _ui_width "[$]rest"$@    _UI_T=${#rest}@
+  s@^    _ui_width "[$]p"$@    _UI_T=${#p}@
+  s@^      _ui_width "[$]row"$@      _UI_T=${#row}@
 }
 SED
 try "qf1_fold_by_width" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
@@ -34064,6 +34065,45 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "qf1_show_prints_frame" "show: every payload line a launch does not show is in cleat trust --show" "$CLI" "$TRUST_BATS"
+
+# Round T, T1 (R4 of the check of round Q): the fold of a setup command is
+# one walk over blocks of a few rows. The mutant folds from the whole rest
+# and measures it at every row, as round Q did: the square of the length.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^  _cfg_blocks "[$]t" "[$]look"$@  _CFG_BLK=("$t")@
+  s@^    if \[\[ [$]{#rest} -le [$]room \]\]; then$@    if :; then@
+}
+SED
+try "t_t1_fold_linear" "question: a long setup line is folded in one walk and nothing of it is cut" "$CLI" "$TRUST_BATS"
+
+# Round T, T1: what reads the canonical file for the frame and puts the
+# frame together is linear in a long line. The mutant puts back a strip by
+# a pattern that finds nothing, which costs bash the square of the line.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_boxes_of()/,/^}$/{
+  s@^    case "[$]line" in [*][$]'\\r') line="[$]{line%[$]'\\r'}" ;; esac$@    line="${line%$'\\r'}"@
+}
+SED
+try "t_t1_frame_boxes_linear" "question: a long setup line is folded in one walk and nothing of it is cut" "$CLI" "$TRUST_BATS"
+
+# Round T, T1: a launch builds no more rows than its window has. The mutant
+# sets no bound, so a launch folds the whole of a long line.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^      case "[$]_CFG_FRAME_COLS" in ""|.*@      : ;;@
+}
+SED
+try "t_t1_launch_rows_bounded" "question: a launch stops building rows at the height of the window" "$CLI" "$TRUST_BATS"
+
+# Round T, T2 (R1 of the check of round Q): a row of a folded command is at
+# most the room, never the room and one column more.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^        row="[$]{row:0:[$]room}"$@        row="${row:0:$(( room + 1 ))}"@
+}
+SED
+try "t_t2_row_inside_room" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

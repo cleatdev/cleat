@@ -34314,6 +34314,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "tf2_r5_reader_trim_linear" "question: a run of blanks at the end of a line holds no launch" "$CLI" "$TRUST_BATS"
 
+# Round T, fix 2 (R1 of its check): the row that says a dropped box section
+# changes nothing stands only where the box's views are equal. The mutant
+# drops both compares.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^      && \[\[ "[$](_cfg_box_view "[$]prop" "[$]b" [ps])" == "[$](_cfg_box_view "[$]copy" "[$]b" [ps])" \]\]@      \&\& true@
+}
+SED
+try "tf2_r1_same_row_by_views" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

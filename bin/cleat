@@ -9600,8 +9600,12 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
       # holds them.
     done
     # A dropped section that changes nothing for its box still says so
-    # under the box's name: no frame is a headline with no row (T4).
-    if [[ $dropped -eq 1 && "$_CFG_FRAME_NOTED" == 0 && $_CFG_FRAME_OVER != 1 ]]; then
+    # under the box's name: no frame is a headline with no row (T4). Only
+    # where what the box gets stays the same: a bare change it inherits is
+    # a bare row. The box has no group then.
+    if [[ $dropped -eq 1 && "$_CFG_FRAME_NOTED" == 0 && $_CFG_FRAME_OVER != 1 ]] \
+      && [[ "$(_cfg_box_view "$prop" "$b" p)" == "$(_cfg_box_view "$copy" "$b" p)" ]] \
+      && [[ "$(_cfg_box_view "$prop" "$b" s)" == "$(_cfg_box_view "$copy" "$b" s)" ]]; then
       _cfg_row_note "Box $b"
       _CFG_FRAME_NOTED=1
       _cfg_row_note "Own section removed. What it gets stays the same."

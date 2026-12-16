@@ -702,6 +702,38 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   refute_output --partial "Own section removed"
 }
 
+# Fix 2 of round T (R1 of its check): the row that says a dropped box
+# section changes nothing stands only where what the box gets stays the
+# same. A bare change of memory or of the fork excludes reaches the box
+# though its dropped section was of another kind.
+@test "question: a dropped box section never says nothing changes where the box's view does" {
+  local f c="$TEST_TEMP/copy.canon" p="$TEST_TEMP/r1"
+  f="$(_prop_file '[caps]\ngit\n[resources]\nmemory = 16g\n')"
+  printf '[caps]\ngit\n[resources]\nmemory = 8g\n[box.ci.caps]\ngit\n' > "$c"
+  run _ask "$f" changed "$c" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 1 "    Memory          8g → 16g"
+  refute_output --partial "Own section removed"
+  refute_output --partial "Box ci"
+  f="$(_prop_file '[caps]\ngit\n[fork]\nexclude = b\n')"
+  printf '[caps]\ngit\n[fork]\nexclude = a\n[box.ci.caps]\ngit\n' > "$c"
+  run _ask "$f" changed "$c" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 1 "    Excludes added  b"
+  refute_output --partial "Own section removed"
+  refute_output --partial "Box ci"
+  # The launch of ci is asked and says no false row.
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[resources]\nmemory = 8g\n[box.ci.caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ngit\n[resources]\nmemory = 16g\n' > "$p/.cleat"
+  _person
+  _BOX=ci
+  run resolve_caps "$p" <<< "n"
+  assert_output --partial "8g → 16g"
+  refute_output --partial "Own section removed"
+}
+
 # T6 of round T (side b F4): a changed set of host variables shows what is
 # added and what is gone, as the capabilities do, not the whole new list.
 @test "question: changed host variables show what is added and what is gone" {

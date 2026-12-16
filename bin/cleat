@@ -9036,9 +9036,24 @@ _cfg_fits() {                            # <text>
 # column of 16, the value from column 20, folded under the value where it
 # does not fit and never cut.
 _CFG_ROWS=""
+# Every label a row of the frame takes, one a line. Each is at most 15
+# characters, so a space stands between it and its value in the column of 16
+# (T5 of round T). A test reads this table.
+_CFG_ROW_LABELS="Host access
+Host variables
+Memory
+CPUs
+Fork excludes
+Setup
+Setup changed
+Setup script
+Added
+Removed
+Excludes added
+Excludes gone"
 _cfg_row() {                             # <label> <value>
   local pad _UI_SAY_HANG=20
-  printf -v pad '%-16s' "$1"
+  printf -v pad '%-15s ' "$1"
   _cfg_row_over "$2" && return 0
   _ui_refold "$(echo -e "    ${DIM}${pad}${RESET}$2")"
   _CFG_ROWS+="$_UI_T"$'\n'
@@ -9196,7 +9211,7 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
 # here-string the caller's loop reads.
 #
 # The cost is linear in the command (a box writes it, up to the read bound
-# of a file): it is cut once into blocks, and each row is found in a buffer
+# of a file): it is cut once into blocks and each row is found in a buffer
 # of a few rows only. Every cut is made under the one locale the kit counts
 # in, so a count of characters never meets a count of bytes. A launch stops
 # once the frame is taller than the window (_CFG_FRAME_MAXROWS): such a
@@ -9403,7 +9418,7 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
             a="$(_cfg_nl_minus "$v" "$w" | sed 's/^exclude = //')"
             r="$(_cfg_nl_minus "$w" "$v" | sed 's/^exclude = //')"
             if [[ -n "$a" ]]; then _cfg_frame_row "Excludes added" "$(_cfg_list "$a")"; fi
-            if [[ -n "$r" ]]; then _cfg_frame_row "Excludes removed" "$(_cfg_list "$r")"; fi
+            if [[ -n "$r" ]]; then _cfg_frame_row "Excludes gone" "$(_cfg_list "$r")"; fi
           fi ;;
         setup)
           if [[ "$v" == "$w" ]]; then
@@ -9506,7 +9521,7 @@ _cfg_ask() {                             # <project> <launch|trust|show> <first|
 # the frame. After the end of input the question's row is ended first.
 _cfg_receipt() {                         # <text>
   if [[ "$_UI_ASK_EOF" == 1 ]]; then echo ""; fi
-  info "$1"
+  _ui_say info "$1"
   echo ""
 }
 

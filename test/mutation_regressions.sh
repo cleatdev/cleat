@@ -34105,6 +34105,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t_t2_row_inside_room" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
 
+# Round T, T5 (side b F3): a label of 16 characters stood against its value.
+# The mutant brings the long label back, in the table and in the frame.
+cat > "$SED_TMP" << 'SED'
+s@^Excludes gone"$@Excludes removed"@
+s@_cfg_frame_row "Excludes gone" @_cfg_frame_row "Excludes removed" @
+SED
+try "t_t5_label_apart" "question: every label of the frame stands apart from its value" "$CLI" "$TRUST_BATS"
+
+# Round T, T7 (side b F5): the receipts fold inside the window. The mutant
+# prints them unfolded, as round Q did.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_receipt()/,/^}$/{
+  s@^  _ui_say info "[$]1"$@  info "$1"@
+}
+SED
+try "t_t7_receipt_folds" "question: the receipts fold under their words in a narrow window" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

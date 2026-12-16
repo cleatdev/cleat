@@ -788,6 +788,18 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   assert_output "0"
 }
 
+# T16 of round T (R7 of the check of round Q): the help line of --show says
+# what it prints since round Q, inside 78 columns.
+@test "cmd_trust --help: --show prints it all in full and asks nothing, inside 78 columns" {
+  local line
+  run cmd_trust --help
+  assert_success
+  assert_line "       cleat trust --show [path]    Print it all in full and ask nothing"
+  while IFS= read -r line; do
+    [[ ${#line} -le 78 ]] || fail "a help line passes 78 columns: $line"
+  done <<< "$output"
+}
+
 @test "question: the rows are folded for a person at a window of 80 columns, never cut" {
   local f long
   long="$(printf 'dir%.0s' $(seq 1 13))"

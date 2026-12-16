@@ -34229,6 +34229,13 @@ s@^      warn_row "The gateway is not serving right now@      echo -e "    ${AMB
 SED
 try "t_t15_gateway_row_amber" "egress why: works with the gateway stopped and with Docker down" "$CLI" "$EGRESS_UI_BATS"
 
+# Round T, T16 (R7): the help line of cleat trust --show says what it prints.
+# The mutant brings round C's words back.
+cat > "$SED_TMP" << 'SED'
+s@Print it all in full and ask nothing"$@Print the approved .cleat and what waits"@
+SED
+try "t_t16_show_help_line" "cmd_trust --help: --show prints it all in full and asks nothing, inside 78 columns" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

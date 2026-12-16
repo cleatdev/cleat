@@ -18713,7 +18713,7 @@ _HF_CFG="  ✖ Not starting a box here: the box would write Cleat's own config."
   assert_output "$(printf '%s\n%s' "$_HF_CFG" "$_HF_RUN")"
   run _refuse_project_folder "$TEST_TEMP/real2/cfg"
   assert_failure
-  # Two missing folders after the link, and a sibling that is no match.
+  # Two missing folders after the link and a sibling that is no match.
   CLEAT_CONFIG_DIR="$TEST_TEMP/named2/cfg/xdg/cleat"
   run _refuse_project_folder "$TEST_TEMP/real2"
   assert_failure

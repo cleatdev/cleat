@@ -46000,7 +46000,7 @@ cmd_trust() {
       --yes|-y) yes=1; shift ;;
       --help|-h)
         echo "Usage: cleat trust [path]           Show what .cleat asks for, then ask"
-        echo "       cleat trust --show [path]    Print the approved .cleat and what waits"
+        echo "       cleat trust --show [path]    Print it all in full and ask nothing"
         echo "       cleat trust --revert [path]  Write the approved .cleat back"
         echo "       cleat trust --list           List the projects with an approved .cleat"
         echo "       --yes                        Approve or write where nobody is asked"

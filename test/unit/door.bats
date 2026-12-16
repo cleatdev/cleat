@@ -299,8 +299,8 @@ _door_refused_within_a_second() {        # <project>
 @test "door: a file a bound over each limit is refused in under a second" {
   local p="$TEST_TEMP/over" i
   mkdir -p "$p"
-  # 65537 bytes in short lines.
-  { printf '[setup]\n'; for i in $(seq 1 999); do printf 'echo %059d\n' "$i"; done; } > "$p/.cleat"
+  # 65537 bytes in 501 lines, each under 2048 bytes: over the bytes alone.
+  { printf '[setup]\n'; for i in $(seq 1 499); do printf 'echo %0125d\n' "$i"; done; } > "$p/.cleat"
   printf 'echo %0*d\n' $(( 65537 - $(wc -c < "$p/.cleat" | tr -d ' ') - 6 )) 0 >> "$p/.cleat"
   run wc -c < "$p/.cleat"
   assert_output --regexp '^ *65537$'

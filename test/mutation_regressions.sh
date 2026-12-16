@@ -14019,6 +14019,7 @@ try "v154_render_repo_keeps_utf8" "a setup preview line with a typographic chara
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
   s@ | LC_ALL=C sed "[$]s")"$@ | sed "$s")"@
+  s@ | LC_ALL=C sed "[$]s" | LC_ALL=C awk @ | sed "$s" | LC_ALL=C awk @
 }
 SED
 try "v154_render_repo_no_sed" "a post-session browser report survives a non-ASCII URL"
@@ -34027,8 +34028,8 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "qf1_tab_in_list" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
 cat > "$SED_TMP" << 'SED'
-/^_cfg_cmd_rows()/,/^}$/{
-  s@_sanitize_repo_str "[$]1" tabs single)"@_sanitize_repo_str "$1" "" single)"@
+/^_cfg_frame_payload()/,/^}$/{
+  s@^  pl="[$](_sanitize_repo_str "[$]pl" tabs single)"$@  pl="$(_sanitize_repo_str "$pl" "" single)"@
 }
 SED
 try "qf1_tab_in_command" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
@@ -34292,11 +34293,11 @@ try "tf1_f9_list_stops" "question: a long list is made safe in one call and a la
 
 # Round T, fix 1 (F1 of its check): the readers of .cleat strip a CR only
 # from a line that has one. The mutant strips it from every line in
-# _cleat_section_present again, the square of a long line.
+# _cleat_section_present again, the square of a long line. Since round T2
+# the canonical form reads sections apart, so the mutant takes the guard off
+# every reader at once, the shape F1 found.
 cat > "$SED_TMP" << 'SED'
-/^_cleat_section_present()/,/^}$/{
-  s@^    case "[$]line" in [*][$]'\\r') line="[$]{line%[$]'\\r'}" ;; esac$@    line="${line%$'\\r'}"@
-}
+s@^    case "[$]line" in [*][$]'\\r') line="[$]{line%[$]'\\r'}" ;; esac$@    line="${line%$'\\r'}"@
 SED
 try "tf1_f1_reader_strip_guarded" "question: a long line of .cleat holds no launch" "$CLI" "$TRUST_BATS"
 

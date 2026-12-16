@@ -5146,8 +5146,8 @@ _seed_macos_credentials() {
 # minutes. Here the run is found by doubling and then by halving, each step
 # one match over a part of the text. The blanks are those of the C locale
 # (space, tab, CR, LF, VT, FF): there a part is cut by its bytes, never
-# counted from the start of the line, and no byte of a wider character is
-# one of them.
+# counted from the start of the line. No byte of a wider character is one
+# of them.
 _TRIM_T=""
 _trim_ws() {                             # <text> [lead|tail]
   local LC_ALL=C t="$1" n lo hi m

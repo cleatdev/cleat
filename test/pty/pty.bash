@@ -462,13 +462,14 @@ pty_seed_cleat_changed() {
   PTY_SEED_ABOUT="an approved .cleat, then the file changed: docker added, git taken off, memory 4g to 8g, a setup command added, the release news seen"
 }
 
-# The .cleat of cleat_first with a no remembered for it, as a launch writes it.
+# The .cleat of cleat_first with a no remembered for it at the default box, as
+# a launch writes it.
 pty_seed_cleat_declined() {
   pty_seed_cleat_first
   ( source_cli > /dev/null 2>&1
     _cfg_snapshot "$PROJECT" || exit 1
     _cfg_payloads "$_CFG_SNAP" "$PROJECT"
-    _cfg_decline "$PROJECT" "$(_cfg_fingerprint "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$_CFG_PL_H" "AWS_PROFILE")"
+    _cfg_decline "$PROJECT" main "$(_cfg_fingerprint "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$_CFG_PL_H" "AWS_PROFILE")"
     _cfg_snap_drop ) || return 1
   PTY_SEED_ABOUT="the .cleat of the first start with a no remembered for it, the release news seen"
 }

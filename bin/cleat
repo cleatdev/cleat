@@ -1123,19 +1123,25 @@ success() { echo -e "  ${GREEN}✔ $1${RESET}"; }
 # backslashes are doubled and no byte of it can become an escape or switch
 # a colour. With the colours empty no escape is written. No subshell:
 # printf -v.
-warn() {
+warn() { _warn_at "  " "${1:-}"; }
+
+# A warning that is a row under a heading, at four spaces: amber from its
+# mark to its end as warn is (T15 of round T).
+warn_row() { _warn_at "    " "${1:-}"; }
+
+_warn_at() {                             # <indent> <text>
   local t a="" r="" rep
   t=""
   # Each printf -v only on a text that is not empty: bash 3.2 leaves the
   # bytes of an earlier one in the variable when the result is empty.
-  [[ -z "${1:-}" ]] || printf -v t '%b' "$1"
+  [[ -z "${2:-}" ]] || printf -v t '%b' "$2"
   [[ -z "$AMBER" ]] || printf -v a '%b' "$AMBER"
   [[ -z "$RESET" ]] || printf -v r '%b' "$RESET"
   if [[ -n "$r" && -n "$a" ]]; then
     rep="$r$a"
     t="${t//"$r"/$rep}"
   fi
-  printf '  %s! %s%s\n' "$a" "$t" "$r"
+  printf '%s%s! %s%s\n' "$1" "$a" "$t" "$r"
 }
 # A sandbox-break warning: the same bytes as warn, kept by its name for the
 # `docker` cap it warns about.
@@ -21930,7 +21936,7 @@ _egress_gateway_policy_here() {          # <cname>
 
 # One line for a running caged box a policy write did not reach.
 _egress_apply_missed_line() {            # <cname> <why> <fix>
-  echo -e "    ${AMBER}!${RESET} ${1} was not given the change: ${2}.  ${DIM}Fix:${RESET} ${3}"
+  warn_row "${1} was not given the change: ${2}.  ${DIM}Fix:${RESET} ${3}"
 }
 
 # The one line of a write that could not ask Docker which boxes run. With
@@ -22010,13 +22016,13 @@ _egress_apply_now() {                    # <cname or empty>
         label|workspace)
           _egress_apply_missed_line "$n" "Docker did not answer about it" "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
         contained)
-          echo -e "    ${AMBER}!${RESET} ${n} was not given the change. Its policy file is within its own reach, as said above." ;;
+          warn_row "${n} was not given the change. Its policy file is within its own reach, as said above." ;;
         workspace_gone)
           _egress_apply_missed_line "$n" "the folder it mounts as its workspace is not on this host" "start the box again from its project folder, then ${BOLD}cleat egress reload${RESET}" ;;
         pin)
           _egress_apply_missed_line "$n" "its egress pin could not be read" "${BOLD}cleat egress reload${RESET} in its project says what is wrong with it" ;;
         *)
-          echo -e "    ${AMBER}!${RESET} ${n}'s gateway did not take the change. This is not a policy denial.  ${DIM}Fix:${RESET} ${BOLD}cleat egress reload${RESET}" ;;
+          warn_row "${n}'s gateway did not take the change. This is not a policy denial.  ${DIM}Fix:${RESET} ${BOLD}cleat egress reload${RESET}" ;;
       esac
     fi
   done <<EOF
@@ -22778,7 +22784,7 @@ EOF
   if [ "$_EGRESS_ENFORCING" = 1 ] && _daemon_up && container_exists "$cname"; then
     state="$(_egress_gateway_state "$cname")"
     if [ "$state" != healthy ]; then
-      echo -e "    ${AMBER}!${RESET} The gateway is not serving right now (${state}). This is not a policy denial.  ${BOLD}cleat egress status${RESET}"
+      warn_row "The gateway is not serving right now (${state}). This is not a policy denial.  ${BOLD}cleat egress status${RESET}"
     fi
   fi
   return 0

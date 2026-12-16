@@ -7425,6 +7425,9 @@ plain() { run _plain "$output"; }
   plain
   assert_output --partial "✖ Denied   x.example:443"
   assert_output --partial "The gateway is not serving right now (missing). This is not a policy denial."
+  # A row at four spaces, amber from its mark to its end (T15 of round T).
+  run cmd_egress why x.example
+  assert_output --partial "$(printf '    %b! The gateway is not serving right now (missing). This is not a policy denial.  %b' "$AMBER" "$BOLD")"
   _daemon_up() { return 1; }
   run cmd_egress why x.example
   assert_success

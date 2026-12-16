@@ -287,6 +287,18 @@ _tx_colours() { AMBER='\033[38;5;214m'; RESET='\033[0m'; BOLD='\033[1m'; DIM='\0
   assert_output "  ! "
 }
 
+# T15 of round T (side b F10): a warning that is a row at four spaces is
+# amber from its mark to its end, as warn is at two.
+@test "warn: warn_row is warn at four spaces, amber from its mark to its end" {
+  _tx_colours
+  run warn_row "Run ${BOLD}cleat rm${RESET} first ${DIM}(it keeps the sessions)${RESET}"
+  assert_output $'    \033[38;5;214m! Run \033[1mcleat rm\033[0m\033[38;5;214m first \033[2m(it keeps the sessions)\033[0m\033[38;5;214m\033[0m'
+  local a
+  a="$(warn "x ${DIM}y${RESET} z")"
+  run warn_row "x ${DIM}y${RESET} z"
+  assert_output "  $a"
+}
+
 @test "warn: warn_sandbox writes the same bytes as warn" {
   _tx_colours
   local a

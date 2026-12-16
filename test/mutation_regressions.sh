@@ -1126,8 +1126,8 @@ try "v0.13.0_testsh_stdin_isolation" "test runner isolates bats stdin from the t
 # Re-anchored in round L, where warn itself became amber to its end and
 # warn_sandbox writes warn's bytes: the mutant resets after the mark.
 cat > "$SED_TMP" << 'SED'
-/^warn() {/,/^}$/{
-  s|^  printf '  %s! %s%s\\n' "[$]a" "[$]t" "[$]r"$|  printf '  %s!%s %s\\n' "$a" "$r" "$t"|
+/^_warn_at() {/,/^}$/{
+  s|^  printf '%s%s! %s%s\\n' "[$]1" "[$]a" "[$]t" "[$]r"$|  printf '%s%s!%s %s\\n' "$1" "$a" "$r" "$t"|
 }
 SED
 try "v0.13.0_warn_sandbox_full_amber" "the whole line is amber, matching the sandbox cap" "$CLI" "$TERMINAL_UX_BATS"
@@ -33445,7 +33445,7 @@ try "l11_plural_many" "maybe_run_setup: two commands are counted as two commands
 # B-56: a warning is amber from its mark to its end. A reset inside its text
 # turns amber on again. The mutant drops that.
 cat > "$SED_TMP" << 'SED'
-/^warn() {/,/^}$/{
+/^_warn_at() {/,/^}$/{
   s|^    t="[$]{t//"[$]r"/[$]rep}"$|    :|
 }
 SED
@@ -33461,8 +33461,8 @@ try "l10_warn_sandbox_same_bytes" "warn: warn_sandbox writes the same bytes as w
 # of this file make is matched, after the escapes were made bytes. The
 # mutant matches the text form of a reset before they are.
 cat > "$SED_TMP" << 'SED'
-/^warn() {/,/^}$/{
-  s@^  \[\[ -z "[$]{1:-}" \]\] || printf -v t '%b' "[$]1"$@  t="${1//$RESET/$RESET$AMBER}"; printf -v t '%b' "$t"@
+/^_warn_at() {/,/^}$/{
+  s@^  \[\[ -z "[$]{2:-}" \]\] || printf -v t '%b' "[$]2"$@  t="${2//$RESET/$RESET$AMBER}"; printf -v t '%b' "$t"@
 }
 SED
 try "l10_warn_box_text_safe" "warn: text of the box made safe cannot switch the colour of a warning" "$CLI" "$TERMINAL_UX_BATS"
@@ -34215,6 +34215,19 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "t_t14_upgrade_readonly" "regression vNEXT: cleat upgrade-claude asked the one question of the project config before its recreate"
+
+# Round T, T15 (side b F10): a warning that is a row at four spaces goes
+# through warn_row, amber from its mark to its end. The first mutant makes
+# warn_row print the mark alone amber. The second prints a moved row by hand
+# again.
+cat > "$SED_TMP" << 'SED'
+s@^warn_row() { _warn_at "    " "[$]{1:-}"; }$@warn_row() { echo -e "    ${AMBER}!${RESET} ${1:-}"; }@
+SED
+try "t_t15_warn_row_amber" "warn: warn_row is warn at four spaces, amber from its mark to its end" "$CLI" "$TERMINAL_UX_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^      warn_row "The gateway is not serving right now@      echo -e "    ${AMBER}!${RESET} The gateway is not serving right now@
+SED
+try "t_t15_gateway_row_amber" "egress why: works with the gateway stopped and with Docker down" "$CLI" "$EGRESS_UI_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

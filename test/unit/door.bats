@@ -374,6 +374,14 @@ _door_refused_within_a_second() {        # <project>
   { printf '[setup]\necho a'; printf '\000'; head -c 3000 /dev/zero | tr '\0' b; printf '\n'; } > "$p/.cleat"
   run _door_refused_within_a_second "$p"
   assert_output "over"
+  # A NUL inside a box head: every reader drops it, so the door counts the
+  # head as a box section. 33 such heads are over, 32 pass.
+  { for i in $(seq 1 33); do printf '[\000box.b%s.caps]\ngit\n' "$i"; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  { for i in $(seq 1 32); do printf '[\000box.b%s.caps]\ngit\n' "$i"; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "ok"
   # A line of 1 MiB: the read takes at most the bound, the door refuses.
   { printf '[setup]\necho '; head -c 1048576 /dev/zero | tr '\0' a; } > "$p/.cleat"
   run _door_refused_within_a_second "$p"

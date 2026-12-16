@@ -5473,7 +5473,15 @@ _config_snapshot() {
     if ! [[ -f "$src" && ! -L "$src" ]]; then
       rm -f "$tmp" 2>/dev/null; return 1
     fi
-    _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp"
+    if [[ "${2:-cfg}" == script ]]; then
+      _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp"
+    else
+      # Every reader of a config drops a NUL (the shell's own reads do). A
+      # NUL inside a head hid a box section from the count of the door, so
+      # the copy holds the bytes the readers read and the door measures them.
+      _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" \
+        | LC_ALL=C tr -d '\000' > "$tmp"
+    fi
     # A refused read prints nothing. A name that holds bytes but read as none
     # was swapped around the open, and an edit written over an empty preamble
     # would drop every other section. Refuse instead.

@@ -34561,6 +34561,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x3_measure_after_read" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
 
+# A NUL kept in the copy of a config: a head of '[' NUL 'box.' hides a box
+# section from the door's count while every reader takes it.
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^        | LC_ALL=C tr -d '\\000' > "[$]tmp"$@        > "$tmp"@
+}
+SED
+try "f1_a3_nul_kept_in_copy" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

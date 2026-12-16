@@ -5141,16 +5141,33 @@ _seed_macos_credentials() {
 
 # Trims the blanks at the ends of <text> into _TRIM_T: both ends, or the
 # <lead> or the <tail> one alone. A reader calls it only for a line that
-# begins or ends with a blank. A box writes the lines it is read from, so a
-# run of blanks can be as long as the read bound. A strip by a pattern as
-# long as the run costs its square on every bash and held a launch for
-# minutes. Here the run is found by doubling and then by halving, each step
-# one match over a part of the text. The blanks are those of the C locale
-# (space, tab, CR, LF, VT, FF): there a part is cut by its bytes, never
-# counted from the start of the line. No byte of a wider character is one
-# of them.
+# begins or ends with a blank. The blanks are those of the C locale (space,
+# tab, CR, LF, VT, FF). No byte of a wider character is one of them.
+#
+# A text of at most _TRIM_SHORT characters takes the two patterns, a strip by
+# a pattern as long as the run, with the blanks spelled out so no locale is
+# set: there the square of the run costs less than a change of the locale.
+# Almost every line of a config is that short (U3 of round T2). A longer
+# one, up to the line of 2048 bytes the door lets through, takes the walk
+# (_trim_walk): the patterns cost a line of 2048 blanks about 17 ms on
+# either bash, the walk under half a millisecond.
 _TRIM_T=""
+_TRIM_SHORT=64
+_TRIM_SET=$' \t\r\n\v\f'
 _trim_ws() {                             # <text> [lead|tail]
+  if [[ ${#1} -le $_TRIM_SHORT ]]; then
+    _TRIM_T="$1"
+    [[ "${2:-}" == tail ]] || _TRIM_T="${_TRIM_T#"${_TRIM_T%%[!$_TRIM_SET]*}"}"
+    [[ "${2:-}" == lead ]] || _TRIM_T="${_TRIM_T%"${_TRIM_T##*[!$_TRIM_SET]}"}"
+    return 0
+  fi
+  _trim_walk "$1" "${2:-}"
+}
+
+# The run of blanks found by doubling and then by halving, each step one
+# match over a part of the text, under the C locale: there a part is cut by
+# its bytes, never counted from the start of the line.
+_trim_walk() {                           # <text> [lead|tail]
   local LC_ALL=C t="$1" n lo hi m
   if [[ "${2:-}" != tail ]]; then
     n=${#t}; lo=0; hi=1

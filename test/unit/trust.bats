@@ -1452,6 +1452,39 @@ _c1_pairs_file() {                       # <file> <pairs>
   _trim_ws "a"
   run printf '[%s]' "$_TRIM_T"
   assert_output "[a]"
+  # A text longer than the short path takes the walk, with the same blanks.
+  local sp="$(printf '%*s' 70 '')" cr
+  cr="$(printf '\r%.0s' $(seq 1 70))"
+  _trim_ws "$sp"$'\t'"a b"$'\v'"$cr"
+  run printf '[%s]' "$_TRIM_T"
+  assert_output "[a b]"
+  _trim_ws "$sp"$'\t'"a b"$'\v'"$cr" tail
+  run printf '[%s]' "$_TRIM_T"
+  assert_output "[$sp"$'\t'"a b]"
+}
+
+# U3 of round T2 (S2 of the last check of round T): a short line takes the
+# two patterns, not the walk, which sets the locale twice a call and made a
+# file of many short indented lines four to five times slower. Measured as
+# the CPU time of the same calls against the walk itself, so a loaded
+# machine slows both alike.
+_trim_cpu_ms() {                         # <function> <text>
+  local TIMEFORMAT=%3U i=0 t
+  t="$( { time while [[ $i -lt 20000 ]]; do "$1" "$2"; i=$(( i + 1 )); done; } 2>&1 )"
+  t="${t//./}"
+  printf '%s\n' "$(( 10#$t ))"
+}
+
+@test "question: a short line is trimmed by the two patterns, never by the walk" {
+  local short walk
+  ui_utf8
+  _trim_ws " a "
+  run printf '[%s]' "$_TRIM_T"
+  assert_output "[a]"
+  short="$( trap - DEBUG; set +T; _trim_cpu_ms _trim_ws " a " )"
+  walk="$( trap - DEBUG; set +T; _trim_cpu_ms _trim_walk " a " )"
+  run test $(( short * 10 )) -lt $(( walk * 6 ))
+  assert_success
 }
 
 @test "question: a launch stops building rows at the height of the window" {

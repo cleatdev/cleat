@@ -34391,6 +34391,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x2_copy_over" "door: an approved copy over a limit reads as no approval" "$CLI" "$TRUST_BATS"
 
+# Round T2, X4 (U3): a short line is trimmed by the two patterns. The mutant
+# sends every line to the walk, which sets the locale twice a call.
+cat > "$SED_TMP" << 'SED'
+/^_trim_ws()/,/^}$/{
+  s@^  if \[\[ [$]{#1} -le [$]_TRIM_SHORT \]\]; then$@  if false; then@
+}
+SED
+try "x4_trim_short_path" "question: a short line is trimmed by the two patterns, never by the walk" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

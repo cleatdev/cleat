@@ -391,7 +391,7 @@ run, comment out the call to `bats_add_debug_exclude_path` in `source_cli`.
 (`1..N`) before any test runs, so the count of the tests the filter selects comes from that
 line. A plan of `1..0` is NO MATCH. An output that begins with no plan (bats could not read the
 test file and said so on stderr) asks `bats --count` alone, as every entry once did before its
-run, and that gives NO MATCH too. The verdicts, the totals, the shards, `MUTATION_MAX_SKIPPED`
+run. That gives NO MATCH too. The verdicts, the totals, the shards, `MUTATION_MAX_SKIPPED`
 and the exit status are what they were. The output goes to one temp file a run
 (`cleat-mutation-tap.*` under `$TMPDIR`), which the cleanup removes on every way out but a
 `kill -9`. The tests of both are in `test/unit/test_tree.bats`.

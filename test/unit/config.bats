@@ -3895,3 +3895,29 @@ _Y12_MISSED="The change is in .cleat, not in the approved copy. Review it: cleat
   run _copy_caps_of "$d"
   assert_output "git"
 }
+
+# Round F (F4): cleat config --list ticks the rm switch of a project's copy
+# only where the record of a person's yes holds it. Without the record it is
+# not ticked and the line of what waits stands under the list.
+@test "config --list: the rm switch of a copy without a person's record is not ticked and waits" {
+  local d="$TEST_TEMP/f4list"
+  mkdir -p "$d"
+  cd "$d"
+  _is_interactive() { return 0; }
+  run cmd_config --project --enable git
+  assert_success
+  run cmd_config --project --enable even-more-dangerous
+  assert_success
+  _is_interactive() { return 1; }
+  run cmd_config --list --project
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --partial "[✔] even-more-dangerous"
+  refute_output --partial "changes you have not approved"
+  _cfg_dir "$d"
+  rm -f "$_CFG_D/person"
+  run cmd_config --list --project
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --partial "[✔] git"
+  assert_line --partial "[·] even-more-dangerous"
+  assert_line "  .cleat has changes you have not approved. cleat trust shows them."
+}

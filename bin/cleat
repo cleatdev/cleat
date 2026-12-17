@@ -47531,10 +47531,16 @@ cmd_config() {
       [[ -n "$cap" ]] && _active_list="${_active_list:+${_active_list},}${cap}"
     done < <(_read_caps_from_file "$CLEAT_GLOBAL_CONFIG")
     # Also read project caps if available (box-aware: .cleat.<box> else .cleat)
-    local _proj_caps_file
+    local _proj_caps_file _h_wait=0
     _proj_caps_file="$(_project_caps_file "$project")"
     if [[ -f "$_proj_caps_file" ]]; then
       while IFS= read -r cap; do
+        # The rm switch of the copy is in force only where the record of a
+        # person's yes holds it. Else it waits (round F, F4).
+        if [[ "$cap" == even-more-dangerous ]] && ! _cfg_rm_honoured "$project" "${box:-main}"; then
+          _h_wait=1
+          continue
+        fi
         [[ -n "$cap" ]] && case ",${_active_list}," in *,"$cap",*) ;; *) _active_list="${_active_list:+${_active_list},}${cap}" ;; esac
       done < <(_read_caps_from_file "$_proj_caps_file" "${box:-main}")
     fi
@@ -47573,7 +47579,7 @@ cmd_config() {
     else
       echo -e "  ${DIM}Config: ${config_file}${RESET}"
     fi
-    if _cfg_pending "$project"; then
+    if [[ $_h_wait -eq 1 ]] || _cfg_pending "$project"; then
       echo -e "  ${DIM}.cleat has changes you have not approved. cleat trust shows them.${RESET}"
     fi
     echo ""
@@ -48030,8 +48036,15 @@ _trust_show() {                          # <project>
   _ui_path "$project"
   if [[ -f "$copy" ]]; then
     echo -e "  ${BOLD}The approved .cleat of $(_sanitize_repo_str "$_UI_T")${RESET}"
-    if [[ -s "$copy" ]]; then
-      _trust_print_lines "    " "$(cat "$copy")"
+    # What is in force: the copy as every reader takes it. An rm switch, a
+    # port or a browser host the record of a person's yes does not hold
+    # waits, and is shown under the file's waiting lines (round F, F4).
+    if [[ $ok -ne 1 ]]; then
+      _cfg_eff_copy "$project"
+      cc="$_CFG_EFF_T"
+    fi
+    if [[ -n "$cc" ]]; then
+      _trust_print_lines "    " "$cc"
     else
       echo -e "    ${DIM}(empty: nothing of the file applies)${RESET}"
     fi

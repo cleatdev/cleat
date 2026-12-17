@@ -4663,3 +4663,34 @@ _h_forward_standin() {
     assert_success
   done <<< "$output"
 }
+
+# Round F (F4): cleat trust --show prints under the approved title what is in
+# force: an rm switch, a port or a browser host of the copy that the record
+# of a person's yes does not hold waits and is shown under the waiting lines.
+@test "round F: trust --show lists the copy's rm switch, ports and hosts without a person's record as waiting" {
+  local p="$TEST_TEMP/f4show" all
+  mkdir -p "$p"
+  printf "$_H_FILE" > "$p/.cleat"
+  _h_person_yes "$p"
+  _cfg_dir "$p"
+  rm -f "$_CFG_D/person"
+  _is_interactive() { return 1; }
+  _is_tty() { return 1; }
+  run cmd_trust --show "$p"
+  all="$(sed $'s/\033\\[[0-9;]*m//g' <<< "$output")"
+  run sed -n '/The approved .cleat of/,/Waiting in .cleat, not applied/p' <<< "$all"
+  assert_line "    git"
+  refute_output --partial "even-more-dangerous"
+  refute_output --partial "3000"
+  refute_output --partial "docs.example.com"
+  run sed -n '/Waiting in .cleat, not applied/,$p' <<< "$all"
+  assert_output --partial "even-more-dangerous"
+  assert_output --partial "3000"
+  assert_output --partial "docs.example.com"
+  # With the record the three stand under the approved title.
+  _h_person_yes "$p"
+  run cmd_trust --show "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "even-more-dangerous"
+  refute_output --partial "Waiting in .cleat, not applied"
+}

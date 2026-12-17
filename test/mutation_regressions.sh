@@ -35221,6 +35221,31 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f_f5_edit_end_waits" "edit end: a whole list with even-more-dangerous off a terminal leaves it out of the copy" "$CLI" "$CONFIG_BATS"
 
+# F4: trust --show prints the copy's bytes under the approved title again,
+# an rm switch, a port and a host without a person's record among them.
+cat > "$SED_TMP" << 'SED'
+/^_trust_show()/,/^}$/{
+  s@^      _trust_print_lines "    " "[$]cc"$@      _trust_print_lines "    " "$(cat "$copy")"@
+}
+SED
+try "f_f4_show_in_force" "round F: trust --show lists the copy's rm switch, ports and hosts without a person's record as waiting" "$CLI" "$TRUST_BATS"
+
+# F4: config --list ticks the copy's rm switch without the record.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^        if \[\[ "[$]cap" == even-more-dangerous \]\] && ! _cfg_rm_honoured "[$]project" "[$]{box:-main}"; then$@        if false; then@
+}
+SED
+try "f_f4_list_ticks_unrecorded" "config --list: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
+
+# F4: config --list does not say the switch waits.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    if \[\[ [$]_h_wait -eq 1 \]\] || _cfg_pending "[$]project"; then$@    if _cfg_pending "$project"; then@
+}
+SED
+try "f_f4_list_wait_unsaid" "config --list: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

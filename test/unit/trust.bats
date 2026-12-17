@@ -4485,6 +4485,98 @@ _H_FILE='[caps]\ngit\nunsafe-rm\n[ports]\n3000\n5173\n[browser]\norigin = docs.e
   _CFG_PORTS=""
 }
 
+# B-41 and section 2 of the rulings: the ports of the approved copy open at a
+# session of a person through the forward of cleat open (here a stand-in by
+# port), each in a subshell, all under one bound of time. One line for each
+# forward that came up, with its address. One amber line names every port
+# that did not. Ctrl-C is ignored meanwhile and the trap of the caller comes
+# back after. A second call for the same box opens nothing.
+_h_forward_standin() {
+  _open_forward() {                      # <box> <box port> <host port> <no browser>
+    printf '%s %s %s\n' "$1" "$2" "$4" >> "$TEST_TEMP/fw.calls"
+    case "$2" in
+      3000)
+        # Ctrl-C at the cleat that waits for the forwards: ignored there.
+        kill -INT $$ 2>/dev/null
+        printf 'http://localhost:3000\n' ;;
+      3001) printf 'Port 3001 is taken on this machine. Using 3002.\nhttp://localhost:3002\n' ;;
+      4000) _open_say error "No session runs in box \"main\"."; exit 1 ;;
+      5000) local n=0; while [ "$n" -lt 300 ]; do sleep 0.1; n=$(( n + 1 )); done; printf 'http://localhost:5000\n' ;;
+    esac
+    return 0
+  }
+}
+
+@test "round H: the ports open at a session of a person, one line each and one amber line for all that did not" {
+  local t0 t1
+  _h_forward_standin
+  _RESOLVED_PROJECT="$TEST_TEMP/proj"
+  _CFG_PORTS="$(printf '3000\n3001\n4000\n5000')"
+  _CFG_PORTS_SECS=2
+  _CFG_PORTS_DONE=""
+  _is_interactive() { return 0; }
+  _is_tty() { return 1; }
+  trap 'echo held' INT
+  t0=$SECONDS
+  _cfg_open_ports main > "$TEST_TEMP/fw.out" 2>&1
+  t1=$SECONDS
+  local held
+  held="$(trap -p INT)"
+  trap - INT
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/fw.out"
+  assert_output "$(printf '  ▸ Forwarded port 3000 to http://localhost:3000 for this session\n  ▸ Forwarded port 3001 to http://localhost:3002 for this session\n  ! Ports 4000, 5000 of .cleat were not forwarded. cleat open <port> says why.')"
+  # One bound for all of them: the hanging forward is told to end.
+  run test $(( t1 - t0 )) -le 5
+  assert_success
+  run cat "$TEST_TEMP/fw.calls"
+  assert_output "$(printf 'main 3000 1\nmain 3001 1\nmain 4000 1\nmain 5000 1')"
+  # Ctrl-C at the waiting cleat was ignored (the stand-in of port 3000
+  # sends one, no line says held) and the caller's trap is back.
+  run printf '%s' "$held"
+  assert_output "trap -- 'echo held' SIGINT"
+  # One port alone that does not come up names itself.
+  _CFG_PORTS="4000"
+  _CFG_PORTS_DONE=""
+  run _cfg_open_ports main
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "  ! Port 4000 of .cleat was not forwarded. cleat open 4000 says why."
+}
+
+@test "round H: no port opens off a terminal, without ports or a second time for the same box" {
+  _h_forward_standin
+  _RESOLVED_PROJECT="$TEST_TEMP/proj"
+  _CFG_PORTS="3000"
+  _CFG_PORTS_DONE=""
+  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
+  run _cfg_open_ports main
+  assert_failure
+  assert_output ""
+  _is_interactive() { return 0; }
+  _CFG_PORTS=""
+  run _cfg_open_ports main
+  assert_failure
+  _CFG_PORTS="3000"
+  _cfg_open_ports main > /dev/null
+  # The reopen after a live account switch: nothing twice.
+  run _cfg_open_ports main
+  assert_failure
+  assert_output ""
+  run cat "$TEST_TEMP/fw.calls"
+  assert_output "main 3000 1"
+}
+
+# The forwards are the session's: the box of the project the session runs,
+# whatever folder the person typed cleat in.
+@test "round H: the forward of a port of the copy targets the session's project" {
+  mkdir -p "$TEST_TEMP/sessproj"
+  _OPEN_FOR_PROJECT="$TEST_TEMP/sessproj"
+  _open_target main
+  run printf '%s' "$_OPEN_CNAME"
+  assert_output "$(container_name_for "$TEST_TEMP/sessproj" main)"
+  _OPEN_FOR_PROJECT=""
+}
+
 # A box section of ports the file drops where the box gets the same by the
 # bare one: the note of a dropped section that changes nothing, never a row
 # (T4 with the kinds of round H, _cfg_box_view_mem).

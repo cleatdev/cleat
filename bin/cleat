@@ -16909,12 +16909,106 @@ _open_help() {
 }
 
 # The project, the container and the directories of <box>.
+# The project of a session that opens the ports of its approved copy
+# (_cfg_open_ports): the forward is the session's, whatever folder the
+# person typed cleat in.
+_OPEN_FOR_PROJECT=""
 _open_target() {                         # <box>
-  _OPEN_PROJECT="$(resolve_project "")"
+  if [ -n "$_OPEN_FOR_PROJECT" ]; then
+    _OPEN_PROJECT="$_OPEN_FOR_PROJECT"
+  else
+    _OPEN_PROJECT="$(resolve_project "")"
+  fi
   _OPEN_CNAME="$(container_name_for "$_OPEN_PROJECT" "$1")"
   _OPEN_RUN="$CLEAT_RUN_DIR/$_OPEN_CNAME"
   _OPEN_FW="$_OPEN_RUN/forwards"
   _OPEN_LOG="$_OPEN_RUN/logs/open.log"
+}
+
+# B-41 of round H: the ports a person approved in the project's .cleat for
+# the box of this session (_CFG_PORTS, set by resolve_caps), opened as
+# cleat open --no-browser opens one, at a session of a person, after the
+# session's attached marker exists and before the hand-over. Each runs in a
+# subshell, since a refusal of _open_forward exits, its words captured.
+# All of them stand under one bound of time (_CFG_PORTS_SECS): what is left
+# of it bounds each, a forward still running past it is told to end and
+# every port that did not come up is named in one amber line. Nothing stops
+# or holds the session past the bound. Ctrl-C is ignored meanwhile, so no
+# trap of the caller runs with the session still to start (A15 of the
+# attack). Each forward that came up prints one line with its address. They
+# end with the last session of the box, as one opened by hand does. A
+# second call for the same box in this process (the reopen after a live
+# account switch) opens nothing.
+_CFG_PORTS_SECS=10
+_CFG_PORTS_DONE=""
+_cfg_open_ports() {                      # <box>
+  local box="${1:-main}" p rem pid d hp l rc bad="" t0 tint said=0
+  [[ -n "$_CFG_PORTS" ]] || return 1
+  _is_interactive || return 1
+  [[ -n "${_RESOLVED_PROJECT:-}" ]] || return 1
+  case "$_CFG_PORTS_DONE" in *"|$box|"*) return 1 ;; esac
+  _CFG_PORTS_DONE+="|$box|"
+  d="$(mktemp -d "${TMPDIR:-/tmp}/cleat-ports.XXXXXX" 2>/dev/null)" || return 1
+  tint="$(trap -p INT)"
+  trap '' INT
+  t0=$SECONDS
+  for p in $_CFG_PORTS; do
+    rem=$(( _CFG_PORTS_SECS - (SECONDS - t0) ))
+    if [[ $rem -le 0 ]]; then bad+="${bad:+, }$p"; continue; fi
+    (
+      _OPEN_FOR_PROJECT="$_RESOLVED_PROJECT"
+      _OPEN_READY_SECS=$rem
+      if [[ $_OPEN_DOCKER_SECS -gt $rem ]]; then _OPEN_DOCKER_SECS=$rem; fi
+      _open_forward "$box" "$p" "" 1
+    ) > "$d/$p" 2>&1 < /dev/null &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null && [[ $(( SECONDS - t0 )) -le $(( _CFG_PORTS_SECS + 1 )) ]]; do
+      sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      # Past the bound: told to end. It is reaped only once it has ended,
+      # polled under a bound of its own (a TERM can be lost on a Mac), so
+      # the shell prints no line of a job that was ended.
+      { kill -TERM "$pid" || true; _cfg_reap_bounded "$pid"; } 2>/dev/null
+      bad+="${bad:+, }$p"
+      continue
+    fi
+    rc=0
+    wait "$pid" 2>/dev/null || rc=$?
+    hp=""
+    while IFS= read -r l || [[ -n "$l" ]]; do
+      case "$l" in http://localhost:*) hp="${l#http://localhost:}" ;; esac
+    done < "$d/$p"
+    case "$hp" in ""|0*|*[!0123456789]*) hp="" ;; esac
+    if [[ $rc -ne 0 || -z "$hp" || ${#hp} -gt 5 ]]; then bad+="${bad:+, }$p"; continue; fi
+    info "Forwarded port $p to http://localhost:$hp for this session"
+    said=1
+  done
+  if [[ -n "$tint" ]]; then eval "$tint"; else trap - INT; fi
+  rm -rf "$d" 2>/dev/null || true
+  if [[ -n "$bad" ]]; then
+    case "$bad" in
+      *,*) _ui_say warn "Ports $bad of .cleat were not forwarded. cleat open <port> says why." ;;
+      *) _ui_say warn "Port $bad of .cleat was not forwarded. cleat open $bad says why." ;;
+    esac
+    said=1
+  fi
+  [[ $said -eq 1 ]]
+}
+
+# Reap the child <pid> that was told to end, once it has ended: polled for a
+# second, then sent KILL and polled for another. One still running is left
+# to its own bounds, never waited for.
+_cfg_reap_bounded() {                    # <pid>
+  local n=0
+  while kill -0 "$1" 2>/dev/null && [[ $n -lt 10 ]]; do sleep 0.1; n=$(( n + 1 )); done
+  if kill -0 "$1" 2>/dev/null; then
+    kill -KILL "$1" 2>/dev/null || true
+    n=0
+    while kill -0 "$1" 2>/dev/null && [[ $n -lt 10 ]]; do sleep 0.1; n=$(( n + 1 )); done
+  fi
+  if ! kill -0 "$1" 2>/dev/null; then wait "$1" 2>/dev/null || true; fi
+  return 0
 }
 
 # `cleat open` with its own grammar (A1-2): a bare number is always a port,
@@ -31981,6 +32075,9 @@ exec_claude() {
   # Claude Code's switch of the rm prompt, with the capability on. One read
   # for the session: the caps and the user's variables do not change in it.
   _emd_exec_env "$cname"
+  # The ports of the approved copy, after this session's marker and before
+  # the hand-over, once: a relaunch in the loop below opens nothing again.
+  if _cfg_open_ports "${_BOX:-main}"; then _EC_SAID=1; fi
   while :; do
     rc=0
     trap '_EC_INT=1' INT TERM HUP
@@ -35399,6 +35496,9 @@ cmd_shell() {
   # A shell is a place people run `claude`, so it gets the same store the
   # session would have had.
   _account_apply_exec_env "$cname" || true
+  # The ports of the approved copy, after this shell's marker and before the
+  # hand-over, as a session of claude opens them (B-41).
+  _cfg_open_ports "$box" || true
   local shell_rc=0
   _restore_terminal save
   docker exec -it "${CLAUDE_ENV[@]}" \

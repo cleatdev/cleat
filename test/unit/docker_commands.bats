@@ -745,6 +745,28 @@ _hist_fixture() {
   assert_output --partial "not running"
 }
 
+# B-41 of round H: cleat shell opens the ports of the approved copy as a
+# session of claude does, after its marker and before the exec.
+@test "shell: opens the ports of the approved copy after its marker and before the exec" {
+  mkdir -p "$TEST_TEMP/project"
+  local cname
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_ps "$cname"
+  _cfg_open_ports() {
+    if ls "$CLEAT_RUN_DIR/$cname"/.attached.* > /dev/null 2>&1; then
+      printf 'PORTS %s marker=yes\n' "$1" >> "$DOCKER_CALLS"
+    else
+      printf 'PORTS %s marker=no\n' "$1" >> "$DOCKER_CALLS"
+    fi
+    return 0
+  }
+  run cmd_shell "$TEST_TEMP/project"
+  assert_success
+  run grep -n 'PORTS\|runuser -u coder -- bash' "$DOCKER_CALLS"
+  assert_line --index 0 --regexp '^[0-9]+:PORTS main marker=yes$'
+  assert_line --index 1 --regexp '^[0-9]+:.*runuser -u coder -- bash'
+}
+
 @test "shell: execs bash as coder with HOME and PATH set" {
   mkdir -p "$TEST_TEMP/project"
   local cname

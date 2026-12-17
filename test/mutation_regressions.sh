@@ -34944,6 +34944,58 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_h4_ports_inherited" "round H: \[ports\] is the default box's alone" "$CLI" "$TRUST_BATS"
 
+# The ports of a session without one bound for all of them.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^    while kill -0 "[$]pid" 2>/dev/null && \[\[ [$](( SECONDS - t0 )) -le [$](( _CFG_PORTS_SECS + 1 )) \]\]; do$@    while kill -0 "$pid" 2>/dev/null; do@
+}
+SED
+try "h_h5_not_bounded" "round H: the ports open at a session of a person" "$CLI" "$TRUST_BATS"
+
+# Ctrl-C not ignored while the ports come up.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^  trap '' INT$@  :@
+}
+SED
+try "h_h5_int_caught" "round H: the ports open at a session of a person" "$CLI" "$TRUST_BATS"
+
+# A forward that came up says nothing of its address.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^    info "Forwarded port [$]p to http://localhost:[$]hp for this session"$@    :@
+}
+SED
+try "h_h5_no_address_line" "round H: the ports open at a session of a person" "$CLI" "$TRUST_BATS"
+
+# The ports open off a terminal, or a second time for the same box.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^  _is_interactive || return 1$@  :@
+}
+SED
+try "h_h5_offterm_opens" "round H: no port opens off a terminal" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^  case "[$]_CFG_PORTS_DONE" in \*"|[$]box|"\*) return 1 ;; esac$@  :@
+}
+SED
+try "h_h5_opens_twice" "round H: no port opens off a terminal" "$CLI" "$TRUST_BATS"
+
+# The ports not opened by a session of claude or by cleat shell.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^  if _cfg_open_ports "[$]{_BOX:-main}"; then _EC_SAID=1; fi$@  :@
+}
+SED
+try "h_h5_exec_claude_opens_none" "round H: exec_claude opens the ports of the copy after its marker" "$CLI" "$EXEC_CLAUDE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell()/,/^}$/{
+  s@^  _cfg_open_ports "[$]box" || true$@  :@
+}
+SED
+try "h_h5_shell_opens_none" "shell: opens the ports of the approved copy after its marker" "$CLI" "$DOCKER_COMMANDS_BATS"
+
 # A row of the ports in the launch summary (B-42).
 cat > "$SED_TMP" << 'SED'
 /^_print_summary_block()/,/^}$/{
@@ -34985,6 +35037,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_h7_ql8_dropped" "round H: a project approved by the tree before round H is asked once about the three kinds" "$CLI" "$TRUST_BATS"
 try "h_h7_ql8_dropped_released" "upgrade: a project trusted by v1.6.0 that lists the three kinds is asked once about them" "$CLI" "$TRUST_BATS"
+
+# The forward of a port of the copy targets the folder cleat was typed in.
+cat > "$SED_TMP" << 'SED'
+/^_open_target()/,/^}$/{
+  s@^  if \[ -n "[$]_OPEN_FOR_PROJECT" \]; then$@  if false; then@
+}
+SED
+try "h_h5_open_target_caller" "round H: the forward of a port of the copy targets the session's project" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

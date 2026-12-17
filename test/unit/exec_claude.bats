@@ -959,6 +959,27 @@ _emd_session_line() {
   done
 }
 
+# B-41 of round H: the ports of the approved copy open after the session's
+# attached marker exists and before the hand-over to Claude Code, once: the
+# relaunch after a live account switch opens nothing again.
+@test "round H: exec_claude opens the ports of the copy after its marker and before the exec" {
+  : > "$DOCKER_CALLS"
+  _cfg_open_ports() {
+    if ls "$CLEAT_RUN_DIR/test-ctr"/.attached.* > /dev/null 2>&1; then
+      printf 'PORTS marker=yes\n' >> "$DOCKER_CALLS"
+    else
+      printf 'PORTS marker=no\n' >> "$DOCKER_CALLS"
+    fi
+    return 0
+  }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -n 'PORTS\|docker exec -it' "$DOCKER_CALLS"
+  assert_line --index 0 --regexp '^[0-9]+:PORTS marker=yes$'
+  assert_line --index 1 --regexp '^[0-9]+:.*docker exec -it'
+  run grep -c 'PORTS' "$DOCKER_CALLS"
+  assert_output "1"
+}
+
 @test "even-more-dangerous: with the capability off the session's exec carries nothing of the switch" {
   printf '[caps]\ngit\ndocker\n' > "$CLEAT_GLOBAL_CONFIG"
   resolve_caps ""

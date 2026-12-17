@@ -5473,7 +5473,7 @@ _door_limits_row() {                     # <cfg|script>
   if [[ "$1" == script ]]; then
     echo -e "    ${DIM}The limits: 64 KB, 2000 lines, 4096 bytes a line.${RESET}"
   else
-    echo -e "    ${DIM}The limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 scripts.${RESET}"
+    echo -e "    ${DIM}Limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 script lines.${RESET}"
   fi
 }
 

@@ -2716,7 +2716,7 @@ hooks"
   run _write_caps_to_file "$proj/.cleat" git
   assert_failure
   assert_output --partial "it is larger than a project config may be."
-  assert_output --partial "The limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 scripts."
+  assert_output --partial "Limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 script lines."
   cmp -s "$proj/.cleat" "$TEST_TEMP/before" || { echo "changed"; return 1; }
 }
 
@@ -3798,7 +3798,7 @@ _Y12_MISSED="The change is in .cleat, not in the approved copy. Review it: cleat
   assert_failure
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
   assert_output --partial "it is larger than a project config may be."
-  assert_output --partial "The limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 scripts."
+  assert_output --partial "Limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 script lines."
   run cat "$TEST_TEMP/a2.reads"
   assert_output ""
   run cmp "$d/.cleat" "$TEST_TEMP/a2.before"

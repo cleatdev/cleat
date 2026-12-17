@@ -34662,6 +34662,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t2f1_a2_writer_reads_live" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
 
+# The limits row of the door in the words of round T2's fix 2 again: "32
+# scripts" named what is not counted (W2 of the rulings, section 18).
+cat > "$SED_TMP" << 'SED'
+/^_door_limits_row()/,/^}$/{
+  s@Limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 script lines\.@The limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 scripts.@
+}
+SED
+try "h_w2_limits_row_words" "door: a .cleat over a limit is refused whole at a launch" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

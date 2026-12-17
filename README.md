@@ -1424,6 +1424,8 @@ What Cleat prints at start and at exit.
 
 Slow operations (image build, container start) show animated braille spinners that resolve to checkmarks. When stdout is not a TTY (piped, CI), spinners degrade to static lines.
 
+Colours are written only to a terminal. Piped into a file, a log or another program (or with `TERM=dumb`), Cleat writes plain text with no escape codes. So do the logs of its watchers and bridges. `NO_COLOR=1` drops the colours on a terminal too. Bold and dim stay. Every state of a screen is still told by its mark (`▸`, `●`, `✔`, `!`) or by bold and dim. `CLICOLOR_FORCE=1` keeps the colours where the output is no terminal, for `less -R`. `NO_COLOR` wins over it.
+
 Claude Code opens on its prompt. Cleat starts it with `--dangerously-skip-permissions` in the box and keeps Claude Code's acceptance of that mode in the box's own copy of `~/.claude/settings.json` (`skipDangerousModePermissionPrompt`). So the Bypass Permissions warning of Claude Code is not shown at a launch. Your host file is never changed. Cleat never reads the box's copy back to add the key: it sets the key while it reads your host file. On a host without jq the box's copy gets the key only when the box is created. A box made by an older Cleat shows the warning there until you accept it once in that box. Claude Code then keeps the acceptance itself and nothing rewrites the file on such a host.
 
 ### Exit

@@ -1587,7 +1587,7 @@ EOF
   run cmd_status "$TEST_TEMP/project"
   assert_success
   assert_output --partial "$red"
-  assert_output --partial "(risky rm and Chrome actions run unasked)"
+  assert_output --partial "(No prompt on risky rm or Chrome actions)"
   # His own value other than 1 in the env file a session's exec carries.
   printf '[caps]\neven-more-dangerous\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
   mkdir -p "$(dirname "$CLEAT_GLOBAL_ENV")"
@@ -1691,8 +1691,8 @@ EOF
   assert_success
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
   assert_output "  Caps:
-    guard:    even-more-dangerous (risky rm and Chrome actions run unasked)"
-  _ui_width "    guard:    even-more-dangerous (risky rm and Chrome actions run unasked)"
+    guard:    even-more-dangerous (No prompt on risky rm or Chrome actions)"
+  _ui_width "    guard:    even-more-dangerous (No prompt on risky rm or Chrome actions)"
   assert [ "$_UI_T" -le 78 ]
 }
 
@@ -1717,11 +1717,11 @@ _emd_guard_row() {                       # <value args...>
   _emd_guard_row
   run printf '%s' "$EMD_ROW"
   assert_output --partial "$red"
-  assert_output --partial "(risky rm and Chrome actions run unasked)"
+  assert_output --partial "(No prompt on risky rm or Chrome actions)"
   _emd_guard_row -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
   run printf '%s' "$EMD_ROW"
   assert_output --partial "$red"
-  assert_output --partial "run unasked"
+  assert_output --partial "No prompt on risky rm"
   # The user's own other value, from his variables or from the box, the
   # last one of the exec line winning.
   local v
@@ -1730,7 +1730,7 @@ _emd_guard_row() {                       # <value args...>
     run printf '%s' "$EMD_ROW"
     assert_output --partial "$amber"
     assert_output --partial "(your own value kept: the prompt stays)"
-    refute_output --partial "unasked"
+    refute_output --partial "No prompt on risky rm"
   done
   _emd_guard_row -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1" -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0"
   run printf '%s' "$EMD_ROW"

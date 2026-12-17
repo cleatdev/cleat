@@ -31533,7 +31533,7 @@ try "a2_x6_format_not_bumped" "regression v1.6.0: neither turning the rm capabil
 # and the description of the row of cleat config and of --list.
 cat > "$SED_TMP" << 'SED'
 /^_print_caps()/,/^}$/{
-  s@(risky rm and Chrome actions run unasked)@(disables the delete-safety prompt)@
+  s@ [$]{DIM}([$](_cap_description even-more-dangerous))[$]{RESET}"$@ ${DIM}(disables the delete-safety prompt)${RESET}"@
 }
 SED
 try "a2_x7_summary_words" "_print_caps: guard cap always shows its disable note, even alone" "$CLI" "$CAPABILITIES_BATS"

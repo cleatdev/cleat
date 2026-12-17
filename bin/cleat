@@ -13618,7 +13618,9 @@ _print_caps() {
     if [[ "$_EMD_OWN" == 1 ]]; then
       echo -e "${indent}  ${DIM}guard:${RESET}    ${AMBER}${BOLD}${s}${RESET} ${AMBER}(your own value kept: the prompt stays)${RESET}"
     else
-      echo -e "${indent}  ${DIM}guard:${RESET}    ${RED}${BOLD}${s}${RESET} ${DIM}(risky rm and Chrome actions run unasked)${RESET}"
+      # The one description of the capability, the words of its row in the
+      # question of a project config too (H1 of round H).
+      echo -e "${indent}  ${DIM}guard:${RESET}    ${RED}${BOLD}${s}${RESET} ${DIM}($(_cap_description even-more-dangerous))${RESET}"
     fi
   fi
 }
@@ -47613,7 +47615,7 @@ cmd_config() {
       _cfg_edit_note add "$_nsec_caps" "$cap_name"
       _cfg_edit_end "$project" "$config_file" || exit 1
       if [[ "$_CFG_EDIT_H_WAIT" == 1 ]]; then
-        _ui_say warn "${cap_name} is in .cleat, not approved. Only a person at a terminal approves it: cleat trust"
+        _ui_say warn "${cap_name} waits in .cleat for a person: cleat trust"
         return
       fi
       success "${cap_name} enabled"

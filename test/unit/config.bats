@@ -328,7 +328,7 @@ EOF
     CLEAT_TRUST_PROJECT=1 run cmd_config --project --enable "$name"
     assert_success
     run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-    assert_output --partial "even-more-dangerous is in .cleat, not approved. Only a person at a terminal approves it: cleat trust"
+    assert_output --partial "even-more-dangerous waits in .cleat for a person: cleat trust"
     refute_output --partial "enabled"
     run _read_caps_from_file "$d/.cleat"
     assert_output "even-more-dangerous"

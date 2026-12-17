@@ -9434,9 +9434,14 @@ _cfg_payloads() {                        # <file> <project> [loud] [<box>]
 _setup_payload_for() {                   # <project> <box> [<file>]
   local f="${3:-}"
   [[ -n "$f" ]] || f="$(_project_caps_file "$1")"
-  [[ -f "$f" ]] || return 0
   # A box that reads the bare section reads the first one of the walk,
   # which has the whole budget: built alone, as the frame builds it.
+  # Built from the file it names, so the section of the box is not looked
+  # for a second time (box ""). Without a file the builder says why itself.
+  if [[ ! -f "$f" ]]; then
+    _build_setup_payload "$1" "$2" "${3:-}"
+    return $?
+  fi
   if ! _cleat_section_present "$f" "box.$2.setup"; then
     _build_setup_payload "$1" "" "$f"
     return $?

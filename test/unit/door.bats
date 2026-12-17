@@ -202,13 +202,13 @@ _door_script() {                         # <project> <unit> <long|many>
 # (932 lines naming a script of 8 bytes held every command near 20 s
 # before the door counted them). ownscripts: against the approved copy
 # of _door_copy, each of 32 box setup sections names a script of its own
-# of 64 lines and 2048 bytes of the kind, and short setup lines of the
+# of 64 lines and 2048 bytes of the kind. Short setup lines of the
 # kind fill the file to 1000 lines and 65536 bytes (F6 of round T2's last
 # check, slower than scripts). dropmul: an approved copy of 32 own setup
 # sections, all dropped by a file whose bare [setup] fills it to 65536
-# bytes with lines of the kind. lists: an approved copy of 450 excludes and 990 host variable names,
-# and a file and an env file of 450 other excludes of the kind and 990
-# other names of 58 bytes.
+# bytes with lines of the kind. lists: an approved copy of 450 excludes
+# and 990 host variable names against a file and an env file of 450 other
+# excludes of the kind and 990 other names of 58 bytes.
 _door_more() {                           # <project> <kind> <scripts|ownscripts|dropmul|lists>
   local p="$1" u i fixed left n each extra len
   u="$(_door_unit "$2")"

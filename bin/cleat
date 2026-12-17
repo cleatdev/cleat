@@ -9165,21 +9165,40 @@ _cfg_nl_minus() {                        # <a> <b>
 # A section whose payload cannot be built (a bad script line) approves
 # nothing: its lines are shown and no hash of it is kept. With loud the
 # builder says why a section cannot be built.
+# With <box> the walk stops at the section that box reads ([box.<box>.setup]
+# where the file has one, else the bare one): the sections before it draw
+# on the budget quietly, its own is built as the frame builds it (W7 of
+# round H). Its payload goes to _CFG_PL_LAST, the builder's status to
+# _CFG_PL_LAST_RC (0 for a section the file does not hold).
 _CFG_PL_SEC=()
 _CFG_PL=()
 _CFG_PL_H=""
-_cfg_payloads() {                        # <file> <project> [loud]
-  local f="$1" b pl rc h="" d="" idx="" sec sf _SETUP_LEFT=all
+_CFG_PL_LAST=""
+_CFG_PL_LAST_RC=0
+_cfg_payloads() {                        # <file> <project> [loud] [<box>]
+  local f="$1" b pl rc h="" d="" idx="" sec sf _SETUP_LEFT=all stop="" boxes q
   _CFG_PL_SEC=()
   _CFG_PL=()
   _CFG_PL_H=""
+  _CFG_PL_LAST=""
+  _CFG_PL_LAST_RC=0
   [[ -f "$f" ]] || return 0
   # The file cut into its sections once: a box's setup is built from its
   # section's own file, never by a read of the whole file a box (round T2).
   d="$(_cfg_split "$f")" || d=""
-  if [[ -n "$d" ]]; then idx=$'\n'"$(cat "$d/index" 2>/dev/null)"; fi
-  for b in "" $(_cfg_boxes_of "$f"); do
+  if [[ -n "$d" ]]; then IFS= read -r -d '' idx < "$d/index" || true; idx=$'\n'"$idx"; fi
+  if [[ -n "${4:-}" ]]; then
+    stop=setup
+    case "$idx" in *$'\n'"[box.$4.setup]"$'\t'*) stop="box.$4.setup" ;; esac
+  fi
+  # The bare section comes first, so a box that reads it needs no list of
+  # the boxes.
+  boxes=""
+  if [[ "$stop" != setup ]]; then boxes="$(_cfg_boxes_of "$f")"; fi
+  for b in "" $boxes; do
     if [[ -n "$b" ]]; then sec="box.$b.setup"; else sec=setup; fi
+    q="${3:-}"
+    if [[ -n "$stop" && "$sec" != "$stop" ]]; then q=""; fi
     sf="$f"
     if [[ -n "$d" ]]; then
       case "$idx" in *$'\n'"[$sec]"$'\t'*) ;; *) continue ;; esac
@@ -9193,24 +9212,52 @@ _cfg_payloads() {                        # <file> <project> [loud]
     if [[ -n "$d" ]]; then
       # Built in this shell, so the scripts of every section draw on one
       # budget (_DOOR_SETUP_BYTES): what a frame lays is bounded in all.
-      if [[ "${3:-}" == loud ]]; then
+      if [[ "$q" == loud ]]; then
         _build_setup_payload "$2" "$b" "$sf" > "$d/pl" || rc=$?
       else
         _build_setup_payload "$2" "$b" "$sf" > "$d/pl" 2>/dev/null || rc=$?
       fi
       if [[ $rc -eq 0 ]]; then pl="$(< "$d/pl")"; fi
-    elif [[ "${3:-}" == loud ]]; then
+    elif [[ "$q" == loud ]]; then
       pl="$(_build_setup_payload "$2" "$b" "$sf")" || rc=$?
     else
       pl="$(_build_setup_payload "$2" "$b" "$sf" 2>/dev/null)" || rc=$?
     fi
-    [[ $rc -eq 0 && -n "$pl" ]] || continue
-    if [[ -n "$b" ]]; then _CFG_PL_SEC+=("box.$b.setup"); else _CFG_PL_SEC+=(setup); fi
-    _CFG_PL+=("$pl")
-    h+="$(_setup_payload_hash "$pl")"$'\n'
+    if [[ "$sec" == "$stop" ]]; then
+      _CFG_PL_LAST_RC=$rc
+      if [[ $rc -eq 0 ]]; then _CFG_PL_LAST="$pl"; fi
+    fi
+    if [[ $rc -eq 0 && -n "$pl" ]]; then
+      if [[ -n "$b" ]]; then _CFG_PL_SEC+=("box.$b.setup"); else _CFG_PL_SEC+=(setup); fi
+      _CFG_PL+=("$pl")
+      # A walk that stops at one box wants that box's payload alone.
+      [[ -n "$stop" ]] || h+="$(_setup_payload_hash "$pl")"$'\n'
+    fi
+    [[ "$sec" != "$stop" ]] || break
   done
   if [[ -n "$d" ]]; then rm -rf "$d" 2>/dev/null || true; fi
-  _CFG_PL_H="$(printf '%s' "$h" | awk 'NF' | LC_ALL=C sort -u)"
+  [[ -z "$h" ]] || _CFG_PL_H="$(printf '%s' "$h" | awk 'NF' | LC_ALL=C sort -u)"
+}
+
+# The setup payload box <box> runs, built from <file> (the approved copy
+# when none) as a frame builds it: the sections before the one the box
+# reads draw on the one budget of the scripts first, so a launch refuses
+# what the frame refused (W7 of round H). rc 1 when its section cannot be
+# built (the builder said why on stderr).
+_setup_payload_for() {                   # <project> <box> [<file>]
+  local f="${3:-}"
+  [[ -n "$f" ]] || f="$(_project_caps_file "$1")"
+  [[ -f "$f" ]] || return 0
+  # A box that reads the bare section reads the first one of the walk,
+  # which has the whole budget: built alone, as the frame builds it.
+  if ! _cleat_section_present "$f" "box.$2.setup"; then
+    _build_setup_payload "$1" "" "$f"
+    return $?
+  fi
+  _cfg_payloads "$f" "$1" loud "$2"
+  [[ "$_CFG_PL_LAST_RC" -eq 0 ]] || return 1
+  if [[ -n "$_CFG_PL_LAST" ]]; then printf '%s\n' "$_CFG_PL_LAST"; fi
+  return 0
 }
 
 # The approved setup hashes of <project>, sorted, one per line.
@@ -9266,7 +9313,7 @@ _cfg_setup_state() {                     # <project> <box>
   _SETUP_DECLARED=0
   _SETUP_TRUSTED=0
   _cfg_has_copy "$1" || return 0
-  pl="$(_build_setup_payload "$1" "$2" 2>/dev/null)" || return 0
+  pl="$(_setup_payload_for "$1" "$2" 2>/dev/null)" || return 0
   [[ -n "$pl" ]] || return 0
   _SETUP_DECLARED=1
   if _cfg_setup_approved "$1" "$(_setup_payload_hash "$pl")"; then _SETUP_TRUSTED=1; fi
@@ -10585,7 +10632,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
         if [[ "$(_cfg_box_view "$full" "$box" s)" != "$(_cfg_box_view "$copy" "$box" s)" ]]; then
           bs=1
         else
-          h="$(_setup_payload_hash "$(_build_setup_payload "$project" "$box" "$_CFG_SNAP" 2>/dev/null)")"
+          h="$(_setup_payload_hash "$(_setup_payload_for "$project" "$box" "$_CFG_SNAP" 2>/dev/null)")"
           if [[ -n "$h" ]] && ! _cfg_setup_approved "$project" "$h"; then bs=1; fi
         fi
       fi
@@ -30115,8 +30162,8 @@ _maybe_run_setup() {
   # files right now and re-hash it, so the bytes that run are the bytes that
   # were approved, never a script an in-box agent rewrote since.
   local payload
-  payload="$(_build_setup_payload "$project" "$box")" || {
-    # _build_setup_payload already warned about the specific bad directive.
+  payload="$(_setup_payload_for "$project" "$box")" || {
+    # The builder already warned about the specific bad directive.
     warn "Project [setup] is invalid, skipped ${DIM}(run a cleat command again to review)${RESET}"
     return 0
   }
@@ -48473,7 +48520,7 @@ cmd_setup() {
     # readonly mode, which silences the builder, so rebuild loudly here to
     # surface the specific directive error the user needs.
     if [[ -n "$(_read_setup_from_file "$caps_file" "$box")" ]]; then
-      _build_setup_payload "$project" "$box" >/dev/null || true
+      _setup_payload_for "$project" "$box" >/dev/null || true
       error "Project [setup] is invalid"
       exit 1
     fi
@@ -48495,7 +48542,7 @@ cmd_setup() {
     # content, so trust state for display is derived directly from the
     # trust store, not the resolved-caps decision.
     local payload hash trust_state marker_state count
-    payload="$(_build_setup_payload "$project" "$box")" || payload=""
+    payload="$(_setup_payload_for "$project" "$box")" || payload=""
     hash="$(_setup_payload_hash "$payload")"
     if _cfg_setup_approved "$project" "$hash"; then
       trust_state="approved"

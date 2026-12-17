@@ -4023,4 +4023,3 @@ _no_source_reaches_store() {
   run test -e "$HOME/.config/cleat/approved/$id/declined"
   assert_success
 }
-

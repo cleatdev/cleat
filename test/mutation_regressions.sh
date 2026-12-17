@@ -31783,7 +31783,7 @@ try "c_reader_refusal" "reader the egress refusal: names the copy's box section"
 cat > "$SED_TMP" << 'SED'
 /^_cfg_setup_state()/,/^}$/{
   s@^  _cfg_has_copy "\$1" || return 0$@  :@
-  s@^  pl="\$(_build_setup_payload "\$1" "\$2" 2>/dev/null)" || return 0$@  pl="$(_build_setup_payload "$1" "$2" "$1/.cleat" 2>/dev/null)" || return 0@
+  s@^  pl="\$(_setup_payload_for "\$1" "\$2" 2>/dev/null)" || return 0$@  pl="$(_setup_payload_for "$1" "$2" "$1/.cleat" 2>/dev/null)" || return 0@
   s@^  if _cfg_setup_approved "\$1" "\$(_setup_payload_hash "\$pl")"; then _SETUP_TRUSTED=1; fi$@  _SETUP_TRUSTED=1@
 }
 SED
@@ -34600,7 +34600,7 @@ try "t2f1_a1_scripts_budget_raised" "door: the scripts a config names are bounde
 # naming one script held cleat trust half a minute (B1 of the same check).
 cat > "$SED_TMP" << 'SED'
 /^_cfg_payloads()/,/^}$/{
-  s@^  local f="[$]1" b pl rc h="" d="" idx="" sec sf _SETUP_LEFT=all$@  local f="$1" b pl rc h="" d="" idx="" sec sf@
+  s@^  local f="[$]1" b pl rc h="" d="" idx="" sec sf _SETUP_LEFT=all stop="" boxes q$@  local f="$1" b pl rc h="" d="" idx="" sec sf stop="" boxes q@
 }
 SED
 try "t2f1_a1_budget_not_carried" "door: the scripts a config names are bounded together" "$CLI" "$DOOR_BATS"
@@ -34748,6 +34748,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "h_w6_list_refused_as_edit" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
+
+# A box's own launch builds its setup alone again, on a budget of its own:
+# a section the frame refused for the scripts of the config together is
+# built and run there (R6 of round T2's second check, W7 of the rulings).
+cat > "$SED_TMP" << 'SED'
+/^_setup_payload_for()/,/^}$/{
+  s@^  _cfg_payloads "[$]f" "[$]1" loud "[$]2"$@  _build_setup_payload "$1" "$2" "$f"; return $?@
+}
+SED
+try "h_w7_launch_builds_alone" "door: the scripts a config names are bounded together" "$CLI" "$DOOR_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

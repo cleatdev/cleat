@@ -514,6 +514,25 @@ _door_refused_within_a_second() {        # <project>
   assert_output "setup"
   run _build_setup_payload "$p" b "$p/.cleat"
   assert_success
+  # A box's own launch builds what the frame built (W7 of round H): the
+  # section of box b is refused there too, with the same words.
+  run _setup_payload_for "$p" b "$p/.cleat"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "  ! Setup script s2.sh is not read. The scripts of a config are too large in all."
+  run _setup_payload_for "$p" main "$p/.cleat"
+  assert_success
+  assert_output --partial "# cleat setup: begin script s1.sh"
+  # One script named by the bare section and by box ci: approved, ci's
+  # launch neither builds nor runs it (R6 of round T2's second check).
+  printf '[setup]\nscript ./s1.sh\n[box.ci.setup]\nscript ./s1.sh\n' > "$p/.cleat"
+  approve_cleat "$p"
+  _cfg_setup_state "$p" ci
+  run printf '%s %s' "$_SETUP_DECLARED" "$_SETUP_TRUSTED"
+  assert_output "0 0"
+  _cfg_setup_state "$p" main
+  run printf '%s %s' "$_SETUP_DECLARED" "$_SETUP_TRUSTED"
+  assert_output "1 1"
   # Two scripts of 32768 bytes meet the bound exactly and are read.
   for i in 1 2; do seq -f 'echo %026g' 1 1024 > "$p/s$i.sh"; done
   run wc -c < "$p/s1.sh"
@@ -522,6 +541,9 @@ _door_refused_within_a_second() {        # <project>
   _cfg_payloads "$p/.cleat" "$p"
   run printf '%s\n' "${_CFG_PL_SEC[@]}"
   assert_output "$(printf 'setup\nbox.b.setup')"
+  run _setup_payload_for "$p" b "$p/.cleat"
+  assert_success
+  assert_output --partial "# cleat setup: begin script s2.sh"
 }
 
 # The door on an awk that ends a line at a NUL (BSD awk, the awk of a Mac):

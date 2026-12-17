@@ -21,7 +21,10 @@
 #      lines of the kind, an approved copy of 32 own setup sections all
 #      dropped under one bare setup at the limits (a payload is laid
 #      once) and long lists of names and excludes against an approved
-#      copy of others (lists compared in one pass).
+#      copy of others (lists compared in one pass). The kinds of round H:
+#      a file of ports of the kind in [ports] and 31 box sections against
+#      an approved copy of ports and the rm capability, a file of origin
+#      lines of the kind in [browser] (at most 64 of them are parsed).
 #   2. A file a bound over each limit is refused in under a second.
 #   3. The measure itself on hostile bytes: a NUL, a long line, no final
 #      newline, CRLF, a link, a FIFO.
@@ -209,10 +212,45 @@ _door_script() {                         # <project> <unit> <long|many>
 # bytes with lines of the kind. lists: an approved copy of 450 excludes
 # and 990 host variable names against a file and an env file of 450 other
 # excludes of the kind and 990 other names of 58 bytes.
-_door_more() {                           # <project> <kind> <scripts|ownscripts|dropmul|lists>
+# The kinds of round H, each filling a file to 1000 lines and 65536 bytes:
+# ports: [ports] and 31 box sections of ports of lines that begin with a
+# port and go on with bytes of the kind, against an approved copy of ports
+# and the rm capability. origins: [browser] of origin lines of the kind,
+# each a value the parser of a host takes (at most 64 are parsed).
+_door_more() {                           # <project> <kind> <scripts|ownscripts|dropmul|lists|ports|origins>
   local p="$1" u i fixed left n each extra len
   u="$(_door_unit "$2")"
   case "$3" in
+    ports|origins)
+      if [[ "$3" == ports ]]; then
+        printf '[caps]\ngit\neven-more-dangerous\n[ports]\n3000\n' > "$p/.cleat"
+        for i in $(seq 1 31); do printf '[box.b%s.ports]\n%s\n' "$i" $(( 3000 + i )); done >> "$p/.cleat"
+        ( _is_interactive() { return 0; }
+          _cfg_snapshot "$p" && _cfg_payloads "$_CFG_SNAP" "$p" && _cfg_approve "$p" PSH
+          _cfg_snap_drop )
+        printf '[caps]\ngit\n[ports]\n' > "$p/.cleat"
+      else
+        printf '[caps]\ngit\n' > "$p/.cleat"
+        approve_cleat "$p"
+        printf '[caps]\ngit\n[browser]\n' > "$p/.cleat"
+      fi
+      fixed="$(wc -c < "$p/.cleat" | tr -d ' ')"
+      left=$(( 65536 - fixed ))
+      n=$(( 1000 - $(wc -l < "$p/.cleat" | tr -d ' ') ))
+      if [[ "$3" == ports ]]; then n=$(( n - 31 )); left=$(( left - 31 * 16 )); fi
+      each=$(( left / n ))
+      extra=$(( left % n ))
+      for i in $(seq 1 "$n"); do
+        len=$each
+        [[ $i -gt $extra ]] || len=$(( each + 1 ))
+        if [[ "$3" == ports ]]; then
+          _door_line "$(( 1000 + i % 9000 ))" "$u" "$len"
+          # 31 box sections of ports among the lines.
+          if [[ $(( i % 30 )) -eq 0 && $(( i / 30 )) -le 31 ]]; then printf '[box.b%02d.ports]\n' $(( i / 30 )); fi
+        else
+          _door_line "origin = h$i." "$u" "$len"
+        fi
+      done >> "$p/.cleat" ;;
     ownscripts)
       _door_copy "$p"
       {
@@ -341,7 +379,7 @@ _door_worst() {                          # <kind>
       assert_output "ended"
     done
   done
-  for shape in scripts ownscripts dropmul lists; do
+  for shape in scripts ownscripts dropmul lists ports origins; do
     p="$TEST_TEMP/$1-$shape"
     mkdir -p "$p"
     _door_more "$p" "$1" "$shape"

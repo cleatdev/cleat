@@ -35549,7 +35549,7 @@ cmd_shell() {
   _cfg_open_ports "$box" || true
   # With the rm capability off, the same off pair a session's exec carries:
   # a box an earlier build made from a project env file may hold the switch
-  # at 1, and a claude typed in this shell would take it (round F, F2). The
+  # at 1 that a claude typed in this shell would take (round F, F2). The
   # off path starts no process. With it on the shell carries nothing of it.
   _EMD_ENV=()
   cap_is_active even-more-dangerous || _emd_exec_env "$cname"

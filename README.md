@@ -1119,15 +1119,51 @@ On the first start of a project with a `.cleat` you see what it asks for, in one
 
 ```
 
-There is one row for each kind a yes approves (host access, host variables, memory and CPU, fork excludes, setup). Each box's own section stands under its name, so a yes approves nothing you did not see. The `[setup]` commands are shown in full, folded and never cut. When a box section grants a capability the bare `[caps]` does not hold, the headline names it too (`asks for more than a plain box, its boxes also get docker`). Enter is a no. A yes makes that meaning the approved copy (`▸ Applied. Undo with: cleat untrust`). Next launch, nothing to see.
+There is one row for each kind a yes approves (host access, host variables, memory and CPU, fork excludes, setup, ports, browser hosts and the rm switch). Each box's own section stands under its name, so a yes approves nothing you did not see. The `[setup]` commands are shown in full, folded and never cut. When a box section grants a capability the bare `[caps]` does not hold, the headline names it too (`asks for more than a plain box, its boxes also get docker`). Enter is a no. A yes makes that meaning the approved copy (`▸ Applied. Undo with: cleat untrust`). Next launch, nothing to see.
 
 A change is judged by meaning, not bytes. A comment, blank lines, CRLF or a reorder inside a list asks nothing. A reorder of `[setup]` lines does, because order is what they mean. When the file changed since you approved it, the start shows only what changed (`Added` and `Removed` for host access, `Variables added` and `Variables gone` for host variables, `Excludes added` and `Excludes gone` for fork excludes, `Memory  4g → 8g`, the whole new `[setup]`) and asks again. Enter keeps the approved copy and the change stays in the file, unapplied (`▸ Kept the approved .cleat. The changes stay in the file.`). A no is remembered for the box it was given at: the same change is not asked about again at a start of that box. One dim line says it waits and names `cleat trust`, which shows it and asks. A further change of the file asks again. A start asks only about what changes for the box it starts: a change of another box's own section waits for that box or for `cleat trust`. When what a yes would approve does not fit the window (more than 15 `[setup]` lines, or a window too small) the start does not ask at all and names `cleat trust`, which shows all of it first.
 
 The file is never rewritten to match the copy by itself, since Cleat cannot tell whether the box, your own editor or a teammate's commit changed it. `cleat trust --revert` writes the approved version back when you ask for it.
 
-Cleat reads `.cleat` once per launch, through a reader that refuses a link and a FIFO. Every file of a project that a box can write and Cleat reads as config is measured before a line of it is read: a `.cleat`, a `.cleat.env` or a box's own `.cleat.<box>.env` holds at most 64 KB, 1000 lines, 2048 bytes a line, 32 box sections and 32 lines that name a setup script. It holds no NUL byte. A setup script holds at most 64 KB, 2000 lines and 4096 bytes a line. The scripts one `.cleat` names hold at most 64 KB together. A file over a limit is refused whole: nothing of it applies, the start goes on with the copy you approved and one line names the file with a row of the limits. `cleat trust` says the same and approves nothing. A yes whose approved copy would pass these limits (the copy writes `exclude = x` where the file wrote `exclude=x`) is refused and the copy you approved before stays. `cleat config` reads a project's `.cleat` once the same way. It refuses to edit one over a limit. No real project config comes near these limits. They keep a file the box wrote from holding your start. What it shows you is what it records: a file rewritten while you read the question changes nothing. Only capabilities Cleat knows count. `even-more-dangerous` (or its earlier name `unsafe-rm`), `[ports]` and `[browser]` are not read from a project file. An approval belongs to the project folder itself, known by its inode and its birth time: a new folder at the same path (a fresh clone) is asked about as a project first seen. Where the system gives no birth time (GNU coreutils before 8.31, some network and FUSE mounts) the inode alone is kept, so a folder made again at the same path may keep the approval of the folder that was there. When Cleat's config folder lies inside a folder a box can write (a dotfiles repo that holds `XDG_CONFIG_HOME`), nothing of the project's `.cleat` is read and one line says why.
+Cleat reads `.cleat` once per launch, through a reader that refuses a link and a FIFO. Every file of a project that a box can write and Cleat reads as config is measured before a line of it is read: a `.cleat`, a `.cleat.env` or a box's own `.cleat.<box>.env` holds at most 64 KB, 1000 lines, 2048 bytes a line, 32 box sections and 32 lines that name a setup script. It holds no NUL byte. A setup script holds at most 64 KB, 2000 lines and 4096 bytes a line. The scripts one `.cleat` names hold at most 64 KB together. A file over a limit is refused whole: nothing of it applies, the start goes on with the copy you approved and one line names the file with a row of the limits. `cleat trust` says the same and approves nothing. A yes whose approved copy would pass these limits (the copy writes `exclude = x` where the file wrote `exclude=x`) is refused and the copy you approved before stays. `cleat config` reads a project's `.cleat` once the same way. It refuses to edit one over a limit. No real project config comes near these limits. They keep a file the box wrote from holding your start. What it shows you is what it records: a file rewritten while you read the question changes nothing. Only capabilities Cleat knows count. An approval belongs to the project folder itself, known by its inode and its birth time: a new folder at the same path (a fresh clone) is asked about as a project first seen. Where the system gives no birth time (GNU coreutils before 8.31, some network and FUSE mounts) the inode alone is kept, so a folder made again at the same path may keep the approval of the folder that was there. When Cleat's config folder lies inside a folder a box can write (a dotfiles repo that holds `XDG_CONFIG_HOME`), nothing of the project's `.cleat` is read and one line says why.
 
 A bare `KEY` line in the project env file (`.cleat.env`, or `.cleat.<box>.env`) copies a variable from your shell into the box, so its names are part of the same approval. A name passes only when it is one you approved.
+
+#### Ports, browser hosts and the rm switch
+
+Three kinds of a project's `.cleat` are approved only by a person at a terminal (stdin and stdout). No switch, no flag and no pipe approves them: not `--trust-project`, not `CLEAT_TRUST_PROJECT=1`, not `cleat trust --yes`. Off a terminal they wait and the amber line names them.
+
+```ini
+# The rm switch, from the approved copy only
+[caps]
+even-more-dangerous
+
+# Box ports of the default box, one a line
+[ports]
+3000
+5173
+
+# A named box's own ports
+[box.api.ports]
+8080
+
+[browser]
+origin = docs.example.com
+```
+
+The question shows each on a row of its own:
+
+```
+    Ports           3000, 5173, on localhost while a session runs
+    Browser         the box may open docs.example.com in your browser
+    Deletes         No prompt on risky rm or Chrome actions
+```
+
+- **Ports.** One box port a line, 1 to 65535, at most 8 a box (the lowest are kept and one line says so). A line that is anything else (a leading zero, a sign, a host port, a range, a protocol) is dropped and named. The file names no host port: the host picks it, as `cleat open` does. `[ports]` is the default box's alone and never reaches a named box. `[box.main.ports]` replaces it. At a session of a person (`cleat`, `cleat resume`, `cleat claude`, `cleat shell`) the approved ports open on `localhost` after the session has begun and before Claude Code takes the screen, each with one line: `▸ Forwarded port 3000 to http://localhost:3000 for this session`. All of them come up within ten seconds. A port that does not costs one amber line naming it (`! Port 5173 of .cleat was not forwarded. cleat open 5173 says why.`) and never the session. No browser opens. They end with the last session of the box, as a forward of `cleat open` does. A session off a terminal opens none.
+- **Browser hosts.** `origin = <host>` lines, read as `cleat browser allow` reads one. A local or private host is refused, at most 32 are kept and there is no box form. They join only the list of places a link the box opens may go: they never make a page count as a sign-in page, so they never make the host listen on a port or open a tab nobody clicked. They are kept by the cleat process of the session alone, never written to your global config and never seen by another box.
+- **The rm switch.** `even-more-dangerous` (or its earlier name `unsafe-rm`) in the caps section a box reads applies to that box from the approved copy, only where a person at a terminal said yes to it. Cleat records that yes in its store. A copy that holds the name without the record does not apply it. `cleat config --project --enable even-more-dangerous` at a terminal is that yes. Off one it writes the file and the switch waits for the question. The launch summary shows it in red as for the global config.
+
+A project approved before this release whose `.cleat` already names one of the three is asked once about them at its next start, with only their rows.
 
 What the approval does not cover:
 

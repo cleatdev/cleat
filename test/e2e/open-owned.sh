@@ -901,6 +901,8 @@ op08_body() {
   [ -n "$hp" ] || { fail "the session printed no line of port 3070 of .cleat"; return 0; }
   want_has "  ! Port $shim of .cleat was not forwarded. cleat open $shim says why." "no amber line named the port that could not come up"
   want_eq "$(printf '%s\n' "$OUT" | grep -c 'not forwarded')" 1 "the lines that name a port not forwarded"
+  # The line cleat open prints for a caged box, once (F8 of round F).
+  want_eq "$(printf '%s\n' "$OUT" | grep -c 'is caged. Its page runs in your browser, outside the cage.')" 1 "the cage lines of the caged box's ports"
   want_not "✖" "a refusal of the forward printed a red line"
   want_eq "$(fetch "http://localhost:$hp/")" "op08-$RUN_ID" "the page of port 3070 of the caged box at its printed address"
   # The session still runs: its marker stands and its shell answers.

@@ -47,6 +47,7 @@ first-session-closes~OP06~FAIL~_open_session_end_begin~  _box_has_attached_sessi
 ports-of-copy-not-opened~OP07~FAIL~cmd_shell~  _cfg_open_ports "$box" || true~  :~the session printed no line of port 3060 of .cleat
 ports-of-copy-ignored~OP07~FAIL~resolve_caps~    _CFG_PORTS="$_CFG_BOX_PORTS"~    _CFG_PORTS=""~the session printed no line of port 3060 of .cleat
 port-not-up-said-nowhere~OP08~FAIL~_cfg_open_ports~      *) _ui_say warn "Port $bad of .cleat was not forwarded. cleat open $bad says why." ;;~      *) : ;;~no amber line named the port that could not come up
+ports-of-caged-box-without-cage-line~OP08~FAIL~_cfg_open_ports~    [[ $c -eq 0 ]] || caged=1~    :~the cage lines of the caged box's ports
 BREAKS_END
 }
 BREAKS="$(breaks)"

@@ -87,7 +87,7 @@ teardown() {
   local chk c
   run "$PROJECT_ROOT/test/e2e/prove-open-bites.sh" --check
   assert_success
-  assert_line "PASS: 10 breaks apply to $PROJECT_ROOT/bin/cleat, one line each"
+  assert_line "PASS: 11 breaks apply to $PROJECT_ROOT/bin/cleat, one line each"
   chk="$output"
   # Every case has a break.
   for c in OP01 OP02 OP03 OP04 OP05 OP06 OP07 OP08; do

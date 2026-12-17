@@ -1508,18 +1508,24 @@ SPACE"
   assert_output "4g"
 }
 
-# Round H (H1): the generate stamps even-more-dangerous as any capability.
-# Off a terminal its copy does not take it: a person approves it first.
-@test "generate confirm: even-more-dangerous is stamped into a project .cleat and waits for a person off a terminal" {
+# Round F (F5): the generate leaves even-more-dangerous out, as before round
+# H. It is the user's own setting, the file is shared and the confirm shows
+# no description of it. It is not on the screen either.
+@test "generate confirm: even-more-dangerous is never stamped into a project .cleat" {
   local d="$TEST_TEMP/urm-gen"
   mkdir -p "$d"
-  _is_interactive() { return 1; }
   run _config_generate_project "$d" "" "" git even-more-dangerous <<< "y"
   assert_success
+  refute_output --partial "even-more-dangerous"
   run _read_caps_from_file "$d/.cleat"
-  assert_output "$(printf 'git\neven-more-dangerous')"
-  run _copy_caps_of "$d"
   assert_output "git"
+  # even-more-dangerous alone leaves nothing to write.
+  local e="$TEST_TEMP/urm-gen-only"
+  mkdir -p "$e"
+  run _config_generate_project "$e" "" "" even-more-dangerous
+  assert_output --partial "Nothing to write"
+  run test -e "$e/.cleat"
+  assert_failure
 }
 
 # Round H (H1): a project-scope save writes even-more-dangerous to the file.
@@ -3870,4 +3876,22 @@ _Y12_MISSED="The change is in .cleat, not in the approved copy. Review it: cleat
   assert_output --partial "  ! .cleat holds a NUL byte. It is not read."
   assert_output --partial "    A project config is plain text."
   refute_output --partial "Refusing to edit"
+}
+
+# Round F (F5): no caller hands an edit a whole list with the rm switch since
+# the generate leaves it out. The edit's own rule still keeps it from the
+# copy off a terminal, whoever puts it.
+@test "edit end: a whole list with even-more-dangerous off a terminal leaves it out of the copy" {
+  local d="$TEST_TEMP/urm-put"
+  mkdir -p "$d"
+  _is_interactive() { return 1; }
+  _cfg_migrate
+  _cfg_edit_ready "$d" "$d/.cleat"
+  _cfg_edit_begin "$d" "$d/.cleat"
+  printf '[caps]\ngit\neven-more-dangerous\n' > "$d/.cleat"
+  _cfg_edit_note put caps "git,even-more-dangerous"
+  run _cfg_edit_end "$d" "$d/.cleat"
+  assert_success
+  run _copy_caps_of "$d"
+  assert_output "git"
 }

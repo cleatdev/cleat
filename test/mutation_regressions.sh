@@ -12054,15 +12054,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v150_config_project_unsafe_rm_refused" "config --enable: even-more-dangerous for a project is written to the file and waits for a person" "$CLI" "$CONFIG_BATS"
 
-# v1.5.0: generate never stamps unsafe-rm into a project .cleat. Since round H
-# it stamps it and the copy waits for a person off a terminal: the mutant
-# puts it into the copy.
+# v1.5.0: generate never stamps unsafe-rm into a project .cleat. Round H
+# stamped it, round F (F5) leaves it out again.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_edit_end()/,/^}$/{
-  s@^                [*]) new="[$](_cfg_nl_minus "[$]new" even-more-dangerous)" ;;$@                *) : ;;@
+/^_config_generate_project()/,/^}$/{
+  s@case "[$]_gc" in even-more-dangerous) ;; [*]) caps+=("[$]_gc") ;; esac@caps+=("$_gc")@
 }
 SED
-try "v150_config_generate_drops_unsafe_rm" "generate confirm: even-more-dangerous is stamped into a project .cleat and waits for a person" "$CLI" "$CONFIG_BATS"
+try "v150_config_generate_drops_unsafe_rm" "generate confirm: even-more-dangerous is never stamped into a project .cleat" "$CLI" "$CONFIG_BATS"
 
 # v1.5.0: a project-scope editor save drops unsafe-rm. Since round H it is
 # saved to the file as any capability and its copy waits for a person: the
@@ -35211,6 +35210,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "f_f10_engine_host_names" "origin gate: the names an engine gives the host are refused as local" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# F5: the line of an edit's end that keeps the rm switch out of the copy
+# without a person's yes, held before by the generate's test of round H, by
+# a test of its own since round F.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s@^                [*]) new="[$](_cfg_nl_minus "[$]new" even-more-dangerous)" ;;$@                *) : ;;@
+}
+SED
+try "f_f5_edit_end_waits" "edit end: a whole list with even-more-dangerous off a terminal leaves it out of the copy" "$CLI" "$CONFIG_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

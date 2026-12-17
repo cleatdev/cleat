@@ -47141,11 +47141,12 @@ _generate_project_cleat() {
 _config_generate_project() {
   local project="$1" memory="$2" cpus="$3"
   shift 3
-  # even-more-dangerous is stamped as any capability: a clone asks a person
-  # about it before it applies (round H).
+  # Never even-more-dangerous, as before round H: it is a personal setting of
+  # the user's and this file is shared. This confirm shows no description of
+  # it. --enable at project scope is the way (round F, F5).
   local caps=() _gc
   for _gc in "$@"; do
-    caps+=("$_gc")
+    case "$_gc" in even-more-dangerous) ;; *) caps+=("$_gc") ;; esac
   done
   local target
   target="$(_project_proposal_file "$project")"

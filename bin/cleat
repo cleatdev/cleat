@@ -17038,6 +17038,7 @@ _cfg_open_ports() {                      # <box>
       # polled under a bound of its own (a TERM can be lost on a Mac), so
       # the shell prints no line of a job that was ended.
       { kill -TERM "$pid" || true; _cfg_reap_bounded "$pid"; } 2>/dev/null
+      _cfg_ports_let_go "$box" "$pid"
       bad+="${bad:+, }$p"
       continue
     fi
@@ -17076,6 +17077,25 @@ _cfg_reap_bounded() {                    # <pid>
     while kill -0 "$1" 2>/dev/null && [[ $n -lt 10 ]]; do sleep 0.1; n=$(( n + 1 )); done
   fi
   if ! kill -0 "$1" 2>/dev/null; then wait "$1" 2>/dev/null || true; fi
+  return 0
+}
+
+# The locks of cleat open that the forward <pid> of a port of the box <box>
+# held when it was ended past the bound (F7 of round F). A subshell records
+# its owner as this process ($$ is the parent's), so a lock it left read as
+# live for _OPEN_LOCK_STALE_SECS and every cleat open on the machine was
+# refused that long. Once the forward is gone, the box's lock and the host's
+# are let go where their record names this process. A cleat open by hand is
+# another process. This one opens its ports one at a time.
+_cfg_ports_let_go() {                    # <box> <pid>
+  local l o
+  ! kill -0 "$2" 2>/dev/null || return 0
+  for l in "$CLEAT_RUN_DIR/$(container_name_for "$_RESOLVED_PROJECT" "$1")/forwards/.lock" "$CLEAT_RUN_DIR/.open/.lock"; do
+    [[ -d "$l" && ! -L "$l" ]] || continue
+    o=""
+    { IFS= read -r o < "$l/owner"; } 2>/dev/null || true
+    case "$o" in "pid $$ at "*) rm -rf "$l" 2>/dev/null || true ;; esac
+  done
   return 0
 }
 

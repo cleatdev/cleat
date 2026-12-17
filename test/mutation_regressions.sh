@@ -35254,6 +35254,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f_f6_dropped_box_asks" "round F: a dropped box caps section that would give the rm switch asks with the Deletes row" "$CLI" "$TRUST_BATS"
 
+# F7: the locks of a forward ended past the bound are not let go.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  /^      _cfg_ports_let_go "[$]box" "[$]pid"$/d
+}
+SED
+try "f_f7_killed_forward_locks" "round F: a forward of the copy ended past the bound leaves no lock of cleat open" "$CLI" "$TRUST_BATS"
+
+# F7: a lock of another process is let go too.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ports_let_go()/,/^}$/{
+  s/^    case "[$]o" in "pid [$][$] at "[*]) rm -rf/    case "$o" in *) rm -rf/
+}
+SED
+try "f_f7_other_lock_kept" "round F: a forward of the copy ended past the bound leaves no lock of cleat open" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

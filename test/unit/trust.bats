@@ -4732,3 +4732,50 @@ _h_forward_standin() {
     fi
   done
 }
+
+# Round F (F7): a forward of a port of the copy ended past the bound while it
+# held the locks of cleat open (its trap deferred by a long exec of the box)
+# lets them go once it is gone. A subshell records its owner as the session's
+# process, so they read as live for a minute and every cleat open on the
+# machine was refused that long. A lock of another process stays.
+@test "round F: a forward of the copy ended past the bound leaves no lock of cleat open" {
+  local fw
+  CLEAT_RUN_DIR="$TEST_TEMP/run"
+  mkdir -p "$CLEAT_RUN_DIR"
+  _RESOLVED_PROJECT="$TEST_TEMP/proj"
+  mkdir -p "$_RESOLVED_PROJECT"
+  _open_box_up() { _open_target "$1"; _OPEN_I_CAGED=plain; _OPEN_I_ID=abc; _OPEN_I_STARTED=x; }
+  _box_has_attached_session() { return 0; }
+  _open_host_python() { echo /usr/bin/python3; }
+  _open_self() { echo "$BATS_TEST_FILENAME"; }
+  # The box holds the probe's exec: the trap of the forward never runs
+  # before the KILL, as when bash defers it behind a foreground command.
+  _open_interrupted() { :; }
+  _open_probe() {
+    local n=0
+    : > "$TEST_TEMP/probe.started"
+    while [ "$n" -lt 100 ]; do sleep 0.1; n=$(( n + 1 )); done
+    return 0
+  }
+  _CFG_PORTS="3000"
+  _CFG_PORTS_SECS=1
+  _CFG_PORTS_DONE=""
+  _is_interactive() { return 0; }
+  _is_tty() { return 1; }
+  _cfg_open_ports main > "$TEST_TEMP/o" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/o"
+  assert_output "  ! Port 3000 of .cleat was not forwarded. cleat open 3000 says why."
+  run test -e "$TEST_TEMP/probe.started"
+  assert_success
+  fw="$CLEAT_RUN_DIR/$(container_name_for "$_RESOLVED_PROJECT" main)/forwards"
+  run test -e "$fw/.lock"
+  assert_failure
+  run test -e "$CLEAT_RUN_DIR/.open/.lock"
+  assert_failure
+  # A lock another process holds is never let go.
+  mkdir -p "$CLEAT_RUN_DIR/.open/.lock"
+  printf 'pid 1 at 5\n' > "$CLEAT_RUN_DIR/.open/.lock/owner"
+  _cfg_ports_let_go main 99999999
+  run test -d "$CLEAT_RUN_DIR/.open/.lock"
+  assert_success
+}

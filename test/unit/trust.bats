@@ -4779,3 +4779,27 @@ _h_forward_standin() {
   run test -d "$CLEAT_RUN_DIR/.open/.lock"
   assert_success
 }
+
+# Round F (F8): the ports of a caged box print once, after their forward
+# lines, the line cleat open prints for a caged box, in the same words. The
+# forward stands in by the real _open_show of cleat open.
+@test "round F: the ports of a caged box print the cage line of cleat open once" {
+  _open_forward() {
+    _open_show "$1" "$2" "$2" "" "${_F8_CAGE:-plain}" 1 new
+    return 0
+  }
+  _RESOLVED_PROJECT="$TEST_TEMP/proj"
+  _CFG_PORTS="$(printf '3000\n3001')"
+  _is_interactive() { return 0; }
+  _is_tty() { return 1; }
+  _F8_CAGE=caged
+  _CFG_PORTS_DONE=""
+  run _cfg_open_ports main
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "$(printf '  ▸ Forwarded port 3000 to http://localhost:3000 for this session\n  ▸ Forwarded port 3001 to http://localhost:3001 for this session\n  ! Box "main" is caged. Its page runs in your browser, outside the cage.')"
+  _F8_CAGE=plain
+  _CFG_PORTS_DONE=""
+  run _cfg_open_ports main
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  refute_output --partial "caged"
+}

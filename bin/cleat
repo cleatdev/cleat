@@ -17010,7 +17010,7 @@ _open_target() {                         # <box>
 _CFG_PORTS_SECS=10
 _CFG_PORTS_DONE=""
 _cfg_open_ports() {                      # <box>
-  local box="${1:-main}" p rem pid d hp l rc bad="" t0 tint said=0
+  local box="${1:-main}" p rem pid d hp l rc bad="" t0 tint said=0 caged=0 c
   [[ -n "$_CFG_PORTS" ]] || return 1
   _is_interactive || return 1
   [[ -n "${_RESOLVED_PROJECT:-}" ]] || return 1
@@ -17045,16 +17045,26 @@ _cfg_open_ports() {                      # <box>
     rc=0
     wait "$pid" 2>/dev/null || rc=$?
     hp=""
+    c=0
     while IFS= read -r l || [[ -n "$l" ]]; do
-      case "$l" in http://localhost:*) hp="${l#http://localhost:}" ;; esac
+      case "$l" in
+        http://localhost:*) hp="${l#http://localhost:}" ;;
+        *"is caged. Its page runs in your browser, outside the cage.") c=1 ;;
+      esac
     done < "$d/$p"
     case "$hp" in ""|0*|*[!0123456789]*) hp="" ;; esac
     if [[ $rc -ne 0 || -z "$hp" || ${#hp} -gt 5 ]]; then bad+="${bad:+, }$p"; continue; fi
     info "Forwarded port $p to http://localhost:$hp for this session"
     said=1
+    [[ $c -eq 0 ]] || caged=1
   done
   if [[ -n "$tint" ]]; then eval "$tint"; else trap - INT; fi
   rm -rf "$d" 2>/dev/null || true
+  # The line cleat open prints for a caged box, once after the forward lines
+  # (F8 of round F): the page runs in the browser, outside the cage.
+  if [[ $caged -eq 1 ]]; then
+    _ui_say warn_sandbox "Box \"$box\" is caged. Its page runs in your browser, outside the cage."
+  fi
   if [[ -n "$bad" ]]; then
     case "$bad" in
       *,*) _ui_say warn "Ports $bad of .cleat were not forwarded. cleat open <port> says why." ;;

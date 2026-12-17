@@ -35270,6 +35270,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f_f7_other_lock_kept" "round F: a forward of the copy ended past the bound leaves no lock of cleat open" "$CLI" "$TRUST_BATS"
 
+# F8: the ports of a caged box say nothing of the cage.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s/^    \[\[ [$]c -eq 0 \]\] || caged=1$/    :/
+}
+SED
+try "f_f8_cage_line" "round F: the ports of a caged box print the cage line of cleat open once" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

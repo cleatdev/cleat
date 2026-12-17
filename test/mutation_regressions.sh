@@ -31221,10 +31221,20 @@ try "a2_x1_exec_carries_switch" "even-more-dangerous: the session's exec carries
 
 cat > "$SED_TMP" << 'SED'
 /^_emd_exec_env()/,/^}$/{
-  s/ || return 0$/ || true/
+  s/^  if ! cap_is_active even-more-dangerous; then$/  if false; then/
 }
 SED
-try "a2_x1_off_carries_nothing" "even-more-dangerous: with the capability off the session's exec carries nothing of the switch" "$CLI" "$EXEC_CLAUDE_BATS"
+try "a2_x1_off_carries_nothing" "even-more-dangerous: with the capability off the session's exec carries the switch off" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Fix 2 of round H: with the capability off the session's exec carries the
+# switch at 0, which overrides a 1 an earlier build froze into the box from a
+# project env file. The break drops the override.
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  /^    \[\[ "[$]have" == 1 \]\] || _EMD_ENV=(-e "[$]{_EMD_VAR}=0")$/d
+}
+SED
+try "h_f2_off_overrides_frozen_one" "even-more-dangerous: off, the session's exec turns off a 1 the box was created with" "$CLI" "$EXEC_CLAUDE_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_emd_exec_env()/,/^}$/{

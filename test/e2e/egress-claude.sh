@@ -1364,10 +1364,11 @@ c_C25() {
     [ -z "$missed" ] || fail "in a session of cleat's own with the switch of the approved .cleat these shapes did not run:$missed"
   fi
   # 3. The control: without the record of a person's yes the copy's name is
-  # not honoured and nothing is put on the exec.
+  # not honoured and the exec carries the switch off (fix 2 of round H).
   emd_drop_record
   got="$(emd_project_env)"
-  if [ -n "$got" ]; then OUT="cleat put: $got"; fail "the copy's switch was honoured with no record of a person's yes"; fi
+  if [ "$got" != "-e
+CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0" ]; then OUT="cleat put: $got"; fail "the copy's switch was honoured with no record of a person's yes"; fi
   rm -f "$PROJ/.cleat"
   rm -rf "$PROJ"/emd-[qj]-[12345]
 }

@@ -11792,13 +11792,14 @@ cap_is_active() {
 # Code also drops this variable from the env block of a settings file.
 _EMD_VAR="CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
 
-# The -e pair a session's exec carries for the switch, in _EMD_ENV: empty with
-# the capability off. A value the user gave the variable himself is left as he
-# gave it: one from the env file, --env-file or --env (a project env file
-# never sets it, _penv_drop_emd)
+# The -e pair a session's exec carries for the switch, in _EMD_ENV: the value
+# 0 with the capability off (fix 2 of round H), 1 with it on. A value the user
+# gave the variable himself is left as he gave it: one from the env file,
+# --env-file or --env (a project env file never sets it, _penv_drop_emd)
 # rides _RESOLVED_ENV_ARGS on the same exec line (the last one wins, as on the
-# exec). One the box was created with is in its frozen Config.Env, which an
-# exec -e would override. Either way nothing is added. _EMD_OWN is 1 when the
+# exec). With the capability on, one the box was created with is in its
+# frozen Config.Env, which an exec -e would override, so nothing is added
+# over either. _EMD_OWN is 1 when the
 # exec carries a value of the user's other than 1: Claude Code then keeps its
 # prompt, which the launch summary says in amber instead of its red line.
 _EMD_ENV=()
@@ -11806,11 +11807,17 @@ _EMD_OWN=0
 _emd_exec_env() {                        # <cname>
   _EMD_ENV=()
   _EMD_OWN=0
-  cap_is_active even-more-dangerous || return 0
   local a told v="" have=0
   for a in "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"; do
     case "$a" in "$_EMD_VAR"=*) v="${a#*=}"; have=1 ;; esac
   done
+  if ! cap_is_active even-more-dangerous; then
+    # Off: a box an earlier build made from a project env file may hold 1 in
+    # its frozen Config.Env. An exec -e of 0 overrides it, no read of the box
+    # needed. A value of the user's own is left as he set it.
+    [[ "$have" == 1 ]] || _EMD_ENV=(-e "${_EMD_VAR}=0")
+    return 0
+  fi
   if [[ "$have" == 0 ]]; then
     _emd_box_env "$1"
     told=$'\n'"$_EMD_BOX_ENV"

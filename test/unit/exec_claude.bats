@@ -980,14 +980,33 @@ _emd_session_line() {
   assert_output "1"
 }
 
-@test "even-more-dangerous: with the capability off the session's exec carries nothing of the switch" {
+@test "even-more-dangerous: with the capability off the session's exec carries the switch off" {
   printf '[caps]\ngit\ndocker\n' > "$CLEAT_GLOBAL_CONFIG"
   resolve_caps ""
   resolve_env_args ""
   run exec_claude "test-ctr" --dangerously-skip-permissions
   run _emd_session_line
   assert_success
-  refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
+  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "
+  refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
+}
+
+# Fix 2 of round H: a box an earlier build created with env on and the switch
+# at 1 in the project's .cleat.env holds it in its frozen Config.Env. With
+# the capability off the session's exec overrides it with 0.
+@test "even-more-dangerous: off, the session's exec turns off a 1 the box was created with" {
+  mkdir -p "$TEST_TEMP/proj"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1\n' > "$TEST_TEMP/proj/.cleat.env"
+  resolve_caps "$TEST_TEMP/proj" 2>/dev/null
+  resolve_env_args "$TEST_TEMP/proj" 2>/dev/null
+  mock_docker_inspect_field test-ctr '{{range .Config.Env}}{{println .}}{{end}}' \
+    'PATH=/usr/bin\nCLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1'
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _emd_session_line
+  assert_success
+  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "
+  refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
 }
 
 @test "even-more-dangerous: the box is created without the switch in its own environment" {

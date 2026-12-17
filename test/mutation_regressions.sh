@@ -34719,10 +34719,12 @@ SED
 try "h_w1_nul_named_over" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
 
 # A NUL at the head of a line not found by the door: a config of NULs
-# alone and a line that begins with one pass it. The readers drop it.
+# alone and a line that begins with one pass it. The readers drop it. Since
+# round F the shell's read names a NUL too, so both go.
 cat > "$SED_TMP" << 'SED'
 /^_door_within()/,/^}$/{
   s@ && index([$]0, nul)) { bad = "nul"; exit }$@ \&\& index($0, nul) > 1) { bad = "nul"; exit }@
+  s/^    if IFS= read -r -d '' r < "[$]1"; then h=1; fi$/    :/
 }
 SED
 try "h_w1_nul_at_line_head" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
@@ -35192,6 +35194,15 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "f_f2_shell_off_pair" "shell: with the rm capability off the exec turns off a 1 the box was created with" "$CLI" "$DOCKER_COMMANDS_BATS"
+
+# F1: the shell's own read names a NUL in a config on every awk. Without it
+# the awk of a Mac's lineage passes one NUL before a line end.
+cat > "$SED_TMP" << 'SED'
+/^_door_within()/,/^}$/{
+  s/^    if IFS= read -r -d '' r < "[$]1"; then h=1; fi$/    :/
+}
+SED
+try "f_f1_door_nul_read" "door: one NUL before a line end is named on every awk, with no final newline too" "$CLI" "$DOOR_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

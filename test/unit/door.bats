@@ -675,3 +675,31 @@ _door_refused_within_a_second() {        # <project>
   run _door_refused_within_a_second "$p"
   assert_output "refused"
 }
+
+# Round F (F1): an awk of a Mac's lineage loses one byte at a NUL that ends a
+# line, the slack of one byte for a file with no final newline, so a config
+# with one NUL before a line end passed the door there. The shell's own read
+# names it on every awk this host has. A file with no NUL passes with a
+# final newline and without one.
+@test "door: one NUL before a line end is named on every awk, with no final newline too" {
+  local p="$TEST_TEMP/lastnul" a f out
+  mkdir -p "$p"
+  printf '[caps]\ngit\nssh\000' > "$p/n1"
+  printf '[caps]\ngit\000\nssh' > "$p/n2"
+  printf '[caps]\ngit\nssh\000\n' > "$p/n3"
+  printf '[caps]\ngit\nssh' > "$p/o1"
+  printf '[caps]\ngit\nssh\n' > "$p/o2"
+  for a in awk original-awk nawk mawk gawk; do
+    command -v "$a" > /dev/null 2>&1 || continue
+    for f in n1 n2 n3; do
+      out="$(awk() { command "$a" "$@"; }; _door_within "$p/$f" "$(_path_size "$p/$f")" cfg; printf '%s' "$_DOOR_WHY")"
+      run printf '%s %s %s' "$a" "$f" "$out"
+      assert_output "$a $f nul"
+    done
+    for f in o1 o2; do
+      out="$(awk() { command "$a" "$@"; }; _door_within "$p/$f" "$(_path_size "$p/$f")" cfg && printf ok)"
+      run printf '%s %s %s' "$a" "$f" "$out"
+      assert_output "$a $f ok"
+    done
+  done
+}

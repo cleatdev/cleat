@@ -5444,9 +5444,15 @@ _DOOR_SETUP_BYTES=65536
 # NUL is found in the line where awk keeps it (mawk, gawk). An awk that
 # ends a line at a NUL (BSD awk) counts fewer bytes than the size, which
 # for a config names the NUL too and for a script refuses it as over.
+# The count may exceed the size by one byte, for a file with no final
+# newline. An awk of a Mac loses one byte at a NUL that ends a line, so that
+# slack let a config with one NUL before a line end through (F1 of round
+# F). Where <size> is given, a config is also read once by the shell's own
+# read, which stops at a NUL and so names any NUL on every awk. It starts
+# no process.
 _DOOR_WHY=""
 _door_within() {                         # <file> <size or empty> <cfg|script>
-  local b l w x y=-1 z=0 out=""
+  local b l w x y=-1 z=0 out="" h=0 r=""
   _DOOR_WHY=""
   if [[ "$3" == script ]]; then
     b="$_DOOR_SCRIPT_BYTES" l="$_DOOR_SCRIPT_LINES" w="$_DOOR_SCRIPT_LINE" x=-1
@@ -5455,7 +5461,13 @@ _door_within() {                         # <file> <size or empty> <cfg|script>
     y="$_DOOR_CFG_SCRIPTS"
     z=1
   fi
-  out="$(LC_ALL=C awk -v B="$b" -v L="$l" -v W="$w" -v X="$x" -v Y="$y" -v Z="$z" -v S="${2:-}" '
+  # A config of a size the awk reads: a NUL in it, by the shell's own read,
+  # which stops at the first. A script keeps the measure of the awk alone.
+  if [[ "$z" == 1 && -n "${2:-}" && "$2" -le "$b" ]]; then
+    if IFS= read -r -d '' r < "$1"; then h=1; fi
+    r=""
+  fi
+  out="$(LC_ALL=C awk -v B="$b" -v L="$l" -v W="$w" -v X="$x" -v Y="$y" -v Z="$z" -v S="${2:-}" -v H="$h" '
     BEGIN {
       FS = "\n"; t = 0; n = 0; m = 0; bad = ""; nul = "\000"
       if (S != "" && S + 0 > B) { bad = "over"; exit }
@@ -5473,7 +5485,7 @@ _door_within() {                         # <file> <size or empty> <cfg|script>
     }
     END {
       if (bad != "") { print bad; exit }
-      if (S != "" && t != S + 0 && t != S + 1) {
+      if (S != "" && (H || (t != S + 0 && t != S + 1))) {
         if (Z) print "nul"
         else print "over"
         exit

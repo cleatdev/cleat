@@ -353,6 +353,49 @@ small terminal programs, which give the interrupt its default back. It takes
 minutes and needs no Docker. `--check` only says whether every break still finds its text and
 runs in the suite.
 
+## How a unit test reads the CLI and how the harness runs an entry
+
+These two belong to `test/unit` and `test/mutation_regressions.sh` rather than to this folder.
+They are written here because this is where the layers are described.
+
+`source_cli` (in `test/setup.bash`) copies `bin/cleat` without its strict mode to
+`$TEST_TEMP/repo/bin/cleat-source.sh` and sources it, once a test. bats runs a test under a
+DEBUG trap that copies a stack trace at every command, which more than doubled the cost of
+reading the 2.2 MB file. So `source_cli` lifts the trap while it reads the copy and puts back the one it found
+(bats' own or one the test set). Then it hands the folder of the copy to
+`bats_add_debug_exclude_path` (bats 1.5.0 and later, the tree's bats is 1.13.0), so the CLI
+functions a test calls are not traced either. On a bats without that call it reads the CLI as
+before. `test/unit/test_tree.bats` fails when the folder `source_cli` read from is not on the
+list bats leaves out, so moving the copy without moving the exclusion is seen. What a failure
+report looks like now: it names the line of the test and the command that failed, as before,
+without the frames inside the CLI. A test that calls `_egress_is_pack zzz` reported
+
+```
+# (from function `_egress_in_list' in file .../repo/bin/cleat-source.sh, line 18428,
+#  from function `_egress_is_pack' in file .../repo/bin/cleat-source.sh, line 18433,
+#  in test file .../probe.bats, line 9)
+#   `_egress_is_pack zzz' failed
+```
+
+and reports now
+
+```
+# (in test file .../probe.bats, line 9)
+#   `_egress_is_pack zzz' failed
+```
+
+`bats --trace` no longer prints the commands of the CLI either. For the frames in one debugging
+run, comment out the call to `bats_add_debug_exclude_path` in `source_cli`.
+
+`run_mutation` in the harness runs bats once an entry. Its TAP output begins with the plan
+(`1..N`) before any test runs, so the count of the tests the filter selects comes from that
+line. A plan of `1..0` is NO MATCH. An output that begins with no plan (bats could not read the
+test file and said so on stderr) asks `bats --count` alone, as every entry once did before its
+run, and that gives NO MATCH too. The verdicts, the totals, the shards, `MUTATION_MAX_SKIPPED`
+and the exit status are what they were. The output goes to one temp file a run
+(`cleat-mutation-tap.*` under `$TMPDIR`), which the cleanup removes on every way out but a
+`kill -9`. The tests of both are in `test/unit/test_tree.bats`.
+
 ## The Linux legs of CI before a push: ci-legs.sh
 
 `ci-legs.sh` runs on the engine host of a bottle. A bottle is a Linux host with a real engine,

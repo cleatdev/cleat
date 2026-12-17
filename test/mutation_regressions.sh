@@ -199,6 +199,8 @@ _restore_targets() {
 
 cleanup() {
   _restore_targets
+  # The output of the last entry's bats run (run_mutation), on every way out.
+  if [[ -n "${_MUT_TAP:-}" ]]; then rm -f "$_MUT_TAP"; fi
   rm -f "$BACKUP" "$INSTALLER_BACKUP" "$ENTRYPOINT_BACKUP" \
         "$OPENBRIDGE_BACKUP" "$CLIP_DAEMON_BACKUP" "$CLIP_SHIM_BACKUP" "$EGRESS_SHIM_BACKUP" "$TEST_SH_BACKUP" \
         "$INT_LIFECYCLE_BACKUP" "$SETUP_BASH_BACKUP" "$MOCK_DOCKER_BACKUP" "$EGRESS_INT_TEARDOWN_BACKUP" \
@@ -325,17 +327,32 @@ run_mutation() {
   # A filter that matches NOTHING runs zero tests, and bats exits 0 for that, so
   # the mutation reads as MISSED when in fact it was never tested. It has
   # happened twice: a test gets renamed and its filter silently stops matching.
-  # Check the count against the PRISTINE source, before judging the mutation.
-  local _planned
-  _planned="$("$BATS" --count --filter "$test_filter" "$test_file" 2>/dev/null || echo 0)"
+  # The count is taken against the MUTATED source, as it always was. One run
+  # of bats gives it: its TAP output begins with the plan (1..N) before any
+  # test runs. Only an output that begins with no plan (bats could not read
+  # the test file and said so on stderr) asks bats for the count alone, as
+  # every entry once did before its run.
+  local _planned="" _rc=0 _first=""
+  if [[ -z "${_MUT_TAP:-}" ]]; then
+    _MUT_TAP="$(mktemp "${TMPDIR:-/tmp}/cleat-mutation-tap.XXXXXX")" || {
+      echo "${RED}✖ $name: no temp file for the output of bats, so the run stops here${RESET}" >&2
+      exit 2
+    }
+  fi
+  "$BATS" --formatter tap --filter "$test_filter" "$test_file" </dev/null >"$_MUT_TAP" 2>/dev/null || _rc=$?
+  IFS= read -r _first < "$_MUT_TAP" || true
+  case "$_first" in 1..*) _planned="${_first#1..}" ;; esac
+  if [[ -z "$_planned" ]]; then
+    _planned="$("$BATS" --count --filter "$test_filter" "$test_file" 2>/dev/null || echo 0)"
+  fi
   case "$_planned" in ''|*[!0-9]*) _planned=0 ;; esac
   if [[ "$_planned" -eq 0 ]]; then
     echo "${RED}✖ $name: NO MATCH${RESET} ${DIM}(filter '$test_filter' matches no test in ${test_file##*/})${RESET}"
     return 1
   fi
 
-  # Run only the target test; expect it to FAIL
-  if "$BATS" --filter "$test_filter" "$test_file" </dev/null >/dev/null 2>&1; then
+  # The target test ran above. It must have FAILED
+  if [[ "$_rc" -eq 0 ]]; then
     echo "${RED}✖ $name: MISSED${RESET} ${DIM}(test passed against mutated code)${RESET}"
     return 1
   else

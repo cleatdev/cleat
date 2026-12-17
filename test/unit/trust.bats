@@ -4406,6 +4406,30 @@ _H_FILE='[caps]\ngit\nunsafe-rm\n[ports]\n3000\n5173\n[browser]\norigin = docs.e
   unset _BOX
 }
 
+# Fix 1 of round H: a box with no caps section in the file nor in the copy
+# reads the bare [caps] on both sides. When that holds the rm switch on both
+# sides, no Deletes gone stands under the box's name.
+@test "round H: a box that reads the bare rm switch on both sides has no Deletes gone row" {
+  local p="$TEST_TEMP/h9b"
+  mkdir -p "$p"
+  printf '[caps]\ngit\neven-more-dangerous\n[box.dev.resources]\nmemory = 4g\n' > "$p/.cleat"
+  _h_person_yes "$p"
+  printf '[caps]\ngit\neven-more-dangerous\n[box.dev.resources]\nmemory = 6g\n' > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  _BOX=dev
+  run resolve_caps "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Box dev"
+  refute_output --partial "Deletes"
+  unset _BOX
+  _CFG_DONE=""
+  run cmd_trust --show "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Box dev"
+  refute_output --partial "Deletes"
+}
+
 @test "round H: cleat trust --show prints the three kinds in full, folded under the first host" {
   local p="$TEST_TEMP/h10" i
   mkdir -p "$p"

@@ -10742,8 +10742,10 @@ _cfg_frame_h_rows() {                    # <ports|browser|deletes> <box> <first|
     deletes)
       case $'\n'"$v"$'\n' in *$'\n'even-more-dangerous$'\n'*) vr=1 ;; esac
       case $'\n'"$w"$'\n' in *$'\n'even-more-dangerous$'\n'*) wr=1 ;; esac
-      # A box with no section of its own in the copy read the bare one.
-      if [[ "$how" == changed && -n "$b" && "$w" == __none__ ]] && _cfg_sec_of c caps; then
+      # A box with no section of its own in the copy read the bare one. One
+      # with none in the file either reads the bare one on both sides: the
+      # bare group speaks of that (fix 1 of round H).
+      if [[ "$how" == changed && -n "$b" && "$v" != __none__ && "$w" == __none__ ]] && _cfg_sec_of c caps; then
         case $'\n'"$_CFG_SEC_T"$'\n' in *$'\n'even-more-dangerous$'\n'*) wr=1 ;; esac
       fi
       [[ $vr != "$wr" ]] || return 0

@@ -35055,6 +35055,15 @@ s@^_CFG_HOSTS_READ=64$@_CFG_HOSTS_READ=6400@
 SED
 try "h_h2_origins_read_unbounded" "round H: at most 64 origin values are parsed" "$CLI" "$TRUST_BATS"
 
+# Fix 1 of round H: a box with no caps section in the file nor in the copy
+# read the copy's bare [caps] on one side only and printed Deletes gone for
+# a switch the yes keeps on.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_h_rows()/,/^}$/{
+  s@ && "[$]v" != __none__ && "[$]w" == __none__ \]\]@ \&\& "$w" == __none__ ]]@
+}
+SED
+try "h_f1_deletes_gone_bare_both" "round H: a box that reads the bare rm switch on both sides has no Deletes gone row" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

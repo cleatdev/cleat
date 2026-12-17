@@ -4640,8 +4640,8 @@ _h_forward_standin() {
   refute_output --partial "Ports"
 }
 
-# Round F (F11): the line that counts a box's ports, and the one that counts
-# the browser origins, fold as the kit folds: a long box name made the first
+# Round F (F11): the line that counts a box's ports and the one that counts
+# the browser origins fold as the kit folds: a long box name made the first
 # 97 columns at a terminal of 80.
 @test "round F: the count lines of ports and origins fold inside the window" {
   local p="$TEST_TEMP/fwide" i row sec="box.abcdefghijklmnopqrstuvwxyz01234.ports"

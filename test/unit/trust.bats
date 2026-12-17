@@ -4302,6 +4302,21 @@ _H_FILE='[caps]\ngit\nunsafe-rm\n[ports]\n3000\n5173\n[browser]\norigin = docs.e
   assert_output --partial "Unknown section [box.dev.browser]"
 }
 
+# Each origin value costs a process of the parser: at most 64 are parsed,
+# the first of the file, so a file of 1000 origin lines costs 64 parses.
+@test "round H: at most 64 origin values are parsed" {
+  local i vals=""
+  for i in $(seq 1 1000); do vals+="h$i.example.com"$'\n'; done
+  eval "_hc_real() $(declare -f _bridge_entry_host | tail -n +2)"
+  _bridge_entry_host() { printf 'x\n' >> "$TEST_TEMP/parsed"; _hc_real "$@"; }
+  : > "$TEST_TEMP/parsed"
+  _cfg_hosts_of "$vals"
+  run awk 'END { print NR }' "$TEST_TEMP/parsed"
+  assert_output "64"
+  run printf '%s %s' "$_CFG_HOSTS_T" "$_CFG_HOSTS_N"
+  assert_output "1000 64"
+}
+
 # B-40 and QL-9: one canonical decimal box port a line, 1 to 65535, at most 8
 # a box (the lowest kept), never a host port. [ports] is the default box's
 # alone and never inherited.

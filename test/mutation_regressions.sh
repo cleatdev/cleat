@@ -35046,6 +35046,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_h5_open_target_caller" "round H: the forward of a port of the copy targets the session's project" "$CLI" "$TRUST_BATS"
 
+# Every origin value parsed: a file of 1000 origin lines costs 1000
+# processes of the parser at each read.
+cat > "$SED_TMP" << 'SED'
+s@^_CFG_HOSTS_READ=64$@_CFG_HOSTS_READ=6400@
+SED
+try "h_h2_origins_read_unbounded" "round H: at most 64 origin values are parsed" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

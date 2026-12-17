@@ -15002,7 +15002,7 @@ _bridge_host_is_local() {
     172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;;
     *.local) return 0 ;;
     # The names an engine gives the host: host.docker.internal and every
-    # other name under docker.internal, host.containers.internal, and the
+    # other name under docker.internal, host.containers.internal and the
     # suffix .internal of the rest (round F, F10). A name that only resolves
     # to the loopback (lvh.me and its kin) cannot be judged by its text.
     *.internal) return 0 ;;

@@ -2607,7 +2607,7 @@ _bb_gone() { kill -0 "$1" 2>/dev/null || return 0; case "$(_proc_state "$1")" in
 }
 
 # Round F (F10): the names an engine gives the host are refused as local
-# hosts, by the parser of the global list and of a project's alike, and by
+# hosts by the parser of the global list and of a project's alike and by
 # the gate on the opened URL. A name that only resolves to the loopback
 # cannot be judged by its text, so none is listed here.
 @test "origin gate: the names an engine gives the host are refused as local" {

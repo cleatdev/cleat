@@ -4506,7 +4506,7 @@ try "v1.2.5_setup_sanitize_cr_gap" "neutralizes a carriage return" "$CLI" "$REGR
 # assertion must fail.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_stage_fill()/,/^}$/{
-  s@for f in config raw setup env; do@for f in config raw env; do@
+  s@for f in config raw setup env person; do@for f in config raw env person; do@
 }
 SED
 try "vnext_trust_interactive_col4_preserve" "setup store: approving class P keeps the approved setup" "$CLI" "$PROVISION_BATS"
@@ -5503,7 +5503,7 @@ try "pbs_legacy_announced" "leftover .cleat..box. is announced" "$CLI" "$PBS_BAT
 # WARNER KNOWS THE KINDS: accept any box.*.* and a typo'd kind is silently
 # accepted forever, which is a box running the wrong configuration.
 cat > "$SED_TMP" << 'SED'
-s@              caps|resources|setup|fork)@              caps|resources|setup|fork|capss)@
+s@              caps|resources|setup|fork|ports)@              caps|resources|setup|fork|ports|capss)@
 SED
 try "pbs_warner_kind" "typo.d box name or kind still warns" "$CLI" "$PBS_BATS"
 
@@ -9478,7 +9478,7 @@ try "vnext_bridge_proxy_gated" "the callback proxy does not bind for an unallowl
 # opener reading the cleaned copy disagree about where the browser is going.
 cat > "$SED_TMP" << 'SED'
 /^_browser_watcher()/,/^}$/{
-  s@^        if _bridge_dest_allowed "[$]_clean_url"; then _dest_ok=1; fi$@        if _bridge_dest_allowed "$url"; then _dest_ok=1; fi@
+  s@^        if _bridge_dest_allowed "[$]_clean_url" click; then _dest_ok=1; fi$@        if _bridge_dest_allowed "$url" click; then _dest_ok=1; fi@
 }
 SED
 try "vnext_bridge_gate_on_clean_url" "the gate reads the bytes that are OPENED" "$CLI" "$BROWSER_BRIDGE_BATS"
@@ -12047,13 +12047,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v150_config_generate_drops_unsafe_rm" "generate confirm: even-more-dangerous is stamped into a project .cleat and waits for a person" "$CLI" "$CONFIG_BATS"
 
-# v1.5.0: a project-scope editor save drops unsafe-rm.
+# v1.5.0: a project-scope editor save drops unsafe-rm. Since round H it is
+# saved to the file as any capability and its copy waits for a person: the
+# mutant drops it from a project's save again.
 cat > "$SED_TMP" << 'SED'
 /^_config_editor_save()/,/^}$/{
-  s@^    if \[\[ "[$]cap" == even-more-dangerous && "[$]scope" == project \]\]; then$@    if false; then@
+  s@^    case ",[$][{]toggled[}]," in [*],"[$]cap",[*]) final_caps+=("[$]cap") ;; esac$@    case ",${toggled}," in *,"$cap",*) [[ "$cap" == even-more-dangerous \&\& "$scope" == project ]] || final_caps+=("$cap") ;; esac@
 }
 SED
-try "v150_config_editor_save_drops_unsafe_rm" "project-scope save drops even-more-dangerous" "$CLI" "$CONFIG_BATS"
+try "v150_config_editor_save_drops_unsafe_rm" "a project-scope save writes even-more-dangerous" "$CLI" "$CONFIG_BATS"
 
 # v1.5.0: the resume live-session probe is bounded on a host with no timeout(1).
 cat > "$SED_TMP" << 'SED'
@@ -13084,7 +13086,7 @@ try "v154_fd_check_lstat" "the descriptor check lists the path without following
 # names of a fresh read after the question instead.
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^            _cfg_approve "[$]project" PS "[$]envb" "[$]names" || arc=[$]?$@            _project_env_view "$envf" "$box"; names="$(printf '%s\\n' "$_PENV_BARE" | _canonical_caps)"; _cfg_approve "$project" PS "$envb" "$names" || arc=$?@
+  s@^            _cfg_approve "[$]project" PSH "[$]envb" "[$]names" || arc=[$]?$@            _project_env_view "$envf" "$box"; names="$(printf '%s\\n' "$_PENV_BARE" | _canonical_caps)"; _cfg_approve "$project" PSH "$envb" "$names" || arc=$?@
 }
 SED
 try "v154_env_apply_same_read" "host variables apply from the same read the trust prompt showed"
@@ -27406,7 +27408,7 @@ try "vnext_trust_vars_caps_line_folded" "setup_trust_prompt: the headline and th
 
 cat > "$SED_TMP" << 'SED'
 /^_cfg_row()/,/^}$/{
-  s@^  local pad _UI_SAY_HANG=20$@  local pad _UI_SAY_HANG=@
+  s@^  local pad _UI_SAY_HANG="[$][{]3:-20[}]" v w word cols=@  local pad _UI_SAY_HANG="" v w word cols=@
 }
 SED
 try "vnext_trust_vars_line_folded" "question: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
@@ -31878,7 +31880,7 @@ try "c_pipe_yes" "resolve_caps: a pipe of yes approves nothing" "$CLI" "$TRUST_B
 # The project switch takes setup too.
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^    _cfg_approve "\$project" P "\$envb" "\$names" && dp=0$@    _cfg_approve "$project" PS "$envb" "$names" \&\& dp=0@
+  s@^    if _cfg_approve "\$project" P "\$envb" "\$names"; then dp=0; approved=1; fi$@    if _cfg_approve "$project" PS "$envb" "$names"; then dp=0; approved=1; fi@
 }
 SED
 try "c_switch_takes_both" "resolve_caps: CLEAT_TRUST_PROJECT=1 approves class P and writes the copy" "$CLI" "$TRUST_BATS"
@@ -33625,7 +33627,7 @@ cat > "$SED_TMP" << 'SED'
   s@^    fork)$@    claude) out="cleat-section = off" ;;\n    fork)@
 }
 /^_cfg_canon() {/,/^}$/{
-  s@^    for k in caps resources setup fork; do$@    for k in caps resources setup fork claude; do@
+  s@^    for k in caps resources setup fork ports browser; do$@    for k in caps resources setup fork ports browser claude; do@
 }
 SED
 try "k4_copy_drops_claude" "approved copy: a \[claude\] section of a project file stays out of the copy" "$CLI" "$TRUST_BATS"
@@ -33936,7 +33938,7 @@ try "q_p4_warn_amber_to_end" "egress warnings: a warning is amber from its mark 
 # default box is asked and warned about another box's section.
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^    if \[\[ -n "[$]full" \]\]; then$@    if false; then@
+  s@^    if \[\[ -n "[$]full" && -n "[$]ceff" \]\]; then$@    if false; then@
 }
 SED
 try "q_y13_whole_file" "upgrade: a start of a box is told only what changes for that box" "$CLI" "$TRUST_BATS"
@@ -33981,7 +33983,7 @@ try "q_b28_config_row" "_print_summary_block: the project switch is named in an 
 # about. The mutant says it for the whole file, never naming the kinds.
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^      w="[$](_cfg_box_kinds "[$]vp" "[$]vc" "[$]ev" "[$]bs")"$@      w=""@
+  s@^      w="[$](_cfg_box_kinds "[$]vp" "[$]vc" "[$]ev" "[$]bs" "[$]hw")"$@      w=""@
 }
 SED
 try "q_b24_off_terminal_kinds" "smoke: each verb that asks about a project .cleat says off a terminal what it did not apply" "$CLI" "$SMOKE_BATS"
@@ -35052,6 +35054,7 @@ cat > "$SED_TMP" << 'SED'
 s@^_CFG_HOSTS_READ=64$@_CFG_HOSTS_READ=6400@
 SED
 try "h_h2_origins_read_unbounded" "round H: at most 64 origin values are parsed" "$CLI" "$TRUST_BATS"
+
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

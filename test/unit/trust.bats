@@ -4803,3 +4803,59 @@ _h_forward_standin() {
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
   refute_output --partial "caged"
 }
+
+# Round F, fix 1 (B1 of the check): the project switch never approves a
+# change of class P that would give a box the rm switch. A file that drops
+# a box's own caps section (or renames it, or keeps only another kind of
+# it) leaves that box the bare one with the switch: under
+# CLEAT_TRUST_PROJECT=1 the change is not applied off a terminal and asked
+# about with the Deletes row at one. A start of main under the switch does
+# not approve it for the box either.
+@test "round F: the project switch does not approve a dropped box caps section that gives the rm switch" {
+  local p="$TEST_TEMP/f6t" new
+  for new in '[caps]\ngit\neven-more-dangerous\n' \
+    '[caps]\ngit\neven-more-dangerous\n[box.DEV.caps]\ngit\n' \
+    '[caps]\ngit\neven-more-dangerous\n[box.dev.env]\nX=1\n'; do
+    rm -rf "$p" "$CLEAT_CONFIG_DIR/approved"
+    mkdir -p "$p"
+    printf '[caps]\ngit\neven-more-dangerous\n[box.dev.caps]\ngit\n' > "$p/.cleat"
+    _h_person_yes "$p"
+    printf "$new" > "$p/.cleat"
+    export CLEAT_TRUST_PROJECT=1
+    # Off a terminal: not applied, the line names the switch.
+    _is_interactive() { return 1; }
+    _is_tty() { return 1; }
+    _BOX=dev
+    _CFG_DONE=""
+    _CFG_COPY_SEEN=""
+    run resolve_caps "$p" < /dev/null
+    run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+    assert_output --partial "Not applied from .cleat, no terminal to ask: even-more-dangerous"
+    run cap_is_active even-more-dangerous
+    assert_failure
+    # A start of main approves nothing for dev either.
+    _BOX=main
+    _CFG_DONE=""
+    _CFG_COPY_SEEN=""
+    resolve_caps "$p" < /dev/null > /dev/null 2>&1
+    # At a terminal it asks with the Deletes row and a no keeps it off.
+    _is_interactive() { return 0; }
+    _is_tty() { return 0; }
+    _term_size() { printf '40 80'; }
+    _BOX=dev
+    _CFG_DONE=""
+    _CFG_COPY_SEEN=""
+    run resolve_caps "$p" <<< "n"
+    run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+    assert_line "    Box dev"
+    assert_line "    Deletes         No prompt on risky rm or Chrome actions"
+    unset CLEAT_TRUST_PROJECT
+    _is_interactive() { return 1; }
+    _is_tty() { return 1; }
+    _CFG_DONE=""
+    _CFG_COPY_SEEN=""
+    resolve_caps "$p" < /dev/null > /dev/null 2>&1
+    run cap_is_active even-more-dangerous
+    assert_failure
+  done
+}

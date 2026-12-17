@@ -11208,10 +11208,36 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   [[ "$envf" != "$project/.cleat.env" ]] || said="|$envf|$box|"
   # The switches, each for its class alone (B-11). The project switch acts in
   # readonly mode too, as it did, the setup switch only where setup can run.
-  # Neither approves a kind of class H (round H): only a person does.
+  # Neither approves a kind of class H (round H): only a person does. Nor
+  # does the project switch approve a change of class P that would change
+  # what class H gives a box (a dropped caps section of a box leaves it the
+  # bare one, which may hold the rm switch): the copy that approval would
+  # write against the copy, for main and every box either names (round F).
   if [[ $dp -eq 1 ]] && [[ "${CLEAT_TRUST_PROJECT:-}" == "1" || "${_CLI_TRUST_PROJECT:-0}" == "1" ]]; then
-    newenv=1
-    if _cfg_approve "$project" P "$envb" "$names"; then dp=0; approved=1; fi
+    local _tw="" _tn _tf _te _tb="main" _tl
+    _tf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || _tf=""
+    _te="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || _te=""
+    if [[ -n "$_tf" && -n "$_te" ]]; then
+      _cfg_canon_put "$cc" > "$_te" 2>/dev/null || true
+      _tn="$(_cfg_canon "$_CFG_SNAP" "$copy" __all__ "$copy")"
+      _cfg_parts "$_tn"
+      if [[ -n "$_CFG_PT_H" ]]; then _tn="$(_cfg_eff "$_tn" "$project")"; fi
+      _cfg_canon_put "$_tn" > "$_tf" 2>/dev/null || true
+      while IFS= read -r _tl; do
+        case "$_tl" in "[box."*) _tl="${_tl#\[box.}"; _tb+=$'\n'"${_tl%%.*}" ;; esac
+      done <<< "$cc"$'\n'"$_tn"
+      while IFS= read -r _tl; do
+        [[ -n "$_tl" && -z "$_tw" ]] || continue
+        _tw="$(_cfg_box_h_kinds "$(_cfg_box_view "$_tf" "$_tl" h)" "$(_cfg_box_view "$_te" "$_tl" h)")"
+      done <<< "$_tb"$'\n'"$box"
+    else
+      _tw=x
+    fi
+    rm -f "$_tf" "$_te" 2>/dev/null || true
+    if [[ -z "$_tw" ]]; then
+      newenv=1
+      if _cfg_approve "$project" P "$envb" "$names"; then dp=0; approved=1; fi
+    fi
   fi
   if [[ "$mode" != readonly && $ds -eq 1 ]] && [[ "${CLEAT_TRUST_SETUP:-}" == "1" || "${_CLI_TRUST_SETUP:-0}" == "1" ]]; then
     if _cfg_approve "$project" S; then ds=0; approved=1; fi

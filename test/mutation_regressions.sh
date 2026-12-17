@@ -34873,7 +34873,7 @@ try "h_h3_pipe_approves" "round H: stdin from a pipe approves none of the three 
 # The project switch approves class H with its own.
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^    if _cfg_approve "[$]project" P "[$]envb" "[$]names"; then dp=0; approved=1; fi$@    if _cfg_approve "$project" PSH "$envb" "$names"; then dp=0; dh=0; approved=1; fi@
+  s@^      if _cfg_approve "[$]project" P "[$]envb" "[$]names"; then dp=0; approved=1; fi$@      if _cfg_approve "$project" PSH "$envb" "$names"; then dp=0; dh=0; approved=1; fi@
 }
 SED
 try "h_h3_switch_approves" "round H: neither environment switch nor the flag approves the three kinds" "$CLI" "$TRUST_BATS"
@@ -35277,6 +35277,24 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "f_f8_cage_line" "round F: the ports of a caged box print the cage line of cleat open once" "$CLI" "$TRUST_BATS"
+
+# Round F, fix 1: the project switch approves a change of class P that gives
+# a box the rm switch.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s/^    if \[\[ -z "[$]_tw" \]\]; then$/    if true; then/
+}
+SED
+try "f_fix1_trust_project_h_guard" "round F: the project switch does not approve a dropped box caps section that gives the rm switch" "$CLI" "$TRUST_BATS"
+
+# Round F, fix 1: the guard compares the started box alone, not main and
+# every box the copy names.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s/^      done <<< "[$]_tb"[$]'\\n'"[$]box"$/      done <<< "$box"/
+}
+SED
+try "f_fix1_trust_project_every_box" "round F: the project switch does not approve a dropped box caps section that gives the rm switch" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -893,6 +893,54 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
   assert_success
 }
 
+# W5 of round H (A6 of round T2's check): an approval staged the store
+# before it took the lock, so a cleat untrust in another terminal while the
+# question waited was undone in part: the yes put back the setup hashes and
+# the host variable names of another env file. It stages empty now and
+# takes the rest under the lock. The stand-in of the lock makes the other
+# terminal's untrust land right there.
+@test "question: a yes keeps an untrust another terminal made while it waited for the lock" {
+  local p="$TEST_TEMP/raceyes"
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[caps]\ngit\n[box.ci.setup]\necho ci\n' > "$p/.cleat"
+  printf 'CI_NAME\n' > "$p/.cleat.ci.env"
+  approve_cleat "$p" ci
+  _cfg_dir "$p"
+  run cat "$_CFG_D/env"
+  assert_output --partial "CI_NAME"
+  run test -s "$_CFG_D/setup"
+  assert_success
+  # A yes over the copy writes its own copy, not the store's.
+  printf '[caps]\ngh\n[box.ci.setup]\necho ci\n' > "$p/.cleat"
+  approve_cleat "$p" ci
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngh\n[box.ci.setup]\necho ci')"
+  printf '[caps]\nssh\n' > "$p/.cleat"
+  rm -f "$p/.cleat.ci.env"
+  eval "$(declare -f _open_lock_take | sed '1s/^_open_lock_take/_real_lock_take/')"
+  _open_lock_take() {
+    if [[ ! -e "$TEST_TEMP/other-terminal" ]]; then
+      : > "$TEST_TEMP/other-terminal"
+      ( cmd_untrust "$p" ) > /dev/null 2>&1
+    fi
+    _real_lock_take "$@"
+  }
+  _cfg_snapshot "$p"
+  _cfg_payloads "$_CFG_SNAP" "$p"
+  _cfg_approve "$p" PS .cleat.env ""
+  _cfg_snap_drop
+  run test -e "$TEST_TEMP/other-terminal"
+  assert_success
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\nssh')"
+  _cfg_dir "$p"
+  run cat "$_CFG_D/env"
+  refute_output --partial "CI_NAME"
+  run cat "$_CFG_D/setup"
+  assert_output ""
+}
+
 @test "question: the memo of declined proposals is bounded and keeps its lines" {
   local p="$TEST_TEMP/membound" i
   mkdir -p "$p"

@@ -13097,7 +13097,7 @@ try "v154_env_names_in_prompt" "env-file host variables appear in the question o
 # An approval never reaches the env view, so approved names stay unresolved.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_approve()/,/^}$/{
-  s@^  case "\$2" in \*P\*) if \[\[ -n "\${3:-}" \]\]; then _cfg_stage_env "\$st" "\$3" "\${4:-}"; fi ;; esac$@  :@
+  s@^  case "\$2" in \*P\*) if \[\[ -n "\${3:-}" \]\]; then ( umask 077 \&\& printf '%s\\t%s\\n' "\$3" "\${4:-}" > "\$st/env.set" ) 2>/dev/null || true; fi ;; esac$@  :@
 }
 SED
 try "v154_env_approval_applies" "approves env-file host variables and keeps them" "$CLI" "$TRUST_BATS"
@@ -34633,7 +34633,7 @@ try "t2f1_b3_lists_by_square" "question: two long lists are compared in one pass
 # as no approval, so the yes dropped every approval (A4).
 cat > "$SED_TMP" << 'SED'
 /^_cfg_commit()/,/^}$/{
-  s@^  if \[\[ "[$]{4:-}" != fill && -f "[$]2/config" \]\] && ! _door_within "[$]2/config" "" cfg; then$@  if false; then@
+  s@^  if \[\[ -f "[$]2/config" \]\] && ! _door_within "[$]2/config" "" cfg; then$@  if false; then@
 }
 SED
 try "t2f1_a4_copy_unmeasured" "door: a yes whose copy would pass the limits keeps the old copy" "$CLI" "$TRUST_BATS"
@@ -34721,6 +34721,24 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "h_w3_parts_by_awk" "door: a common launch of a ten-line approved .cleat starts no more programs" "$CLI" "$TRUST_BATS"
+
+# An approval staged with the store as it was before its lock: an untrust in
+# another terminal while the question waited was undone in part (W5 of the
+# rulings, section 18).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_approve()/,/^}$/{
+  s@^  st="[$](_cfg_stage "[$]1" 0 empty)" || return 1$@  st="$(_cfg_stage "$1")" || return 1@
+}
+SED
+try "h_w5_approve_staged_early" "question: a yes keeps an untrust another terminal made" "$CLI" "$TRUST_BATS"
+
+# The store's files laid over what an approval staged: the yes is lost.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_stage_fill()/,/^}$/{
+  s@^    \[\[ ! -e "[$]2/[$]f" \]\] || continue$@    :@
+}
+SED
+try "h_w5_fill_over_own" "question: a yes keeps an untrust another terminal made" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

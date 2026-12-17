@@ -8672,11 +8672,13 @@ _cfg_stage() {                           # <project> [keep declined] [empty]
 }
 
 # The files of the store of <project> into the stage <st>, declined only
-# when <keep> is 1.
+# when <keep> is 1. A file the stage holds already is its own and stays
+# (an approval lays its files first, W5 of round H).
 _cfg_stage_fill() {                      # <project> <stage> [keep declined]
   local f
   _cfg_store_ok "$1" || return 0
   for f in config raw setup env; do
+    [[ ! -e "$2/$f" ]] || continue
     if [[ -f "$_CFG_D/$f" && ! -L "$_CFG_D/$f" ]]; then cp -p "$_CFG_D/$f" "$2/$f" 2>/dev/null || true; fi
   done
   if [[ "${3:-0}" == 1 && -f "$_CFG_D/declined" && ! -L "$_CFG_D/declined" ]]; then cp -p "$_CFG_D/declined" "$2/declined" 2>/dev/null || true; fi
@@ -8748,7 +8750,8 @@ _cfg_commit() {                          # <project> <stage> [<memo line>] [fill
   # larger than the file it came from (exclude=x becomes exclude = x), and
   # a copy over a limit reads as no approval. A yes then dropped every
   # approval while it said Applied (round T2). Refused, the old copy stays.
-  if [[ "${4:-}" != fill && -f "$2/config" ]] && ! _door_within "$2/config" "" cfg; then
+  # A stage that holds no copy of its own yet (a decline) brings none.
+  if [[ -f "$2/config" ]] && ! _door_within "$2/config" "" cfg; then
     rm -rf "$2" 2>/dev/null
     _ui_say warn "The approved copy would pass a project config's limits. It is not written."
     _door_limits_row cfg
@@ -8769,8 +8772,18 @@ _cfg_commit() {                          # <project> <stage> [<memo line>] [fill
   _cfg_sweep
   # A decline changes the memo alone: the rest of its stage is the store as
   # it is now, copied under the lock, so an approval or a cleat untrust in
-  # another terminal between its question and this commit stays (A5).
-  if [[ "${4:-}" == fill ]]; then _cfg_stage_fill "$1" "$2"; fi
+  # another terminal between its question and this commit stays (A5). An
+  # approval lays its own files first and takes the rest the same way, its
+  # host variable names last on the env file as it is now (W5 of round H).
+  if [[ "${4:-}" == fill ]]; then
+    _cfg_stage_fill "$1" "$2"
+    if [[ -f "$2/env.set" ]]; then
+      local _en="" _ev=""
+      { IFS=$'\t' read -r _en _ev < "$2/env.set"; } 2>/dev/null || true
+      rm -f "$2/env.set" 2>/dev/null || true
+      if [[ -n "$_en" ]]; then _cfg_stage_env "$2" "$_en" "$_ev"; fi
+    fi
+  fi
   # A no at one box joins the memo as it is now, read under the lock, so two
   # starts that say no at once keep both (T11).
   if [[ -n "${3:-}" ]] && ! _cfg_memo_merge "$_CFG_D" "$3" "$2/declined"; then rc=1; fi
@@ -9269,7 +9282,10 @@ _cfg_setup_state() {                     # <project> <box>
 _cfg_approve() {                         # <project> <P|S|PS> [<env file name> <names>]
   local st copy pf sf
   [[ -n "$_CFG_SNAP" && -f "$_CFG_SNAP" ]] || return 1
-  st="$(_cfg_stage "$1")" || return 1
+  # Staged empty: what it keeps of the store is copied under the store's
+  # lock (_cfg_commit fill), so an untrust or an approval in another
+  # terminal while the question waited is not undone (W5 of round H).
+  st="$(_cfg_stage "$1" 0 empty)" || return 1
   copy="$(_project_caps_file "$1")"
   pf="$copy"
   sf="$copy"
@@ -9280,8 +9296,8 @@ _cfg_approve() {                         # <project> <P|S|PS> [<env file name> <
     return 1
   fi
   case "$2" in *S*) ( umask 077 && printf '%s\n' "$_CFG_PL_H" | awk 'NF' > "$st/setup" ) 2>/dev/null || true ;; esac
-  case "$2" in *P*) if [[ -n "${3:-}" ]]; then _cfg_stage_env "$st" "$3" "${4:-}"; fi ;; esac
-  _cfg_commit "$1" "$st"
+  case "$2" in *P*) if [[ -n "${3:-}" ]]; then ( umask 077 && printf '%s\t%s\n' "$3" "${4:-}" > "$st/env.set" ) 2>/dev/null || true; fi ;; esac
+  _cfg_commit "$1" "$st" "" fill
 }
 
 # Remember a no for <project> at the box <box>: the fingerprint <fp> of the

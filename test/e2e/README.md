@@ -368,7 +368,10 @@ functions a test calls are not traced either. On a bats without that call it rea
 before. `test/unit/test_tree.bats` fails when the folder `source_cli` read from is not on the
 list bats leaves out, so moving the copy without moving the exclusion is seen. What a failure
 report looks like now: it names the line of the test and the command that failed, as before,
-without the frames inside the CLI. A test that calls `_egress_is_pack zzz` reported
+without the frames inside the CLI. Two shapes lose more. A CLI function that calls `exit`, or
+reads an unset variable under `set -u`, leaves bats no trace of its call: the report names the
+line of the test before the call and that line's command (`test_tree.bats` pins both). The test
+still fails. A test that calls `_egress_is_pack zzz` reported
 
 ```
 # (from function `_egress_in_list' in file .../repo/bin/cleat-source.sh, line 18428,

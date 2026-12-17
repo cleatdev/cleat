@@ -304,7 +304,8 @@ source_cli() {
   # back after. Then bats is told to leave the folder of the copy out of its
   # trace (a bats from 1.5.0 has the call), so the CLI functions a test
   # calls are not traced either. Lines of the test file still are: a failure
-  # names the line of the test, not the frames inside the CLI.
+  # names the line of the test, not the frames inside the CLI. A CLI function
+  # that exits or reads an unset variable is named at the line before its call.
   # test_tree.bats fails when this folder is not on the list bats leaves out.
   local _cli_dbg
   _cli_dbg="$(trap -p DEBUG)"

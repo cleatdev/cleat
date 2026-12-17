@@ -124,6 +124,42 @@ PROBE
   assert_line "#   \`_egress_in_list zzz \$'a\\nb'' failed"
 }
 
+# The known loss: a CLI function that calls exit, or reads an unset variable
+# under set -u, leaves bats no trace of its call. bats then reports the line
+# of the test before the call and names that line's command. The base named
+# the line of the call.
+@test "source_cli: a CLI function that exits or meets an unset variable is reported at the line before its call" {
+  local probe="$TEST_TEMP/probe/probe.bats"
+  mkdir -p "$TEST_TEMP/probe"
+  {
+    printf 'load "%s/test/setup"\n' "$PROJECT_ROOT"
+    cat << 'PROBE'
+setup() { _common_setup; CLI="$TEST_TEMP/cleat-probe"; cat "$PROJECT_ROOT/bin/cleat" "$BATS_TEST_DIRNAME/fns" > "$CLI"; source_cli; }
+teardown() { _common_teardown; }
+@test "probe: a CLI function that exits" {
+  : the line before the call
+  _pz_exit
+  true
+}
+@test "probe: a CLI function that meets an unset variable" {
+  set -u
+  _pz_unset
+  true
+}
+PROBE
+  } > "$probe"
+  printf '%s\n' '_pz_exit() { exit 4; }' '_pz_unset() { printf "%s\n" "$_pz_never_set"; }' \
+    > "$TEST_TEMP/probe/fns"
+  run "$PROJECT_ROOT/test/bats/bin/bats" --formatter tap "$probe" < /dev/null
+  assert_failure 1
+  assert_line "not ok 1 probe: a CLI function that exits"
+  assert_line "# (in test file $probe, line 5)"
+  assert_line "#   \`: the line before the call' failed with status 4"
+  assert_line "not ok 2 probe: a CLI function that meets an unset variable"
+  assert_line "# (in test file $probe, line 10)"
+  assert_line "#   \`set -u' failed"
+}
+
 # ── The mutation harness runs bats once an entry ────────────────────────────
 # run_mutation takes the count of the tests its filter selects from the plan
 # line (1..N) the run itself prints, where it once asked `bats --count` before

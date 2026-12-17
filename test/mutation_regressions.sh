@@ -35177,6 +35177,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f_f11_ports_count_folds" "round F: the count lines of ports and origins fold inside the window" "$CLI" "$TRUST_BATS"
 
+# F3: the line of a dropped project value speaks for any value, 0 too.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_env_view()/,/^}$/{
+  s/A project sets it only through \[caps\] even-more-dangerous\./A project turns it on with [caps] even-more-dangerous./
+}
+SED
+try "f_f3_dropped_value_words" "even-more-dangerous: a value of the user's from --env, --env-file or the env files is left as he set it" "$CLI" "$EXEC_CLAUDE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -12146,7 +12146,7 @@ _warn_project_env_view() {
       *"|$file|$box|"*) ;;
       *)
         _WARNED_PENV_EMD+="|$file|$box|"
-        _ui_say warn "Not passing ${_EMD_VAR} from ${BOLD}${base}${RESET}. A project turns it on with [caps] even-more-dangerous." ;;
+        _ui_say warn "Not passing ${_EMD_VAR} from ${BOLD}${base}${RESET}. A project sets it only through [caps] even-more-dangerous." ;;
     esac
   fi
   [[ -n "$_PENV_BARE" && "$_PENV_APPROVED" != 1 ]] || return 0

@@ -8502,7 +8502,7 @@ EOF
   run grep -c "Not passing $v from" "$TEST_TEMP/emd.1"
   assert_output "1"
   run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/emd.1"
-  assert_output --partial "A project turns it on with [caps] even-more-dangerous."
+  assert_output --partial "A project sets it only through [caps] even-more-dangerous."
   # The global env file keeps it.
   printf '%s=1\n' "$v" > "$CLEAT_GLOBAL_ENV"
   resolve_env_args "$p" > /dev/null 2>&1

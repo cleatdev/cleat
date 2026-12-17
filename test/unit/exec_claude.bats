@@ -1054,6 +1054,9 @@ _emd_session_line() {
       refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0"
       run cat "$TEST_TEMP/env.err"
       assert_output --partial "Not passing CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS from"
+      # Round F (F3): the words hold for a value of 0 too, which turns
+      # nothing on.
+      assert_output --partial "A project sets it only through [caps] even-more-dangerous."
       continue
     fi
     assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "

@@ -298,7 +298,25 @@ source_cli() {
   # which runs the real binary as a subprocess under full `set -euo pipefail`.
   # That layer caught the corrupted-cache bug that sourced tests missed.
   sed 's/^set -euo pipefail$/# [stripped for testing; strict mode via smoke.bats]/' "$CLI" > "$_cli_tmp"
+  # bats runs a test under a DEBUG trap that copies a stack trace at every
+  # command. Over the 2.2 MB copy that was half the cost of a test. So the
+  # trap (bats' own or a test's) is lifted while the copy is read and put
+  # back after. Then bats is told to leave the folder of the copy out of its
+  # trace (a bats from 1.5.0 has the call), so the CLI functions a test
+  # calls are not traced either. Lines of the test file still are: a failure
+  # names the line of the test, not the frames inside the CLI.
+  # test_tree.bats fails when this folder is not on the list bats leaves out.
+  local _cli_dbg
+  _cli_dbg="$(trap -p DEBUG)"
+  trap - DEBUG
   source "$_cli_tmp"
+  if [[ -n "$_cli_dbg" ]]; then eval "$_cli_dbg"; fi
+  if declare -F bats_add_debug_exclude_path > /dev/null; then
+    case " ${BATS_DEBUG_EXCLUDE_PATHS[*]-} " in
+      *" $_cli_root/bin "*) ;;
+      *) bats_add_debug_exclude_path "$_cli_root/bin" ;;
+    esac
+  fi
   rm -f "$_cli_tmp"
   # Default to a non-WSL host. The shipped _is_wsl greps /proc/version for
   # "microsoft"; the Windows/WSL2 CI leg runs on a real microsoft-WSL2 kernel,

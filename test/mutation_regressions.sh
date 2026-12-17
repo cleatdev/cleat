@@ -34662,6 +34662,48 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t2f1_a2_writer_reads_live" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
 
+# source_cli no longer tells bats to leave the folder of its copy out of the
+# trace: every test is as slow as before and nothing else says so.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  /^      [*]) bats_add_debug_exclude_path "[$]_cli_root\/bin" ;;$/d
+}
+SED
+try "p1_exclude_dropped" "source_cli: the folder it read the CLI from is on the list bats leaves out of its trace" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
+# The DEBUG trap lifted around the read of the CLI is never put back.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  /^  if \[\[ -n "[$]_cli_dbg" \]\]; then eval "[$]_cli_dbg"; fi$/d
+}
+SED
+try "p1_trap_not_back" "source_cli: the DEBUG trap of bats is back after the CLI is read" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
+# bats' trap is put back in place of the one the test had set itself.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  s/then eval "[$]_cli_dbg"; fi$/then trap 'bats_debug_trap "$BASH_SOURCE"' DEBUG; fi/
+}
+SED
+try "p1_own_trap_replaced" "source_cli: a DEBUG trap of the test's own is kept and still sees the CLI's commands" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
+# A second source_cli lists the folder again, so bats compares every
+# command with one more entry for the rest of the test.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  s/^      [*]" [$]_cli_root\/bin "[*]) ;;$/      __never__) ;;/
+}
+SED
+try "p1_folder_listed_twice" "source_cli: a second read keeps the trap, lists the folder once and defines the CLI again" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
+# A bats without the call is asked for it anyway and says so in every test.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  s/^  if declare -F bats_add_debug_exclude_path > \/dev\/null; then$/  if true; then/
+}
+SED
+try "p1_exclude_unguarded" "source_cli: a bats without bats_add_debug_exclude_path reads the CLI as before, without a word" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

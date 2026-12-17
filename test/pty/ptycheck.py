@@ -8,7 +8,7 @@ person looking at the screen would have had to say. Python 3.9 standard
 library only. tmux is needed by the tmux command alone.
 
 USAGE
-  ptycheck.py frames  [--max-wraps N] [--line-wraps] [--full-screen] [--grammar] <tape>...
+  ptycheck.py frames  [--max-wraps N] [--line-wraps] [--full-screen] [--grammar] [--no-colour] <tape>...
       Every screen the program stopped on (it asked for a key, or it ended)
       against the rules below. Exit 1 when one is broken. --line-wraps lets
       lines typed at on the shell's own screen reach the edge and wrap.
@@ -20,8 +20,11 @@ USAGE
       mark, warning, foot). pty_walk passes it for every walk of anything
       but a small program run by bash. No option lets a walk off a rule by
       its name: until 2026-11 --known did, for the screens that were not
-      made of the screen kit's builders yet. Any other word that starts
-      with two dashes is refused with exit 2.
+      made of the screen kit's builders yet. --no-colour holds a walk run
+      under NO_COLOR to the same grammar with no colour at all: where a mark
+      or a warning has a colour, it has none. Its bold and dim are held as
+      before. pty_walk passes it when NO_COLOR is set and not empty. Any
+      other word that starts with two dashes is refused with exit 2.
   ptycheck.py flicker [--detail] [--expect erases=N,scrolls=N,cells=N] <tape>...
       What each redraw showed on its way from one stopped screen to the next:
       a whole-screen erase, a scroll, a cell that went blank and came back.
@@ -373,12 +376,19 @@ def field_row(st, n):
     return bool(label) and cells[:len(label)] == label and label[0][0] == 2 and label[-1][1] == ">"
 
 
-def grammar_rules(st, top, last):
+def grammar_rules(st, top, last, colour=True):
     """The broken rules of a screen's grammar at one stop, as (rule, words).
     The frame is the rows top to last, from 0. They are statements about
     cells and their colours, so a screen nobody wrote an assertion for is
-    held to them."""
+    held to them. With colour False (a walk under NO_COLOR) each colour the
+    grammar names is no colour."""
     bad = []
+
+    def hue(name):
+        return name if colour else None
+
+    def plain(name):
+        return name if colour else "no colour"
     rows = [row_cells(st, n) for n in range(top, last + 1)]
     # A typed field on the last row: what a person typed after its label is
     # their own text and no mark of the screen's.
@@ -412,12 +422,12 @@ def grammar_rules(st, top, last):
             where = "row %d column %d" % (top + i + 1, c + 1)
             if text == "▸":
                 cursors += 1
-                if c != 2 or fg != "cyan":
-                    bad.append(("mark", "the ▸ at %s is not cyan in column 3: %s" % (where, words(i))))
-            elif text in ("✔", "●") and fg != "green":
-                bad.append(("mark", "the %s at %s is not green: %s" % (text, where, words(i))))
-            elif text == "✖" and fg != "red":
-                bad.append(("mark", "the ✖ at %s is not red: %s" % (where, words(i))))
+                if c != 2 or (fg or None) != hue("cyan"):
+                    bad.append(("mark", "the ▸ at %s is not %s in column 3: %s" % (where, plain("cyan"), words(i))))
+            elif text in ("✔", "●") and (fg or None) != hue("green"):
+                bad.append(("mark", "the %s at %s is not %s: %s" % (text, where, plain("green"), words(i))))
+            elif text == "✖" and (fg or None) != hue("red"):
+                bad.append(("mark", "the ✖ at %s is not %s: %s" % (where, plain("red"), words(i))))
             elif text == "○" and (not isdim or fg):
                 bad.append(("mark", "the ○ at %s is not dim: %s" % (where, words(i))))
             elif text == "·" and 0 < c < len(line) - 1 and line[c - 1][0] == "[" and line[c + 1][0] == "]" and (not isdim or fg):
@@ -437,7 +447,8 @@ def grammar_rules(st, top, last):
             if c > 0 and line[c - 1][0] not in (" ", ""):
                 continue
             want, name = (AMBER, "amber") if text == "!" else ("red", "red")
-            off = [x for x in cells[k:] if x[2][0] != want]
+            want, name = hue(want), plain(name)
+            off = [x for x in cells[k:] if (x[2][0] or None) != want]
             if off:
                 bad.append(("warning", "row %d holds \"%s \" and is not %s from there to its end (column %d is not): %s" % (
                     top + i + 1, text, name, off[0][0] + 1, words(i))))
@@ -445,7 +456,7 @@ def grammar_rules(st, top, last):
                 continue
             j = i + 1
             while j < len(rows) and rows[j] and rows[j][0][0] == c + 2:
-                off = [x for x in rows[j] if x[2][0] != want]
+                off = [x for x in rows[j] if (x[2][0] or None) != want]
                 if off:
                     bad.append(("warning", "row %d goes on with the \"%s \" of row %d and is not %s on all of it (column %d is not): %s" % (
                         top + j + 1, text, top + i + 1, name, off[0][0] + 1, words(j))))
@@ -461,7 +472,7 @@ def grammar_rules(st, top, last):
     return bad
 
 
-def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False, grammar=False):
+def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False, grammar=False, colour=True):
     """The broken rules of one tape, as (stop, rule, words)."""
     bad = []
     tape = rp.tape
@@ -534,7 +545,7 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False, grammar=Fa
                             hints[-1], "\" or \"".join(KEYS_LAST), "  ".join(hints))))
                 # The grammar of a screen made of the kit's builders.
                 if grammar and height:
-                    for rule, said in grammar_rules(st, r, used[-1]):
+                    for rule, said in grammar_rules(st, r, used[-1], colour):
                         bad.append((st, rule, said))
             # A typed field: the frame stands with the cursor shown on its
             # last line, after the field's label. Its first line is the row
@@ -548,7 +559,7 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False, grammar=Fa
                 if 0 <= first < st.cursor[0] and field_row(st, st.cursor[0]):
                     fielded = True
                     top = first
-                    for rule, said in grammar_rules(st, first, st.cursor[0]):
+                    for rule, said in grammar_rules(st, first, st.cursor[0], colour):
                         bad.append((st, rule, said))
             if st.outside:
                 bad.append((st, "outside", "%d cursor address%s beyond the window" % (st.outside, "" if st.outside == 1 else "es")))
@@ -593,7 +604,8 @@ def cmd_frames(argv):
     line_wraps = False
     full_screen = False
     grammar = False
-    while argv[:1] in (["--max-wraps"], ["--line-wraps"], ["--full-screen"], ["--grammar"]):
+    colour = True
+    while argv[:1] in (["--max-wraps"], ["--line-wraps"], ["--full-screen"], ["--grammar"], ["--no-colour"]):
         if argv[0] == "--line-wraps":
             line_wraps = True
             argv = argv[1:]
@@ -603,6 +615,9 @@ def cmd_frames(argv):
         elif argv[0] == "--grammar":
             grammar = True
             argv = argv[1:]
+        elif argv[0] == "--no-colour":
+            colour = False
+            argv = argv[1:]
         else:
             max_wraps = int(argv[1])
             argv = argv[2:]
@@ -610,12 +625,12 @@ def cmd_frames(argv):
     # no tape either.
     for word in argv:
         if word.startswith("--"):
-            sys.stderr.write("ptycheck: frames has no option %s. Its options: --max-wraps N, --line-wraps, --full-screen, --grammar. No walk is let off a rule by its name.\n" % word)
+            sys.stderr.write("ptycheck: frames has no option %s. Its options: --max-wraps N, --line-wraps, --full-screen, --grammar, --no-colour. No walk is let off a rule by its name.\n" % word)
             return 2
     total = bad_total = 0
     for path in argv:
         rp = Replay(path)
-        bad = frame_rules(rp, max_wraps, line_wraps, full_screen, grammar)
+        bad = frame_rules(rp, max_wraps, line_wraps, full_screen, grammar, colour)
         total += len(rp.stops)
         for st, rule, words in bad:
             bad_total += 1

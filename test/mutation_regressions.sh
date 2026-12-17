@@ -35159,6 +35159,123 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "p1_exclude_unguarded" "source_cli: a bats without bats_add_debug_exclude_path reads the CLI as before, without a word" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
 
+# ── Round N of v1.7.0: one rule for every escape of colour ──
+# The colours are decided once at the top of bin/cleat: none where stdout is
+# no terminal or a dumb one, CLICOLOR_FORCE keeps them there, NO_COLOR takes
+# the colours away and wins over the force. Helpers write plain logs. The
+# common setup of the tree forces the colours. The tests are in colours.bats.
+COLOURS_BATS="$REPO_ROOT/test/unit/colours.bats"
+
+# The decision made per line: a warning decides again where it is written,
+# so one built in a substitution at a terminal loses its amber.
+cat > "$SED_TMP" << 'SED'
+/^_warn_at() {/,/^}$/{
+  s@^  local t a="" r="" rep$@  local t a="" r="" rep; _colours_decide@
+}
+SED
+try "n_colours_per_line" "colours: text built in a substitution keeps what the process decided" "$CLI" "$COLOURS_BATS"
+
+# The decision not made at all: every escape reaches a pipe.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide$/d
+SED
+try "n_colours_not_decided" "colours: no verb writes an escape into a pipe, with no project config" "$CLI" "$COLOURS_BATS"
+
+# NO_COLOR ignored.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  /NO_COLOR/d
+}
+SED
+try "n_colours_no_color_ignored" "colours: at a terminal every constant is there and NO_COLOR takes the colours only" "$CLI" "$COLOURS_BATS"
+
+# The force winning over NO_COLOR.
+cat > "$SED_TMP" << 'SED'
+s@^  if \[\[ -n "[$]{NO_COLOR:-}" \]\]; then _colours_none; fi$@  if [[ -n "${NO_COLOR:-}" \&\& "$force" = 0 ]]; then _colours_none; fi@
+SED
+try "n_colours_force_over_no_color" "colours: CLICOLOR_FORCE keeps every escape off a terminal and NO_COLOR wins over it" "$CLI" "$COLOURS_BATS"
+
+# The force ignored.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  s@^  if \[\[ "[$]force" = 0 \]\]; then$@  if true; then@
+}
+SED
+try "n_colours_force_ignored" "colours: CLICOLOR_FORCE keeps every escape off a terminal and NO_COLOR wins over it" "$CLI" "$COLOURS_BATS"
+
+# A CLICOLOR_FORCE of 0 taken for a force.
+cat > "$SED_TMP" << 'SED'
+s@ && "[$]CLICOLOR_FORCE" != 0 \]\]; then force=1; fi$@ ]]; then force=1; fi@
+SED
+try "n_colours_force_zero" "colours: CLICOLOR_FORCE keeps every escape off a terminal and NO_COLOR wins over it" "$CLI" "$COLOURS_BATS"
+
+# A dumb terminal taken for a terminal.
+cat > "$SED_TMP" << 'SED'
+s@^    if \[\[ ! -t 1 || "[$]{TERM:-}" = dumb \]\]; then _colours_plain; fi$@    if [[ ! -t 1 ]]; then _colours_plain; fi@
+SED
+try "n_colours_dumb_ignored" "colours: at a terminal every constant is there and NO_COLOR takes the colours only" "$CLI" "$COLOURS_BATS"
+
+# The decision starts a program.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  s@^  local force=0$@  local force=0; tput colors > /dev/null 2>\&1 || true@
+}
+SED
+try "n_colours_decide_starts_program" "colours: the decision starts no program" "$CLI" "$COLOURS_BATS"
+
+# One constant left out of the switch: amber of the colours, dim of the
+# attributes (the sweep sees it).
+cat > "$SED_TMP" << 'SED'
+/^_colours_none() {/,/^}$/{
+  /^  AMBER=""$/d
+}
+SED
+try "n_colours_amber_left_out" "colours: off a terminal every constant and every byte of the kit is empty" "$CLI" "$COLOURS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_colours_plain() {/,/^}$/{
+  /^  DIM=""$/d
+}
+SED
+try "n_colours_dim_left_out" "colours: no verb writes an escape into a pipe, with no project config" "$CLI" "$COLOURS_BATS"
+
+# One byte of the kit left out of the switch: amber made from its own
+# spelling, cyan likewise (the golden frames under NO_COLOR see it).
+cat > "$SED_TMP" << 'SED'
+s@^  \[\[ -z "[$]AMBER" \]\] || printf -v _UI_A '%b' "[$]AMBER"$@  printf -v _UI_A '%b' '\\033[38;5;214m'@
+SED
+try "n_colours_kit_amber_left_out" "colours: off a terminal every constant and every byte of the kit is empty" "$CLI" "$COLOURS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^  \[\[ -z "[$]CYAN" \]\] || printf -v _UI_C '%b' "[$]CYAN"$@  printf -v _UI_C '%b' '\\033[0;36m'@
+SED
+try "n_colours_kit_cyan_left_out" "screens: the egress editor draws its golden frames in every window" "$CLI" "$PTY_SCREENS_BATS"
+
+# The kit's bytes not emptied first: an empty colour keeps what an earlier
+# call made (and on bash 3.2 what an earlier printf -v left).
+cat > "$SED_TMP" << 'SED'
+/^_ui_colours() {/,/^}$/{
+  /^  _UI_B="" _UI_D="" _UI_R="" _UI_G="" _UI_A="" _UI_E="" _UI_C=""$/d
+}
+SED
+try "n_colours_kit_not_emptied" "colours: the kit's bytes are emptied with the constants every time they are made" "$CLI" "$COLOURS_BATS"
+
+# Each helper cleat leaves running writes its log plain.
+for _n_helper in _clipboard_watcher _clipimg_watcher _browser_watcher _hook_bridge_watcher _auth_callback_proxy _open_supervisor; do
+  cat > "$SED_TMP" << SED
+/^${_n_helper}() {/,/^}\$/{
+  /^  _colours_plain\$/d
+}
+SED
+  try "n_colours_helper_plain${_n_helper}" "colours: every helper cleat leaves running writes its log plain under the force" "$CLI" "$COLOURS_BATS"
+done
+
+# The tree's force taken away: a byte test of a colour holds nothing.
+cat > "$SED_TMP" << 'SED'
+/^  export CLICOLOR_FORCE=1$/d
+SED
+try "n_colours_setup_force" "a warning in the pane is amber on every line of it" "$SETUP_BASH" "$UI_KIT_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

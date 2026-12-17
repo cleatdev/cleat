@@ -1023,11 +1023,20 @@ _emd_session_line() {
         _CLI_CAPS=(even-more-dangerous env)
         printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$TEST_TEMP/proj/.cleat.env" ;;
     esac
-    resolve_caps "$TEST_TEMP/proj"
-    resolve_env_args "$TEST_TEMP/proj"
+    resolve_caps "$TEST_TEMP/proj" > "$TEST_TEMP/env.err" 2>&1
+    resolve_env_args "$TEST_TEMP/proj" >> "$TEST_TEMP/env.err" 2>&1
     run exec_claude "test-ctr" --dangerously-skip-permissions
     run _emd_session_line
     assert_success
+    if [[ "$how" == project ]]; then
+      # A project env file never sets the switch (fix 1 of round H): its 0 is
+      # dropped with the amber line and the capability puts 1 on the exec.
+      assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+      refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0"
+      run cat "$TEST_TEMP/env.err"
+      assert_output --partial "Not passing CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS from"
+      continue
+    fi
     assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "
     refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
   done

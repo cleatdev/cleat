@@ -19,6 +19,15 @@ teardown() { _common_teardown; }
 
 # ── _read_caps_from_file ───────────────────────────────────────────────────
 
+# The capabilities of the approved copy of <project>, one a line, or
+# nothing without a copy.
+_copy_caps_of() {                        # <project>
+  local c
+  c="$(_project_caps_file "$1")"
+  [[ -f "$c" ]] || return 0
+  _read_caps_from_file "$c"
+}
+
 @test "read_caps: returns empty for missing file" {
   run _read_caps_from_file "$TEST_TEMP/nonexistent"
   assert_success
@@ -304,23 +313,39 @@ EOF
   assert_output "git"
 }
 
-@test "config --enable: even-more-dangerous is refused for a project or a box under either name and nothing is written" {
-  # resolve_caps strips the rm capability from every project .cleat. The direct
-  # mode printed "unsafe-rm enabled" and wrote [caps] unsafe-rm for a cap the
-  # next launch ignores with a warning.
+# Round H (H1): even-more-dangerous in a project's .cleat applies from the
+# approved copy, only where a person at a terminal said yes to it. An
+# edit through cleat config at a terminal is that yes. Off a terminal the
+# file is written, the copy keeps what it had and one line says the switch
+# waits for a person. No environment switch stands in for one.
+@test "config --enable: even-more-dangerous for a project is written to the file and waits for a person off a terminal" {
   local d="$TEST_TEMP/urm-proj" name
   mkdir -p "$d"
   cd "$d"
   for name in even-more-dangerous unsafe-rm; do
-    run cmd_config --project --enable "$name"
-    assert_failure
-    assert_output --partial "even-more-dangerous is accepted only from your global config or --cap"
-    assert_output --partial "cleat config --enable even-more-dangerous"
+    rm -rf "$d/.cleat" "$CLEAT_CONFIG_DIR/approved"
+    _is_interactive() { return 1; }
+    CLEAT_TRUST_PROJECT=1 run cmd_config --project --enable "$name"
+    assert_success
+    run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+    assert_output --partial "even-more-dangerous is in .cleat, not approved. Only a person at a terminal approves it: cleat trust"
     refute_output --partial "enabled"
-    assert [ ! -e "$d/.cleat" ]
-    run cmd_config az --enable "$name"
+    run _read_caps_from_file "$d/.cleat"
+    assert_output "even-more-dangerous"
+    _CFG_DONE=""
+    CLEAT_TRUST_PROJECT=1 resolve_caps "$d" > /dev/null 2>&1
+    run cap_is_active even-more-dangerous
     assert_failure
-    assert [ ! -e "$d/.cleat" ]
+    # At a terminal the edit is the yes of a person.
+    _is_interactive() { return 0; }
+    run cmd_config --project --enable "$name"
+    assert_success
+    assert_output --partial "even-more-dangerous enabled"
+    _is_interactive() { return 1; }
+    _CFG_DONE=""
+    resolve_caps "$d" < /dev/null > /dev/null 2>&1
+    run cap_is_active even-more-dangerous
+    assert_success
   done
   # The global config still takes it, and a project can still disable it.
   run cmd_config --enable even-more-dangerous
@@ -1483,28 +1508,32 @@ SPACE"
   assert_output "4g"
 }
 
-@test "generate confirm: even-more-dangerous is never stamped into a project .cleat" {
+# Round H (H1): the generate stamps even-more-dangerous as any capability.
+# Off a terminal its copy does not take it: a person approves it first.
+@test "generate confirm: even-more-dangerous is stamped into a project .cleat and waits for a person off a terminal" {
   local d="$TEST_TEMP/urm-gen"
   mkdir -p "$d"
+  _is_interactive() { return 1; }
   run _config_generate_project "$d" "" "" git even-more-dangerous <<< "y"
   assert_success
   run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'git\neven-more-dangerous')"
+  run _copy_caps_of "$d"
   assert_output "git"
-  # even-more-dangerous alone leaves nothing to write.
-  local e="$TEST_TEMP/urm-gen-only"
-  mkdir -p "$e"
-  run _config_generate_project "$e" "" "" even-more-dangerous
-  assert_output --partial "Nothing to write"
-  [[ ! -f "$e/.cleat" ]]
 }
 
-@test "editor save: a project-scope save drops even-more-dangerous and says so" {
+# Round H (H1): a project-scope save writes even-more-dangerous to the file.
+# Off a terminal the copy waits for a person.
+@test "editor save: a project-scope save writes even-more-dangerous and its copy waits for a person off a terminal" {
   local d="$TEST_TEMP/urm-edit"
   mkdir -p "$d"
+  _is_interactive() { return 1; }
   run _config_editor_save "$d/.cleat" project "$d" "git,even-more-dangerous" default default 0 0
   assert_success
-  assert_output --partial "it is accepted only from your global config"
+  refute_output --partial "it is accepted only from your global config"
   run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'git\neven-more-dangerous')"
+  run _copy_caps_of "$d"
   assert_output "git"
   # A global save keeps it.
   run _config_editor_save "$CLEAT_GLOBAL_CONFIG" global "" "git,even-more-dangerous" default default 0 0

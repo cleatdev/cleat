@@ -714,7 +714,8 @@ try "vnext_docker_cap_loopback_liveness_guard" "with no host socket warns" "$CLI
 # project-ignored test should fail. Retargeted when the strip moved into
 # _project_caps_view: unsafe-rm then falls through to the known-name check and
 # applies. Since round C the copy never holds it either (_cfg_body drops it),
-# so the mutation keeps it in both.
+# so the mutation keeps it in both. Since round H the copy holds it only from
+# a person: the mutation has an approval without one take it too.
 cat > "$SED_TMP" << 'SED'
 /^_project_caps_view()/,/^}$/{
   /^      _PCAPS_UNSAFE_RM=1$/{
@@ -722,8 +723,8 @@ cat > "$SED_TMP" << 'SED'
     d
   }
 }
-/^_cfg_body()/,/^}$/{
-  s@^        \[\[ -n "[$]c" && "[$]c" != even-more-dangerous \]\] || continue$@        [[ -n "$c" ]] || continue@
+/^_cfg_approve()/,/^}$/{
+  s@^  case "[$]2" in \*H\*) _is_interactive && hf="[$]_CFG_SNAP" ;; esac$@  hf="$_CFG_SNAP"@
 }
 SED
 try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .cleat is IGNORED" "$CLI" "$CAPABILITIES_BATS"
@@ -731,12 +732,13 @@ try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .clea
 # m5 of the repair: the warning names the capability as the project file
 # writes it. Name it by its new name always: the file of the old name is
 # warned under a name it does not hold.
+# Since round H the line off a terminal names it, by its one name.
 cat > "$SED_TMP" << 'SED'
-/^_project_caps_view()/,/^}$/{
-  s@|| _PCAPS_RM_NAME="[$]c"$@|| _PCAPS_RM_NAME="$_CAP_C"@
+/^_cfg_box_h_kinds()/,/^}$/{
+  s@then out="even-more-dangerous"; else@then out="unsafe-rm"; else@
 }
 SED
-try "a2_z4_warn_name_held" "warns the user, under the name the file holds" "$CLI" "$CAPABILITIES_BATS"
+try "a2_z4_warn_name_held" "a project .cleat requesting even-more-dangerous is named off a terminal under its one name" "$CLI" "$CAPABILITIES_BATS"
 
 # vnext unsafe-rm, since A2: the capability writes no PermissionRequest hook at
 # create (Claude Code's switch rides the exec. Any such hook turns it off).
@@ -10760,13 +10762,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_browser_section_known_global" "a browser section in the global config" "$CLI" "$PROVISION_BATS"
 
-# And in a project .cleat it says where origins go, not merely "unknown".
+# And in a project .cleat it is read since round H, never called unknown.
 cat > "$SED_TMP" << 'SED'
 /^_warn_unknown_cleat_sections()/,/^}$/{
-  s@^          browser)$@          __nobrowser__)@
+  s@^          browser|ports)$@          __nobrowser__|ports)@
 }
 SED
-try "vnext_browser_section_project_warns" "says origins are global" "$CLI" "$PROVISION_BATS"
+try "vnext_browser_section_project_warns" "a browser section in a project .cleat is read" "$CLI" "$PROVISION_BATS"
 
 # The watcher opens nothing until a backend writes the ready file. One entry per
 # backend, each against the test that drives that backend for real.
@@ -12026,21 +12028,24 @@ SED
 try "v150_auth_line_effective_account" "pinned box without the account mount says its auth is shared" "$CLI" "$ACCOUNTS_BATS"
 
 # v1.5.0: `cleat config --project --enable unsafe-rm` is refused, never reported
-# as enabled for a cap resolve_caps strips.
+# as enabled for a cap resolve_caps strips. Since round H it is written and
+# waits for a person off a terminal: the mutant approves it there.
 cat > "$SED_TMP" << 'SED'
-/^cmd_config()/,/^}$/{
-  s@^    if \[\[ "[$]action" == "enable" && "[$]cap_name" == "even-more-dangerous" && "[$]scope" == "project" \]\]; then$@    if false; then@
+/^_cfg_edit_end()/,/^}$/{
+  s@^          if \[\[ [$]person -eq 0 \]\]; then _CFG_EDIT_H_WAIT=1; continue; fi$@          :@
 }
 SED
-try "v150_config_project_unsafe_rm_refused" "even-more-dangerous is refused for a project or a box" "$CLI" "$CONFIG_BATS"
+try "v150_config_project_unsafe_rm_refused" "config --enable: even-more-dangerous for a project is written to the file and waits for a person" "$CLI" "$CONFIG_BATS"
 
-# v1.5.0: generate never stamps unsafe-rm into a project .cleat.
+# v1.5.0: generate never stamps unsafe-rm into a project .cleat. Since round H
+# it stamps it and the copy waits for a person off a terminal: the mutant
+# puts it into the copy.
 cat > "$SED_TMP" << 'SED'
-/^_config_generate_project()/,/^}$/{
-  s@case "[$]_gc" in even-more-dangerous) ;; [*]) caps+=("[$]_gc") ;; esac@caps+=("$_gc")@
+/^_cfg_edit_end()/,/^}$/{
+  s@^                [*]) new="[$](_cfg_nl_minus "[$]new" even-more-dangerous)" ;;$@                *) : ;;@
 }
 SED
-try "v150_config_generate_drops_unsafe_rm" "even-more-dangerous is never stamped into a project" "$CLI" "$CONFIG_BATS"
+try "v150_config_generate_drops_unsafe_rm" "generate confirm: even-more-dangerous is stamped into a project .cleat and waits for a person" "$CLI" "$CONFIG_BATS"
 
 # v1.5.0: a project-scope editor save drops unsafe-rm.
 cat > "$SED_TMP" << 'SED'
@@ -12069,15 +12074,13 @@ try "v150_browser_allow_persists_env_host" "persists a host that is only in the 
 # v1.5.0: the project unsafe-rm warning prints once per file per run.
 # Since round C the warning sits under the one snapshot the resolver takes per
 # process and project, so the mutation takes out that once as well.
+# Since round H the line off a terminal names it, once per launch.
 cat > "$SED_TMP" << 'SED'
-/^resolve_caps()/,/^}$/{
-  s@^          [*]"|[$]caps_file|"[*]) ;;$@          *"|$caps_file|NEVER"*) ;;@
-}
 /^_resolve_project_config()/,/^}$/{
   s@^  if \[\[ "[$]_CFG_DONE" == "[$]project|prompt" || "[$]_CFG_DONE" == "[$]project|[$]mode" \]\]; then$@  if false; then@
 }
 SED
-try "v150_project_unsafe_rm_warn_once" "project even-more-dangerous warning prints once per launch" "$CLI" "$CAPABILITIES_BATS"
+try "v150_project_unsafe_rm_warn_once" "the line of even-more-dangerous off a terminal prints once per launch" "$CLI" "$CAPABILITIES_BATS"
 
 # v1.5.0: the reopen line escapes the stored account name before echo -e.
 cat > "$SED_TMP" << 'SED'
@@ -31670,13 +31673,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_y3_no_birth_asks" "approved copy: with no birth time the inode alone holds" "$CLI" "$TRUST_BATS"
 
-# The canonical writer keeps the rm capability (J4).
+# The canonical writer keeps the rm capability (J4). Since round H it may:
+# the mutant writes the kinds only a person approves from the file into a
+# copy no person approved.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_body()/,/^}$/{
-  s@\[\[ -n "\$c" && "\$c" != even-more-dangerous \]\] || continue@[[ -n "$c" ]] || continue@
+/^_cfg_approve()/,/^}$/{
+  s@^  case "[$]2" in \*H\*) _is_interactive && hf="[$]_CFG_SNAP" ;; esac$@  hf="$_CFG_SNAP"@
 }
 SED
-try "c_canon_keeps_rm" "approved copy: the canonical writer drops the rm capability by both names" "$CLI" "$TRUST_BATS"
+try "c_canon_keeps_rm" "approved copy: the canonical form holds the rm capability, ports and browser hosts, a copy without a person none of them" "$CLI" "$TRUST_BATS"
 
 # A list section of the canonical form kept in file order.
 cat > "$SED_TMP" << 'SED'
@@ -32417,19 +32422,22 @@ try "t5a_emd_read_bounded" "a read of the box.s Config.Env that does not end is 
 # m-d of the check e2a: the warning for a project .cleat that names the rm
 # capability says what it turns off, folded within 78 columns. The words of
 # the old hook back, or the line printed unfolded.
+# Since round H the question says it on the row Deletes in the one
+# description of the capability: the mutant writes words of its own there.
 cat > "$SED_TMP" << 'SED'
-/^_emd_warn_project()/,/^}$/{
-  s@ from the project .cleat. It turns off Claude Code's own prompt for risky rm and Chrome actions, so it is taken only from your global config or @ from the project .cleat: it disarms the delete-safety guard and is accepted only from your global config or @
+/^_cfg_frame_h_rows()/,/^}$/{
+  s@^      d="[$](_cap_description even-more-dangerous)"$@      d="it disarms the delete-safety guard"@
 }
 SED
-try "t5b_emd_warn_words" "the project even-more-dangerous warning says what the capability turns off" "$CLI" "$CAPABILITIES_BATS"
+try "t5b_emd_warn_words" "the question asks about even-more-dangerous on its row, Deletes" "$CLI" "$CAPABILITIES_BATS"
 
+# The row of host access never names it (B-23): the mutant keeps it there.
 cat > "$SED_TMP" << 'SED'
-/^_emd_warn_project()/,/^}$/{
-  s@^  _ui_say warn "Ignoring @  warn "Ignoring @
+/^_cfg_no_rm()/,/^}$/{
+  s@^    \[\[ "[$]l" != even-more-dangerous \]\] || continue$@    :@
 }
 SED
-try "t5b_emd_warn_folded" "the project even-more-dangerous warning says what the capability turns off" "$CLI" "$CAPABILITIES_BATS"
+try "t5b_emd_warn_folded" "the question asks about even-more-dangerous on its row, Deletes" "$CLI" "$CAPABILITIES_BATS"
 
 # m-e of the check e2a: cleat status shows the guard row by the rule of the
 # launch summary. Without the switch's own reading it stays red for a value
@@ -34793,6 +34801,190 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "h_w8_env_warning_unfolded" "question: the warning of host variables not passed folds inside the window" "$CLI" "$TRUST_BATS"
+
+# ── Round H: the rm capability, ports and browser hosts of a project ─────────
+# The record of a person's yes not written: a copy that holds the three
+# kinds is not honoured (J4).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_approve()/,/^}$/{
+  s@^    if ! ( umask 077 && _cfg_h_items "[$]_CFG_PT_H" > "[$]st/person" ) 2>/dev/null; then$@    if ! ( umask 077 \&\& : > "$st/person" ) 2>/dev/null; then@
+}
+SED
+try "h_h1_record_written" "round H: a person's yes at a terminal approves the rm capability, ports and browser hosts and the store records it" "$CLI" "$TRUST_BATS"
+
+# A copy's kind of class H honoured without the record of a person's yes.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_eff_awk()/,/^}$/{
+  s@^    hk { if ((hd "\\t" [$]0) in ok) print; next }$@    hk { print; next }@
+  s@^    ck && [$]0 == "even-more-dangerous" { if ((hd "\\t" [$]0) in ok) print; next }$@    ck \&\& $0 == "even-more-dangerous" { print; next }@
+}
+SED
+try "h_h1_eff_unfiltered" "round H: a person's yes at a terminal approves the rm capability, ports and browser hosts and the store records it" "$CLI" "$TRUST_BATS"
+
+# The rm capability of the copy joins the box with no record of a person.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_rm_honoured()/,/^}$/{
+  s@^  local sec=caps$@  return 0@
+}
+SED
+try "h_h1_rm_without_record" "round H: a person's yes at a terminal approves the rm capability, ports and browser hosts and the store records it" "$CLI" "$TRUST_BATS"
+
+# Stdin from a pipe approves class H: the approval takes it without a person.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_approve()/,/^}$/{
+  s@^  case "[$]2" in \*H\*) _is_interactive && hf="[$]_CFG_SNAP" ;; esac$@  case "$2" in *H*) hf="$_CFG_SNAP" ;; esac@
+}
+/^_trust_approve()/,/^}$/{
+  s@^    _cfg_approve "[$]project" PS "[$]envb" "[$]names" || rc=[$]?$@    _cfg_approve "$project" PSH "$envb" "$names" || rc=$?@
+}
+SED
+try "h_h3_pipe_approves" "round H: stdin from a pipe approves none of the three kinds" "$CLI" "$TRUST_BATS"
+
+# The project switch approves class H with its own.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    if _cfg_approve "[$]project" P "[$]envb" "[$]names"; then dp=0; approved=1; fi$@    if _cfg_approve "$project" PSH "$envb" "$names"; then dp=0; dh=0; approved=1; fi@
+}
+SED
+try "h_h3_switch_approves" "round H: neither environment switch nor the flag approves the three kinds" "$CLI" "$TRUST_BATS"
+
+# The browser hosts exported: every child and another cleat would see them.
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  s@^    _CFG_BROWSER_HOSTS="[$]_CFG_BOX_HOSTS"$@    export _CFG_BROWSER_HOSTS="$_CFG_BOX_HOSTS"@
+}
+SED
+try "h_h3_hosts_exported" "round H: the browser hosts stay in this process" "$CLI" "$TRUST_BATS"
+
+# The browser hosts written to the global config.
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  s@^    _CFG_BROWSER_HOSTS="[$]_CFG_BOX_HOSTS"$@    _CFG_BROWSER_HOSTS="$_CFG_BOX_HOSTS"; for _bwh in $_CFG_BOX_HOSTS; do _bridge_origin_write "$_bwh" > /dev/null 2>\&1; done@
+}
+SED
+try "h_h3_global_written" "round H: the browser hosts stay in this process, the global config untouched" "$CLI" "$TRUST_BATS"
+
+# The rm capability in the fingerprint that decides a recreate.
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s@^    \[\[ "[$]_fp_c" == even-more-dangerous \]\] || _fp_caps+=("[$]_fp_c")$@    _fp_caps+=("$_fp_c")@
+}
+SED
+try "h_h3_fp_takes_rm" "round H: the browser hosts stay in this process, the global config untouched and the fingerprint the same" "$CLI" "$TRUST_BATS"
+
+# The ports of the copy in the fingerprint (B-43).
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s@^  fingerprint_input+="caps:"$@  fingerprint_input+="ports:${_CFG_PORTS:-}"; fingerprint_input+="caps:"@
+}
+SED
+try "h_h6_fp_takes_ports" "round H: the browser hosts stay in this process, the global config untouched and the fingerprint the same" "$CLI" "$TRUST_BATS"
+
+# A project host counts as a sign-in page (J1): it would start the callback
+# proxy on a port the URL names.
+cat > "$SED_TMP" << 'SED'
+/^_is_auth_url()/,/^}$/{
+  s@^  _bridge_dest_allowed "[$]url" || return 1$@  _bridge_dest_allowed "$url" click || return 1@
+}
+SED
+try "h_h2_auth_takes_project" "round H: a project's browser host joins only the click list" "$CLI" "$TRUST_BATS"
+try "h_h2_auth_takes_project_watcher" "round H: a project's browser host passes the gate of a link and never starts the callback proxy" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The click list without the project's hosts.
+cat > "$SED_TMP" << 'SED'
+/^_bridge_origins_effective()/,/^}$/{
+  s@^  if \[ "[$]{1:-}" = click \] && \[ -n "[$]{_CFG_BROWSER_HOSTS:-}" \]; then$@  if false; then@
+}
+SED
+try "h_h2_click_list_empty" "round H: a project's browser host joins only the click list" "$CLI" "$TRUST_BATS"
+
+# The watcher's gate of a link without the project's hosts.
+cat > "$SED_TMP" << 'SED'
+/^_browser_watcher()/,/^}$/{
+  s@^        if _bridge_dest_allowed "[$]_clean_url" click; then _dest_ok=1; fi$@        if _bridge_dest_allowed "$_clean_url"; then _dest_ok=1; fi@
+}
+SED
+try "h_h2_watcher_no_click" "round H: a project's browser host passes the gate of a link" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# More browser hosts kept than 32, a local host kept.
+cat > "$SED_TMP" << 'SED'
+s@^_CFG_HOSTS_MAX=32$@_CFG_HOSTS_MAX=3200@
+SED
+try "h_h2_hosts_max" "round H: browser entries refuse local hosts, keep at most 32" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_hosts_of()/,/^}$/{
+  s@^    if \[\[ -n "[$]h" \]\] && _bridge_host_is_local "[$]h"; then h=""; fi$@    :@
+}
+SED
+try "h_h2_local_kept" "round H: browser entries refuse local hosts, keep at most 32" "$CLI" "$TRUST_BATS"
+
+# Port lines: more than 8, a leading zero, a number past 65535.
+cat > "$SED_TMP" << 'SED'
+s@^_CFG_PORTS_MAX=8$@_CFG_PORTS_MAX=800@
+SED
+try "h_h4_ports_max" "round H: a port line is one box port" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ports_of()/,/^}$/{
+  s@^      0\*|\*\[!0123456789\]\*) _CFG_PORTS_BAD+=@      *[!0123456789]*) _CFG_PORTS_BAD+=@
+}
+SED
+try "h_h4_leading_zero" "round H: a port line is one box port" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ports_of()/,/^}$/{
+  s@^    if \[\[ [$]{#l} -gt 5 \]\] || \[\[ [$]l -gt 65535 \]\]; then@    if false; then@
+}
+SED
+try "h_h4_past_65535" "round H: a port line is one box port" "$CLI" "$TRUST_BATS"
+
+# [ports] inherited by a named box.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_ports()/,/^}$/{
+  s@^  elif \[\[ "[$]2" == main \]\] && _cfg_hv_sec ports; then$@  elif _cfg_hv_sec ports; then@
+}
+SED
+try "h_h4_ports_inherited" "round H: \[ports\] is the default box's alone" "$CLI" "$TRUST_BATS"
+
+# A row of the ports in the launch summary (B-42).
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  s@^  local cname="[$]1"$@  local cname="$1"; [[ -z "${_CFG_PORTS:-}" ]] || echo "  Ports:      $_CFG_PORTS"@
+}
+SED
+try "h_h6_summary_ports_row" "round H: the launch summary has no row for the ports" "$CLI" "$TRUST_BATS"
+
+# The rows of the three kinds left out of the frame.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^          _cfg_frame_h_rows "[$]k" "[$]b" "[$]how"$@          :@
+}
+SED
+try "h_h7_rows_left_out" "round H: a change of the three kinds shows added and gone rows" "$CLI" "$TRUST_BATS"
+
+# The view of a box without the three kinds: a start asks no box about them.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_view()/,/^}$/{
+  s@^  if \[\[ "[$]3" == h \]\]; then$@  if [[ "$3" == h ]]; then return 0; fi; if false; then@
+}
+SED
+try "h_h7_box_view_blind" "round H: a change of the three kinds shows added and gone rows, a start only what changes for its box" "$CLI" "$TRUST_BATS"
+
+# The view in memory of a dropped box section without the ports.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_view_mem()/,/^}$/{
+  s@^  out+="\[ports\]"[$]'\\n'$@  out+="[ports]$RANDOM"$'\\n'@
+}
+SED
+try "h_h7_box_mem_ports" "round H: a dropped ports section that changes nothing for its box says so" "$CLI" "$TRUST_BATS"
+
+# QL-8: the canonical writer drops the ports and browser hosts again, so a
+# project approved before round H is never asked about them.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_canon()/,/^}$/{
+  s@^      if \[\[ "[$]h" == - \]\]; then$@      if true; then@
+}
+SED
+try "h_h7_ql8_dropped" "round H: a project approved by the tree before round H is asked once about the three kinds" "$CLI" "$TRUST_BATS"
+try "h_h7_ql8_dropped_released" "upgrade: a project trusted by v1.6.0 that lists the three kinds is asked once about them" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

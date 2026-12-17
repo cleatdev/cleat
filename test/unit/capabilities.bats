@@ -1824,66 +1824,52 @@ git"
   done
 }
 
-@test "resolve_caps: a project .cleat requesting even-more-dangerous warns the user, under the name the file holds" {
-  local name other
+# Round H (H1): a project .cleat that names the rm capability no longer gets
+# a line of its own that says it is ignored. A person is asked about it,
+# under the one name. Off a terminal, under the switch too, the line of
+# what was not applied names it.
+@test "resolve_caps: a project .cleat requesting even-more-dangerous is named off a terminal under its one name" {
+  local name
   mkdir -p "$TEST_TEMP/project"
   for name in even-more-dangerous unsafe-rm; do
-    other=unsafe-rm
-    [[ "$name" == even-more-dangerous ]] || other=even-more-dangerous
     printf '[caps]\ngit\n%s\n' "$name" > "$TEST_TEMP/project/.cleat"
     _BOX="main"
-    _WARNED_UNSAFE_RM_FILES=""
+    _CFG_DONE=""
     run resolve_caps "$TEST_TEMP/project"
     run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-    assert_output --partial "Ignoring $name from the project .cleat"
-    refute_output --partial "$other"
+    assert_output --partial "Not applied from .cleat, no terminal to ask: even-more-dangerous"
+    refute_output --partial "Ignoring"
+    refute_output --partial "unsafe-rm"
   done
-  # A file that names both is warned once, under the first name it holds.
-  printf '[caps]\nunsafe-rm\neven-more-dangerous\n' > "$TEST_TEMP/project/.cleat"
-  _WARNED_UNSAFE_RM_FILES=""
-  run resolve_caps "$TEST_TEMP/project"
-  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_output --partial "Ignoring unsafe-rm from the project .cleat"
-  run grep -c "Ignoring" <<< "$output"
-  assert_output "1"
 }
 
-# m-d of the check e2a: the warning said the capability "disarms the
-# delete-safety guard", the words of the old hook. It says what it turns off
-# now, folded by the kit's helper within 78 columns.
-@test "resolve_caps: the project even-more-dangerous warning says what the capability turns off, folded within 78 columns" {
+# The question names the rm capability on a row of its own in the one
+# description of the capability, never in the row of host access.
+@test "resolve_caps: the question asks about even-more-dangerous on its row, Deletes, in the capability's own words" {
   mkdir -p "$TEST_TEMP/project"
-  printf '[caps]\ngit\neven-more-dangerous\n' > "$TEST_TEMP/project/.cleat"
+  unset CLEAT_TRUST_PROJECT
+  printf '[caps]\ngit\nunsafe-rm\n' > "$TEST_TEMP/project/.cleat"
   _BOX="main"
-  _WARNED_UNSAFE_RM_FILES=""
-  run resolve_caps "$TEST_TEMP/project"
-  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_output --partial "  ! Ignoring even-more-dangerous from the project .cleat. It turns off Claude Code's own prompt for risky rm and Chrome actions, so it is taken only from your global config or --cap."
-  refute_output --partial "delete-safety"
-  # At a window of 80 columns no row passes 78.
+  _CFG_DONE=""
+  _is_interactive() { return 0; }
   _is_tty() { return 0; }
-  _term_size() { printf '24 80'; }
-  run _emd_warn_project even-more-dangerous
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$TEST_TEMP/project" <<< "n"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ! Ignoring even-more-dangerous from the project .cleat. It turns off Claude"
-  assert_line --index 1 "    Code's own prompt for risky rm and Chrome actions, so it is taken only"
-  assert_line --index 2 "    from your global config or --cap."
-  run _emd_warn_project unsafe-rm
-  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ! Ignoring unsafe-rm from the project .cleat. It turns off Claude Code's own"
-  run awk 'length($0) > 78' <<< "$output"
-  assert_output ""
+  assert_line "    Host access     git"
+  assert_line "    Deletes         $(_cap_description even-more-dangerous)"
+  run cap_is_active even-more-dangerous
+  assert_failure
 }
 
-@test "resolve_caps: the project even-more-dangerous warning prints once per launch" {
-  # A launch resolves caps more than once (cmd_start and the drift check), and
-  # the warning printed on each. The strip must still happen every time.
+@test "resolve_caps: the line of even-more-dangerous off a terminal prints once per launch" {
+  # A launch resolves caps more than once (cmd_start and the drift check).
   mkdir -p "$TEST_TEMP/project"
   printf '[caps]\nunsafe-rm\n' > "$TEST_TEMP/project/.cleat"
   _BOX="main"
   resolve_caps "$TEST_TEMP/project" > "$TEST_TEMP/rc1" 2>&1
   resolve_caps "$TEST_TEMP/project" > "$TEST_TEMP/rc2" 2>&1
-  run grep -c "Ignoring" "$TEST_TEMP/rc1" "$TEST_TEMP/rc2"
+  run grep -c "even-more-dangerous" "$TEST_TEMP/rc1" "$TEST_TEMP/rc2"
   assert_line "$TEST_TEMP/rc1:1"
   assert_line "$TEST_TEMP/rc2:0"
   run cap_is_active even-more-dangerous; assert_failure

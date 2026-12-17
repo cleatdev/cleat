@@ -8680,7 +8680,7 @@ _cfg_stage() {                           # <project> [keep declined] [empty]
 _cfg_stage_fill() {                      # <project> <stage> [keep declined]
   local f
   _cfg_store_ok "$1" || return 0
-  for f in config raw setup env; do
+  for f in config raw setup env person; do
     [[ ! -e "$2/$f" ]] || continue
     if [[ -f "$_CFG_D/$f" && ! -L "$_CFG_D/$f" ]]; then cp -p "$_CFG_D/$f" "$2/$f" 2>/dev/null || true; fi
   done
@@ -8794,6 +8794,7 @@ _cfg_commit() {                          # <project> <stage> [<memo line>] [fill
   if [[ -e "$_CFG_D" || -L "$_CFG_D" ]]; then mv -f "$_CFG_D" "$aside" 2>/dev/null || rc=1; fi
   if [[ $rc -eq 0 ]]; then mv "$2" "$_CFG_D" 2>/dev/null || rc=1; fi
   _CFG_COPY_SEEN=""
+  _CFG_HV_OF=""
   rm -rf "$aside" 2>/dev/null || true
   _open_unlock_one "$lock" "$owner"
   if [[ $rc -ne 0 ]]; then rm -rf "$2" 2>/dev/null || true; fi
@@ -8898,7 +8899,7 @@ _cfg_boxes_of() {                        # <file>
     name="${name%\]}"
     k="${name##*.}"
     b="${name%.*}"
-    case "$k" in caps|resources|setup|fork) ;; *) continue ;; esac
+    case "$k" in caps|resources|setup|fork|ports) ;; *) continue ;; esac
     _validate_box_name "$b" || continue
     out+="$b"$'\n'
   done <<< "$_text"
@@ -8907,13 +8908,108 @@ _cfg_boxes_of() {                        # <file>
 }
 
 # The canonical lines of one section of <file> into _CFG_BODY, as the
-# readers take them: capability names Cleat knows (never the rm capability,
-# whose round has not come), the memory and cpus a reader accepts, the setup
-# lines in their order, the fork excludes. Sorted where order means nothing.
+# readers take them: capability names Cleat knows (the rm capability under
+# its one name, round H), the memory and cpus a reader accepts, the setup
+# lines in their order, the fork excludes, the box ports a line takes (at
+# most 8, the lowest, _cfg_ports_of) and the browser hosts (at most 32,
+# _cfg_hosts_of). Sorted where order means nothing.
 # rc 1 when the section is not there or says nothing that is kept. A box's
 # list section that is there but empty is kept empty (rc 0): it holds the
 # box to nothing of that kind, where an absent one inherits.
 _CFG_BODY=""
+
+# The lines of section <sec> of <file>, trimmed, blank lines and comments
+# skipped, one per line, with the hygiene of every reader (CRLF, a BOM).
+_read_section_lines() {                  # <file> <sec>
+  local file="$1" in_section=false line _text
+  [[ -f "$file" && -r "$file" ]] || return 0
+  { _text="$(_read_bounded "$file" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
+    case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
+    case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    if [[ "$line" == "["*"]" ]]; then
+      [[ "$line" == "[$2]" ]] && in_section=true || in_section=false
+      continue
+    fi
+    $in_section || continue
+    printf '%s\n' "$line"
+  done <<< "$_text"
+}
+
+# The box ports a section of lines <lines> names, into _CFG_PORTS_OK: one
+# canonical decimal port a line, 1 to 65535, no sign, no leading zero, no
+# host port, no range, no protocol (B-40 of round H). At most
+# _CFG_PORTS_MAX, the lowest kept, sorted. The lines dropped go to
+# _CFG_PORTS_BAD and the count before the cut to _CFG_PORTS_N. Every digit
+# is spelled out: a range in a pattern follows the locale.
+_CFG_PORTS_MAX=8
+_CFG_PORTS_OK=""
+_CFG_PORTS_BAD=""
+_CFG_PORTS_N=0
+_cfg_ports_of() {                        # <lines>
+  local l out="" n=0 k=0
+  _CFG_PORTS_OK=""
+  _CFG_PORTS_BAD=""
+  _CFG_PORTS_N=0
+  while IFS= read -r l; do
+    [[ -n "$l" ]] || continue
+    case "$l" in
+      0*|*[!0123456789]*) _CFG_PORTS_BAD+="$l"$'\n'; continue ;;
+    esac
+    if [[ ${#l} -gt 5 ]] || [[ $l -gt 65535 ]]; then _CFG_PORTS_BAD+="$l"$'\n'; continue; fi
+    out+="$l"$'\n'
+  done <<< "$1"
+  [[ -n "$out" ]] || return 0
+  out="$(printf '%s' "$out" | LC_ALL=C sort -n -u)"
+  while IFS= read -r l; do
+    n=$(( n + 1 ))
+    if [[ $n -le $_CFG_PORTS_MAX ]]; then _CFG_PORTS_OK+="$l"$'\n'; k=$(( k + 1 )); fi
+  done <<< "$out"
+  _CFG_PORTS_N=$n
+  _CFG_PORTS_OK="${_CFG_PORTS_OK%$'\n'}"
+}
+
+# The browser hosts of the origin values <values>, into _CFG_HOSTS_OK: each
+# parsed by _bridge_entry_host as the global list is, a local host refused,
+# no repeats, at most _CFG_HOSTS_MAX in byte order (B-45 of round H). The
+# values dropped go to _CFG_HOSTS_BAD and the count of hosts before the cut
+# to _CFG_HOSTS_N. Each value costs a process of the parser, so at most
+# _CFG_HOSTS_READ values are read, the first in the file: past them a value
+# is neither kept nor named (a file of 1000 origin lines costs 64 parses).
+_CFG_HOSTS_MAX=32
+_CFG_HOSTS_READ=64
+_CFG_HOSTS_OK=""
+_CFG_HOSTS_BAD=""
+_CFG_HOSTS_N=0
+_CFG_HOSTS_T=0
+_cfg_hosts_of() {                        # <values>
+  local e h out="" n=0 r=0
+  _CFG_HOSTS_OK=""
+  _CFG_HOSTS_BAD=""
+  _CFG_HOSTS_N=0
+  _CFG_HOSTS_T=0
+  while IFS= read -r e; do
+    [[ -n "$e" ]] || continue
+    r=$(( r + 1 ))
+    [[ $r -le $_CFG_HOSTS_READ ]] || continue
+    h="$(_bridge_entry_host "$e" 2>/dev/null)" || h=""
+    if [[ -n "$h" ]] && _bridge_host_is_local "$h"; then h=""; fi
+    if [[ -z "$h" ]]; then _CFG_HOSTS_BAD+="$e"$'\n'; continue; fi
+    out+="$h"$'\n'
+  done <<< "$1"
+  _CFG_HOSTS_T=$r
+  [[ -n "$out" ]] || return 0
+  out="$(printf '%s' "$out" | LC_ALL=C sort -u)"
+  while IFS= read -r h; do
+    n=$(( n + 1 ))
+    if [[ $n -le $_CFG_HOSTS_MAX ]]; then _CFG_HOSTS_OK+="$h"$'\n'; fi
+  done <<< "$out"
+  _CFG_HOSTS_N=$n
+  _CFG_HOSTS_OK="${_CFG_HOSTS_OK%$'\n'}"
+}
+
 _cfg_body() {                            # <file> <box or empty> <kind>
   local f="$1" b="$2" k="$3" sec v out="" c
   _CFG_BODY=""
@@ -8922,7 +9018,7 @@ _cfg_body() {                            # <file> <box or empty> <kind>
   case "$k" in
     caps)
       while IFS= read -r c; do
-        [[ -n "$c" && "$c" != even-more-dangerous ]] || continue
+        [[ -n "$c" ]] || continue
         _cap_is_known "$c" || continue
         out+="$c"$'\n'
       done <<< "$(_read_caps_from_file "$f" "$b")"
@@ -8940,6 +9036,16 @@ _cfg_body() {                            # <file> <box or empty> <kind>
         if [[ -n "$v" ]]; then out+="exclude = $v"$'\n'; fi
       done <<< "$(_read_section_all_from_file "$f" "$sec" exclude)"
       out="$(printf '%s' "$out" | LC_ALL=C sort -u)" ;;
+    ports)
+      _cfg_ports_of "$(_read_section_lines "$f" "$sec")"
+      out="$_CFG_PORTS_OK" ;;
+    browser)
+      [[ -z "$b" ]] || return 1
+      _cfg_hosts_of "$(_read_section_all_from_file "$f" browser origin)"
+      while IFS= read -r v; do
+        if [[ -n "$v" ]]; then out+="origin = $v"$'\n'; fi
+      done <<< "$_CFG_HOSTS_OK"
+      out="${out%$'\n'}" ;;
   esac
   if [[ -z "$out" ]]; then
     if [[ -n "$b" && "$k" != resources ]]; then return 0; fi
@@ -8950,20 +9056,28 @@ _cfg_body() {                            # <file> <box or empty> <kind>
 }
 
 # The canonical copy (B-3), printed: what the readers make of <p> for the
-# kinds of class P (caps, resources, fork) and of <s> for setup (class S). A
+# kinds of class P (caps, resources, fork), of <s> for setup (class S) and
+# of <h> for the kinds only a person approves (class H, round H): the rm
+# capability in a caps list, [ports] and [box.<name>.ports], [browser]. A
 # fixed order: the bare sections, then each box in byte order of its name,
-# each with its kinds in the order caps, resources, setup, fork. Comments,
-# blank lines, CRLF, a BOM, a repeated header, a reorder inside a list and
-# the spacing around = change nothing. A reorder of setup lines does. With
-# <only>, a list of section names one per line, the rest is left out (the
-# upgrade). The kinds of later rounds (the rm capability, [ports],
-# [browser]) are never written: no copy can carry what nobody was asked about.
-_cfg_canon() {                           # <p file> <s file> [<only>]
-  local p="$1" s="$2" only="${3-__all__}" b k f sec boxes dp ds ip is n
-  if [[ "$s" == "$p" ]]; then
+# each with its kinds in the order caps, resources, setup, fork, ports,
+# browser (bare only). Comments, blank lines, CRLF, a BOM, a repeated
+# header, a reorder inside a list and the spacing around = change nothing.
+# A reorder of setup lines does. With <only>, a list of section names one
+# per line, the rest is left out (the upgrade). <h> is - for none (the
+# upgrade carries no kind of class H: no release ever applied one). When
+# it is not given it is <p> where <s> is <p>, else none. The rm capability
+# of <h> stands in the caps section of the same name of <p>: where <p> has
+# no such section it is dropped, which applies less, never more.
+_cfg_canon() {                           # <p file> <s file> [<only>] [<h file>|-]
+  local p="$1" s="$2" only="${3-__all__}" h="${4-}" b k f sec boxes dp ds dh ip is ih n hb
+  if [[ -z "$h" ]]; then
+    if [[ "$s" == "$p" ]]; then h="$p"; else h=-; fi
+  fi
+  if [[ "$s" == "$p" && ( "$h" == "$p" || "$h" == - ) ]]; then
     boxes="$(_cfg_boxes_of "$p")"
   else
-    boxes="$( { _cfg_boxes_of "$p"; printf '\n'; _cfg_boxes_of "$s"; } | awk 'NF' | LC_ALL=C sort -u)"
+    boxes="$( { _cfg_boxes_of "$p"; printf '\n'; _cfg_boxes_of "$s"; printf '\n'; if [[ "$h" != - ]]; then _cfg_boxes_of "$h"; fi; } | awk 'NF' | LC_ALL=C sort -u)"
   fi
   # Each file is cut into its sections once. A body is read from its
   # section alone: a read of the whole file for every box and kind cost a
@@ -8971,63 +9085,133 @@ _cfg_canon() {                           # <p file> <s file> [<only>]
   dp="$(_cfg_split "$p")" || dp=""
   ds="$dp"
   if [[ "$s" != "$p" ]]; then ds="$(_cfg_split "$s")" || ds=""; fi
+  dh=""
+  if [[ "$h" == "$p" ]]; then dh="$dp"
+  elif [[ "$h" == "$s" ]]; then dh="$ds"
+  elif [[ "$h" != - ]]; then dh="$(_cfg_split "$h")" || dh=""
+  fi
   ip=""
   is=""
+  ih=""
   if [[ -n "$dp" ]]; then IFS= read -r -d '' ip < "$dp/index" || true; fi
   if [[ -n "$ds" ]]; then IFS= read -r -d '' is < "$ds/index" || true; fi
+  if [[ -n "$dh" ]]; then IFS= read -r -d '' ih < "$dh/index" || true; fi
   for b in "" $boxes; do
-    for k in caps resources setup fork; do
+    for k in caps resources setup fork ports browser; do
+      [[ "$k" != browser || -z "$b" ]] || continue
+      if [[ "$h" == - ]]; then
+        case "$k" in ports|browser) continue ;; esac
+      fi
       if [[ -n "$b" ]]; then sec="box.$b.$k"; else sec="$k"; fi
       if [[ "$only" != __all__ ]]; then
         case $'\n'"$only"$'\n' in *$'\n'"$sec"$'\n'*) ;; *) continue ;; esac
       fi
-      if [[ "$k" == setup ]]; then f="$ds" n=$'\n'"$is"; else f="$dp" n=$'\n'"$ip"; fi
+      case "$k" in
+        setup) f="$ds" n=$'\n'"$is" ;;
+        ports|browser) f="$dh" n=$'\n'"$ih" ;;
+        *) f="$dp" n=$'\n'"$ip" ;;
+      esac
       if [[ -n "$f" ]]; then
         # The section's own file, or none: a section the file does not hold.
         case "$n" in *$'\n'"[$sec]"$'\t'*) ;; *) continue ;; esac
         n="${n#*$'\n'"[$sec]"$'\t'}"
         f="$f/s.${n%%$'\n'*}"
       else
-        f="$p"
-        [[ "$k" != setup ]] || f="$s"
+        case "$k" in
+          setup) f="$s" ;;
+          ports|browser) f="$h" ;;
+          *) f="$p" ;;
+        esac
       fi
       _cfg_body "$f" "$b" "$k" || continue
+      if [[ "$k" == caps && "$h" != "$p" ]]; then
+        # The rm capability comes from <h> alone.
+        _cfg_caps_rm "$_CFG_BODY" "$h" "$dh" "$ih" "$b" "$sec"
+      fi
       printf '[%s]\n' "$sec"
       if [[ -n "$_CFG_BODY" ]]; then printf '%s\n' "$_CFG_BODY"; fi
     done
   done
   if [[ -n "$dp" ]]; then rm -rf "$dp" 2>/dev/null || true; fi
   if [[ -n "$ds" && "$ds" != "$dp" ]]; then rm -rf "$ds" 2>/dev/null || true; fi
+  if [[ -n "$dh" && "$dh" != "$dp" && "$dh" != "$ds" ]]; then rm -rf "$dh" 2>/dev/null || true; fi
 }
 
-# The classes of a canonical text <canon>, into _CFG_PT_P (its capabilities,
-# resources and fork excludes) and _CFG_PT_S (its setup sections). The
-# canonical form of one file read for both classes holds each section once,
-# so the canonical form of <p> for class P against nothing for class S is
-# this text without the setup sections (and the other way round): one
-# canonical read serves the three. One pass of the shell, no process (W3
-# of round H). The canonical text is host-made, its lines read once each.
+# The caps body <body> of section <sec> with the rm capability taken from
+# <h> (its split folder <dh> and index <ih>), into _CFG_BODY: removed, then
+# put back where <h>'s section of that name holds it.
+_cfg_caps_rm() {                         # <body> <h|-> <dh> <ih> <box> <sec>
+  local l out="" rm=0 n f
+  while IFS= read -r l; do
+    [[ -n "$l" && "$l" != even-more-dangerous ]] || continue
+    out+="$l"$'\n'
+  done <<< "$1"
+  if [[ "$2" != - ]]; then
+    f="$2"
+    if [[ -n "$3" ]]; then
+      n=$'\n'"$4"
+      case "$n" in
+        *$'\n'"[$6]"$'\t'*)
+          n="${n#*$'\n'"[$6]"$'\t'}"
+          f="$3/s.${n%%$'\n'*}" ;;
+        *) f="" ;;
+      esac
+    fi
+    if [[ -n "$f" ]] && _cfg_body "$f" "$5" caps; then
+      case $'\n'"$_CFG_BODY"$'\n' in *$'\n'even-more-dangerous$'\n'*) rm=1 ;; esac
+    fi
+  fi
+  if [[ $rm -eq 1 ]]; then out="$(printf '%seven-more-dangerous\n' "$out" | LC_ALL=C sort -u)"; fi
+  _CFG_BODY="${out%$'\n'}"
+}
+
+# The classes of a canonical text <canon>, into _CFG_PT_P (its capabilities
+# but the rm capability, resources and fork excludes), _CFG_PT_S (its setup
+# sections) and _CFG_PT_H (what only a person approves: the rm capability
+# under the header of its caps section, the ports and browser sections). The
+# canonical form of one file read for every class holds each section once,
+# so the canonical form of <p> for class P against nothing for the others is
+# this text without their sections (and so on): one canonical read serves
+# them all. One pass of the shell, no process (W3 of round H). The
+# canonical text is host-made, its lines read once each.
 _CFG_PT_P=""
 _CFG_PT_S=""
+_CFG_PT_H=""
 _cfg_parts() {                           # <canon>
-  local l keep="" p="" s=""
+  local l keep="" hd="" p="" s="" h=""
   _CFG_PT_P=""
   _CFG_PT_S=""
+  _CFG_PT_H=""
   [[ -n "$1" ]] || return 0
   while IFS= read -r l || [[ -n "$l" ]]; do
     case "$l" in
       "["*"]")
-        case "$l" in *"setup]") keep=s ;; *) keep=p ;; esac ;;
+        hd="$l"
+        case "$l" in
+          *"setup]") keep=s ;;
+          *"ports]"|"[browser]") keep=h ;;
+          *"caps]") keep=c ;;
+          *) keep=p ;;
+        esac ;;
     esac
     case "$keep" in
       p) p+="$l"$'\n' ;;
       s) s+="$l"$'\n' ;;
+      h) h+="$l"$'\n' ;;
+      c)
+        if [[ "$l" == even-more-dangerous ]]; then
+          h+="$hd"$'\n'"$l"$'\n'
+        else
+          p+="$l"$'\n'
+        fi ;;
     esac
   done <<< "$1"
   while [[ "$p" == *$'\n' ]]; do p="${p%$'\n'}"; done
   while [[ "$s" == *$'\n' ]]; do s="${s%$'\n'}"; done
+  while [[ "$h" == *$'\n' ]]; do h="${h%$'\n'}"; done
   _CFG_PT_P="$p"
   _CFG_PT_S="$s"
+  _CFG_PT_H="$h"
 }
 
 # A canonical text into a file as _cfg_canon writes it: nothing for none.
@@ -9329,8 +9513,8 @@ _cfg_setup_state() {                     # <project> <box>
 # keeps the md5s of the payloads in _CFG_PL_H, built before the question, so
 # what is approved is what was shown. The snapshot is the one shown: nothing
 # reads the file again.
-_cfg_approve() {                         # <project> <P|S|PS> [<env file name> <names>]
-  local st copy pf sf
+_cfg_approve() {                         # <project> <P|S|PS|PSH> [<env file name> <names>]
+  local st copy pf sf hf t
   [[ -n "$_CFG_SNAP" && -f "$_CFG_SNAP" ]] || return 1
   # Staged empty: what it keeps of the store is copied under the store's
   # lock (_cfg_commit fill), so an untrust or an approval in another
@@ -9339,15 +9523,164 @@ _cfg_approve() {                         # <project> <P|S|PS> [<env file name> <
   copy="$(_project_caps_file "$1")"
   pf="$copy"
   sf="$copy"
+  hf="$copy"
   case "$2" in *P*) pf="$_CFG_SNAP" ;; esac
   case "$2" in *S*) sf="$_CFG_SNAP" ;; esac
-  if ! ( umask 077 && _cfg_canon "$pf" "$sf" > "$st/config" && cp "$_CFG_SNAP" "$st/raw" ) 2>/dev/null; then
+  # Class H (the rm capability, ports, browser hosts) only from a person:
+  # the callers pass it only after a yes at a terminal on stdin and stdout.
+  case "$2" in *H*) _is_interactive && hf="$_CFG_SNAP" ;; esac
+  if ! ( umask 077 && _cfg_canon "$pf" "$sf" __all__ "$hf" > "$st/config" && cp "$_CFG_SNAP" "$st/raw" ) 2>/dev/null; then
     rm -rf "$st" 2>/dev/null
     return 1
+  fi
+  # The record that a person said yes to the kinds of class H (J4): what
+  # of them the new copy holds, one item a line. Only this writer makes it.
+  # A copy's item of class H that it does not hold is not honoured.
+  if [[ "$hf" == "$_CFG_SNAP" ]]; then
+    t=""
+    { IFS= read -r -d '' t < "$st/config"; } 2>/dev/null || true
+    _cfg_parts "$t"
+    if ! ( umask 077 && _cfg_h_items "$_CFG_PT_H" > "$st/person" ) 2>/dev/null; then
+      rm -rf "$st" 2>/dev/null
+      return 1
+    fi
   fi
   case "$2" in *S*) ( umask 077 && printf '%s\n' "$_CFG_PL_H" | awk 'NF' > "$st/setup" ) 2>/dev/null || true ;; esac
   case "$2" in *P*) if [[ -n "${3:-}" ]]; then ( umask 077 && printf '%s\t%s\n' "$3" "${4:-}" > "$st/env.set" ) 2>/dev/null || true; fi ;; esac
   _cfg_commit "$1" "$st" "" fill
+}
+
+# The items of the class H text <h> (from _cfg_parts), one a line: the
+# header of its section, a tab, the line.
+_cfg_h_items() {                         # <h text>
+  local l hd=""
+  [[ -n "$1" ]] || return 0
+  while IFS= read -r l; do
+    case "$l" in
+      "["*"]") hd="$l" ;;
+      "") ;;
+      *) printf '%s\t%s\n' "$hd" "$l" ;;
+    esac
+  done <<< "$1"
+}
+
+# The canonical text <canon> of the approved copy of <project> with every
+# line of class H that no person approved taken out (J4 of the rulings): the
+# rm capability of a caps section, a line of a ports or browser section.
+# Kept only where the store's record of a person's yes (person) holds it.
+# A header stays: a ports section of a box with no line holds it to none,
+# which applies less, never more. One awk, only for a text that holds a
+# line of class H.
+_cfg_eff() {                             # <canon> <project>
+  local rec=""
+  _cfg_store_ok "$2" || { printf '%s\n' "$1" | _cfg_eff_awk /dev/null; return 0; }
+  rec="$_CFG_D/person"
+  [[ -f "$rec" && ! -L "$rec" ]] || rec=/dev/null
+  printf '%s\n' "$1" | _cfg_eff_awk "$rec"
+}
+
+_cfg_eff_awk() {                         # <record file>
+  CLEAT_AWK_R="$1" LC_ALL=C awk '
+    BEGIN { r = ENVIRON["CLEAT_AWK_R"]; while ((getline l < r) > 0) ok[l] = 1 }
+    /^\[.*\]$/ { hd = $0; hk = (hd ~ /ports\]$/ || hd == "[browser]"); ck = (hd ~ /caps\]$/); print; next }
+    hk { if ((hd "\t" $0) in ok) print; next }
+    ck && $0 == "even-more-dangerous" { if ((hd "\t" $0) in ok) print; next }
+    { print }' 2>/dev/null
+}
+
+# What a person approved of class H for <project>, in force, into _CFG_HV:
+# the class H part of the approved copy with what no person approved taken
+# out (_cfg_eff), as canonical lines. Empty without a copy. Kept for the
+# process with _CFG_HV_OF, which a commit of the store clears.
+_CFG_HV=""
+_CFG_HV_OF=""
+_cfg_h_view() {                          # <project>
+  local t=""
+  _CFG_HV=""
+  _CFG_HV_OF="$1"
+  _cfg_has_copy "$1" || return 0
+  { IFS= read -r -d '' t < "$_CFG_D/config"; } 2>/dev/null || true
+  _cfg_parts "$t"
+  [[ -n "$_CFG_PT_H" ]] || return 0
+  _cfg_parts "$(_cfg_eff "$t" "$1")"
+  _CFG_HV="$_CFG_PT_H"
+}
+
+# The canonical text of the approved copy of <project> as it counts, into
+# _CFG_EFF_T: of class H only what a person approved (_cfg_eff). Empty
+# without a copy.
+_CFG_EFF_T=""
+_cfg_eff_copy() {                        # <project>
+  local copy
+  copy="$(_project_caps_file "$1")"
+  _CFG_EFF_T="$(_cfg_canon "$copy" "$copy")"
+  _cfg_parts "$_CFG_EFF_T"
+  [[ -z "$_CFG_PT_H" ]] || _CFG_EFF_T="$(_cfg_eff "$_CFG_EFF_T" "$1")"
+}
+
+# The lines of section <sec> in _CFG_HV into _CFG_HV_T. rc 1 when it does
+# not hold the section.
+_CFG_HV_T=""
+_cfg_hv_sec() {                          # <sec>
+  local l in=0 found=1
+  _CFG_HV_T=""
+  [[ -n "$_CFG_HV" ]] || return 1
+  while IFS= read -r l; do
+    case "$l" in
+      "["*"]")
+        in=0
+        if [[ "$l" == "[$1]" ]]; then in=1; found=0; fi
+        continue ;;
+    esac
+    [[ $in -eq 1 && -n "$l" ]] || continue
+    _CFG_HV_T+="$l"$'\n'
+  done <<< "$_CFG_HV"
+  _CFG_HV_T="${_CFG_HV_T%$'\n'}"
+  return $found
+}
+
+# Whether the rm capability a box's caps section names in the approved copy
+# of <project> is one a person approved (J4): rc 0 when _CFG_HV holds it
+# under the caps section box <box> reads.
+_cfg_rm_honoured() {                     # <project> <box>
+  local sec=caps
+  [[ "$_CFG_HV_OF" == "$1" ]] || _cfg_h_view "$1"
+  [[ -n "$_CFG_HV" ]] || return 1
+  _cfg_has_copy "$1" || return 1
+  if [[ -n "$2" ]] && _cleat_section_present "$_CFG_D/config" "box.$2.caps"; then sec="box.$2.caps"; fi
+  _cfg_hv_sec "$sec" || return 1
+  [[ "$_CFG_HV_T" == even-more-dangerous ]]
+}
+
+# The box ports a person approved for box <box> of <project>, into
+# _CFG_BOX_PORTS, one a line: its own [box.<box>.ports], or for the
+# default box [ports] where it has none. [ports] is the default box's
+# alone and never inherited (B-40).
+_CFG_BOX_PORTS=""
+_cfg_box_ports() {                       # <project> <box>
+  _CFG_BOX_PORTS=""
+  [[ "$_CFG_HV_OF" == "$1" ]] || _cfg_h_view "$1"
+  [[ -n "$_CFG_HV" ]] || return 0
+  if _cfg_hv_sec "box.$2.ports"; then
+    _CFG_BOX_PORTS="$_CFG_HV_T"
+  elif [[ "$2" == main ]] && _cfg_hv_sec ports; then
+    _CFG_BOX_PORTS="$_CFG_HV_T"
+  fi
+  return 0
+}
+
+# The browser hosts a person approved for <project>, one a line, into
+# _CFG_BOX_HOSTS (no box form, B-45).
+_CFG_BOX_HOSTS=""
+_cfg_box_hosts() {                       # <project>
+  local l
+  _CFG_BOX_HOSTS=""
+  [[ "$_CFG_HV_OF" == "$1" ]] || _cfg_h_view "$1"
+  _cfg_hv_sec browser || return 0
+  while IFS= read -r l; do
+    case "$l" in "origin = "?*) _CFG_BOX_HOSTS+="${l#origin = }"$'\n' ;; esac
+  done <<< "$_CFG_HV_T"
+  _CFG_BOX_HOSTS="${_CFG_BOX_HOSTS%$'\n'}"
 }
 
 # Remember a no for <project> at the box <box>: the fingerprint <fp> of the
@@ -9677,9 +10010,17 @@ Removed
 Excludes added
 Excludes gone
 Variables added
-Variables gone"
-_cfg_row() {                             # <label> <value>
-  local pad _UI_SAY_HANG=20 v w word cols="${_CFG_FRAME_COLS:-0}" head
+Variables gone
+Ports
+Ports added
+Ports gone
+Browser
+Browser added
+Browser gone
+Deletes
+Deletes gone"
+_cfg_row() {                             # <label> <value> [<hang>]
+  local pad _UI_SAY_HANG="${3:-20}" v w word cols="${_CFG_FRAME_COLS:-0}" head
   printf -v pad '%-15s ' "$1"
   _cfg_row_over "$2" && return 0
   # A word of the value wider than the room after the label (a long
@@ -9790,7 +10131,8 @@ _cfg_list() {                            # <text>
 _cfg_box_caps_list() {                   # <file> [<except>]
   local c list=""
   while IFS= read -r c; do
-    [[ -n "$c" ]] || continue
+    # The rm capability has a row of its own (Deletes), round H.
+    [[ -n "$c" && "$c" != even-more-dangerous ]] || continue
     case $'\n'"${2:-}"$'\n' in *$'\n'"$c"$'\n'*) continue ;; esac
     if [[ "$c" == docker ]]; then list="${list:+$list, }${AMBER}${c}${RESET}"; else list="${list:+$list, }${BOLD}${c}${RESET}"; fi
   done <<< "$(awk '/^\[.*\]$/ { inside = ($0 ~ /^\[box\..*\.caps\]$/); next } inside && NF' "$1" 2>/dev/null | LC_ALL=C sort -u)"
@@ -9852,12 +10194,28 @@ _cfg_setup_net() {                       # <project>
 
 # A row of the frame, under the dim line of its box the first time its box
 # shows a row. Box sections are grouped under "Box <name>".
-_cfg_frame_row() {                       # <label> <value>
+_cfg_frame_row() {                       # <label> <value> [<hang>]
   if [[ -n "$_CFG_FRAME_GROUP" && "$_CFG_FRAME_NOTED" == 0 ]]; then
     _cfg_row_note "Box $_CFG_FRAME_GROUP"
     _CFG_FRAME_NOTED=1
   fi
-  _cfg_row "$1" "$2"
+  _cfg_row "$1" "$2" "${3:-}"
+}
+
+# The words of the rows of class H (decision 11 of the maintainer, round H).
+# Ports: the list and where they open. Browser: the hosts the box may open,
+# folded under the first one. Deletes: the one description of the rm
+# capability as the capability list and the launch summary say it.
+_cfg_ports_words() {                     # <ports, one a line>
+  printf '%s, on localhost while a session runs' "$(_cfg_list "$1")"
+}
+_cfg_browser_row() {                     # <label> <origin lines>
+  local hosts hang=""
+  hosts="$(printf '%s\n' "$2" | sed -n 's/^origin = //p')"
+  # Under the first host where the window has room for it, else under the
+  # value as every row.
+  if [[ ${_CFG_FRAME_COLS:-0} -ge 60 ]]; then hang=37; fi
+  _cfg_frame_row "$1" "the box may open $(_cfg_list "$hosts") in your browser" "$hang"
 }
 
 # The payload lines of setup section <sec> of the snapshot, bold and folded
@@ -10171,8 +10529,14 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
     _CFG_FRAME_GROUP="$b"
     _CFG_FRAME_NOTED=0
     dropped=0
-    for k in caps env resources fork setup; do
+    for k in caps env resources fork setup ports browser deletes; do
       [[ $_CFG_FRAME_OVER != 1 ]] || break
+      # The kinds of class H (round H) have rows of their own.
+      case "$k" in
+        ports|browser|deletes)
+          _cfg_frame_h_rows "$k" "$b" "$how"
+          continue ;;
+      esac
       if [[ "$k" == env ]]; then
         # The host variables of the env file of the box being started, in
         # the bare group.
@@ -10205,6 +10569,12 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
       fi
       case "$k" in
         caps)
+          # The rm capability has a row of its own (Deletes), never in the
+          # row of host access (B-23, round H).
+          _cfg_no_rm "$v"
+          v="$_CFG_NORM_T"
+          _cfg_no_rm "$w"
+          w="$_CFG_NORM_T"
           [[ "$v" != "$w" ]] || continue
           if [[ "$how" == first ]]; then
             if [[ -z "$v" ]]; then _cfg_frame_row "Host access" "none"; else _cfg_frame_row "Host access" "$(_cfg_cap_words "$v")"; fi
@@ -10298,9 +10668,6 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
             _cfg_frame_payload "$psec" "$v" "$limit"
           fi ;;
       esac
-      # Rounds H1 and H2 add their kinds here, after setup: Ports, Browser
-      # and Deletes, each a row of its own (B-23), once the canonical form
-      # holds them.
     done
     # A dropped section that changes nothing for its box still says so
     # under the box's name: no frame is a headline with no row (T4). Only
@@ -10319,6 +10686,83 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
     _CFG_ROWS+="$(echo -e "    ${AMBER}$(_plural "$_CFG_FRAME_MORE" "more line is" "more lines are") not shown. Read ${l}: cleat trust --show${RESET}")"$'\n'
 
   fi
+}
+
+# <caps lines> without the rm capability, into _CFG_NORM_T. __none__ stays.
+_CFG_NORM_T=""
+_cfg_no_rm() {                           # <caps lines|__none__>
+  local l out=""
+  _CFG_NORM_T="$1"
+  [[ "$1" != __none__ ]] || return 0
+  case $'\n'"$1"$'\n' in *$'\n'even-more-dangerous$'\n'*) ;; *) return 0 ;; esac
+  while IFS= read -r l; do
+    [[ "$l" != even-more-dangerous ]] || continue
+    out+="$l"$'\n'
+  done <<< "$1"
+  _CFG_NORM_T="${out%$'\n'}"
+}
+
+# The rows of a kind of class H for the group <box> (empty: the bare
+# sections) of a frame (round H, decision 11 of the maintainer): Ports,
+# Browser and Deletes, Added and gone as every list where the file
+# changed. [ports] is the default box's alone: a box's own section dropped
+# leaves the box no port (the default box the bare one). [browser] has no
+# box form. Deletes reads the caps section the group reads, as the caps
+# row does. It says the one description of the rm capability.
+_cfg_frame_h_rows() {                    # <ports|browser|deletes> <box> <first|changed>
+  local k="$1" b="$2" how="$3" sec v="__none__" w="__none__" a r d vr=0 wr=0
+  case "$k" in
+    browser)
+      [[ -z "$b" ]] || return 0
+      sec=browser ;;
+    ports) if [[ -n "$b" ]]; then sec="box.$b.ports"; else sec=ports; fi ;;
+    deletes) if [[ -n "$b" ]]; then sec="box.$b.caps"; else sec=caps; fi ;;
+  esac
+  if _cfg_sec_of p "$sec"; then v="$_CFG_SEC_T"; fi
+  if [[ "$how" == changed ]] && _cfg_sec_of c "$sec"; then w="$_CFG_SEC_T"; fi
+  if [[ "$how" == changed && -n "$b" && "$v" == __none__ && "$w" != __none__ ]]; then
+    # The file dropped the box's own section: what the box gets by that.
+    # The note under the box's name says so where nothing changes (T4).
+    dropped=1
+    case "$k" in
+      ports)
+        v=""
+        if [[ "$b" == main ]] && _cfg_sec_of p ports; then v="$_CFG_SEC_T"; fi ;;
+      deletes)
+        v=""
+        if _cfg_sec_of p caps; then v="$_CFG_SEC_T"; fi ;;
+    esac
+  fi
+  case "$k" in
+    deletes)
+      case $'\n'"$v"$'\n' in *$'\n'even-more-dangerous$'\n'*) vr=1 ;; esac
+      case $'\n'"$w"$'\n' in *$'\n'even-more-dangerous$'\n'*) wr=1 ;; esac
+      # A box with no section of its own in the copy read the bare one.
+      if [[ "$how" == changed && -n "$b" && "$w" == __none__ ]] && _cfg_sec_of c caps; then
+        case $'\n'"$_CFG_SEC_T"$'\n' in *$'\n'even-more-dangerous$'\n'*) wr=1 ;; esac
+      fi
+      [[ $vr != "$wr" ]] || return 0
+      d="$(_cap_description even-more-dangerous)"
+      if [[ $vr -eq 1 ]]; then _cfg_frame_row "Deletes" "$d"; else _cfg_frame_row "Deletes gone" "$d"; fi ;;
+    ports|browser)
+      [[ "$v" != "$w" ]] || return 0
+      [[ "$v" != __none__ ]] || v=""
+      if [[ "$how" == first || "$w" == __none__ ]]; then
+        [[ -n "$v" ]] || return 0
+        if [[ "$k" == ports ]]; then _cfg_frame_row "Ports" "$(_cfg_ports_words "$v")"; else _cfg_browser_row "Browser" "$v"; fi
+        return 0
+      fi
+      a="$(_cfg_nl_minus "$v" "$w")"
+      r="$(_cfg_nl_minus "$w" "$v")"
+      if [[ "$k" == ports ]]; then
+        if [[ -n "$a" ]]; then _cfg_frame_row "Ports added" "$(_cfg_ports_words "$a")"; fi
+        if [[ -n "$r" ]]; then _cfg_frame_row "Ports gone" "$(_cfg_list "$r")"; fi
+      else
+        if [[ -n "$a" ]]; then _cfg_browser_row "Browser added" "$a"; fi
+        if [[ -n "$r" ]]; then _cfg_frame_row "Browser gone" "$(_cfg_list "$(printf '%s\n' "$r" | sed -n 's/^origin = //p')")"; fi
+      fi ;;
+  esac
+  return 0
 }
 
 # The one question (B-19, B-22). <where> is launch, trust or show: a launch
@@ -10391,17 +10835,33 @@ _cfg_receipt() {                         # <text>
 }
 
 # What the copy gives the box <box> against what the proposal would give it
-# (Y13 of the lead's rulings): the capabilities the box reads, its memory and
-# CPUs, its fork excludes (class P) or its setup lines (class S), from the
+# (Y13 of the lead's rulings): the capabilities the box reads but the rm
+# capability, its memory and CPUs, its fork excludes (class P), its setup
+# lines (class S) or the rm capability of the caps section it reads, its
+# ports and the project's browser hosts (class H, round H), from the
 # canonical file <file>. A file that is not there gives nothing.
-_cfg_box_view() {                        # <file> <box> <p|s>
-  local f="$1" b="$2"
+_cfg_box_view() {                        # <file> <box> <p|s|h>
+  local f="$1" b="$2" c rm=0
   if [[ "$3" == s ]]; then
     _read_setup_from_file "$f" "$b"
     return 0
   fi
+  if [[ "$3" == h ]]; then
+    while IFS= read -r c; do
+      [[ "$c" != even-more-dangerous ]] || rm=1
+    done <<< "$(_read_caps_from_file "$f" "$b")"
+    printf '[rm]\n%s\n[ports]\n' "$rm"
+    if _cleat_section_present "$f" "box.$b.ports"; then
+      _read_section_lines "$f" "box.$b.ports"
+    elif [[ "$b" == main ]]; then
+      _read_section_lines "$f" ports
+    fi
+    printf '[browser]\n'
+    _read_section_all_from_file "$f" browser origin
+    return 0
+  fi
   printf '[caps]\n'
-  _read_caps_from_file "$f" "$b" | LC_ALL=C sort -u
+  _read_caps_from_file "$f" "$b" | awk '$0 != "even-more-dangerous"' | LC_ALL=C sort -u
   printf '[resources]\nmemory = %s\ncpus = %s\n' "$(_read_resource_from_file "$f" memory "$b")" "$(_read_resource_from_file "$f" cpus "$b")"
   printf '[fork]\n'
   _read_section_all_from_file "$f" "$(_scoped_section "$f" "$b" fork)" exclude | LC_ALL=C sort -u
@@ -10443,6 +10903,16 @@ _cfg_box_view_mem() {                    # <p|c> <box> <p|s>
       [[ -z "$_CFG_SEC_T" ]] || out+="$_CFG_SEC_T"$'\n'
     fi
   done
+  # The kinds of class H (round H): the box's own ports (the default box
+  # the bare ones where it has none) and the project's browser hosts.
+  out+="[ports]"$'\n'
+  if _cfg_sec_of "$1" "box.$2.ports" || { [[ "$2" == main ]] && _cfg_sec_of "$1" ports; }; then
+    [[ -z "$_CFG_SEC_T" ]] || out+="$_CFG_SEC_T"$'\n'
+  fi
+  out+="[browser]"$'\n'
+  if _cfg_sec_of "$1" browser; then
+    [[ -z "$_CFG_SEC_T" ]] || out+="$_CFG_SEC_T"$'\n'
+  fi
   if _cfg_sec_of "$1" "box.$2.resources"; then own="$_CFG_SEC_T"; fi
   if _cfg_sec_of "$1" resources; then bare="$_CFG_SEC_T"; fi
   out+="[resources]"$'\n'
@@ -10466,10 +10936,51 @@ _cfg_key_of() {                          # <body> <key>
   return 1
 }
 
+# The kinds of class H that change for one box between its h views <prop
+# view> and <copy view> (_cfg_box_view), in the words of the line off a
+# terminal, comma joined: even-more-dangerous where the proposal turns it
+# on (the rm switch where it turns it off), ports, browser hosts. Empty
+# where nothing of class H changes for the box.
+_cfg_box_h_kinds() {                     # <prop view> <copy view>
+  local a b out=""
+  a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s == "[rm]"')"
+  b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s == "[rm]"')"
+  if [[ "$a" != "$b" ]]; then
+    if [[ "$a" == 1 ]]; then out="even-more-dangerous"; else out="the rm switch"; fi
+  fi
+  a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s == "[ports]"' | LC_ALL=C sort -u)"
+  b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s == "[ports]"' | LC_ALL=C sort -u)"
+  [[ "$a" == "$b" ]] || out="${out:+$out, }ports"
+  a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s == "[browser]"' | LC_ALL=C sort -u)"
+  b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s == "[browser]"' | LC_ALL=C sort -u)"
+  [[ "$a" == "$b" ]] || out="${out:+$out, }browser hosts"
+  printf '%s' "$out"
+}
+
+# The kinds of class H that differ between the class H texts <prop h> and
+# <copy h> of two canonical texts (_cfg_parts), for every box, in the words
+# of _cfg_box_h_kinds.
+_cfg_h_kinds_of() {                      # <prop h> <copy h>
+  local a b out=""
+  a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s ~ /caps\]$/ { print s }')"
+  b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s ~ /caps\]$/ { print s }')"
+  if [[ "$a" != "$b" ]]; then
+    if [[ -n "$(_cfg_nl_minus "$a" "$b")" ]]; then out="even-more-dangerous"; else out="the rm switch"; fi
+  fi
+  a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0 } s ~ /ports\]$/')"
+  b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0 } s ~ /ports\]$/')"
+  [[ "$a" == "$b" ]] || out="${out:+$out, }ports"
+  a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0 } s == "[browser]"')"
+  b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0 } s == "[browser]"')"
+  [[ "$a" == "$b" ]] || out="${out:+$out, }browser hosts"
+  printf '%s' "$out"
+}
+
 # The kinds of a change for one box, in the words of the line off a terminal
 # (B-24): a capability it would add by its name, else host access, then
-# memory, CPUs, fork excludes, host variables and setup.
-_cfg_box_kinds() {                       # <prop view> <copy view> <host variables 0|1> <setup 0|1>
+# memory, CPUs, fork excludes, host variables, setup and the kinds of class
+# H (<h kinds>, _cfg_box_h_kinds).
+_cfg_box_kinds() {                       # <prop view> <copy view> <host variables 0|1> <setup 0|1> [<h kinds>]
   local pc cc a out="" k
   pc="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s == "[caps]" && NF')"
   cc="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s == "[caps]" && NF')"
@@ -10489,6 +11000,7 @@ _cfg_box_kinds() {                       # <prop view> <copy view> <host variabl
   fi
   if [[ "$3" == 1 ]]; then out="${out:+$out, }host variables"; fi
   if [[ "$4" == 1 ]]; then out="${out:+$out, }setup"; fi
+  if [[ -n "${5:-}" ]]; then out="${out:+$out, }$5"; fi
   printf '%s' "$out"
 }
 
@@ -10561,6 +11073,7 @@ _cfg_pending() {                         # <project>
 _CFG_DONE=""
 _CFG_PEND_P=0
 _CFG_PEND_S=0
+_CFG_PEND_H=0
 # 1 in cleat setup's run mode, the explicit verb: it asks past a remembered
 # no. After a no on a project first seen it says what cleat trust says,
 # since no box starts there.
@@ -10579,12 +11092,13 @@ _CFG_ONLY_READ=0
 _resolve_project_config() {              # <project> <prompt|readonly>
   local project="$1" mode="${2:-prompt}" box="${_BOX:-main}"
   local copy changed=0 dp=0 ds=0 envf envb names="" okn="" gate=0 rc w
-  local prop_p copy_p prop_s copy_s pf full vp="" vc="" bp bs ev=0 h fp how
-  local arc=0 newenv=0
+  local prop_p copy_p prop_s copy_s prop_h copy_h pf full ceff="" vp="" vc="" bp bs bh=0 dh=0 ev=0 h fp how
+  local arc=0 newenv=0 approved=0 hw=""
   local said="" cs cc
   _SETUP_DECLARED=0
   _SETUP_TRUSTED=0
   _PENV_SEEN=""
+  _CFG_HV_OF=""
   [[ "$_CFG_ONLY_READ" != 1 ]] || mode=readonly
   [[ -n "$project" ]] || return 0
   if [[ "$_CFG_DONE" == "$project|prompt" || "$_CFG_DONE" == "$project|$mode" ]]; then
@@ -10594,6 +11108,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   _CFG_DONE="$project|$mode"
   _CFG_PEND_P=0
   _CFG_PEND_S=0
+  _CFG_PEND_H=0
   _cfg_snap_drop
   if ! _cfg_containable "$project"; then
     [[ "$mode" == readonly ]] || _cfg_say_contained "$project"
@@ -10632,15 +11147,22 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     rm -f "$_CFG_D/carried" 2>/dev/null || true
     if [[ -n "$w" ]]; then _ui_say info "${DIM}Carried over: $(_sanitize_repo_str "$w"). A change of them now asks first.${RESET}"; fi
   fi
-  # One canonical read of each file serves both classes (_cfg_parts).
+  # One canonical read of each file serves every class (_cfg_parts). Of
+  # class H the copy counts only what a person approved (_cfg_eff).
   cs="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
   cc="$(_cfg_canon "$copy" "$copy")"
   _cfg_parts "$cs"
   prop_p="$_CFG_PT_P"
   prop_s="$_CFG_PT_S"
+  prop_h="$_CFG_PT_H"
   _cfg_parts "$cc"
+  if [[ -n "$_CFG_PT_H" ]]; then
+    cc="$(_cfg_eff "$cc" "$project")"
+    _cfg_parts "$cc"
+  fi
   copy_p="$_CFG_PT_P"
   copy_s="$_CFG_PT_S"
+  copy_h="$_CFG_PT_H"
   if [[ "$mode" == readonly ]]; then
     _cfg_payloads "$_CFG_SNAP" "$project"
   else
@@ -10648,6 +11170,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   fi
   [[ "$prop_p" == "$copy_p" ]] || dp=1
   [[ "$prop_s" == "$copy_s" && "$_CFG_PL_H" == "$(_cfg_store_setup "$project")" ]] || ds=1
+  [[ "$prop_h" == "$copy_h" ]] || dh=1
   # The host variables the env file of this box asks for join class P when
   # the env capability can be on.
   if _cfg_env_gate "$box" "$_CFG_SNAP" "$copy"; then
@@ -10666,12 +11189,13 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   [[ "$envf" != "$project/.cleat.env" ]] || said="|$envf|$box|"
   # The switches, each for its class alone (B-11). The project switch acts in
   # readonly mode too, as it did, the setup switch only where setup can run.
+  # Neither approves a kind of class H (round H): only a person does.
   if [[ $dp -eq 1 ]] && [[ "${CLEAT_TRUST_PROJECT:-}" == "1" || "${_CLI_TRUST_PROJECT:-0}" == "1" ]]; then
     newenv=1
-    _cfg_approve "$project" P "$envb" "$names" && dp=0
+    if _cfg_approve "$project" P "$envb" "$names"; then dp=0; approved=1; fi
   fi
   if [[ "$mode" != readonly && $ds -eq 1 ]] && [[ "${CLEAT_TRUST_SETUP:-}" == "1" || "${_CLI_TRUST_SETUP:-0}" == "1" ]]; then
-    _cfg_approve "$project" S && ds=0
+    if _cfg_approve "$project" S; then ds=0; approved=1; fi
   fi
   # Y13 of the lead's rulings: a launch asks and warns only about a change
   # of what the box being started gets, the copy against the proposal for
@@ -10679,14 +11203,27 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   # for cleat trust, which shows everything.
   bp=0
   bs=0
-  if [[ "$mode" != readonly && $(( dp + ds )) -gt 0 ]]; then
+  if [[ "$mode" != readonly && $(( dp + ds + dh )) -gt 0 ]]; then
     copy="$(_project_caps_file "$project")"
+    # The copy as it counts, of class H only what a person approved: what
+    # the views below, the line off a terminal and the frame compare with.
+    if [[ $approved -eq 1 ]]; then
+      cc="$(_cfg_canon "$copy" "$copy")"
+      _cfg_parts "$cc"
+      if [[ -n "$_CFG_PT_H" ]]; then cc="$(_cfg_eff "$cc" "$project")"; fi
+    fi
+    ceff="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || ceff=""
+    if [[ -n "$ceff" ]]; then _cfg_canon_put "$cc" > "$ceff" 2>/dev/null || true; fi
     full="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || full=""
-    if [[ -n "$full" ]]; then
+    if [[ -n "$full" && -n "$ceff" ]]; then
       _cfg_canon_put "$cs" > "$full" 2>/dev/null || true
       vp="$(_cfg_box_view "$full" "$box" p)"
-      vc="$(_cfg_box_view "$copy" "$box" p)"
+      vc="$(_cfg_box_view "$ceff" "$box" p)"
       [[ $dp -eq 1 && "$vp" != "$vc" ]] && bp=1
+      if [[ $dh -eq 1 ]]; then
+        hw="$(_cfg_box_h_kinds "$(_cfg_box_view "$full" "$box" h)" "$(_cfg_box_view "$ceff" "$box" h)")"
+        [[ -z "$hw" ]] || bh=1
+      fi
       [[ $dp -eq 1 && $gate -eq 1 && "$names" != "$okn" ]] && { bp=1; ev=1; }
       if [[ $ds -eq 1 ]]; then
         if [[ "$(_cfg_box_view "$full" "$box" s)" != "$(_cfg_box_view "$copy" "$box" s)" ]]; then
@@ -10700,14 +11237,15 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     else
       bp=$dp
       bs=$ds
+      bh=$dh
     fi
   fi
-  if [[ $(( bp + bs )) -gt 0 ]]; then
+  if [[ $(( bp + bs + bh )) -gt 0 ]]; then
     fp="$(_cfg_fingerprint "$cs" "$_CFG_PL_H" "$names")"
     if ! _is_interactive; then
       # Off a terminal the approved copy runs and one warning names what
       # this start would have asked about (B-24).
-      w="$(_cfg_box_kinds "$vp" "$vc" "$ev" "$bs")"
+      w="$(_cfg_box_kinds "$vp" "$vc" "$ev" "$bs" "$hw")"
       [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="$said"
       _ui_say warn "Not applied from .cleat, no terminal to ask: ${w:-its changes}"
       echo -e "    ${DIM}Review it at a terminal: cleat trust${RESET}"
@@ -10723,7 +11261,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
         how=first
         [[ $changed -eq 1 ]] && how=changed
         rc=0
-        _cfg_ask "$project" launch "$how" "$pf" "$copy" "$envb" "$names" "$okn" || rc=$?
+        _cfg_ask "$project" launch "$how" "$pf" "${ceff:-$copy}" "$envb" "$names" "$okn" || rc=$?
         # Only a frame that was shown spoke of the host variables: one too
         # tall for the window printed the line naming cleat trust alone, so
         # the env view still names them (A3 of round T).
@@ -10732,10 +11270,13 @@ _resolve_project_config() {              # <project> <prompt|readonly>
           0)
             arc=0
             newenv=1
-            _cfg_approve "$project" PS "$envb" "$names" || arc=$?
+            # A person's yes at a terminal: every class, H too (round H).
+            _cfg_approve "$project" PSH "$envb" "$names" || arc=$?
             if [[ $arc -eq 0 ]]; then
               dp=0
               ds=0
+              dh=0
+              approved=1
               _cfg_receipt "Applied. Undo with: cleat untrust"
             elif [[ $arc -eq 3 ]]; then
               # Over the door (_cfg_commit said so): the copy as it was.
@@ -10760,13 +11301,23 @@ _resolve_project_config() {              # <project> <prompt|readonly>
       fi
     fi
   fi
+  if [[ -n "$ceff" ]]; then rm -f "$ceff" 2>/dev/null || true; fi
   _CFG_PEND_P=$dp
   _CFG_PEND_S=$ds
+  _CFG_PEND_H=$dh
   # The env view again where an approval may have changed its approved
   # names. Else the view taken above is the one decided on: resolve_caps
   # takes it as it is (_PENV_SEEN), no third read of the file (W3).
   if [[ $newenv -eq 1 ]]; then _project_env_view "$envf" "$box"; fi
   _PENV_SEEN="$envf|$box"
+  # What a person approved of class H, in force, for the readers of
+  # resolve_caps: the copy's own unless an approval wrote a new one.
+  if [[ $approved -eq 1 ]]; then
+    _cfg_h_view "$project"
+  else
+    _CFG_HV="$copy_h"
+    _CFG_HV_OF="$project"
+  fi
   _cfg_setup_state "$project" "$box"
   return 0
 }
@@ -10947,9 +11498,6 @@ _SETUP_ATTEMPTED=""
 # at most once per file per process (no assoc arrays, bash 3.2: a
 # pipe-delimited accumulator string).
 _WARNED_SECTIONS_FILES=""
-# Project cap files whose even-more-dangerous has already been reported this run (see
-# resolve_caps). Same once-per-file shape as the section warning above.
-_WARNED_UNSAFE_RM_FILES=""
 
 # Scan a config file for `[...]` section headers and warn about any this
 # CLI version doesn't recognize, so a future or misspelled section degrades
@@ -10959,6 +11507,9 @@ _WARNED_UNSAFE_RM_FILES=""
 # "global" (~/.config/cleat/config: known sections are caps, resources,
 # kits). A section valid in the OTHER scope gets its own hint, so it reads
 # as "wrong file" rather than "ignored".
+# The sections of class H the last project file read here holds, one a line:
+# [ports], [box.<name>.ports] and [browser] (round H).
+_WUS_H_SECS=""
 _warn_unknown_cleat_sections() {
   local file="$1" scope="$2" shown_as="${3:-}"
   [[ -f "$file" && -r "$file" ]] || return 0
@@ -10966,6 +11517,7 @@ _warn_unknown_cleat_sections() {
     *"|$file|"*) return 0 ;;
   esac
   _WARNED_SECTIONS_FILES="${_WARNED_SECTIONS_FILES}|$file|"
+  _WUS_H_SECS=""
 
   local base seen="" _bn _bk
   # A snapshot speaks for the file it was taken of, under that file's name.
@@ -10988,18 +11540,17 @@ _warn_unknown_cleat_sections() {
         # is the difference between a typo and a security hole the user thinks
         # they closed.
         case "$name" in
-          browser)
-            warn "Section [browser] in .cleat is ignored ${DIM}(browser origins are global: ${BOLD}cleat browser allow <host>${RESET}${DIM})${RESET}"
+          # [browser] and [ports] are read since round H, each approved
+          # only by a person at a terminal. A box section of [browser] has
+          # no meaning: it falls to the line of an unknown section below.
+          # Their names are kept for the warning of their lines.
+          browser|ports)
+            _WUS_H_SECS+="$name"$'\n'
             continue ;;
-          # The egress policy is global for the same reason, and more so: a
-          # policy the caged agent can author is not a policy (concept/46).
+          # The egress policy is global, more so than the rest: a policy the
+          # caged agent can author is not a policy (concept/46).
           egress|box.*.egress)
             warn "Section [$(_sanitize_repo_str "$name")] in .cleat is ignored ${DIM}(egress policy is global: ${BOLD}cleat egress${RESET}${DIM})${RESET}"
-            continue ;;
-          # Ports from a project file come in a later round, with a question
-          # of their own. Until then the approved copy never holds them.
-          ports|box.*.ports)
-            _ui_say info "${DIM}[$(_sanitize_repo_str "$name")] in .cleat is not read yet. Open a port with: cleat open <port>${RESET}"
             continue ;;
         esac
         # Per-box sections. The name AND the kind are both validated, so
@@ -11009,8 +11560,11 @@ _warn_unknown_cleat_sections() {
           box.*.*)
             _bn="${name#box.}"; _bk="${_bn##*.}"; _bn="${_bn%.*}"
             case "$_bk" in
-              caps|resources|setup|fork)
-                if _validate_box_name "$_bn"; then continue; fi ;;
+              caps|resources|setup|fork|ports)
+                if _validate_box_name "$_bn"; then
+                  [[ "$_bk" != ports ]] || _WUS_H_SECS+="$name"$'\n'
+                  continue
+                fi ;;
             esac ;;
         esac
         case "$name" in
@@ -11046,6 +11600,84 @@ _warn_unknown_cleat_sections() {
   return 0
 }
 
+# The box ports and browser hosts of the approved copy a person approved,
+# set by resolve_caps for its project and box (round H). Plain variables of
+# this process, never exported: the browser watcher, a function of this
+# process, reads the hosts (_bridge_origins_effective click), the start of
+# a session opens the ports (_cfg_open_ports).
+_CFG_PORTS=""
+_CFG_BROWSER_HOSTS=""
+
+# The lines of [ports], [box.<name>.ports] and [browser] in the snapshot
+# <snap> of a project's .cleat that are dropped, said once per file per run
+# (<file> names it), the sections those are (<sections>, one a line, as
+# _warn_unknown_cleat_sections found them, so a file without them costs no
+# process): a line that is no box port, more ports than a box
+# takes, an origin that is no host the box may open, more hosts than are
+# kept. At most three values are shown, each cut to 32 characters and made
+# safe.
+_WARNED_H_LINES=""
+_warn_project_h_lines() {                # <snap> <file> <sections>
+  local sec d="" idx="" n f
+  [[ -n "${3:-}" ]] || return 0
+  case "$_WARNED_H_LINES" in *"|$2|"*) return 0 ;; esac
+  _WARNED_H_LINES="${_WARNED_H_LINES}|$2|"
+  # The file cut into its sections once: a read of the whole file for each
+  # of 32 sections of ports cost a launch seconds (round H).
+  d="$(_cfg_split "$1")" || d=""
+  if [[ -n "$d" ]]; then IFS= read -r -d '' idx < "$d/index" || true; fi
+  idx=$'\n'"$idx"
+  while IFS= read -r sec; do
+    [[ -n "$sec" && "$sec" != browser ]] || continue
+    f="$1"
+    if [[ -n "$d" ]]; then
+      case "$idx" in *$'\n'"[$sec]"$'\t'*) ;; *) continue ;; esac
+      n="${idx#*$'\n'"[$sec]"$'\t'}"
+      f="$d/s.${n%%$'\n'*}"
+    fi
+    _cfg_ports_of "$(_read_section_lines "$f" "$sec")"
+    if [[ -n "$_CFG_PORTS_BAD" ]]; then
+      _warn_h_list "Ignoring a line of [$sec] in the project .cleat that is no box port:" "$_CFG_PORTS_BAD" "(one port a line, 1 to 65535)"
+    fi
+    if [[ $_CFG_PORTS_N -gt $_CFG_PORTS_MAX ]]; then
+      warn "[$(_sanitize_repo_str "$sec")] in .cleat names $_CFG_PORTS_N ports. The $_CFG_PORTS_MAX lowest are kept."
+    fi
+  done <<< "$3"
+  f="$1"
+  if [[ -n "$d" ]]; then
+    case "$idx" in
+      *$'\n'"[browser]"$'\t'*)
+        n="${idx#*$'\n'"[browser]"$'\t'}"
+        f="$d/s.${n%%$'\n'*}" ;;
+    esac
+  fi
+  case $'\n'"$3" in
+    *$'\n'browser$'\n'*) _cfg_hosts_of "$(_read_section_all_from_file "$f" browser origin)" ;;
+    *) [[ -z "$d" ]] || rm -rf "$d" 2>/dev/null; return 0 ;;
+  esac
+  [[ -z "$d" ]] || rm -rf "$d" 2>/dev/null
+  if [[ -n "$_CFG_HOSTS_BAD" ]]; then
+    _warn_h_list "Ignoring an origin of [browser] in the project .cleat:" "$_CFG_HOSTS_BAD" "(not a host the box may open)"
+  fi
+  if [[ $_CFG_HOSTS_N -gt $_CFG_HOSTS_MAX || $_CFG_HOSTS_T -gt $_CFG_HOSTS_READ ]]; then
+    warn "[browser] in .cleat names $_CFG_HOSTS_T origins. At most $_CFG_HOSTS_MAX are kept."
+  fi
+  return 0
+}
+
+# One warning with at most three values of <lines>, each cut to 32
+# characters and made safe, a count of the rest, then <aside> dim.
+_warn_h_list() {                         # <words> <lines> <aside>
+  local n shown="" count=0
+  while IFS= read -r n; do
+    [[ -n "$n" ]] || continue
+    count=$(( count + 1 ))
+    if [[ $count -le 3 ]]; then shown="${shown:+$shown, }$(_sanitize_repo_str "${n:0:32}")"; fi
+  done <<< "$2"
+  if [[ $count -gt 3 ]]; then shown="$shown (+$(( count - 3 )) more)"; fi
+  _ui_say warn "$1 ${BOLD}${shown}${RESET} ${DIM}$3${RESET}"
+}
+
 # Resolve active capabilities: global config + project config + CLI flags.
 # Sets the global ACTIVE_CAPS array.
 resolve_caps() {
@@ -11079,31 +11711,30 @@ resolve_caps() {
     [[ "$_CFG_SNAP_STATE" == ok ]] && _warn_unknown_cleat_sections "$_CFG_SNAP" project .cleat || true
     if [[ "$_CFG_SNAP_STATE" == ok ]]; then
       _project_caps_view "$_CFG_SNAP" "$box"
-      # even-more-dangerous turns off Claude Code's own prompt for risky rm and
-      # Chrome actions. The caged agent can write .cleat in its own workspace.
-      # A project file must NEVER grant it, not even a trusted one: the view
-      # strips it, so the only sources are the user's global config and the
-      # --cap flag. Say so, because a silent drop reads as a bug.
-      if [[ "$_PCAPS_UNSAFE_RM" == 1 ]]; then
-        # Said once per file per run: a launch resolves caps more than once, and
-        # the warning printed twice. The strip in the view stays unconditional.
-        case "$_WARNED_UNSAFE_RM_FILES" in
-          *"|$caps_file|"*) ;;
-          *)
-            _WARNED_UNSAFE_RM_FILES="${_WARNED_UNSAFE_RM_FILES}|$caps_file|"
-            _emd_warn_project "$_PCAPS_RM_NAME"
-            ;;
-        esac
-      fi
       _warn_unknown_project_caps "$caps_file" "$box" "$_PCAPS_UNKNOWN"
       _warn_invalid_project_resources "$_CFG_SNAP" "$box"
+      _warn_project_h_lines "$_CFG_SNAP" "$caps_file" "$_WUS_H_SECS"
     fi
     _cfg_snap_drop
     # What applies: the approved copy. The host variables of the env file
     # pass by their membership in its approved names (_project_env_view).
     _project_caps_view "$(_project_caps_file "$project")" "$box"
     project_caps="$_PCAPS"
+    # even-more-dangerous turns off Claude Code's own prompt for risky rm and
+    # Chrome actions. The caged agent can write .cleat in its own workspace,
+    # so from a project it applies only from the approved copy and there
+    # only where a person at a terminal said yes to it (J4, round H). No
+    # switch, flag or pipe approves it.
+    if [[ "$_PCAPS_UNSAFE_RM" == 1 ]] && _cfg_rm_honoured "$project" "$box"; then
+      project_caps+="even-more-dangerous"$'\n'
+    fi
     if [[ -n "$project_caps" ]]; then _PCAPS_APPLIED=1; fi
+    # The ports and browser hosts a person approved, for this process only:
+    # never exported, so no other cleat and no child shares them (J1).
+    _cfg_box_ports "$project" "$box"
+    _CFG_PORTS="$_CFG_BOX_PORTS"
+    _cfg_box_hosts "$project"
+    _CFG_BROWSER_HOSTS="$_CFG_BOX_HOSTS"
     # The env view the resolver decided on, when it took one of this file
     # and box. Else a fresh one.
     local _envf
@@ -11112,6 +11743,8 @@ resolve_caps() {
   else
     _SETUP_DECLARED=0
     _SETUP_TRUSTED=0
+    _CFG_PORTS=""
+    _CFG_BROWSER_HOSTS=""
   fi
 
   # 3. Merge: global + project (union, deduplicated)
@@ -11187,13 +11820,6 @@ _emd_exec_env() {                        # <cname>
   _EMD_ENV=(-e "${_EMD_VAR}=1")
 }
 
-# The warning for a project .cleat that names the rm capability under <name>
-# (m-d of the check e2a), folded by the kit's helper: none of its rows passes
-# 78 columns in a window of 80. Off a terminal it prints whole.
-_emd_warn_project() {                    # <name the file holds>
-  local _UI_SAY_EDGE=2
-  _ui_say warn "Ignoring ${BOLD}$1${RESET} from the project .cleat. It turns off Claude Code's own prompt for risky rm and Chrome actions, so it is taken only from your global config or ${BOLD}--cap${RESET}."
-}
 
 # The frozen Config.Env of box <cname> into _EMD_BOX_ENV, one line a
 # variable. Read once a process for one box (m-a of the check e2a): the launch
@@ -14208,26 +14834,36 @@ EOF
 # and never replaces. A user who sets the variable to add one origin must not
 # silently lose claude.ai and break their own login, which is the single
 # property this variable stands or falls on.
-_bridge_origins_effective() {
+# With click, the list of places a click in the box may open: the same list
+# and then the browser hosts a person approved in the project's .cleat
+# (_CFG_BROWSER_HOSTS of this cleat process, never exported, round H). Only
+# the destination test of a link takes them (_bridge_dest_allowed click):
+# never the test of a sign-in page (_is_auth_url) and so never the callback
+# proxy, so no project file makes the host bind a port or open a tab nobody
+# clicked (J1 of the rulings).
+_bridge_origins_effective() {            # [click]
   local o
   for o in $_BROWSER_ORIGINS; do
     [ -n "$o" ] && printf '%s\n' "$o"
   done
   _bridge_origins_from_config ok
   _bridge_origins_from_env ok
+  if [ "${1:-}" = click ] && [ -n "${_CFG_BROWSER_HOSTS:-}" ]; then
+    printf '%s\n' "$_CFG_BROWSER_HOSTS"
+  fi
   return 0
 }
 
 # Exact host membership. Not a suffix test: a `*claude.ai` pattern also matches
 # `evilclaude.ai`, and a suffix rule is how an origin allowlist usually fails.
-_bridge_origin_allowed() {
+_bridge_origin_allowed() {               # <host> [click]
   local host="$1" entry
   [ -n "$host" ] || return 1
   while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     [ "$host" = "$entry" ] && return 0
   done <<EOF
-$(_bridge_origins_effective)
+$(_bridge_origins_effective "${2:-}")
 EOF
   return 1
 }
@@ -14312,12 +14948,12 @@ _bridge_host_is_local() {
 # The whole destination decision for one URL: 0 = the host may open this, 1 = it
 # may not. Pure, so it is exhaustively unit-tested the way _browser_should_open
 # already is.
-_bridge_dest_allowed() {
+_bridge_dest_allowed() {                 # <url> [click]
   local host
   host="$(_bridge_url_host "$1" 2>/dev/null)" || return 1
   [ -n "$host" ] || return 1
   _bridge_host_is_local "$host" && return 1
-  _bridge_origin_allowed "$host"
+  _bridge_origin_allowed "$host" "${2:-}"
 }
 
 # True when a URL is an OAuth authorization request at an allowlisted origin
@@ -18372,7 +19008,10 @@ _browser_watcher() {
         # $_clean_url disagree about where the browser is going.
         local _dest_ok=0 _dest_host=""
         _dest_host="$(_bridge_url_host "$_clean_url" 2>/dev/null)" || _dest_host=""
-        if _bridge_dest_allowed "$_clean_url"; then _dest_ok=1; fi
+        # A link of a host the project's approved .cleat names may open on a
+        # click (round H). The test of a sign-in page below, which starts the
+        # callback proxy, never takes those hosts (J1).
+        if _bridge_dest_allowed "$_clean_url" click; then _dest_ok=1; fi
         # Auth is an OAuth authorize URL at an ALLOWLISTED origin, not any
         # string carrying redirect_uri. The code-paste login flow has no
         # localhost callback and must still open (see _is_auth_url). The proxy
@@ -45810,8 +46449,15 @@ _config_base_set() {                     # <file> <box> <caps,> <memory> <cpus>
 # rc 1 whenever a change was noted and the copy was not committed with it:
 # its one line (_cfg_edit_missed) is said here and the caller prints no line
 # of success. rc 0 when it committed or when there was nothing to commit.
+# 1 after an edit off a terminal that named even-more-dangerous: the file
+# holds it, the copy waits for a person (round H).
+_CFG_EDIT_H_WAIT=0
 _cfg_edit_end() {                        # <project> <config file>
-  local project="$1" dir st copy op s nm v b cur new base
+  local project="$1" dir st copy op s nm v b cur new base person=0 rmsecs=""
+  _CFG_EDIT_H_WAIT=0
+  # The rm capability is approved only by a person at a terminal: an edit
+  # at one is that yes, off one the name waits in the file (round H).
+  if _is_interactive; then person=1; fi
   if [[ "$_CFG_EDIT_LOST" == 2 ]]; then
     _CFG_EDIT_LOST=0
     _cfg_edit_missed
@@ -45865,9 +46511,28 @@ _cfg_edit_end() {                        # <project> <config file>
       if [[ -n "$b" ]]; then cur="$(_cfg_sec "$copy" caps)" || cur=""; fi
     fi
     case "$op" in
-      add) new="$(printf '%s\n%s\n' "$cur" "$nm" | awk 'NF' | LC_ALL=C sort -u)" ;;
+      add)
+        if [[ "$nm" == even-more-dangerous ]]; then
+          if [[ $person -eq 0 ]]; then _CFG_EDIT_H_WAIT=1; continue; fi
+          rmsecs+="$s"$'\n'
+        fi
+        new="$(printf '%s\n%s\n' "$cur" "$nm" | awk 'NF' | LC_ALL=C sort -u)" ;;
       del) new="$(_cfg_nl_minus "$cur" "$nm")" ;;
-      put) new="$(printf '%s\n' "${nm//,/$'\n'}" | awk 'NF' | LC_ALL=C sort -u)" ;;
+      put)
+        new="$(printf '%s\n' "${nm//,/$'\n'}" | awk 'NF' | LC_ALL=C sort -u)"
+        case $'\n'"$new"$'\n' in
+          *$'\n'even-more-dangerous$'\n'*)
+            if [[ $person -eq 1 ]]; then
+              rmsecs+="$s"$'\n'
+            else
+              _CFG_EDIT_H_WAIT=1
+              # Off a terminal the copy keeps what it had of it.
+              case $'\n'"$cur"$'\n' in
+                *$'\n'even-more-dangerous$'\n'*) ;;
+                *) new="$(_cfg_nl_minus "$new" even-more-dangerous)" ;;
+              esac
+            fi ;;
+        esac ;;
       *) continue ;;
     esac
     if [[ -z "$b" ]]; then
@@ -45891,6 +46556,12 @@ _cfg_edit_end() {                        # <project> <config file>
     _cfg_edit_missed
     return 1
   fi
+  # The record of a person's yes gains the rm capability of each section
+  # the edit at a terminal turned it on in (J4).
+  while IFS= read -r s; do
+    [[ -n "$s" ]] || continue
+    ( umask 077 && printf '[%s]\teven-more-dangerous\n' "$s" >> "$st/person" ) 2>/dev/null || true
+  done <<< "$rmsecs"
   if ! _cfg_commit "$project" "$st"; then
     _cfg_edit_missed
     return 1
@@ -45925,15 +46596,9 @@ _config_editor_save() {
 
   local final_caps=() cap
   for cap in "${KNOWN_CAPS[@]}"; do
-    # A project-scope save never writes even-more-dangerous, which resolve_caps
-    # strips from a project .cleat. Same rule as `cleat config --project
-    # --enable even-more-dangerous`.
-    if [[ "$cap" == even-more-dangerous && "$scope" == project ]]; then
-      case ",${toggled}," in
-        *,"$cap",*) warn "Not saving ${BOLD}even-more-dangerous${RESET} to ${config_file}: it is accepted only from your global config or ${BOLD}--cap${RESET}." ;;
-      esac
-      continue
-    fi
+    # even-more-dangerous is saved to a project's .cleat as any capability.
+    # It applies only where a person at a terminal approved it: the edit is
+    # that yes at a terminal, off one it waits (_cfg_edit_end, round H).
     case ",${toggled}," in *,"$cap",*) final_caps+=("$cap") ;; esac
   done
   local mem_w="$mem" cpu_w="$cpus"
@@ -46304,11 +46969,11 @@ _generate_project_cleat() {
 _config_generate_project() {
   local project="$1" memory="$2" cpus="$3"
   shift 3
-  # Never even-more-dangerous: resolve_caps strips it from a project .cleat, so
-  # stamping it into the committed file would promise a cap no clone ever gets.
+  # even-more-dangerous is stamped as any capability: a clone asks a person
+  # about it before it applies (round H).
   local caps=() _gc
   for _gc in "$@"; do
-    case "$_gc" in even-more-dangerous) ;; *) caps+=("$_gc") ;; esac
+    caps+=("$_gc")
   done
   local target
   target="$(_project_proposal_file "$project")"
@@ -46822,15 +47487,10 @@ cmd_config() {
       exit 1
     fi
 
-    # resolve_caps strips even-more-dangerous from every project .cleat (the
-    # caged agent can write that file), so writing it there reported success
-    # for a cap that never applies. Refuse before anything is written. --box
-    # also sets scope=project.
-    if [[ "$action" == "enable" && "$cap_name" == "even-more-dangerous" && "$scope" == "project" ]]; then
-      error "even-more-dangerous is accepted only from your global config or --cap."
-      echo -e "    ${DIM}Enable it globally instead: ${RESET}${BOLD}cleat config --enable even-more-dangerous${RESET}"
-      exit 1
-    fi
+    # even-more-dangerous in a project's .cleat applies from the approved
+    # copy, only where a person at a terminal said yes to it (round H).
+    # An edit at a terminal is that yes. Off a terminal the file is written
+    # and the copy waits for the next question (_cfg_edit_end).
 
     # Read current caps
     local current_caps=()
@@ -46852,6 +47512,10 @@ cmd_config() {
       _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}" || exit 1
       _cfg_edit_note add "$_nsec_caps" "$cap_name"
       _cfg_edit_end "$project" "$config_file" || exit 1
+      if [[ "$_CFG_EDIT_H_WAIT" == 1 ]]; then
+        _ui_say warn "${cap_name} is in .cleat, not approved. Only a person at a terminal approves it: cleat trust"
+        return
+      fi
       success "${cap_name} enabled"
       echo -e "    ${DIM}$(_cap_description "$cap_name")${RESET}"
 
@@ -47006,8 +47670,8 @@ cmd_trust() {
 # Off a terminal it approves only with --yes. A change of the file after the
 # lines were shown changes nothing: what is approved is the snapshot shown.
 _trust_approve() {                       # <project> <box> <yes>
-  local project="$1" box="$2" yes="$3" copy envf envb names="" okn="" gate=0 dp=0 ds=0
-  local prop_p copy_p prop_s copy_s pf n_cmds caps fp how rc cs cc
+  local project="$1" box="$2" yes="$3" copy envf envb names="" okn="" gate=0 dp=0 ds=0 dh=0
+  local prop_p copy_p prop_s copy_s prop_h copy_h pf ce n_cmds caps fp how rc cs cc hk
   if ! _cfg_snapshot "$project"; then
     _cfg_say_refused "$project"
     exit 1
@@ -47029,16 +47693,20 @@ _trust_approve() {                       # <project> <box> <yes>
     exit 1
   fi
   cs="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
-  cc="$(_cfg_canon "$copy" "$copy")"
+  _cfg_eff_copy "$project"
+  cc="$_CFG_EFF_T"
   _cfg_parts "$cs"
   prop_p="$_CFG_PT_P"
   prop_s="$_CFG_PT_S"
+  prop_h="$_CFG_PT_H"
   _cfg_parts "$cc"
   copy_p="$_CFG_PT_P"
   copy_s="$_CFG_PT_S"
+  copy_h="$_CFG_PT_H"
   _cfg_payloads "$_CFG_SNAP" "$project" loud
   [[ "$prop_p" == "$copy_p" ]] || dp=1
   [[ "$prop_s" == "$copy_s" && "$_CFG_PL_H" == "$(_cfg_store_setup "$project")" ]] || ds=1
+  [[ "$prop_h" == "$copy_h" ]] || dh=1
   if _cfg_env_gate "$box" "$_CFG_SNAP" "$copy" || [[ -n "$_PENV_BARE" ]]; then
     gate=1
     names="$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"
@@ -47048,7 +47716,7 @@ _trust_approve() {                       # <project> <box> <yes>
   [[ $gate -eq 1 ]] || envb=""
   _project_caps_view "$_CFG_SNAP" "$box"
   _warn_unknown_project_caps "$(_project_proposal_file "$project")" "$box" "$_PCAPS_UNKNOWN"
-  if [[ $(( dp + ds )) -eq 0 ]]; then
+  if [[ $(( dp + ds + dh )) -eq 0 ]]; then
     _cfg_snap_drop
     info "Nothing to approve. .cleat is as you approved it."
     return 0
@@ -47059,13 +47727,15 @@ _trust_approve() {                       # <project> <box> <yes>
     # box, every payload line (Q13). A yes clears the memo of a no, a no
     # writes it.
     pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
-    if [[ -z "$pf" ]]; then _cfg_snap_drop; error "Could not read .cleat."; exit 1; fi
+    ce="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || ce=""
+    if [[ -z "$pf" || -z "$ce" ]]; then rm -f "$pf" "$ce" 2>/dev/null; _cfg_snap_drop; error "Could not read .cleat."; exit 1; fi
     _cfg_canon_put "$cs" > "$pf" 2>/dev/null || true
+    _cfg_canon_put "$cc" > "$ce" 2>/dev/null || true
     how=first
     [[ -f "$copy" ]] && how=changed
     rc=0
-    _cfg_ask "$project" trust "$how" "$pf" "$copy" "$envb" "$names" "$okn" || rc=$?
-    rm -f "$pf" 2>/dev/null || true
+    _cfg_ask "$project" trust "$how" "$pf" "$ce" "$envb" "$names" "$okn" || rc=$?
+    rm -f "$pf" "$ce" 2>/dev/null || true
     if [[ $rc -ne 0 ]]; then
       _cfg_decline "$project" "$box" "$fp"
       _cfg_snap_drop
@@ -47077,7 +47747,8 @@ _trust_approve() {                       # <project> <box> <yes>
       return 0
     fi
     rc=0
-    _cfg_approve "$project" PS "$envb" "$names" || rc=$?
+    # A person at a terminal: every class, H too (round H).
+    _cfg_approve "$project" PSH "$envb" "$names" || rc=$?
     if [[ $rc -ne 0 ]]; then
       _cfg_snap_drop
       [[ $rc -eq 3 ]] || error "Could not write the approval under ${CLEAT_CONFIG_DIR/#${HOME}/~}"
@@ -47091,14 +47762,25 @@ _trust_approve() {                       # <project> <box> <yes>
     _ui_ask_hint "Nothing was approved."
     exit 1
   fi
+  # --yes off a terminal approves no kind of class H (round H): only a
+  # person at a terminal does. What waits is named once.
+  hk=""
+  if [[ $dh -eq 1 ]]; then hk="$(_cfg_h_kinds_of "$prop_h" "$copy_h")"; fi
   rc=0
-  _cfg_approve "$project" PS "$envb" "$names" || rc=$?
+  if [[ $(( dp + ds )) -gt 0 ]]; then
+    _cfg_approve "$project" PS "$envb" "$names" || rc=$?
+  fi
   if [[ $rc -ne 0 ]]; then
     _cfg_snap_drop
     [[ $rc -eq 3 ]] || error "Could not write the approval under ${CLEAT_CONFIG_DIR/#${HOME}/~}"
     exit 1
   fi
   _cfg_snap_drop
+  if [[ -n "$hk" ]]; then
+    _ui_say warn "Not approved without a person at a terminal: $hk"
+    echo -e "    ${DIM}Review it at a terminal: cleat trust${RESET}"
+    [[ $(( dp + ds )) -gt 0 ]] || exit 1
+  fi
   success "Trusted ${BOLD}$(_sanitize_repo_str "$project")${RESET}"
   caps="$(_cfg_sec "$(_project_caps_file "$project")" caps | _canonical_caps)" || caps=""
   if [[ -n "$caps" ]]; then
@@ -47135,7 +47817,7 @@ _trust_print_lines() {                   # <indent> <text>
 # for a terminal (escapes, controls and direction marks), whether or not
 # stdout is one.
 _trust_show() {                          # <project>
-  local project="$1" copy i envf envb names="" okn="" pf how box="${_BOX:-main}" cs="" cc="" ok=0 ph=""
+  local project="$1" copy i envf envb names="" okn="" pf ce how box="${_BOX:-main}" cs="" cc="" ok=0 ph=""
   copy="$(_project_caps_file "$project")"
   # First the frame of cleat trust in full, every box and every payload
   # line, asking nothing: the lines a launch counted as not shown are here.
@@ -47156,16 +47838,19 @@ _trust_show() {                          # <project>
     _cfg_payloads "$_CFG_SNAP" "$project"
     ph="$_CFG_PL_H"
     cs="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
-    cc="$(_cfg_canon "$copy" "$copy")"
+    _cfg_eff_copy "$project"
+    cc="$_CFG_EFF_T"
     if [[ "$cs" != "$cc" || "$ph" != "$(_cfg_store_setup "$project")" || "$names" != "$okn" ]]; then
       pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
-      if [[ -n "$pf" ]]; then
+      ce="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || ce=""
+      if [[ -n "$pf" && -n "$ce" ]]; then
         _cfg_canon_put "$cs" > "$pf" 2>/dev/null || true
+        _cfg_canon_put "$cc" > "$ce" 2>/dev/null || true
         how=first
         [[ -f "$copy" ]] && how=changed
-        _cfg_ask "$project" show "$how" "$pf" "$copy" "$envb" "$names" "$okn" || true
-        rm -f "$pf" 2>/dev/null || true
+        _cfg_ask "$project" show "$how" "$pf" "$ce" "$envb" "$names" "$okn" || true
       fi
+      rm -f "$pf" "$ce" 2>/dev/null || true
     fi
   fi
   echo ""

@@ -2807,22 +2807,24 @@ _canon_of() {
   assert_output --partial "[box.web.resources]"
 }
 
-@test "approved copy: the canonical writer drops the rm capability by both names, [ports] and [browser]" {
+# J4 of the rulings, as round H lands it: the canonical form holds the rm
+# capability under its one name, the box ports and the browser hosts. A
+# copy that no person at a terminal approved holds none of them: an
+# approval without a person (the switches, cleat trust --yes, the approval
+# a test helper writes) takes them from the copy it replaces.
+@test "approved copy: the canonical form holds the rm capability, ports and browser hosts, a copy without a person none of them" {
   local p="$TEST_TEMP/cj"
   mkdir -p "$p"
   printf '[caps]\ngit\nunsafe-rm\neven-more-dangerous\n[box.dev.caps]\neven-more-dangerous\n[ports]\n3000\n[browser]\norigin = docs.example.com\n[box.dev.ports]\n8080\n' > "$p/.cleat"
   run _canon_of "$p"
   assert_success
-  assert_output --partial "git"
-  refute_output --partial "dangerous"
-  refute_output --partial "unsafe-rm"
-  refute_output --partial "ports"
-  refute_output --partial "3000"
-  refute_output --partial "browser"
-  refute_output --partial "example"
-  # The box section that held only the rm capability stays, empty: the box
-  # gets no project capability, as the readers read the file.
-  assert_output --partial "[box.dev.caps]"
+  assert_output "$(printf '[caps]\neven-more-dangerous\ngit\n[ports]\n3000\n[browser]\norigin = docs.example.com\n[box.dev.caps]\neven-more-dangerous\n[box.dev.ports]\n8080')"
+  approve_cleat "$p"
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit\n[box.dev.caps]')"
+  _cfg_dir "$p"
+  run test -e "$_CFG_D/person"
+  assert_failure
 }
 
 @test "approved copy: unknown names, invalid values and a bad box name are not in the canonical form" {
@@ -4085,4 +4087,420 @@ _no_source_reaches_store() {
   assert_failure
   run test -e "$HOME/.config/cleat/approved/$id/declined"
   assert_success
+}
+
+# ── Round H: the rm capability, ports and browser hosts of a project ─────────
+# B-40 to B-46 of the design as the rulings change them (J1, J4, section 2,
+# QL-8 to QL-10). Each kind is approved only by a person at a terminal on
+# stdin and stdout: no environment switch, no flag and no pipe approves it.
+
+# A yes of a person to everything the file of <project> holds.
+_h_person_yes() {                        # <project>
+  (
+    _is_interactive() { return 0; }
+    _cfg_snapshot "$1" || exit 1
+    _cfg_payloads "$_CFG_SNAP" "$1"
+    _cfg_approve "$1" PSH
+    _ac_rc=$?
+    _cfg_snap_drop
+    exit "$_ac_rc"
+  )
+}
+
+_H_FILE='[caps]\ngit\nunsafe-rm\n[ports]\n3000\n5173\n[browser]\norigin = docs.example.com\n'
+
+@test "round H: a person's yes at a terminal approves the rm capability, ports and browser hosts and the store records it" {
+  local p="$TEST_TEMP/h1"
+  mkdir -p "$p"
+  printf "$_H_FILE" > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$p" <<< "y"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Host access     git"
+  assert_line "    Ports           3000, 5173, on localhost while a session runs"
+  assert_line "    Browser         the box may open docs.example.com in your browser"
+  assert_line "    Deletes         $(_cap_description even-more-dangerous)"
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active even-more-dangerous
+  assert_success
+  run printf '%s' "$_CFG_PORTS"
+  assert_output "$(printf '3000\n5173')"
+  run printf '%s' "$_CFG_BROWSER_HOSTS"
+  assert_output "docs.example.com"
+  _cfg_dir "$p"
+  run cat "$_CFG_D/person"
+  assert_output "$(printf '[caps]\teven-more-dangerous\n[ports]\t3000\n[ports]\t5173\n[browser]\torigin = docs.example.com')"
+  # A copy that holds them with no record of a person's yes is not honoured
+  # (J4): what an earlier build or a hand edit made.
+  rm -f "$_CFG_D/person"
+  _CFG_DONE=""
+  _CFG_COPY_SEEN=""
+  _is_interactive() { return 1; }
+  _is_tty() { return 1; }
+  resolve_caps "$p" < /dev/null > "$TEST_TEMP/h1.out" 2>&1
+  run cap_is_active even-more-dangerous
+  assert_failure
+  run printf '%s|%s' "$_CFG_PORTS" "$_CFG_BROWSER_HOSTS"
+  assert_output "|"
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/h1.out"
+  assert_output --partial "! Not applied from .cleat, no terminal to ask: even-more-dangerous, ports, browser hosts"
+}
+
+@test "round H: a project first seen applies none of the three kinds on Enter" {
+  local p="$TEST_TEMP/h2"
+  mkdir -p "$p"
+  printf "$_H_FILE" > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$p" <<< ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "    Apply it? [y/N]"
+  assert_output --partial "  ▸ Not applied. The box starts without it."
+  _CFG_DONE=""
+  _is_interactive() { return 1; }
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active even-more-dangerous
+  assert_failure
+  run printf '%s|%s' "$_CFG_PORTS" "$_CFG_BROWSER_HOSTS"
+  assert_output "|"
+}
+
+@test "round H: stdin from a pipe approves none of the three kinds, cleat trust --yes neither" {
+  local p="$TEST_TEMP/h3"
+  mkdir -p "$p"
+  printf "$_H_FILE" > "$p/.cleat"
+  # The approval itself takes class H only from a person.
+  _cfg_snapshot "$p"
+  _cfg_payloads "$_CFG_SNAP" "$p"
+  _cfg_approve "$p" PSH < /dev/null
+  _cfg_snap_drop
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit')"
+  # A pipe of yes into cleat trust: stdin is no terminal.
+  run cmd_trust --yes "$p" <<< "y"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "! Not approved without a person at a terminal: even-more-dangerous, ports, browser hosts"
+  _cfg_dir "$p"
+  run test -e "$_CFG_D/person"
+  assert_failure
+}
+
+@test "round H: neither environment switch nor the flag approves the three kinds, a person is still asked" {
+  local p="$TEST_TEMP/h4"
+  mkdir -p "$p"
+  printf "$_H_FILE"'[setup]\necho hi\n' > "$p/.cleat"
+  export CLEAT_TRUST_PROJECT=1 CLEAT_TRUST_SETUP=1
+  _CLI_TRUST_PROJECT=1
+  _CLI_TRUST_SETUP=1
+  run resolve_caps "$p" < /dev/null
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "! Not applied from .cleat, no terminal to ask: even-more-dangerous, ports, browser hosts"
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit\n[setup]\necho hi')"
+  # At a terminal the switches approve their classes and the three kinds
+  # are asked about: a no leaves them out.
+  _person
+  _term_size() { printf '30 80'; }
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Deletes         $(_cap_description even-more-dangerous)"
+  refute_output --partial "Host access"
+  _CFG_DONE=""
+  _is_interactive() { return 1; }
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active even-more-dangerous
+  assert_failure
+  run printf '%s|%s' "$_CFG_PORTS" "$_CFG_BROWSER_HOSTS"
+  assert_output "|"
+  unset CLEAT_TRUST_PROJECT CLEAT_TRUST_SETUP
+  _CLI_TRUST_PROJECT=0
+  _CLI_TRUST_SETUP=0
+}
+
+@test "round H: the browser hosts stay in this process, the global config untouched and the fingerprint the same" {
+  local p="$TEST_TEMP/h5" fp0 fp1
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  printf '[caps]\nssh\n[browser]\norigin = global.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/global.before"
+  _h_person_yes "$p"
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  fp0="$(compute_config_fingerprint "$p")"
+  printf "$_H_FILE" > "$p/.cleat"
+  _h_person_yes "$p"
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active even-more-dangerous
+  assert_success
+  fp1="$(compute_config_fingerprint "$p")"
+  run test "$fp0" = "$fp1"
+  assert_success
+  run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/global.before"
+  assert_success
+  # A plain variable of this process: no child and no other cleat sees it.
+  run printf '%s' "$_CFG_BROWSER_HOSTS"
+  assert_output "docs.example.com"
+  run bash -c 'printf "%s" "${_CFG_BROWSER_HOSTS-unset}"'
+  assert_output "unset"
+  run _bridge_dest_allowed "https://docs.example.com/guide" click
+  assert_success
+  run bash -c 'source "$1" >/dev/null 2>&1; _bridge_dest_allowed "https://docs.example.com/guide" click' x "$PROJECT_ROOT/bin/cleat"
+  assert_failure
+  run _bridge_origin_persisted docs.example.com
+  assert_failure
+}
+
+# J1 of the rulings: a project host joins only the list of places a click may
+# open. It never makes a URL count as a sign-in page, so it never starts the
+# callback proxy, which binds a host port the URL names.
+@test "round H: a project's browser host joins only the click list, never the test of a sign-in page" {
+  _CFG_BROWSER_HOSTS="docs.example.com"
+  run _bridge_dest_allowed "https://docs.example.com/x" click
+  assert_success
+  run _bridge_dest_allowed "https://docs.example.com/x"
+  assert_failure
+  run _is_auth_url "https://docs.example.com/oauth?redirect_uri=http%3A%2F%2Flocalhost%3A5432%2Fcb"
+  assert_failure
+  run _bridge_origins_effective
+  refute_output --partial "docs.example.com"
+  run _bridge_origins_effective click
+  assert_output --partial "docs.example.com"
+  # A shipped origin is still a sign-in page.
+  run _is_auth_url "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A5432%2Fcb"
+  assert_success
+  _CFG_BROWSER_HOSTS=""
+}
+
+@test "round H: browser entries refuse local hosts, keep at most 32 and have no box form" {
+  local p="$TEST_TEMP/h6" i
+  mkdir -p "$p"
+  {
+    printf '[caps]\ngit\n[browser]\norigin = localhost\norigin = 127.0.0.1\norigin = 192.168.1.4\norigin = intranet.local\norigin = not a host\n'
+    for i in $(seq 1 40); do printf 'origin = h%02d.example.com\n' "$i"; done
+    printf '[box.dev.browser]\norigin = dev.example.com\n'
+  } > "$p/.cleat"
+  run _canon_of "$p"
+  refute_output --partial "localhost"
+  refute_output --partial "127.0.0.1"
+  refute_output --partial "192.168"
+  refute_output --partial "intranet"
+  refute_output --partial "dev.example.com"
+  run grep -c '^origin = ' <<< "$output"
+  assert_output "32"
+  run grep -c '^origin = h33.example.com$' <<< "$(_canon_of "$p")"
+  assert_output "0"
+  _is_interactive() { return 1; }
+  run resolve_caps "$p" < /dev/null
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "Ignoring an origin of [browser] in the project .cleat: localhost, 127.0.0.1, 192.168.1.4 (+2 more)"
+  assert_output --partial "[browser] in .cleat names 45 origins. At most 32 are kept."
+  assert_output --partial "Unknown section [box.dev.browser]"
+}
+
+# B-40 and QL-9: one canonical decimal box port a line, 1 to 65535, at most 8
+# a box (the lowest kept), never a host port. [ports] is the default box's
+# alone and never inherited.
+@test "round H: a port line is one box port, the hostile ones dropped and named, at most 8 the lowest" {
+  local p="$TEST_TEMP/h7" i
+  mkdir -p "$p"
+  {
+    printf '[caps]\ngit\n[ports]\n'
+    printf '08\n+80\n-1\n0\n65536\n123456\n3000:80\n3000-3005\n3000/tcp\nhttp\n\331\243\331\240\331\240\331\240\n\357\274\223\n1e3\n'
+    for i in 9000 8000 7000 6000 5000 4000 3000 2000 1000 65535; do printf '%s\n' "$i"; done
+  } > "$p/.cleat"
+  run _canon_of "$p"
+  assert_output "$(printf '[caps]\ngit\n[ports]\n1000\n2000\n3000\n4000\n5000\n6000\n7000\n8000')"
+  _is_interactive() { return 1; }
+  run resolve_caps "$p" < /dev/null
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "Ignoring a line of [ports] in the project .cleat that is no box port: 08, +80, -1 (+10 more)"
+  assert_output --partial "[ports] in .cleat names 10 ports. The 8 lowest are kept."
+  # Under a natural locale the ranges of a pattern take other digits: every
+  # digit is spelled out.
+  ui_natural_locale
+  run _canon_of "$p"
+  assert_output "$(printf '[caps]\ngit\n[ports]\n1000\n2000\n3000\n4000\n5000\n6000\n7000\n8000')"
+}
+
+@test "round H: [ports] is the default box's alone, a box's own section replaces it" {
+  local p="$TEST_TEMP/h8"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[ports]\n3000\n[box.api.ports]\n8080\n' > "$p/.cleat"
+  _h_person_yes "$p"
+  _is_interactive() { return 1; }
+  _BOX=main
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run printf '%s' "$_CFG_PORTS"
+  assert_output "3000"
+  _BOX=dev
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run printf '%s' "$_CFG_PORTS"
+  assert_output ""
+  _BOX=api
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run printf '%s' "$_CFG_PORTS"
+  assert_output "8080"
+  printf '[caps]\ngit\n[ports]\n3000\n[box.main.ports]\n4000\n' > "$p/.cleat"
+  _h_person_yes "$p"
+  _BOX=main
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run printf '%s' "$_CFG_PORTS"
+  assert_output "4000"
+  unset _BOX
+}
+
+# Round Q's rule for the three kinds: a start speaks only of what changes for
+# its own box. A changed file shows them under Added and gone.
+@test "round H: a change of the three kinds shows added and gone rows, a start only what changes for its box" {
+  local p="$TEST_TEMP/h9"
+  mkdir -p "$p"
+  printf "$_H_FILE" > "$p/.cleat"
+  _h_person_yes "$p"
+  printf '[caps]\ngit\n[ports]\n3000\n8080\n[browser]\norigin = docs.example.com\norigin = api.example.com\n[box.web.ports]\n4000\n' > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  ▸ This project's .cleat changed since you approved it"
+  assert_line "    Ports added     8080, on localhost while a session runs"
+  assert_line "    Ports gone      5173"
+  assert_line "    Browser added   the box may open api.example.com in your browser"
+  assert_line "    Deletes gone    $(_cap_description even-more-dangerous)"
+  assert_line "    Box web"
+  assert_line "    Ports           4000, on localhost while a session runs"
+  # Only box web's own section changed: a start of box dev asks about the
+  # browser host and the rm switch (every box), never about the ports.
+  printf "$_H_FILE"'[box.web.ports]\n4000\n' > "$p/.cleat"
+  _BOX=dev
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "n"
+  assert_output ""
+  _BOX=web
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Ports           4000, on localhost while a session runs"
+  unset _BOX
+}
+
+@test "round H: cleat trust --show prints the three kinds in full, folded under the first host" {
+  local p="$TEST_TEMP/h10" i
+  mkdir -p "$p"
+  { printf "$_H_FILE"; for i in 1 2 3 4 5; do printf 'origin = site%s.example.com\n' "$i"; done; } > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  run cmd_trust --show "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Ports           3000, 5173, on localhost while a session runs"
+  assert_line "    Browser         the box may open docs.example.com, site1.example.com,"
+  assert_line "                                     site2.example.com, site3.example.com,"
+  assert_line "    Deletes         $(_cap_description even-more-dangerous)"
+  run awk 'length($0) > 78' <<< "$(sed $'s/\033\\[[0-9;]*m//g' <<< "$output")"
+  assert_output ""
+}
+
+# QL-8: a kind enters the canonical form with its round. A project whose
+# approved .cleat already lists one of the three is asked once more now that
+# it counts. From the files of the tree at the base of round H (a809bb9):
+# its approval of this file wrote the copy and the setup hash below, byte
+# for byte (the rm capability, [ports] and [browser] dropped by its writer).
+@test "round H: a project approved by the tree before round H is asked once about the three kinds (QL-8)" {
+  local p="$TEST_TEMP/ql8"
+  mkdir -p "$p"
+  printf '[caps]\ngit\nunsafe-rm\n[ports]\n3000\n[browser]\norigin = docs.example.com\n[setup]\necho hi\n' > "$p/.cleat"
+  _cfg_dir "$p"
+  mkdir -p "$_CFG_D"
+  printf '[caps]\ngit\n[setup]\necho hi\n' > "$_CFG_D/config"
+  cp "$p/.cleat" "$_CFG_D/raw"
+  printf 'd28b1973427f736bce1d09e6babe5ec8\n' > "$_CFG_D/setup"
+  printf '%s\n' "$p" > "$_CFG_D/path"
+  _cfg_folder_id "$p/." > "$_CFG_D/ino"
+  printf '\n' >> "$_CFG_D/ino"
+  # The setup hash is the one this tree builds: the framing is frozen.
+  _cfg_payloads "$p/.cleat" "$p"
+  run printf '%s' "$_CFG_PL_H"
+  assert_output "d28b1973427f736bce1d09e6babe5ec8"
+  _person
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  # The three rows and no other: git and the setup were approved before.
+  assert_line --index 0 "  ▸ This project's .cleat changed since you approved it"
+  assert_line --index 1 "    Ports           3000, on localhost while a session runs"
+  assert_line --index 2 "    Browser         the box may open docs.example.com in your browser"
+  assert_line --index 3 "    Deletes         $(_cap_description even-more-dangerous)"
+  assert_line --index 4 "    Until you say yes, the box keeps the .cleat you approved."
+  assert_output --partial "Kept the approved .cleat. The changes stay in the file."
+  # Asked once: the no is remembered.
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "y"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "  ▸ .cleat has changes you declined. Review them: cleat trust"
+  run cap_is_active git
+}
+
+# QL-8 from the files of the released CLI: v1.6.0 trusted the file (its view
+# stripped unsafe-rm and it read neither [ports] nor [browser]). The upgrade
+# carries none of the three, the next start asks about them once.
+@test "upgrade: a project trusted by v1.6.0 that lists the three kinds is asked once about them (QL-8)" {
+  _up_setup
+  local p="$TEST_TEMP/ql8r"
+  mkdir -p "$p"
+  printf '[caps]\ngit\nunsafe-rm\n[ports]\n3000\n[browser]\norigin = docs.example.com\n' > "$p/.cleat"
+  _v160 trust "$p"
+  run grep -c "$p" "$CLEAT_TRUST_FILE"
+  assert_output "1"
+  _person
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$p" <<< "y"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "  ▸ This project's .cleat changed since you approved it"
+  refute_output --partial "Host access"
+  assert_line "    Ports           3000, on localhost while a session runs"
+  assert_line "    Deletes         $(_cap_description even-more-dangerous)"
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active even-more-dangerous
+  assert_success
+  run printf '%s' "$_CFG_PORTS"
+  assert_output "3000"
+}
+
+# The launch summary has no row for ports: the forwards do not exist when it
+# prints (B-42).
+@test "round H: the launch summary has no row for the ports of the approved copy" {
+  _CFG_PORTS="3000"
+  ACTIVE_CAPS=(git)
+  run _print_summary_block "cleat-test-main"
+  refute_output --partial "Ports"
+  refute_output --partial "3000"
+  _CFG_PORTS=""
+}
+
+# A box section of ports the file drops where the box gets the same by the
+# bare one: the note of a dropped section that changes nothing, never a row
+# (T4 with the kinds of round H, _cfg_box_view_mem).
+@test "round H: a dropped ports section that changes nothing for its box says so under the box" {
+  local p="$TEST_TEMP/h11"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[ports]\n3000\n[box.main.ports]\n3000\n' > "$p/.cleat"
+  _h_person_yes "$p"
+  printf '[caps]\ngit\n[ports]\n3000\n' > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$p" <<< "n"
+  assert_output ""
+  run cmd_trust "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Box main"
+  assert_line "    Own section removed. What it gets stays the same."
+  refute_output --partial "Ports"
 }

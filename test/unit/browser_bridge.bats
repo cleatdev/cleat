@@ -925,6 +925,25 @@ _bw_run_once() {
   assert_output --partial "origin=evil.example.com"
 }
 
+# J1 of round H: a browser host a person approved in a project's .cleat
+# passes the destination gate of a link, never the test of a sign-in page.
+# A URL shaped as one at that host starts no callback proxy, binds no port,
+# opens no tab and is no refused origin.
+@test "round H: a project's browser host passes the gate of a link and never starts the callback proxy" {
+  _CFG_BROWSER_HOSTS="docs.example.com"
+  _auth_callback_proxy() { : > "$TEST_TEMP/proxy.started"; [ -n "${4:-}" ] && : > "$4"; sleep 5; }
+  _port_in_use() { return 1; }
+  _bw_run_once "https://docs.example.com/oauth/authorize?client_id=x&redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto 1 "mybox"
+  run test -e "$TEST_TEMP/opened.log"
+  assert_failure
+  run test -e "$TEST_TEMP/proxy.started"
+  assert_failure
+  run cat "$TEST_TEMP/bridge/proxy-log"
+  assert_output --partial "deferring URL to terminal (mode=auto interactive=1 auth=0 dest=1)"
+  refute_output --partial "BLOCKED-ORIGIN"
+  _CFG_BROWSER_HOSTS=""
+}
+
 @test "browser bridge: an allowlisted auth URL still opens" {
   _extract_callback_port() { echo "1455"; return 0; }
   _auth_callback_proxy() { [ -n "${4:-}" ] && : > "$4"; sleep 5; }

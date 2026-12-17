@@ -13,13 +13,15 @@
 #      resolve, cleat trust and cleat trust --show each end inside the
 #      ceiling.
 #      Each worst file is also laid by cleat trust and --show in a window
-#      of 10x20 and of 60x200. A launch asks in one of 60x200. Three
+#      of 10x20 and of 60x200. A launch asks in one of 60x200. Four
 #      more shapes of each kind: 32 lines that name a script, one in
 #      each box setup section, whose scripts fill the bytes all the
-#      scripts of a config may hold together, an approved copy of 32 own setup sections all dropped
-#      under one bare setup at the limits (a payload is laid once) and long
-#      lists of names and excludes against an approved copy of others
-#      (lists compared in one pass).
+#      scripts of a config may hold together, the same with a script of
+#      its own a section and the file filled to its limits with setup
+#      lines of the kind, an approved copy of 32 own setup sections all
+#      dropped under one bare setup at the limits (a payload is laid
+#      once) and long lists of names and excludes against an approved
+#      copy of others (lists compared in one pass).
 #   2. A file a bound over each limit is refused in under a second.
 #   3. The measure itself on hostile bytes: a NUL, a long line, no final
 #      newline, CRLF, a link, a FIFO.
@@ -44,12 +46,12 @@ setup() {
 teardown() { _common_teardown; }
 
 # The ceiling of one command, in tenths of a second: four times the slowest
-# one measured on bash 5 and bash 3.2.57 (3.5 s, a cleat trust of many
-# combining marks on bash 3.2.57, the record of fix 2 of round T2), never
-# more than 20 s.
+# one measured on bash 5 and bash 3.2.57 (4.9 s, a cleat trust of the shape
+# ownscripts of combining marks on bash 3.2.57, the record of round H),
+# never more than 20 s.
 # DOOR_CEILING overrides it for a measurement, DOOR_TIMES names a file each
 # run appends its time to.
-_DOOR_CEILING="${DOOR_CEILING:-140}"
+_DOOR_CEILING="${DOOR_CEILING:-196}"
 
 # One unit of each hostile kind of byte, as bytes.
 _door_unit() {                           # <kind>
@@ -193,20 +195,43 @@ _door_script() {                         # <project> <unit> <long|many>
   fi
 }
 
-# Three shapes more of a kind, each inside every limit of the door.
+# Four shapes more of a kind, each inside every limit of the door.
 # scripts: a project first seen whose .cleat names a script in each of 32
 # box setup sections, a script of one line of 2048 bytes of the kind: the
 # lines that name a script and the bytes of the scripts together both met
 # (932 lines naming a script of 8 bytes held every command near 20 s
-# before the door counted them). dropmul: an approved copy of 32 own setup sections, all dropped
-# by a file whose bare [setup] fills it to 65536 bytes with lines of the
-# kind. lists: an approved copy of 450 excludes and 990 host variable names,
+# before the door counted them). ownscripts: against the approved copy
+# of _door_copy, each of 32 box setup sections names a script of its own
+# of 64 lines and 2048 bytes of the kind, and short setup lines of the
+# kind fill the file to 1000 lines and 65536 bytes (F6 of round T2's last
+# check, slower than scripts). dropmul: an approved copy of 32 own setup
+# sections, all dropped by a file whose bare [setup] fills it to 65536
+# bytes with lines of the kind. lists: an approved copy of 450 excludes and 990 host variable names,
 # and a file and an env file of 450 other excludes of the kind and 990
 # other names of 58 bytes.
-_door_more() {                           # <project> <kind> <scripts|dropmul|lists>
-  local p="$1" u i fixed left
+_door_more() {                           # <project> <kind> <scripts|ownscripts|dropmul|lists>
+  local p="$1" u i fixed left n each extra len
   u="$(_door_unit "$2")"
   case "$3" in
+    ownscripts)
+      _door_copy "$p"
+      {
+        printf '[caps]\ngit\n'
+        for i in $(seq 1 32); do printf '[box.b%s.setup]\nscript ./e%s.sh\n' "$i" "$i"; done
+        printf '[setup]\n'
+      } > "$p/.cleat"
+      fixed="$(wc -c < "$p/.cleat" | tr -d ' ')"
+      left=$(( 65536 - fixed ))
+      n=$(( 1000 - $(wc -l < "$p/.cleat" | tr -d ' ') ))
+      each=$(( left / n ))
+      extra=$(( left % n ))
+      for i in $(seq 1 "$n"); do
+        len=$each
+        [[ $i -gt $extra ]] || len=$(( each + 1 ))
+        _door_line "echo " "$u" "$len"
+      done >> "$p/.cleat"
+      for i in $(seq 1 64); do _door_line "echo " "$u" 32; done > "$p/e1.sh"
+      for i in $(seq 2 32); do cp "$p/e1.sh" "$p/e$i.sh"; done ;;
     scripts)
       {
         printf '[caps]\ngit\n'
@@ -316,7 +341,7 @@ _door_worst() {                          # <kind>
       assert_output "ended"
     done
   done
-  for shape in scripts dropmul lists; do
+  for shape in scripts ownscripts dropmul lists; do
     p="$TEST_TEMP/$1-$shape"
     mkdir -p "$p"
     _door_more "$p" "$1" "$shape"

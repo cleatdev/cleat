@@ -5499,7 +5499,7 @@ _config_snapshot() {
     if [[ "${2:-cfg}" == script ]]; then
       _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp"
     else
-      # Every reader of a config drops a NUL (the shell's own reads do), and
+      # Every reader of a config drops a NUL (the shell's own reads do).
       # mawk and gawk keep one in a line, so a head written [ NUL box. hid
       # a box section from the count of the door. The NULs go from the
       # copy, which the door measures. A config that held any is refused

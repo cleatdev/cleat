@@ -31691,7 +31691,7 @@ try "c_canon_unsorted" "approved copy: comments, CRLF, a BOM, blank lines, a sec
 # its read.
 cat > "$SED_TMP" << 'SED'
 /^_config_snapshot()/,/^}$/{
-  s@^    if \[\[ -n "\$rawsz" && "\$rawsz" != "\$sz" \]\] || ! _door_within "\$tmp" "\$sz" "\${2:-cfg}"; then$@    if false; then@
+  s@^    if ! _door_within "[$]tmp" "[$]sz" "[$]{2:-cfg}"; then$@    if false; then@
 }
 SED
 try "c_snapshot_cut" "approved copy: the snapshot refuses a link, a FIFO and a file over 256 KiB whole" "$CLI" "$TRUST_BATS"
@@ -34355,7 +34355,7 @@ try "x2_over_said" "door: a .cleat over a limit is refused whole at a launch" "$
 # reads it as one that could not be copied, silently.
 cat > "$SED_TMP" << 'SED'
 /^_project_env_view()/,/^}$/{
-  s@^  if \[\[ [$]rc -eq 3 \]\]; then$@  if false; then@
+  s@^  if \[\[ [$]rc -eq 3 || [$]rc -eq 4 \]\]; then$@  if false; then@
 }
 SED
 try "x2_env_over_flag" "door: an env file over a limit is refused whole and named as it is" "$CLI" "$TRUST_BATS"
@@ -34556,16 +34556,17 @@ try "x3_script_line_raised" "door: a setup script a bound over each limit is ref
 # whole before the door looks at it, so a large file holds the refusal.
 cat > "$SED_TMP" << 'SED'
 /^_config_snapshot()/,/^}$/{
-  s@ || ! _door_within "[$]tmp" "[$]sz" "[$]{2:-cfg}"; then$@ || ! { _cfg_canon "$tmp" "$tmp" > /dev/null 2>\&1; _door_within "$tmp" "$sz" "${2:-cfg}"; }; then@
+  s@^    if ! _door_within "[$]tmp" "[$]sz" "[$]{2:-cfg}"; then$@    if ! { _cfg_canon "$tmp" "$tmp" > /dev/null 2>\&1; _door_within "$tmp" "$sz" "${2:-cfg}"; }; then@
 }
 SED
 try "x3_measure_after_read" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
 
 # A NUL kept in the copy of a config: a head of '[' NUL 'box.' hides a box
-# section from the door's count while every reader takes it.
+# section from the door's count while every reader takes it. Since W3 of
+# round H the door's awk refuses a line that holds one: the mutant does not.
 cat > "$SED_TMP" << 'SED'
-/^_config_snapshot()/,/^}$/{
-  s@^      LC_ALL=C tr -d '\\000' < "[$]raw" > "[$]tmp"$@      cat "$raw" > "$tmp"@
+/^_door_within()/,/^}$/{
+  s@^      if (Z && length(nul) == 1 && index([$]0, nul)) { bad = "nul"; exit }$@      if (0) { bad = "nul"; exit }@
 }
 SED
 try "t2f1_a3_nul_kept_in_copy" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
@@ -34574,8 +34575,8 @@ try "t2f1_a3_nul_kept_in_copy" "door: the measure is safe on a NUL" "$CLI" "$DOO
 # file of 2 GiB with a config at its head passed the door and was read cut
 # (R1 of round T2's second check).
 cat > "$SED_TMP" << 'SED'
-/^_config_snapshot()/,/^}$/{
-  s@^    if \[\[ -n "[$]rawsz" && "[$]rawsz" != "[$]sz" \]\] || ! _door_within @    if ! _door_within @
+/^_door_within()/,/^}$/{
+  s@^      if (S != "" && S + 0 > B) { bad = "over"; exit }$@      if (0) { bad = "over"; exit }@
 }
 SED
 try "t2f2_r1_measured_after_strip" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
@@ -34675,18 +34676,19 @@ try "h_w2_limits_row_words" "door: a .cleat over a limit is refused whole at a l
 # nothing a person could act on (W1 of the rulings, section 18).
 cat > "$SED_TMP" << 'SED'
 /^_config_snapshot()/,/^}$/{
-  s@^      rm -f "[$]tmp" 2>/dev/null; return 4$@      rm -f "$tmp" 2>/dev/null; return 3@
+  s@^      \[\[ "[$]_DOOR_WHY" != nul \]\] || return 4$@      :@
 }
 SED
 try "h_w1_nul_named_over" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
 
-# A config of NULs alone read as a link or a swapped file again.
+# A NUL at the head of a line not found by the door: a config of NULs
+# alone and a line that begins with one pass it, and the readers drop it.
 cat > "$SED_TMP" << 'SED'
-/^_config_snapshot()/,/^}$/{
-  s@^    if \[\[ -n "[$]rawsz" && "[$]rawsz" -le "[$]_DOOR_CFG_BYTES" && "[$]rawsz" != "[$](_path_size "[$]tmp")" \]\]; then$@    if false; then@
+/^_door_within()/,/^}$/{
+  s@ && index([$]0, nul)) { bad = "nul"; exit }$@ \&\& index($0, nul) > 1) { bad = "nul"; exit }@
 }
 SED
-try "h_w1_nul_only_as_link" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
+try "h_w1_nul_at_line_head" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
 
 # cleat config names a NUL as a file over the limits.
 cat > "$SED_TMP" << 'SED'
@@ -34695,6 +34697,30 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "h_w1_config_nul_words" "write_caps: a .cleat that holds a NUL byte is refused by its own words" "$CLI" "$CONFIG_BATS"
+
+# The env file read a third time at every resolve, as before W3 of round H.
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  s@^    \[\[ "[$]_PENV_SEEN" == "[$]_envf|[$]box" \]\] || _project_env_view "[$]_envf" "[$]box"$@    _project_env_view "$_envf" "$box"@
+}
+SED
+try "h_w3_env_read_again" "door: a common launch of a ten-line approved .cleat starts no more programs" "$CLI" "$TRUST_BATS"
+
+# A second copy of every config snapshot again, its NULs taken out by tr.
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^    _read_unlinked_bounded "[$]src" "[$](( _CONFIG_FILE_MAX_BYTES + 1 ))" > "[$]tmp"$@    _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp.r"; LC_ALL=C tr -d '\\000' < "$tmp.r" > "$tmp"; rm -f "$tmp.r"@
+}
+SED
+try "h_w3_second_copy" "door: a common launch of a ten-line approved .cleat starts no more programs" "$CLI" "$TRUST_BATS"
+
+# The two classes of a canonical text cut by an awk each again.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_parts()/,/^}$/{
+  s@^  \[\[ -n "[$]1" \]\] || return 0$@  [[ -n "$1" ]] || return 0; _CFG_PT_P="$(printf '%s\\n' "$1" | awk '/^\\[.*\\]$/ { k = ($0 !~ /setup\\]$/) } k')"; _CFG_PT_S="$(printf '%s\\n' "$1" | awk '/^\\[.*\\]$/ { k = ($0 ~ /setup\\]$/) } k')"; return 0@
+}
+SED
+try "h_w3_parts_by_awk" "door: a common launch of a ten-line approved .cleat starts no more programs" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

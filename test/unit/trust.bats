@@ -2057,6 +2057,77 @@ _door_nul_lines() {                      # <name>
   refute_output --partial "FOO=bar"
 }
 
+# The programs one call starts, by name, one per line into <log>: every
+# program of PATH is reached through a shim that writes its name and runs
+# the real one. A command run by an absolute path is not counted. The call
+# runs in a child with its input from /dev/null and its output dropped.
+_count_programs() {                      # <log> <command...>
+  local log="$1" shim="$TEST_TEMP/count-shim" d f real="$PATH"
+  shift
+  if [[ ! -d "$shim" ]]; then
+    mkdir -p "$shim"
+    printf '#!/bin/sh\necho "${0##*/}" >> "$COUNT_LOG"\nPATH="$COUNT_REAL_PATH" exec "${0##*/}" "$@"\n' > "$TEST_TEMP/count-one"
+    chmod +x "$TEST_TEMP/count-one"
+    local IFS=:
+    for d in $real; do
+      for f in "$d"/*; do
+        [[ -f "$f" && -x "$f" && ! -e "$shim/${f##*/}" ]] || continue
+        ln -s "$TEST_TEMP/count-one" "$shim/${f##*/}"
+      done
+    done
+    unset IFS
+  fi
+  : > "$log"
+  (
+    trap - DEBUG
+    set +T
+    export COUNT_LOG="$log" COUNT_REAL_PATH="$real"
+    PATH="$shim:$real"
+    hash -r
+    "$@" < /dev/null > /dev/null 2>&1
+  ) || true
+}
+
+# W3 of round H: a common launch of an approved, unchanged ten-line .cleat
+# with an env file came back from a quarter to a third slower than at round
+# Q (9f1f231) to a little faster. It is held by the programs it starts,
+# never by a time. strace on Linux counted 166 programs at 9f1f231, 203 at
+# the tip before W3 and 134 after it. The shims below count the programs
+# the CLI starts itself: at 9f1f231 98 and 11 stat, before W3 129 and 19
+# stat, after it 81 and 11 stat. The bound is the count after W3, so a
+# program more fails. A stat may be tried up to four times where the first
+# form of its arguments is not the host's (BSD stat), so stat is held
+# apart, at four times its count where GNU stat is not there.
+_COUNT10_OTHERS=81
+_COUNT10_STATS=11
+@test "door: a common launch of a ten-line approved .cleat starts no more programs than at round Q" {
+  local p="$TEST_TEMP/count10" i
+  mkdir -p "$p"
+  { printf '[caps]\ngit\nssh\n[resources]\nmemory = 8g\n[setup]\n'; for i in 1 2 3 4; do printf 'echo line %s\n' "$i"; done; } > "$p/.cleat"
+  printf 'FOO=bar\n' > "$p/.cleat.env"
+  approve_cleat "$p"
+  _person
+  _term_size() { printf '30 80'; }
+  # The first resolve of a process does the work of the upgrade once.
+  ( _CFG_DONE=""; resolve_caps "$p" < /dev/null > /dev/null 2>&1 ) || true
+  _CFG_DONE=""
+  _count_programs "$TEST_TEMP/count10.log" resolve_caps "$p"
+  run grep -vc '^stat$' "$TEST_TEMP/count10.log"
+  run test "$output" -le "$_COUNT10_OTHERS"
+  assert_success
+  run grep -c '^stat$' "$TEST_TEMP/count10.log"
+  if stat -c %s / > /dev/null 2>&1; then
+    run test "$output" -le "$_COUNT10_STATS"
+  else
+    run test "$output" -le "$(( _COUNT10_STATS * 4 ))"
+  fi
+  assert_success
+  # Something was counted: the shim is on the path the call took.
+  run grep -c '^awk$' "$TEST_TEMP/count10.log"
+  run test "$output" -ge 1
+  assert_success
+}
+
 # An env file over a limit after its names were approved: the frame of a
 # change of .cleat says nothing of them and a yes keeps them approved.
 @test "door: an env file over a limit changes no approved name" {
@@ -3904,3 +3975,4 @@ _no_source_reaches_store() {
   run test -e "$HOME/.config/cleat/approved/$id/declined"
   assert_success
 }
+

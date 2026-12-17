@@ -5437,35 +5437,52 @@ _DOOR_SCRIPT_LINE=4096
 _DOOR_SETUP_BYTES=65536
 
 # Whether <file> is within the limits of <cfg|script>. <size> is its size by
-# stat where the caller has it: an awk that ends a line at a NUL (BSD awk)
-# counts fewer bytes than that. Such a file is refused too. One process,
-# which stops at the first limit passed. A failing awk refuses.
+# stat where the caller has it. One process, which stops at the first limit
+# passed. A failing awk refuses. A refusal sets _DOOR_WHY: nul for a config
+# that holds a NUL byte and is no larger than the limits, else over. A
+# NUL is found in the line where awk keeps it (mawk, gawk). An awk that
+# ends a line at a NUL (BSD awk) counts fewer bytes than the size, which
+# for a config names the NUL too and for a script refuses it as over.
+_DOOR_WHY=""
 _door_within() {                         # <file> <size or empty> <cfg|script>
-  local b l w x y=-1 out=""
+  local b l w x y=-1 z=0 out=""
+  _DOOR_WHY=""
   if [[ "$3" == script ]]; then
     b="$_DOOR_SCRIPT_BYTES" l="$_DOOR_SCRIPT_LINES" w="$_DOOR_SCRIPT_LINE" x=-1
   else
     b="$_DOOR_CFG_BYTES" l="$_DOOR_CFG_LINES" w="$_DOOR_CFG_LINE" x="$_DOOR_CFG_BOXES"
     y="$_DOOR_CFG_SCRIPTS"
+    z=1
   fi
-  out="$(LC_ALL=C awk -v B="$b" -v L="$l" -v W="$w" -v X="$x" -v Y="$y" -v S="${2:-}" '
-    BEGIN { FS = "\n"; t = 0; n = 0; m = 0; bad = 0 }
+  out="$(LC_ALL=C awk -v B="$b" -v L="$l" -v W="$w" -v X="$x" -v Y="$y" -v Z="$z" -v S="${2:-}" '
+    BEGIN {
+      FS = "\n"; t = 0; n = 0; m = 0; bad = ""; nul = "\000"
+      if (S != "" && S + 0 > B) { bad = "over"; exit }
+    }
     {
       k = length($0)
       t += k + 1
+      if (Z && length(nul) == 1 && index($0, nul)) { bad = "nul"; exit }
       s = $0
       sub(/^\357\273\277/, "", s)
       sub(/^[ \t\r\013\014]+/, "", s)
       if (substr(s, 1, 5) == "[box.") n++
       if (s ~ /^script[ \t]/) m++
-      if (k > W || NR > L || t > B + 1 || (X >= 0 && n > X) || (Y >= 0 && m > Y)) { bad = 1; exit }
+      if (k > W || NR > L || t > B + 1 || (X >= 0 && n > X) || (Y >= 0 && m > Y)) { bad = "over"; exit }
     }
     END {
-      if (bad) { print "over"; exit }
-      if (S != "" && (S + 0 > B || (t != S + 0 && t != S + 1))) { print "over"; exit }
+      if (bad != "") { print bad; exit }
+      if (S != "" && t != S + 0 && t != S + 1) {
+        if (Z) print "nul"
+        else print "over"
+        exit
+      }
       print "ok"
-    }' "$1" 2>/dev/null)" || return 1
-  [[ "$out" == ok ]]
+    }' "$1" 2>/dev/null)" || { _DOOR_WHY=over; return 1; }
+  [[ "$out" != ok ]] || return 0
+  _DOOR_WHY=over
+  [[ "$out" != nul ]] || _DOOR_WHY=nul
+  return 1
 }
 
 # The dim row under a config refused for a NUL byte (W1 of round H).
@@ -5492,8 +5509,8 @@ _door_limits_row() {                     # <cfg|script>
 # so it alone is still read through one. It alone keeps the bound of
 # 256 KiB in place of the door (rc 1 over it).
 _config_snapshot() {
-  local src="$1" tmp sz raw rawsz=""
-  mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || return 2
+  local src="$1" tmp sz
+  [[ -d "$CLEAT_CONFIG_DIR" ]] || mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || return 2
   tmp="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || return 2
   if [[ "$src" == "$CLEAT_GLOBAL_CONFIG" ]]; then
     _read_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp"
@@ -5501,28 +5518,12 @@ _config_snapshot() {
     if ! [[ -f "$src" && ! -L "$src" ]]; then
       rm -f "$tmp" 2>/dev/null; return 1
     fi
-    if [[ "${2:-cfg}" == script ]]; then
-      _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp"
-    else
-      # Every reader of a config drops a NUL (the shell's own reads do).
-      # mawk and gawk keep one in a line, so a head written [ NUL box. hid
-      # a box section from the count of the door. The NULs go from the
-      # copy, which the door measures. A config that held any is refused
-      # below: measured after the strip alone, a sparse file of 2 GiB with
-      # a config at its head passed the door and was read cut.
-      raw="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || {
-        rm -f "$tmp" 2>/dev/null; return 2; }
-      _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$raw"
-      LC_ALL=C tr -d '\000' < "$raw" > "$tmp"
-      rawsz="$(_path_size "$raw")"
-      rm -f "$raw" 2>/dev/null
-    fi
-    # A config that held a NUL is refused with words of its own (W1 of
-    # round H): it is no larger than a config may be. A file of NULs alone
-    # too, which would read as empty below.
-    if [[ -n "$rawsz" && "$rawsz" -le "$_DOOR_CFG_BYTES" && "$rawsz" != "$(_path_size "$tmp")" ]]; then
-      rm -f "$tmp" 2>/dev/null; return 4
-    fi
+    # Every reader of a config drops a NUL (the shell's own reads do) and
+    # mawk and gawk keep one in a line. A head written [ NUL box. hid a box
+    # section from the count of the door that way. The door refuses a
+    # config that holds one (rc 4), so the copy is the bytes read: no
+    # second copy and no strip (W3 of round H).
+    _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp"
     # A refused read prints nothing. A name that holds bytes but read as none
     # was swapped around the open, and an edit written over an empty preamble
     # would drop every other section. Refuse instead.
@@ -5533,8 +5534,12 @@ _config_snapshot() {
   sz="$(_path_size "$tmp")"
   if [[ "$src" != "$CLEAT_GLOBAL_CONFIG" ]]; then
     # The door: the copy is measured before the shell reads a line of it.
-    if [[ -n "$rawsz" && "$rawsz" != "$sz" ]] || ! _door_within "$tmp" "$sz" "${2:-cfg}"; then
-      rm -f "$tmp" 2>/dev/null; return 3
+    # A config that held a NUL is named for it (W1 of round H), a file of
+    # NULs alone too.
+    if ! _door_within "$tmp" "$sz" "${2:-cfg}"; then
+      rm -f "$tmp" 2>/dev/null
+      [[ "$_DOOR_WHY" != nul ]] || return 4
+      return 3
     fi
   elif [[ "$sz" -gt "$_CONFIG_FILE_MAX_BYTES" ]]; then
     rm -f "$tmp" 2>/dev/null; return 1
@@ -8952,8 +8957,8 @@ _cfg_canon() {                           # <p file> <s file> [<only>]
   if [[ "$s" != "$p" ]]; then ds="$(_cfg_split "$s")" || ds=""; fi
   ip=""
   is=""
-  if [[ -n "$dp" ]]; then ip="$(cat "$dp/index" 2>/dev/null)"; fi
-  if [[ -n "$ds" ]]; then is="$(cat "$ds/index" 2>/dev/null)"; fi
+  if [[ -n "$dp" ]]; then IFS= read -r -d '' ip < "$dp/index" || true; fi
+  if [[ -n "$ds" ]]; then IFS= read -r -d '' is < "$ds/index" || true; fi
   for b in "" $boxes; do
     for k in caps resources setup fork; do
       if [[ -n "$b" ]]; then sec="box.$b.$k"; else sec="$k"; fi
@@ -8979,17 +8984,34 @@ _cfg_canon() {                           # <p file> <s file> [<only>]
   if [[ -n "$ds" && "$ds" != "$dp" ]]; then rm -rf "$ds" 2>/dev/null || true; fi
 }
 
-# The classes of a canonical text <canon>: p its capabilities, resources and
-# fork excludes, s its setup sections. The canonical form of one file read
-# for both classes holds each section once, so the canonical form of <p> for
-# class P against nothing for class S is this text without the setup
-# sections (and the other way round): one canonical read serves the three.
-_cfg_canon_part() {                      # <canon> <p|s>
+# The classes of a canonical text <canon>, into _CFG_PT_P (its capabilities,
+# resources and fork excludes) and _CFG_PT_S (its setup sections). The
+# canonical form of one file read for both classes holds each section once,
+# so the canonical form of <p> for class P against nothing for class S is
+# this text without the setup sections (and the other way round): one
+# canonical read serves the three. One pass of the shell, no process (W3
+# of round H). The canonical text is host-made, its lines read once each.
+_CFG_PT_P=""
+_CFG_PT_S=""
+_cfg_parts() {                           # <canon>
+  local l keep="" p="" s=""
+  _CFG_PT_P=""
+  _CFG_PT_S=""
   [[ -n "$1" ]] || return 0
-  printf '%s\n' "$1" | CLEAT_AWK_V="$2" awk '
-    BEGIN { v = ENVIRON["CLEAT_AWK_V"] }
-    /^\[.*\]$/ { keep = ((v == "s") == ($0 ~ /setup\]$/)) }
-    keep { print }'
+  while IFS= read -r l || [[ -n "$l" ]]; do
+    case "$l" in
+      "["*"]")
+        case "$l" in *"setup]") keep=s ;; *) keep=p ;; esac ;;
+    esac
+    case "$keep" in
+      p) p+="$l"$'\n' ;;
+      s) s+="$l"$'\n' ;;
+    esac
+  done <<< "$1"
+  while [[ "$p" == *$'\n' ]]; do p="${p%$'\n'}"; done
+  while [[ "$s" == *$'\n' ]]; do s="${s%$'\n'}"; done
+  _CFG_PT_P="$p"
+  _CFG_PT_S="$s"
 }
 
 # A canonical text into a file as _cfg_canon writes it: nothing for none.
@@ -9004,14 +9026,15 @@ _cfg_canon_put() {                       # <canon>
 # and a BOM at the start stripped, the blanks of the C locale trimmed, a
 # blank line and a comment skipped, a header any line in brackets) and
 # written as the file holds it, so a reader of the section's file reads it
-# once, as it reads the whole file. A NUL is dropped as the shell drops it.
-# rc 1 when the folder cannot be made.
+# once, as it reads the whole file. <file> is a file only the host writes:
+# a snapshot the door measured (it holds no NUL) or a copy of the store.
+# awk reads it itself (W3 of round H). rc 1 when the folder cannot be made.
 _cfg_split() {                           # <file>
   local d
   d="$(mktemp -d "${TMPDIR:-/tmp}/cleat-sec.XXXXXX" 2>/dev/null)" || return 1
   : > "$d/index"
   if [[ -f "$1" ]]; then
-    { _read_bounded "$1" "$_BOX_FILE_READ_MAX"; } 2>/dev/null | LC_ALL=C tr -d '\000' | LC_ALL=C awk -v D="$d" '
+    LC_ALL=C awk -v D="$d" '
       {
         raw = $0
         sub(/\r$/, "")
@@ -9027,7 +9050,7 @@ _cfg_split() {                           # <file>
           next
         }
         if (f != "") print raw >> f
-      }' 2>/dev/null || { rm -rf "$d" 2>/dev/null; return 1; }
+      }' "$1" 2>/dev/null || { rm -rf "$d" 2>/dev/null; return 1; }
   fi
   printf '%s' "$d"
 }
@@ -10434,10 +10457,11 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   local project="$1" mode="${2:-prompt}" box="${_BOX:-main}"
   local copy changed=0 dp=0 ds=0 envf envb names="" okn="" gate=0 rc w
   local prop_p copy_p prop_s copy_s pf full vp="" vc="" bp bs ev=0 h fp how
-  local arc=0
+  local arc=0 newenv=0
   local said="" cs cc
   _SETUP_DECLARED=0
   _SETUP_TRUSTED=0
+  _PENV_SEEN=""
   [[ "$_CFG_ONLY_READ" != 1 ]] || mode=readonly
   [[ -n "$project" ]] || return 0
   if [[ "$_CFG_DONE" == "$project|prompt" || "$_CFG_DONE" == "$project|$mode" ]]; then
@@ -10485,13 +10509,15 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     rm -f "$_CFG_D/carried" 2>/dev/null || true
     if [[ -n "$w" ]]; then _ui_say info "${DIM}Carried over: $(_sanitize_repo_str "$w"). A change of them now asks first.${RESET}"; fi
   fi
-  # One canonical read of each file serves both classes (_cfg_canon_part).
+  # One canonical read of each file serves both classes (_cfg_parts).
   cs="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
   cc="$(_cfg_canon "$copy" "$copy")"
-  prop_p="$(_cfg_canon_part "$cs" p)"
-  copy_p="$(_cfg_canon_part "$cc" p)"
-  prop_s="$(_cfg_canon_part "$cs" s)"
-  copy_s="$(_cfg_canon_part "$cc" s)"
+  _cfg_parts "$cs"
+  prop_p="$_CFG_PT_P"
+  prop_s="$_CFG_PT_S"
+  _cfg_parts "$cc"
+  copy_p="$_CFG_PT_P"
+  copy_s="$_CFG_PT_S"
   if [[ "$mode" == readonly ]]; then
     _cfg_payloads "$_CFG_SNAP" "$project"
   else
@@ -10518,6 +10544,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   # The switches, each for its class alone (B-11). The project switch acts in
   # readonly mode too, as it did, the setup switch only where setup can run.
   if [[ $dp -eq 1 ]] && [[ "${CLEAT_TRUST_PROJECT:-}" == "1" || "${_CLI_TRUST_PROJECT:-0}" == "1" ]]; then
+    newenv=1
     _cfg_approve "$project" P "$envb" "$names" && dp=0
   fi
   if [[ "$mode" != readonly && $ds -eq 1 ]] && [[ "${CLEAT_TRUST_SETUP:-}" == "1" || "${_CLI_TRUST_SETUP:-0}" == "1" ]]; then
@@ -10581,6 +10608,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
         case "$rc" in
           0)
             arc=0
+            newenv=1
             _cfg_approve "$project" PS "$envb" "$names" || arc=$?
             if [[ $arc -eq 0 ]]; then
               dp=0
@@ -10611,8 +10639,11 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   fi
   _CFG_PEND_P=$dp
   _CFG_PEND_S=$ds
-  # The env view again: its approved names may have just changed.
-  _project_env_view "$envf" "$box"
+  # The env view again where an approval may have changed its approved
+  # names. Else the view taken above is the one decided on: resolve_caps
+  # takes it as it is (_PENV_SEEN), no third read of the file (W3).
+  if [[ $newenv -eq 1 ]]; then _project_env_view "$envf" "$box"; fi
+  _PENV_SEEN="$envf|$box"
   _cfg_setup_state "$project" "$box"
   return 0
 }
@@ -10950,7 +10981,11 @@ resolve_caps() {
     _project_caps_view "$(_project_caps_file "$project")" "$box"
     project_caps="$_PCAPS"
     if [[ -n "$project_caps" ]]; then _PCAPS_APPLIED=1; fi
-    _project_env_view "$(_project_env_file "$project" "$box")" "$box"
+    # The env view the resolver decided on, when it took one of this file
+    # and box. Else a fresh one.
+    local _envf
+    _envf="$(_project_env_file "$project" "$box")"
+    [[ "$_PENV_SEEN" == "$_envf|$box" ]] || _project_env_view "$_envf" "$box"
   else
     _SETUP_DECLARED=0
     _SETUP_TRUSTED=0
@@ -11226,6 +11261,8 @@ _PENV_LINK=0
 _PENV_OVER=0
 # 1 when the file refused by the door held a NUL byte (_PENV_OVER is 1 too).
 _PENV_NUL=0
+# "<file>|<box>" of the env view the last resolve decided on and left in place.
+_PENV_SEEN=""
 _PENV_APPROVED=0
 _PENV_OKN=""
 _PENV_OF=""
@@ -46855,10 +46892,12 @@ _trust_approve() {                       # <project> <box> <yes>
   fi
   cs="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
   cc="$(_cfg_canon "$copy" "$copy")"
-  prop_p="$(_cfg_canon_part "$cs" p)"
-  copy_p="$(_cfg_canon_part "$cc" p)"
-  prop_s="$(_cfg_canon_part "$cs" s)"
-  copy_s="$(_cfg_canon_part "$cc" s)"
+  _cfg_parts "$cs"
+  prop_p="$_CFG_PT_P"
+  prop_s="$_CFG_PT_S"
+  _cfg_parts "$cc"
+  copy_p="$_CFG_PT_P"
+  copy_s="$_CFG_PT_S"
   _cfg_payloads "$_CFG_SNAP" "$project" loud
   [[ "$prop_p" == "$copy_p" ]] || dp=1
   [[ "$prop_s" == "$copy_s" && "$_CFG_PL_H" == "$(_cfg_store_setup "$project")" ]] || ds=1

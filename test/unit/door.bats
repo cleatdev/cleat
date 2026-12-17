@@ -524,6 +524,39 @@ _door_refused_within_a_second() {        # <project>
   assert_output "$(printf 'setup\nbox.b.setup')"
 }
 
+# The door on an awk that ends a line at a NUL (BSD awk, the awk of a Mac):
+# its measure falls short of the size, which names the NUL for a config and
+# refuses a script as over. Run with each such awk this host has, and with
+# its own awk, which keeps a NUL in the line.
+@test "door: a NUL is named on an awk that keeps it and on one that ends a line at it" {
+  local p="$TEST_TEMP/bsdnul" a out
+  mkdir -p "$p"
+  for a in awk original-awk nawk; do
+    command -v "$a" > /dev/null 2>&1 || continue
+    printf '[caps]\ngit\n\000docker\n' > "$p/c1"
+    head -c 300 /dev/zero > "$p/c2"
+    { printf '[setup]\necho a'; printf '\000'; head -c 3000 /dev/zero | tr '\0' b; printf '\n'; } > "$p/c3"
+    printf '[caps]\ngit\n' > "$p/ok"
+    for f in c1 c2 c3; do
+      out="$(awk() { command "$a" "$@"; }; _door_within "$p/$f" "$(_path_size "$p/$f")" cfg; printf '%s' "$_DOOR_WHY")"
+      run printf '%s %s %s' "$a" "$f" "$out"
+      assert_output "$a $f nul"
+    done
+    out="$(awk() { command "$a" "$@"; }; _door_within "$p/c1" "$(_path_size "$p/c1")" script; printf '%s' "$_DOOR_WHY")"
+    if printf 'a\000b\n' | command "$a" '{ exit (length($0) == 3 ? 0 : 1) }'; then
+      # An awk that keeps the NUL counts it as a byte of a script.
+      run printf '%s' "$out"
+      assert_output ""
+    else
+      run printf '%s %s' "$a" "$out"
+      assert_output "$a over"
+    fi
+    out="$(awk() { command "$a" "$@"; }; _door_within "$p/ok" "$(_path_size "$p/ok")" cfg && printf ok)"
+    run printf '%s %s' "$a" "$out"
+    assert_output "$a ok"
+  done
+}
+
 @test "door: the measure is safe on a NUL, a long line, no final newline, CRLF, a link and a FIFO" {
   local p="$TEST_TEMP/hostile" i
   mkdir -p "$p"

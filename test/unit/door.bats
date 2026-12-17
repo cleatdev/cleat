@@ -526,7 +526,7 @@ _door_refused_within_a_second() {        # <project>
 
 # The door on an awk that ends a line at a NUL (BSD awk, the awk of a Mac):
 # its measure falls short of the size, which names the NUL for a config and
-# refuses a script as over. Run with each such awk this host has, and with
+# refuses a script as over. Run with each such awk this host has and with
 # its own awk, which keeps a NUL in the line.
 @test "door: a NUL is named on an awk that keeps it and on one that ends a line at it" {
   local p="$TEST_TEMP/bsdnul" a out

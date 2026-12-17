@@ -34682,7 +34682,7 @@ SED
 try "h_w1_nul_named_over" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
 
 # A NUL at the head of a line not found by the door: a config of NULs
-# alone and a line that begins with one pass it, and the readers drop it.
+# alone and a line that begins with one pass it. The readers drop it.
 cat > "$SED_TMP" << 'SED'
 /^_door_within()/,/^}$/{
   s@ && index([$]0, nul)) { bad = "nul"; exit }$@ \&\& index($0, nul) > 1) { bad = "nul"; exit }@

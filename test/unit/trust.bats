@@ -1908,7 +1908,7 @@ _trim_cpu_ms() {                         # <function> <text>
   assert_failure
   run cat "$TEST_TEMP/big.out"
   assert_output --partial ".cleat is larger than a project config may be. It is not read."
-  assert_output --partial "The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections."
+  assert_output --partial "The limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 scripts."
   # The user's own global config is not measured by the door: it keeps
   # the bound of 256 KiB alone.
   { printf '[caps]\ngit\n#'; head -c 262144 /dev/zero | tr '\0' a; printf '\n'; } > "$CLEAT_GLOBAL_CONFIG"
@@ -1926,7 +1926,7 @@ _trim_cpu_ms() {                         # <function> <text>
 # lines, readonly none.
 _door_over_lines() {                     # <name>
   printf '  ! %s is larger than a project config may be. It is not read.\n' "$1"
-  printf '    The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections.'
+  printf '    The limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 scripts.'
 }
 
 @test "door: a .cleat over a limit is refused whole at a launch, off a terminal, readonly and in cleat trust" {
@@ -2070,7 +2070,7 @@ _door_over_lines() {                     # <name>
   resolve_caps "$p" <<< "y" > "$TEST_TEMP/door4.out" 2>&1
   run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/door4.out"
   assert_output --partial "  ! The approved copy would pass a project config's limits. It is not written."
-  assert_output --partial "    The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections."
+  assert_output --partial "    The limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 scripts."
   refute_output --partial "Applied"
   refute_output --partial "Could not write"
   run _copy_of "$p"

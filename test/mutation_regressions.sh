@@ -31691,7 +31691,7 @@ try "c_canon_unsorted" "approved copy: comments, CRLF, a BOM, blank lines, a sec
 # its read.
 cat > "$SED_TMP" << 'SED'
 /^_config_snapshot()/,/^}$/{
-  s@^    if ! _door_within "\$tmp" "\$sz" "\${2:-cfg}"; then$@    if false; then@
+  s@^    if \[\[ -n "\$rawsz" && "\$rawsz" != "\$sz" \]\] || ! _door_within "\$tmp" "\$sz" "\${2:-cfg}"; then$@    if false; then@
 }
 SED
 try "c_snapshot_cut" "approved copy: the snapshot refuses a link, a FIFO and a file over 256 KiB whole" "$CLI" "$TRUST_BATS"
@@ -34556,7 +34556,7 @@ try "x3_script_line_raised" "door: a setup script a bound over each limit is ref
 # whole before the door looks at it, so a large file holds the refusal.
 cat > "$SED_TMP" << 'SED'
 /^_config_snapshot()/,/^}$/{
-  s@^    if ! _door_within "[$]tmp" "[$]sz" "[$]{2:-cfg}"; then$@    if ! { _cfg_canon "$tmp" "$tmp" > /dev/null 2>\&1; _door_within "$tmp" "$sz" "${2:-cfg}"; }; then@
+  s@ || ! _door_within "[$]tmp" "[$]sz" "[$]{2:-cfg}"; then$@ || ! { _cfg_canon "$tmp" "$tmp" > /dev/null 2>\&1; _door_within "$tmp" "$sz" "${2:-cfg}"; }; then@
 }
 SED
 try "x3_measure_after_read" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
@@ -34579,6 +34579,14 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "t2f2_r1_measured_after_strip" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
+
+# The lines that name a setup script raised a hundredfold: 932 lines naming
+# a script of 8 bytes held every command near 20 seconds (R2 of round T2's
+# second check).
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_SCRIPTS=32$@_DOOR_CFG_SCRIPTS=3200@
+SED
+try "t2f2_r2_script_lines_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
 
 # The scripts of a config bounded each alone: 990 lines naming one script
 # at its limits held a launch near a minute (A1 of round T2's check).

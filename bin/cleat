@@ -5423,6 +5423,11 @@ _DOOR_CFG_BYTES=65536
 _DOOR_CFG_LINES=1000
 _DOOR_CFG_LINE=2048
 _DOOR_CFG_BOXES=32
+# The lines of a config that name a setup script: each takes a snapshot of
+# its own and the frame and the hash walk what it laid. 932 lines naming a
+# script of 8 bytes held every command near 20 seconds (R2 of round T2's
+# second check). Counted in every section and in an env file too.
+_DOOR_CFG_SCRIPTS=32
 _DOOR_SCRIPT_BYTES=65536
 _DOOR_SCRIPT_LINES=2000
 _DOOR_SCRIPT_LINE=4096
@@ -5436,14 +5441,15 @@ _DOOR_SETUP_BYTES=65536
 # counts fewer bytes than that. Such a file is refused too. One process,
 # which stops at the first limit passed. A failing awk refuses.
 _door_within() {                         # <file> <size or empty> <cfg|script>
-  local b l w x out=""
+  local b l w x y=-1 out=""
   if [[ "$3" == script ]]; then
     b="$_DOOR_SCRIPT_BYTES" l="$_DOOR_SCRIPT_LINES" w="$_DOOR_SCRIPT_LINE" x=-1
   else
     b="$_DOOR_CFG_BYTES" l="$_DOOR_CFG_LINES" w="$_DOOR_CFG_LINE" x="$_DOOR_CFG_BOXES"
+    y="$_DOOR_CFG_SCRIPTS"
   fi
-  out="$(LC_ALL=C awk -v B="$b" -v L="$l" -v W="$w" -v X="$x" -v S="${2:-}" '
-    BEGIN { FS = "\n"; t = 0; n = 0; bad = 0 }
+  out="$(LC_ALL=C awk -v B="$b" -v L="$l" -v W="$w" -v X="$x" -v Y="$y" -v S="${2:-}" '
+    BEGIN { FS = "\n"; t = 0; n = 0; m = 0; bad = 0 }
     {
       k = length($0)
       t += k + 1
@@ -5451,7 +5457,8 @@ _door_within() {                         # <file> <size or empty> <cfg|script>
       sub(/^\357\273\277/, "", s)
       sub(/^[ \t\r\013\014]+/, "", s)
       if (substr(s, 1, 5) == "[box.") n++
-      if (k > W || NR > L || t > B + 1 || (X >= 0 && n > X)) { bad = 1; exit }
+      if (s ~ /^script[ \t]/) m++
+      if (k > W || NR > L || t > B + 1 || (X >= 0 && n > X) || (Y >= 0 && m > Y)) { bad = 1; exit }
     }
     END {
       if (bad) { print "over"; exit }
@@ -5466,7 +5473,7 @@ _door_limits_row() {                     # <cfg|script>
   if [[ "$1" == script ]]; then
     echo -e "    ${DIM}The limits: 64 KB, 2000 lines, 4096 bytes a line.${RESET}"
   else
-    echo -e "    ${DIM}The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections.${RESET}"
+    echo -e "    ${DIM}The limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 scripts.${RESET}"
   fi
 }
 

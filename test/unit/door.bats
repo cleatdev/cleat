@@ -14,9 +14,9 @@
 #      ceiling.
 #      Each worst file is also laid by cleat trust and --show in a window
 #      of 10x20 and of 60x200. A launch asks in one of 60x200. Three
-#      more shapes of each kind: one script named by many lines and by
-#      every setup section (the scripts a config names are bounded
-#      together), an approved copy of 32 own setup sections all dropped
+#      more shapes of each kind: 32 lines that name a script, one in
+#      each box setup section, whose scripts fill the bytes all the
+#      scripts of a config may hold together, an approved copy of 32 own setup sections all dropped
 #      under one bare setup at the limits (a payload is laid once) and long
 #      lists of names and excludes against an approved copy of others
 #      (lists compared in one pass).
@@ -44,12 +44,12 @@ setup() {
 teardown() { _common_teardown; }
 
 # The ceiling of one command, in tenths of a second: four times the slowest
-# one measured on bash 5 and bash 3.2.57 (3.3 s, a launch of many short
-# lines and a cleat trust of combining marks on bash 3.2.57, the record of
-# fix 1 of round T2), never more than 20 s.
+# one measured on bash 5 and bash 3.2.57 (3.5 s, a cleat trust of many
+# combining marks on bash 3.2.57, the record of fix 2 of round T2), never
+# more than 20 s.
 # DOOR_CEILING overrides it for a measurement, DOOR_TIMES names a file each
 # run appends its time to.
-_DOOR_CEILING="${DOOR_CEILING:-132}"
+_DOOR_CEILING="${DOOR_CEILING:-140}"
 
 # One unit of each hostile kind of byte, as bytes.
 _door_unit() {                           # <kind>
@@ -194,9 +194,11 @@ _door_script() {                         # <project> <unit> <long|many>
 }
 
 # Three shapes more of a kind, each inside every limit of the door.
-# scripts: a project first seen whose .cleat names the script of the kind
-# at its limits 900 times in [setup] and once in each of 32 box setup
-# sections. dropmul: an approved copy of 32 own setup sections, all dropped
+# scripts: a project first seen whose .cleat names a script in each of 32
+# box setup sections, a script of one line of 2048 bytes of the kind: the
+# lines that name a script and the bytes of the scripts together both met
+# (932 lines naming a script of 8 bytes held every command near 20 s
+# before the door counted them). dropmul: an approved copy of 32 own setup sections, all dropped
 # by a file whose bare [setup] fills it to 65536 bytes with lines of the
 # kind. lists: an approved copy of 450 excludes and 990 host variable names,
 # and a file and an env file of 450 other excludes of the kind and 990
@@ -207,11 +209,10 @@ _door_more() {                           # <project> <kind> <scripts|dropmul|lis
   case "$3" in
     scripts)
       {
-        printf '[caps]\ngit\n[setup]\n'
-        for i in $(seq 1 900); do printf 'script ./s.sh\n'; done
-        for i in $(seq 1 32); do printf '[box.b%s.setup]\nscript ./s.sh\n' "$i"; done
+        printf '[caps]\ngit\n'
+        for i in $(seq 1 32); do printf '[box.b%s.setup]\nscript ./e.sh\n' "$i"; done
       } > "$p/.cleat"
-      _door_script "$p" "$u" many ;;
+      _door_line "echo " "$u" 2048 > "$p/e.sh" ;;
     dropmul)
       { printf '[caps]\ngit\n'; for i in $(seq 1 32); do printf '[box.b%s.setup]\necho own %s\n' "$i" "$i"; done; } > "$p/.cleat"
       approve_cleat "$p"
@@ -331,6 +332,8 @@ _door_worst() {                          # <kind>
     done
     run cat "$p.launch.out"
     refute_output --partial "is larger than a project config"
+    run cat "$p.trust.out"
+    refute_output --partial "not read"
   done
 }
 
@@ -396,6 +399,16 @@ _door_refused_within_a_second() {        # <project>
   { for i in $(seq 1 33); do printf '[box.b%s.caps]\ngit\n' "$i"; done; } > "$p/.cleat"
   run _door_refused_within_a_second "$p"
   assert_output "over"
+  # 33 lines that name a script, in any section: 932 such lines naming a
+  # script of 8 bytes held every command near 20 seconds.
+  printf 'echo hi\n' > "$p/e.sh"
+  { printf '[setup]\n'; for i in $(seq 1 900); do printf 'script ./e.sh\n'; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  { printf '[setup]\n'; for i in $(seq 1 17); do printf 'script ./e.sh\n'; done
+    for i in $(seq 1 16); do printf '[box.b%s.setup]\n\tscript\t./e.sh\n' "$i"; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
   # Each at its limit passes.
   { printf '[setup]\n'; for i in $(seq 1 999); do printf 'echo %s\n' "$i"; done; } > "$p/.cleat"
   run _door_refused_within_a_second "$p"
@@ -404,6 +417,10 @@ _door_refused_within_a_second() {        # <project>
   run _door_refused_within_a_second "$p"
   assert_output "ok"
   { for i in $(seq 1 32); do printf '[box.b%s.caps]\ngit\n' "$i"; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "ok"
+  { printf '[setup]\n'; for i in $(seq 1 16); do printf 'script ./e.sh\n'; done
+    for i in $(seq 1 16); do printf '[box.b%s.setup]\n\tscript\t./e.sh\n' "$i"; done; } > "$p/.cleat"
   run _door_refused_within_a_second "$p"
   assert_output "ok"
   # The largest file the read takes, of many short lines: the shell would

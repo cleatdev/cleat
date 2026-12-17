@@ -2605,3 +2605,37 @@ _bb_gone() { kill -0 "$1" 2>/dev/null || return 0; case "$(_proc_state "$1")" in
   wait "$BB_PID" 2>/dev/null || true
   assert_equal "$gone" "1"
 }
+
+# Round F (F10): the names an engine gives the host are refused as local
+# hosts, by the parser of the global list and of a project's alike, and by
+# the gate on the opened URL. A name that only resolves to the loopback
+# cannot be judged by its text, so none is listed here.
+@test "origin gate: the names an engine gives the host are refused as local" {
+  local h
+  for h in host.docker.internal gateway.docker.internal kubernetes.docker.internal \
+           docker.internal host.containers.internal metadata.google.internal; do
+    run _bridge_host_is_local "$h"
+    assert_success
+    run cmd_browser allow "$h"
+    assert_failure
+    CLEAT_BROWSER_ORIGINS="$h docs.example.com"
+    run _bridge_origins_from_env ok
+    assert_output "docs.example.com"
+    _cfg_hosts_of "$(printf 'https://%s\ndocs.example.com\n' "$h")"
+    run printf '%s' "$_CFG_HOSTS_BAD"
+    assert_output --partial "$h"
+    _bridge_origin_allowed() { return 0; }
+    run _bridge_dest_allowed "http://${h}:8080/x"
+    assert_failure
+    unset -f _bridge_origin_allowed
+    source_cli
+  done
+  # Capitals are folded before the test, a name that only ends in internal
+  # is no such name.
+  run _bridge_dest_allowed "http://HOST.DOCKER.INTERNAL/x"
+  assert_failure
+  run _bridge_host_is_local "notinternal"
+  assert_failure
+  run _bridge_host_is_local "internal.example.com"
+  assert_failure
+}

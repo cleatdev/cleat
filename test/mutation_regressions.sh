@@ -35204,6 +35204,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f_f1_door_nul_read" "door: one NUL before a line end is named on every awk, with no final newline too" "$CLI" "$DOOR_BATS"
 
+# F10: the names an engine gives the host are local hosts.
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    [*][.]internal) return 0 ;;$/d
+}
+SED
+try "f_f10_engine_host_names" "origin gate: the names an engine gives the host are refused as local" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

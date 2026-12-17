@@ -35065,6 +35065,31 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_f1_deletes_gone_bare_both" "round H: a box that reads the bare rm switch on both sides has no Deletes gone row" "$CLI" "$TRUST_BATS"
 
+# Fix 1 of round H: a project env file set Claude Code's rm switch on the
+# exec and the create, nothing asked. The mutant takes the filter out.
+cat > "$SED_TMP" << 'SED'
+/^_project_env_view()/,/^}$/{
+  s@^  case "[$]_PENV" in [*]"[$]_EMD_VAR"[*]) _penv_drop_emd ;; esac$@  :@
+}
+SED
+try "h_f1_project_env_emd_dropped" "a project env file cannot set Claude Code" "$CLI" "$REGRESSIONS"
+
+# The filter takes a key with blanks round it too.
+cat > "$SED_TMP" << 'SED'
+/^_penv_drop_emd()/,/^}$/{
+  s@^    case "[$]k" in \[\[:space:\]\][*]|[*]\[\[:space:\]\]) _trim_ws "[$]k"; k="[$]_TRIM_T" ;; esac$@    :@
+}
+SED
+try "h_f1_project_env_emd_blanks" "a project env file cannot set Claude Code" "$CLI" "$REGRESSIONS"
+
+# One amber line names the way a project turns the switch on.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_env_view()/,/^}$/{
+  s@^        _ui_say warn "Not passing [$][{]_EMD_VAR[}] from@        : warn "Not passing ${_EMD_VAR} from@
+}
+SED
+try "h_f1_project_env_emd_said" "a project env file cannot set Claude Code" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

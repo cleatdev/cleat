@@ -11794,7 +11794,8 @@ _EMD_VAR="CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
 
 # The -e pair a session's exec carries for the switch, in _EMD_ENV: empty with
 # the capability off. A value the user gave the variable himself is left as he
-# gave it: one from the env file, the project env file, --env-file or --env
+# gave it: one from the env file, --env-file or --env (a project env file
+# never sets it, _penv_drop_emd)
 # rides _RESOLVED_ENV_ARGS on the same exec line (the last one wins, as on the
 # exec). One the box was created with is in its frozen Config.Env, which an
 # exec -e would override. Either way nothing is added. _EMD_OWN is 1 when the
@@ -12017,14 +12018,32 @@ _PENV_LINK=0
 _PENV_OVER=0
 # 1 when the file refused by the door held a NUL byte (_PENV_OVER is 1 too).
 _PENV_NUL=0
+# 1 when the file named Claude Code's rm switch, which was dropped from _PENV.
+_PENV_EMD=0
 # "<file>|<box>" of the env view the last resolve decided on and left in place.
 _PENV_SEEN=""
 _PENV_APPROVED=0
 _PENV_OKN=""
 _PENV_OF=""
+# The lines of _PENV that set Claude Code's rm switch taken out, in the
+# shell alone: a line whose key is the name (blanks round it trimmed) and a
+# bare name of it.
+_penv_drop_emd() {
+  local e k kept=""
+  while IFS= read -r e; do
+    k="${e%%=*}"
+    case "$k" in [[:space:]]*|*[[:space:]]) _trim_ws "$k"; k="$_TRIM_T" ;; esac
+    if [[ "$k" == "$_EMD_VAR" ]]; then
+      _PENV_EMD=1
+      continue
+    fi
+    kept+="$e"$'\n'
+  done <<< "$_PENV"
+  _PENV="${kept%$'\n'}"
+}
 _project_env_view() {
   local file="$1" box="$2" snap n rc=0
-  _PENV=""; _PENV_BARE=""; _PENV_LINK=0; _PENV_OVER=0; _PENV_NUL=0; _PENV_APPROVED=0
+  _PENV=""; _PENV_BARE=""; _PENV_LINK=0; _PENV_OVER=0; _PENV_NUL=0; _PENV_EMD=0; _PENV_APPROVED=0
   _PENV_OF="$file|$box"
   _PENV_OKN="$(_cfg_env_names "${file%/*}" "${file##*/}")"
   if [[ -L "$file" ]]; then
@@ -12046,6 +12065,10 @@ _project_env_view() {
   fi
   _PENV="$(_parse_env_file "$snap" entries)"
   rm -f "$snap"
+  # Claude Code's rm switch never comes from a project env file, as a line
+  # KEY=VALUE nor as a bare name: only [caps] even-more-dangerous of the
+  # approved copy turns it on, with a person's yes (fix 1 of round H).
+  case "$_PENV" in *"$_EMD_VAR"*) _penv_drop_emd ;; esac
   [[ -n "$_PENV" ]] || return 0
   _PENV_BARE="$(printf '%s\n' "$_PENV" | awk 'NF && index($0, "=") == 0' | LC_ALL=C sort -u)"
   # Approved when no bare name is missing from the approved ones (one pass).
@@ -12095,6 +12118,7 @@ _project_env_lines() {
 # named, each cut to 64 characters. They passed the name check, so nothing but
 # [A-Za-z0-9_] reaches echo -e.
 _WARNED_PROJECT_ENV=""
+_WARNED_PENV_EMD=""
 _warn_project_env_view() {
   local file="$1" box="$2" base n shown="" count=0 target=""
   case "$_WARNED_PROJECT_ENV" in *"|$file|$box|"*) return 0 ;; esac
@@ -12109,6 +12133,14 @@ _warn_project_env_view() {
     _WARNED_PROJECT_ENV="${_WARNED_PROJECT_ENV}|$file|$box|"
     _env_say_over "$file"
     return 0
+  fi
+  if [[ "$_PENV_EMD" == 1 ]]; then
+    case "$_WARNED_PENV_EMD" in
+      *"|$file|$box|"*) ;;
+      *)
+        _WARNED_PENV_EMD+="|$file|$box|"
+        _ui_say warn "Not passing ${_EMD_VAR} from ${BOLD}${base}${RESET}. A project turns it on with [caps] even-more-dangerous." ;;
+    esac
   fi
   [[ -n "$_PENV_BARE" && "$_PENV_APPROVED" != 1 ]] || return 0
   # The resolver of this launch already spoke of these host variables.

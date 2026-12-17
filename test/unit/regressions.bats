@@ -8478,6 +8478,46 @@ EOF
   assert_output --partial "no terminal to ask: host variables"
 }
 
+# Fix 1 of round H: a project env file put Claude Code's rm switch on the exec
+# and on the create of a box with env on, nothing asked, no guard row. Only
+# [caps] even-more-dangerous of the approved copy turns it on. The global env
+# file, --env-file and --env still set it.
+@test "regression v1.6.1: a project env file cannot set Claude Code's rm switch" {
+  local p="$TEST_TEMP/project" v=CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '%s=1\nFOO=bar\n%s =1\n%s\n' "$v" "$v" "$v" > "$p/.cleat.env"
+  export CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1
+  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
+  _BOX=main
+  resolve_caps "$p" > "$TEST_TEMP/emd.1" 2>&1
+  resolve_env_args "$p" >> "$TEST_TEMP/emd.1" 2>&1
+  resolve_env_args "$p" >> "$TEST_TEMP/emd.1" 2>&1
+  run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
+  assert_line "FOO=bar"
+  refute_output --partial "$v"
+  run cap_is_active even-more-dangerous
+  assert_failure
+  run grep -c "Not passing $v from" "$TEST_TEMP/emd.1"
+  assert_output "1"
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/emd.1"
+  assert_output --partial "A project turns it on with [caps] even-more-dangerous."
+  # The global env file keeps it.
+  printf '%s=1\n' "$v" > "$CLEAT_GLOBAL_ENV"
+  resolve_env_args "$p" > /dev/null 2>&1
+  run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
+  assert_line "$v=1"
+  # --env keeps it.
+  rm -f "$CLEAT_GLOBAL_ENV"
+  _CLI_ENVS=("$v=1")
+  resolve_env_args "$p" > /dev/null 2>&1
+  _CLI_ENVS=()
+  unset CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS
+  run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
+  assert_line "$v=1"
+}
+
 # Folding the names in must not re-prompt the projects that ask for none: their
 # trust rows were written by v1.5.3 over the caps alone.
 @test "regression v1.5.4: a project env file with no host variables keeps its trust hash" {

@@ -133,7 +133,12 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_success
   assert_line --index 0 --partial "C01  "
   assert_output --partial "C07  a session that asks for nothing ends with no amber report: the calls of the tools are named as such and the log keeps each"
-  refute_output --partial "known gap"
+  # One known gap, C27 of round F: a hook or a wrapper the box writes.
+  assert_line --partial "C27  round F: with the rm switch off a PermissionRequest hook"
+  assert_output --partial "(known gap: F12 of round F)"
+  run bash -c 'grep -c "known gap" <<< "$1"' _ "$output"
+  assert_output "1"
+  PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/egress-claude.sh" --list
   assert_output --partial "C11  step 2.25c by script:"
   assert_output --partial "C12  round S: a session of cleat runs under the id the host made"
   assert_output --partial "C14  round S: a session ended before any message"
@@ -143,8 +148,9 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "C19  round L: after /branch the end names the branch the terminal is in"
   assert_output --partial "C24  real key:"
   assert_output --partial "C25  round H: even-more-dangerous from a .cleat a person approved"
-  # 25 cases, no id twice (rounds S and K once both named theirs C12 to C14).
-  assert_line --index 24 --partial "C25  "
+  assert_output --partial "C26  round F: with the rm switch off the env block of the project settings"
+  # 27 cases, no id twice (rounds S and K once both named theirs C12 to C14).
+  assert_line --index 26 --partial "C27  "
   local ids
   ids="$(printf '%s\n' "${lines[@]}" | awk '{ print $1 }' | LC_ALL=C sort | uniq -d)"
   run printf '%s' "$ids"

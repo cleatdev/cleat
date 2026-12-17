@@ -11239,7 +11239,10 @@ _resolve_project_config() {              # <project> <prompt|readonly>
       vp="$(_cfg_box_view "$full" "$box" p)"
       vc="$(_cfg_box_view "$ceff" "$box" p)"
       [[ $dp -eq 1 && "$vp" != "$vc" ]] && bp=1
-      if [[ $dh -eq 1 ]]; then
+      # A change of class P can change what H gives the box too: a dropped
+      # caps section of its own leaves it the bare one, which may hold the
+      # rm switch (round F, F6).
+      if [[ $dh -eq 1 || $dp -eq 1 ]]; then
         hw="$(_cfg_box_h_kinds "$(_cfg_box_view "$full" "$box" h)" "$(_cfg_box_view "$ceff" "$box" h)")"
         [[ -z "$hw" ]] || bh=1
       fi

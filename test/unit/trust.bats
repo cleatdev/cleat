@@ -4694,3 +4694,41 @@ _h_forward_standin() {
   assert_output --partial "even-more-dangerous"
   refute_output --partial "Waiting in .cleat, not applied"
 }
+
+# Round F (F6): a file that drops a box's own caps section, so the box then
+# reads a bare section with the rm switch, asks at a start of that box with
+# the Deletes row, as a drop that adds ssh asks. A yes gives the box the
+# switch, a no keeps it off.
+@test "round F: a dropped box caps section that would give the rm switch asks with the Deletes row" {
+  local p="$TEST_TEMP/f6" ans
+  for ans in y n; do
+    rm -rf "$p" "$CLEAT_CONFIG_DIR/approved"
+    mkdir -p "$p"
+    printf '[caps]\ngit\neven-more-dangerous\n[box.dev.caps]\ngit\n' > "$p/.cleat"
+    _h_person_yes "$p"
+    printf '[caps]\ngit\neven-more-dangerous\n' > "$p/.cleat"
+    _is_interactive() { return 0; }
+    _is_tty() { return 0; }
+    _term_size() { printf '40 80'; }
+    _BOX=dev
+    _CFG_DONE=""
+    _CFG_COPY_SEEN=""
+    run resolve_caps "$p" <<< "$ans"
+    run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+    assert_output --partial "This project's .cleat changed since you approved it"
+    assert_line "    Box dev"
+    assert_line "    Deletes         No prompt on risky rm or Chrome actions"
+    _CFG_DONE=""
+    _CFG_COPY_SEEN=""
+    _is_interactive() { return 1; }
+    _is_tty() { return 1; }
+    resolve_caps "$p" < /dev/null > /dev/null 2>&1
+    if [[ "$ans" == y ]]; then
+      run cap_is_active even-more-dangerous
+      assert_success
+    else
+      run cap_is_active even-more-dangerous
+      assert_failure
+    fi
+  done
+}

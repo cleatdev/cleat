@@ -35246,6 +35246,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f_f4_list_wait_unsaid" "config --list: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
 
+# F6: a change of class P alone does not look at what class H gives the box.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^      if \[\[ [$]dh -eq 1 || [$]dp -eq 1 \]\]; then$@      if [[ $dh -eq 1 ]]; then@
+}
+SED
+try "f_f6_dropped_box_asks" "round F: a dropped box caps section that would give the rm switch asks with the Deletes row" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

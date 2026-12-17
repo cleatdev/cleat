@@ -9676,9 +9676,38 @@ Excludes gone
 Variables added
 Variables gone"
 _cfg_row() {                             # <label> <value>
-  local pad _UI_SAY_HANG=20
+  local pad _UI_SAY_HANG=20 v w word cols="${_CFG_FRAME_COLS:-0}" head
   printf -v pad '%-15s ' "$1"
   _cfg_row_over "$2" && return 0
+  # A word of the value wider than the room after the label (a long
+  # exclude, a list with no spaces) is folded inside the word, as a
+  # command is (W8 of round H): the kit's fold breaks at spaces alone and
+  # left the row past the last column.
+  case "$cols" in ""|*[!0123456789]*) cols=0 ;; esac
+  if [[ $cols -gt 21 ]]; then
+    if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
+    v="$(echo -e "$2")"
+    _ui_plain "$v"
+    v="$_UI_T"
+    if [[ ${#v} -gt $(( cols - 21 )) ]]; then
+      w=0
+      while IFS= read -r -d ' ' word; do
+        # A character takes one column at least and two at most: only a
+        # word of fewer characters than the room is measured.
+        [[ ${#word} -le $(( cols - 21 )) ]] || { w=1; break; }
+        [[ $(( ${#word} * 2 )) -gt $(( cols - 21 )) ]] || continue
+        _ui_width "$word"
+        [[ $_UI_T -le $(( cols - 21 )) ]] || { w=1; break; }
+      done <<< "$v "
+      if [[ $w -eq 1 ]]; then
+        head=${#_CFG_ROWS}
+        _cfg_cmd_rows "$v" plain
+        printf -v pad '%b' "    ${DIM}${pad}${RESET}"
+        _CFG_ROWS="${_CFG_ROWS:0:$head}$pad${_CFG_ROWS:$(( head + 20 ))}"
+        return 0
+      fi
+    fi
+  fi
   _ui_refold "$(echo -e "    ${DIM}${pad}${RESET}$2")"
   _CFG_ROWS+="$_UI_T"$'\n'
   _cfg_rows_count "$_UI_T"
@@ -9912,13 +9941,14 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
 # once the frame is taller than the window (_CFG_FRAME_MAXROWS): such a
 # frame is not asked anyway.
 _CFG_BLK=()
-_cfg_cmd_rows() {                        # <command> [safe]
-  local t cols="${_CFG_FRAME_COLS:-0}" room rest row look i=0 n p on off=""
+_cfg_cmd_rows() {                        # <command> [safe|plain]
+  local t cols="${_CFG_FRAME_COLS:-0}" room rest row look i=0 n p on off="" k
   local rows=() IFS
   if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   # <safe>: the caller made the command safe already, with the whole of its
-  # payload in one call.
-  if [[ "${2:-}" == safe ]]; then t="$1"; else t="$(_sanitize_repo_str "$1" tabs single)"; fi
+  # payload in one call. <plain>: the same for the value of a row, which is
+  # not bold (_cfg_row).
+  if [[ "${2:-}" == safe || "${2:-}" == plain ]]; then t="$1"; else t="$(_sanitize_repo_str "$1" tabs single)"; fi
   case "$cols" in ""|*[!0123456789]*) cols=0 ;; esac
   room=$(( cols - 21 ))
   if [[ $cols -gt 0 && $room -lt 1 ]]; then room=1; fi
@@ -9926,6 +9956,7 @@ _cfg_cmd_rows() {                        # <command> [safe]
   # thousands of lines seconds. An empty result leaves no older bytes.
   printf -v on '%b' "                    ${BOLD}"
   [[ -z "$RESET" ]] || printf -v off '%b' "$RESET"
+  if [[ "${2:-}" == plain ]]; then on="                    "; off=""; fi
   if [[ $cols -eq 0 ]]; then
     _CFG_ROWS+="$on$t$off"$'\n'
     _cfg_row_one
@@ -9965,7 +9996,9 @@ _cfg_cmd_rows() {                        # <command> [safe]
     _cfg_fit_prefix "$rest" $(( room + 1 ))
     p="$_UI_T"
     row="${p% *}"
-    if [[ "$row" != "$p" && -n "${row// /}" ]]; then
+    # A space with a combining mark after it is no place to break: the mark
+    # would open the next row and draw over its indent (W8 of round H).
+    if [[ "$row" != "$p" && -n "${row// /}" ]] && ! _cfg_mark_first "${rest:$(( ${#row} + 1 )):1}"; then
       rest="${rest:$(( ${#row} + 1 ))}"
     else
       _cfg_fit_prefix "$p" "$room"
@@ -9978,6 +10011,30 @@ _cfg_cmd_rows() {                        # <command> [safe]
         row+="${rest:0:1}"
         rest="${rest:1}"
       done
+      # A cut right before a space: the fold drops that space, as it drops
+      # the one it breaks at, so no row begins with it. A space with a mark
+      # after it is a character of its own: the row gives its last one to
+      # the next row, so the space and its mark stand inside that row. A
+      # row of one character keeps them (W8 of round H).
+      if [[ "${rest:0:1}" == " " ]]; then
+        if _cfg_mark_first "${rest:1}"; then
+          k=${#row}
+          while [[ $k -gt 1 ]] && _cfg_mark_first "${row:$(( k - 1 ))}"; do k=$(( k - 1 )); done
+          if [[ $k -gt 1 ]]; then
+            rest="${row:$(( k - 1 ))}$rest"
+            row="${row:0:$(( k - 1 ))}"
+          else
+            row+=" "
+            rest="${rest:1}"
+            while _cfg_mark_first "$rest"; do
+              row+="${rest:0:1}"
+              rest="${rest:1}"
+            done
+          fi
+        else
+          rest="${rest:1}"
+        fi
+      fi
     fi
     rows[${#rows[@]}]="$on$row$off"
     _CFG_FRAME_N=$(( _CFG_FRAME_N + 1 ))
@@ -11432,8 +11489,10 @@ _warn_project_env_view() {
     shown="$shown ${DIM}(+$((count - 5)) more)${RESET}"
   fi
   [[ "$box" == main ]] || target=" $box"
-  warn "Not passing the host variables ${BOLD}${base}${RESET} asks for: ${BOLD}${shown}${RESET} ${DIM}(the project is not trusted for them)${RESET}"
-  echo -e "    ${DIM}Approve them with ${BOLD}cleat trust${target}${RESET}${DIM} or ${BOLD}--trust-project${RESET}${DIM}. Its KEY=VALUE lines still apply.${RESET}"
+  # Folded by the kit (W8 of round H): in a window of 80 its first row
+  # reached the last column and the terminal wrapped the rest to column 1.
+  _ui_say warn "Not passing the host variables ${BOLD}${base}${RESET} asks for: ${BOLD}${shown}${RESET} ${DIM}(the project is not trusted for them)${RESET}"
+  _ui_say echo -e "    ${DIM}Approve them with ${BOLD}cleat trust${target}${RESET}${DIM} or ${BOLD}--trust-project${RESET}${DIM}. Its KEY=VALUE lines still apply.${RESET}"
 }
 
 # The two lines of an env file over a limit of the door, named as it is. One

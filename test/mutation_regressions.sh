@@ -34759,6 +34759,41 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_w7_launch_builds_alone" "door: the scripts a config names are bounded together" "$CLI" "$DOOR_BATS"
 
+# A space with a combining mark after it taken as a place to break: the
+# mark opens the next row and draws over its indent (B6 of round T2's
+# first check, W8 of the rulings).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@ && ! _cfg_mark_first "[$]{rest:[$](( [$]{#row} + 1 )):1}"; then$@; then@
+}
+SED
+try "h_w8_mark_after_space_breaks" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
+
+# The space a cut inside a word stops at kept: the next row begins with it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^          rest="[$]{rest:1}"$@          :@
+}
+SED
+try "h_w8_row_begins_with_space" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
+
+# A value of one long word left to the kit's fold, which breaks at spaces
+# alone: the row passes the last column.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_row()/,/^}$/{
+  s@^      if \[\[ [$]w -eq 1 \]\]; then$@      if false; then@
+}
+SED
+try "h_w8_long_word_unfolded" "question: a value of one long word folds inside the word" "$CLI" "$TRUST_BATS"
+
+# The warning of host variables not passed printed whole again.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_env_view()/,/^}$/{
+  s@^  _ui_say warn "Not passing the host variables @  warn "Not passing the host variables @
+}
+SED
+try "h_w8_env_warning_unfolded" "question: the warning of host variables not passed folds inside the window" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

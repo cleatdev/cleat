@@ -1244,7 +1244,8 @@ _fold_within() {                         # <file of the line> <seconds> [frame]
 # width from 20 to 80 columns. Below 23 columns the indent of 20 and one
 # character of the command (two columns for a wide one) fill the window:
 # there only nothing is lost and no row is empty (a launch does not ask
-# there). No row begins with a combining mark split from its base (F2).
+# there). No row begins with a combining mark split from its base (F2), a
+# mark after a space included, nor with a space (W8 of round H).
 _fold_sweep() {
   local wide=$'\344\270\255' cmds=() c cols row rows joined bad="" room
   trap - DEBUG
@@ -1258,7 +1259,11 @@ _fold_sweep() {
           "echo $(printf "${wide}b %.0s" $(seq 1 30))"
           "a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h"
           "$(printf 'e\314\201%.0s' $(seq 1 $(( room + 3 ))))"
-          "echo $(printf 'xe\314\201\314\202%.0s' $(seq 1 $(( room / 2 + 2 ))))")
+          "echo $(printf 'xe\314\201\314\202%.0s' $(seq 1 $(( room / 2 + 2 ))))"
+          "$(printf 'w %.0s' $(seq 1 40))"$'\314\201x'
+          "$(printf 'w %.0s' $(seq 1 40))"$'\314\201\314\202x w w w w w w w w w w w w w w w w w w w w w w'
+          "$(printf "ab ${wide}e\314\201 %.0s" $(seq 1 20))"
+          "$(printf 'a%.0s' $(seq 1 $room)) $(printf 'b%.0s' $(seq 1 $room)) c")
     for c in "${cmds[@]}"; do
       _CFG_ROWS=""
       _CFG_FRAME_COLS="$cols"
@@ -1268,6 +1273,8 @@ _fold_sweep() {
       joined=""
       while IFS= read -r row; do
         [[ -n "${row:20}" ]] || bad+="empty row at $cols: [$c]"$'\n'
+        # A fold drops the one space it breaks at (W8 of round H).
+        [[ "${row:20:1}" != " " || $cols -lt 23 ]] || bad+="a row begins with a space at $cols: [$row]"$'\n'
         ! _cfg_mark_first "${row:20}" || bad+="a mark split from its base at $cols: [$row]"$'\n'
         # A combining mark draws no column: measured without the marks.
         _ui_width "$(printf '%s' "$row" | LC_ALL=C sed $'s/\314[\200-\277]//g;s/\315[\200-\257]//g')"
@@ -1278,6 +1285,62 @@ _fold_sweep() {
     done
   done
   printf '%s' "$bad"
+}
+
+# W8 of round H (B7 of round T2's first check): a value of one word wider
+# than the room after the label (a long exclude, a list with no spaces) is
+# folded inside the word, as a command is. The kit's fold breaks at spaces
+# alone: at 60x200 a launch asked with a row of 2058 columns.
+@test "question: a value of one long word folds inside the word" {
+  local v row n=0 w
+  ui_utf8
+  _is_tty() { return 0; }
+  _term_size() { printf '60 200'; }
+  for w in 80 200; do
+    for v in "$(printf 'a%.0s' $(seq 1 2049))" "$(printf '\344\270\255%.0s' $(seq 1 700))" "x $(printf 'b%.0s' $(seq 1 300)) y"; do
+      _CFG_ROWS=""
+      _CFG_FRAME_COLS="$w"
+      _CFG_FRAME_MAXROWS=0
+      _CFG_FRAME_N=0
+      _cfg_row "Fork excludes" "$v"
+      run sed $'s/\033\\[[0-9;]*m//g' <<< "${_CFG_ROWS%$'\n'}"
+      assert_line --index 0 --regexp '^    Fork excludes   [^ ]'
+      while IFS= read -r row; do
+        _ui_width "$row"
+        run test "$_UI_T" -lt "$w"
+        assert_success
+        n=$(( n + 1 ))
+      done <<< "$(sed $'s/\033\\[[0-9;]*m//g' <<< "${_CFG_ROWS%$'\n'}")"
+      run printf '%s' "$_CFG_FRAME_N"
+      assert_output "$(printf '%s' "$_CFG_ROWS" | awk 'END { print NR }')"
+    done
+  done
+  # A value that fits keeps the kit's fold: one row.
+  _CFG_ROWS=""
+  _CFG_FRAME_COLS=80
+  _cfg_row "Fork excludes" "dist, build"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "${_CFG_ROWS%$'\n'}"
+  assert_output "    Fork excludes   dist, build"
+}
+
+# W8 of round H (B5 of round T2's first check): the warning that a box's
+# host variables were not passed folds as the kit folds, in a window of 80
+# too, where its first row reached the last column.
+@test "question: the warning of host variables not passed folds inside the window" {
+  local p="$TEST_TEMP/envfold" row
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'AWS_PROFILE\n' > "$p/.cleat.env"
+  _is_tty() { return 0; }
+  _term_size() { printf '10 80'; }
+  _project_env_view "$p/.cleat.env" main
+  run _warn_project_env_view "$p/.cleat.env" main
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 --partial "  ! Not passing the host variables .cleat.env asks for: AWS_PROFILE"
+  while IFS= read -r row; do
+    run test "${#row}" -lt 80
+    assert_success
+  done <<< "$output"
 }
 
 @test "question: no row of a folded command reaches the last column or is empty" {

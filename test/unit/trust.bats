@@ -2052,6 +2052,111 @@ _door_over_lines() {                     # <name>
   refute_output --partial "ssh"
 }
 
+# A4 of round T2's check: the canonical form can be larger than the file it
+# came from (exclude=x becomes exclude = x). A copy over a limit reads as no
+# approval, so the copy a yes would write is measured first: refused, the
+# old copy stays and nothing says Applied.
+@test "door: a yes whose copy would pass the limits keeps the old copy" {
+  local p="$TEST_TEMP/door4" long
+  mkdir -p "$p"
+  printf '[caps]\nssh\n' > "$p/.cleat"
+  approve_cleat "$p"
+  long="$(head -c 2039 /dev/zero | tr '\0' a)"
+  printf '[caps]\nssh\ngit\n[fork]\nexclude=%s\n' "$long" > "$p/.cleat"
+  run _door_within "$p/.cleat" "" cfg
+  assert_success
+  _person
+  _term_size() { printf '100 200'; }
+  resolve_caps "$p" <<< "y" > "$TEST_TEMP/door4.out" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/door4.out"
+  assert_output --partial "  ! The approved copy would pass a project config's limits. It is not written."
+  assert_output --partial "    The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections."
+  refute_output --partial "Applied"
+  refute_output --partial "Could not write"
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\nssh')"
+  run cap_is_active ssh
+  assert_success
+  run cap_is_active git
+  assert_failure
+  # cleat trust says the same and approves nothing.
+  run cmd_trust "$p" <<< "y"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "The approved copy would pass a project config's limits. It is not written."
+  refute_output --partial "Applied"
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\nssh')"
+}
+
+# B1 of round T2's check: cleat trust lays the payload of a section once and
+# the same rows again under every box that gets it: 32 dropped boxes folded
+# the bare setup 33 times.
+@test "question: cleat trust folds the payload a dropped box gets once" {
+  local p="$TEST_TEMP/laid" i
+  mkdir -p "$p"
+  { printf '[caps]\ngit\n'; for i in 1 2 3; do printf '[box.b%s.setup]\necho own %s\n' "$i" "$i"; done; } > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ngit\n[setup]\necho one is the bare setup é\necho two of it é\n' > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  _cfg_cmd_rows() { printf 'x\n' >> "$TEST_TEMP/laid.calls"; _CFG_ROWS+="                    $1"$'\n'; _cfg_row_one; }
+  ( cmd_trust --show "$p" ) > "$TEST_TEMP/laid.out" 2>&1 || true
+  # Under the bare group and each of the three boxes, then the file as it
+  # waits.
+  run grep -c "echo one is the bare setup é" "$TEST_TEMP/laid.out"
+  assert_output "5"
+  run grep -c "echo two of it é" "$TEST_TEMP/laid.out"
+  assert_output "5"
+  run grep -c x "$TEST_TEMP/laid.calls"
+  assert_output "2"
+}
+
+# B2 of round T2's check: below 23 columns a fold leaves a command one
+# column a row, which held cleat trust 25 s. cleat trust and --show lay each
+# command as one row there, as off a terminal.
+@test "question: cleat trust in a window narrower than 23 columns lays a command as one row" {
+  local p="$TEST_TEMP/narrowt"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[setup]\necho a long command that would fold\n' > "$p/.cleat"
+  _person
+  _term_size() { printf '30 22'; }
+  run cmd_trust --show "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "                    echo a long command that would fold"
+  _term_size() { printf '30 23'; }
+  run cmd_trust --show "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  refute_output --partial "                    echo a long command that would fold"
+}
+
+# B3 of round T2's check: two lists are compared in one pass, never a match
+# of each line over the whole other list, which cost the square of a list
+# inside the door. 20000 lines against 20000 others took the old loop
+# over fifteen seconds on bash 5, the pass a tenth of one.
+@test "question: two long lists are compared in one pass" {
+  local a="" b="" i out="$TEST_TEMP/nl.out" pid n=0
+  for i in $(seq 1 20000); do a+="new_name_$i"$'\n'; b+="old_name_$i"$'\n'; done
+  a+="old_name_7"
+  (
+    trap - DEBUG
+    set +T
+    _cfg_nl_minus "$a" "$b" > "$out.tmp"
+    mv "$out.tmp" "$out"
+  ) &
+  pid=$!
+  while [[ ! -f "$out" && $n -lt 30 ]]; do
+    sleep 0.1
+    n=$(( n + 1 ))
+  done
+  if [[ ! -f "$out" ]]; then kill -KILL "$pid" 2>/dev/null || true; fi
+  wait "$pid" 2>/dev/null || true
+  run grep -c new_name "$out"
+  assert_output "20000"
+  run grep -c old_name "$out"
+  assert_output "0"
+}
+
 @test "trust: a .cleat swapped for a link keeps the approved copy" {
   local p="$TEST_TEMP/lnk"
   mkdir -p "$p"

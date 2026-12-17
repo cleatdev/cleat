@@ -3765,3 +3765,45 @@ _Y12_MISSED="The change is in .cleat, not in the approved copy. Review it: cleat
   run test -e "$d/.cleat"
   assert_failure
 }
+
+# A2 of round T2's check: cleat config read a project's .cleat line by line
+# in its readers before the writer met the door, up to 1 MiB, half a
+# minute on bash 3.2. The verb takes one copy through the door at its top
+# and every reader reads that copy. A file over a limit is refused there.
+@test "config: a project's .cleat is read once through the door before any reader" {
+  local d="$TEST_TEMP/a2-proj" i
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ngit\n[box.az.caps]\ngit\n[box.az.resources]\nmemory = 2g\n' > "$d/.cleat"
+  eval "_a2_read_bounded() $(declare -f _read_bounded | tail -n +2)"
+  _read_bounded() { printf '%s\n' "$1" >> "$TEST_TEMP/a2.reads"; _a2_read_bounded "$@"; }
+  : > "$TEST_TEMP/a2.reads"
+  run cmd_config az --enable ssh
+  assert_success
+  run cmd_config az --memory 4g
+  assert_success
+  run cmd_config --project --list
+  assert_success
+  # No reader was handed the file itself.
+  run grep -c '/\.cleat$' "$TEST_TEMP/a2.reads"
+  assert_output "0"
+  run _read_caps_from_file "$d/.cleat" az
+  assert_output "$(printf 'git\nssh')"
+  # Over a limit: refused at the top, before any reader.
+  { cat "$d/.cleat"; for i in $(seq 1 1000); do printf '# c\n'; done; } > "$d/.cleat.big"
+  mv "$d/.cleat.big" "$d/.cleat"
+  cp "$d/.cleat" "$TEST_TEMP/a2.before"
+  : > "$TEST_TEMP/a2.reads"
+  run cmd_config az --enable docker
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "it is larger than a project config may be."
+  assert_output --partial "The limits: 64 KB, 1000 lines, 2048 bytes a line, 32 box sections."
+  run cat "$TEST_TEMP/a2.reads"
+  assert_output ""
+  run cmp "$d/.cleat" "$TEST_TEMP/a2.before"
+  assert_success
+  # The copy the verb read is gone after it.
+  run ls -A "$CLEAT_CONFIG_DIR"
+  refute_output --partial ".snap."
+}

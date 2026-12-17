@@ -5462,7 +5462,7 @@ try "pbs_hash_requires_box" "caps hash refuses to guess a box" "$CLI" "$PBS_BATS
 # MATERIALIZE: without it, enabling one cap on an inheriting box leaves the box
 # with ONLY that cap, the same silent strip the per-box files caused.
 cat > "$SED_TMP" << 'SED'
-s@    done < <(_read_caps_from_file "$config_file" "$_box_scope")@    done < <(_read_caps_from_file "$config_file" "")@
+s@    done < <(_read_caps_from_file "${_CONFIG_RD:-$config_file}" "$_box_scope")@    done < <(_read_caps_from_file "${_CONFIG_RD:-$config_file}" "")@
 SED
 try "pbs_editor_materializes" "adds to ITS set, not the project" "$CLI" "$PBS_BATS"
 
@@ -5580,7 +5580,7 @@ try "pbs_trust_names_section" "the question names each box above the rows of its
 # PROJECT EDIT NO-OP: editing [caps] while main declares its own changes nothing
 # for main, and a bare success reads as if it did.
 cat > "$SED_TMP" << 'SED'
-s@    if _cleat_section_present "${_CFG_MAIN_FROM:-$file}" "box.main.caps"; then@    if false; then@
+s@    if _cleat_section_present "${_CFG_MAIN_FROM:-$rd}" "box.main.caps"; then@    if false; then@
 SED
 try "pbs_project_edit_warns" "warns when main declares its own" "$CLI" "$PBS_BATS"
 
@@ -13019,7 +13019,7 @@ try "v154_caps_unknown_warning_bounded" "warning names at most three names" "$CL
 # A bare name resolves whether or not the decision approved it.
 cat > "$SED_TMP" << 'SED'
 /^_project_env_lines()/,/^}$/{
-  s@^    case \$'\\n'"\$_PENV_OKN"\$'\\n' in \*\$'\\n'"\$e"\$'\\n'\*) ;; \*) continue ;; esac$@    :@
+  s@^  kept="[$](_cfg_nl_minus "[$]_PENV" "[$](_cfg_nl_minus "[$]_PENV_BARE" "[$]_PENV_OKN")")"$@  kept="$_PENV"@
 }
 SED
 try "v154_env_bare_names_gated" "a project env file cannot copy a host variable into an untrusted box"
@@ -13081,7 +13081,7 @@ try "v154_fd_check_lstat" "the descriptor check lists the path without following
 # names of a fresh read after the question instead.
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^            if _cfg_approve "[$]project" PS "[$]envb" "[$]names"; then$@            if _project_env_view "$envf" "$box"; names="$(printf '%s\\n' "$_PENV_BARE" | _canonical_caps)"; _cfg_approve "$project" PS "$envb" "$names"; then@
+  s@^            _cfg_approve "[$]project" PS "[$]envb" "[$]names" || arc=[$]?$@            _project_env_view "$envf" "$box"; names="$(printf '%s\\n' "$_PENV_BARE" | _canonical_caps)"; _cfg_approve "$project" PS "$envb" "$names" || arc=$?@
 }
 SED
 try "v154_env_apply_same_read" "host variables apply from the same read the trust prompt showed"
@@ -26463,7 +26463,7 @@ try "vnext_ask_fold_room_is_four" "the fold of a question keeps room on its last
 # reach as far as any printed line.
 cat > "$SED_TMP" << 'SED'
 /^_ui_refold()/,/^}$/{
-  s@^    if \[ -z "[$]rest" \]; then keep="[$]{2:-0}"; fi$@    keep="${2:-0}"@
+  s@^    if \[ "[$]li" -eq "[$]ln" \]; then keep="[$]{2:-0}"; fi$@    keep="${2:-0}"@
 }
 SED
 try "vnext_refold_room_last_line_alone" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
@@ -26471,7 +26471,7 @@ try "vnext_refold_room_last_line_alone" "the fold of a question keeps room on it
 # The room stands behind the last word. No other word is counted wider.
 cat > "$SED_TMP" << 'SED'
 /^_ui_refold()/,/^}$/{
-  s@^      if \[ "[$]word" = "[$]t" \]; then last="[$]keep"; fi$@      last="$keep"@
+  s@^      if \[ "[$]wi" -eq "[$]wn" \]; then last="[$]keep"; fi$@      last="$keep"@
 }
 SED
 try "vnext_refold_room_last_word_alone" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
@@ -32035,7 +32035,7 @@ try "c_y1_chooser_from_copy" "config edit: main --" "$CLI" "$CONFIG_BATS"
 # the approved copy, not from the file the box wrote.
 cat > "$SED_TMP" << 'SED'
 /^_config_write_caps_scoped()/,/^}$/{
-  s@^    if _cleat_section_present "[$]{_CFG_MAIN_FROM:-[$]file}" "box.main.caps"; then$@    if _cleat_section_present "$file" "box.main.caps"; then@
+  s@^    if _cleat_section_present "[$]{_CFG_MAIN_FROM:-[$]rd}" "box.main.caps"; then$@    if _cleat_section_present "$file" "box.main.caps"; then@
 }
 SED
 try "c_y1_main_warn_from_copy" "config edit: --project --disable docker warns from the copy" "$CLI" "$CONFIG_BATS"
@@ -34051,9 +34051,9 @@ try "qf1_tab_in_script_path" "question: a tab in the path of a setup script whos
 # takes and a launch counts the rows of the frame the same way. The mutants
 # count characters.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_cmd_rows()/,/^}$/{
-  s@^    _ui_width "[$]p"$@    _UI_T=${#p}@
-  s@^      _ui_width "[$]row"$@      _UI_T=${#row}@
+/^_cfg_fit_prefix()/,/^}$/{
+  s@^    _ui_width "[$]piece"$@    _UI_T=${#piece}@
+  s@^      _ui_width "[$]{t:[$]k:1}"$@      _UI_T=1@
 }
 SED
 try "qf1_fold_by_width" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
@@ -34109,7 +34109,7 @@ try "t_t1_launch_rows_bounded" "question: a launch stops building rows at the he
 # most the room, never the room and one column more.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_cmd_rows()/,/^}$/{
-  s@^        row="[$]{row:0:[$]room}"$@        row="${row:0:$(( room + 1 ))}"@
+  s@^      _cfg_fit_prefix "[$]p" "[$]room"$@      _cfg_fit_prefix "$p" "$(( room + 1 ))"@
 }
 SED
 try "t_t2_row_inside_room" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
@@ -34568,7 +34568,81 @@ cat > "$SED_TMP" << 'SED'
   s@^        | LC_ALL=C tr -d '\\000' > "[$]tmp"$@        > "$tmp"@
 }
 SED
-try "f1_a3_nul_kept_in_copy" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
+try "t2f1_a3_nul_kept_in_copy" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
+
+# The scripts of a config bounded each alone: 990 lines naming one script
+# at its limits held a launch near a minute (A1 of round T2's check).
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_SETUP_BYTES=65536$@_DOOR_SETUP_BYTES=6553600@
+SED
+try "t2f1_a1_scripts_budget_raised" "door: the scripts a config names are bounded together" "$CLI" "$DOOR_BATS"
+
+# The budget not carried from one setup section to the next: 33 sections
+# naming one script held cleat trust half a minute (B1 of the same check).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_payloads()/,/^}$/{
+  s@^  local f="[$]1" b pl rc h="" d="" idx="" sec sf _SETUP_LEFT=all$@  local f="$1" b pl rc h="" d="" idx="" sec sf@
+}
+SED
+try "t2f1_a1_budget_not_carried" "door: the scripts a config names are bounded together" "$CLI" "$DOOR_BATS"
+
+# A payload laid again under every box that gets it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_payload()/,/^}$/{
+  s@^      if \[\[ "[$]{_CFG_LAID_SEC\[[$]i\]}" == "[$]1" \]\]; then$@      if false; then@
+}
+SED
+try "t2f1_b1_payload_laid_again" "question: cleat trust folds the payload a dropped box gets once" "$CLI" "$TRUST_BATS"
+
+# cleat trust below 23 columns folds a command into rows of one column.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^      if \[\[ [$]_CFG_FRAME_COLS -lt 23 \]\]; then _CFG_FRAME_COLS=0; fi ;;$@      : ;;@
+}
+SED
+try "t2f1_b2_narrow_trust_folds" "question: cleat trust in a window narrower than 23 columns lays a command as one row" "$CLI" "$TRUST_BATS"
+
+# Two lists compared by a match of each line over the whole other list.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_nl_minus()/,/^}$/{
+  s@^  \[\[ -n "[$]1" \]\] || return 0$@  [[ -n "$1" ]] || return 0; local l out=""; while IFS= read -r l; do [[ -n "$l" ]] || continue; case $'\\n'"$2"$'\\n' in *$'\\n'"$l"$'\\n'*) ;; *) out+="$l"$'\\n' ;; esac; done <<< "$1"; printf '%s' "${out%$'\\n'}"; return 0@
+}
+SED
+try "t2f1_b3_lists_by_square" "question: two long lists are compared in one pass" "$CLI" "$TRUST_BATS"
+
+# The copy a yes writes not measured: a canonical form over a limit reads
+# as no approval, so the yes dropped every approval (A4).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_commit()/,/^}$/{
+  s@^  if \[\[ "[$]{4:-}" != fill && -f "[$]2/config" \]\] && ! _door_within "[$]2/config" "" cfg; then$@  if false; then@
+}
+SED
+try "t2f1_a4_copy_unmeasured" "door: a yes whose copy would pass the limits keeps the old copy" "$CLI" "$TRUST_BATS"
+
+# cleat config hands its readers the live .cleat again (A2).
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@_config_section_for "[$]{_CONFIG_RD:-[$]config_file}"@_config_section_for "$config_file"@
+}
+SED
+try "t2f1_a2_config_live_read" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
+
+# No copy taken at the top of cleat config: a file over a limit is read by
+# every reader before the writer refuses it.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^  if \[\[ "[$]config_file" != "[$]CLEAT_GLOBAL_CONFIG" \]\]; then$@  if false; then@
+}
+SED
+try "t2f1_a2_no_copy_at_top" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
+
+# The writer of a box's capabilities reads the live file again.
+cat > "$SED_TMP" << 'SED'
+/^_config_write_caps_scoped()/,/^}$/{
+  s@^  if \[\[ -n "[$]_CONFIG_RD" && "[$]file" == "[$]_CONFIG_RD_OF" \]\]; then rd="[$]_CONFIG_RD"; fi$@  :@
+}
+SED
+try "t2f1_a2_writer_reads_live" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

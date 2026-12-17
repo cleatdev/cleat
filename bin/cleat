@@ -2486,7 +2486,8 @@ _ui_rows_of() {                          # <line>
 # and _UI_SAY_EDGE, the columns kept free at the right (1 when unset). An
 # edge of 2 keeps every row inside 78 columns in a window of 80.
 _ui_refold() {                           # <text> [<room>]
-  local sz w rest line plain t ind pad row rl word wp out="" keep=0 last
+  local sz w line plain t ind pad row rl word wp out="" keep=0 last
+  local lines=() ln li words=() wn wi
   _UI_T="$1"
   _is_tty || return 0
   sz="$(_term_size measured)"
@@ -2494,11 +2495,18 @@ _ui_refold() {                           # <text> [<room>]
   if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   w=$(( ${sz#* } - ${_UI_SAY_EDGE:-1} ))
   [ "$w" -lt 20 ] && w=20
-  rest="$1"$'\n'
-  while [ -n "$rest" ]; do
-    line="${rest%%$'\n'*}"
-    rest="${rest#*$'\n'}"
-    if [ -z "$rest" ]; then keep="${2:-0}"; fi
+  # The lines and then the words of a line are read apart by read, never
+  # cut off the rest by a pattern: under a UTF-8 locale bash 3.2 costs each
+  # such cut the length of the rest, so a list of 990 names cost the square
+  # of its line, seconds a frame (round T2).
+  lines=()
+  while IFS= read -r line; do lines+=("$line"); done <<< "$1"
+  ln=${#lines[@]}
+  li=0
+  while [ "$li" -lt "$ln" ]; do
+    line="${lines[$li]}"
+    li=$(( li + 1 ))
+    if [ "$li" -eq "$ln" ]; then keep="${2:-0}"; fi
     _ui_plain "$line"
     plain="$_UI_T"
     if [ $(( ${#plain} + keep )) -le "$w" ]; then out+="$line"$'\n'; continue; fi
@@ -2509,13 +2517,18 @@ _ui_refold() {                           # <text> [<room>]
     printf -v pad '%*s' "$ind" ""
     row=""
     rl=-1
-    t="$line"
-    while :; do
-      word="${t%% *}"
+    words=()
+    while IFS= read -r -d ' ' word; do words+=("$word"); done <<< "$line"
+    words+=("${word%$'\n'}")
+    wn=${#words[@]}
+    wi=0
+    while [ "$wi" -lt "$wn" ]; do
+      word="${words[$wi]}"
+      wi=$(( wi + 1 ))
       _ui_plain "$word"
       wp="$_UI_T"
       last=0
-      if [ "$word" = "$t" ]; then last="$keep"; fi
+      if [ "$wi" -eq "$wn" ]; then last="$keep"; fi
       if [ "$rl" -gt "$ind" ] && [ $(( rl + 1 + ${#wp} + last )) -gt "$w" ]; then
         out+="$row"$'\n'
         row="$pad$word"
@@ -2527,8 +2540,6 @@ _ui_refold() {                           # <text> [<room>]
         row+=" $word"
         rl=$(( rl + 1 + ${#wp} ))
       fi
-      [ "$word" = "$t" ] && break
-      t="${t#* }"
     done
     out+="$row"$'\n'
   done
@@ -5415,6 +5426,10 @@ _DOOR_CFG_BOXES=32
 _DOOR_SCRIPT_BYTES=65536
 _DOOR_SCRIPT_LINES=2000
 _DOOR_SCRIPT_LINE=4096
+# The scripts one config names, together: a config of 990 lines that each
+# named one script at its limits held a launch near a minute. 33 setup
+# sections that each named one held cleat trust half a minute (round T2).
+_DOOR_SETUP_BYTES=65536
 
 # Whether <file> is within the limits of <cfg|script>. <size> is its size by
 # stat where the caller has it: an awk that ends a line at a NUL (BSD awk)
@@ -5519,6 +5534,17 @@ _config_put() {
   [[ -z "$stage" ]] || rm -rf "$stage" 2>/dev/null || true
   error "Could not write ${file/#${HOME}/~}"
   return 1
+}
+
+# The copy of a project's file cmd_config reads (_config_snapshot), removed
+# when the verb ends.
+_CONFIG_RD=""
+_CONFIG_RD_OF=""
+_config_rd_drop() {
+  if [[ -n "$_CONFIG_RD" ]]; then rm -f "$_CONFIG_RD" 2>/dev/null || true; fi
+  _CONFIG_RD=""
+  _CONFIG_RD_OF=""
+  return 0
 }
 
 # Say why _config_snapshot (its return code in $2) would not take FILE.
@@ -5669,15 +5695,17 @@ _config_note_sections_version() {
 #   section means "absent" means "inherit", so writing an empty set by omission
 #   would escalate a locked-down box to the project's full capability set.
 _config_write_caps_scoped() {
-  local file="$1" sec="$2" box="$3"; shift 3
+  local file="$1" sec="$2" box="$3" rd="$1"; shift 3
   local caps=("$@")
+  # What the file holds is read from the copy cmd_config took (round T2).
+  if [[ -n "$_CONFIG_RD" && "$file" == "$_CONFIG_RD_OF" ]]; then rd="$_CONFIG_RD"; fi
   if [[ -z "$box" ]]; then
     _write_caps_to_file "$file" "${caps[@]+"${caps[@]}"}" || return 1
     # Editing the project default while box `main` DECLARES its own section
     # changes nothing for main, and reporting a bare success reads as if it did.
     # For a project's .cleat that is read from the approved copy the caller
     # names in _CFG_MAIN_FROM: what is in force, never what the box wrote.
-    if _cleat_section_present "${_CFG_MAIN_FROM:-$file}" "box.main.caps"; then
+    if _cleat_section_present "${_CFG_MAIN_FROM:-$rd}" "box.main.caps"; then
       warn "Box ${BOLD}main${RESET} declares ${BOLD}[box.main.caps]${RESET}, so it is unaffected by this edit."
       echo -e "    ${DIM}Edit it with ${BOLD}cleat config main --enable <cap>${RESET}${DIM}, or delete that section to make main inherit again.${RESET}"
     fi
@@ -5685,7 +5713,7 @@ _config_write_caps_scoped() {
   fi
   local _mine _inherited
   _mine="$(printf '%s\n' "${caps[@]+"${caps[@]}"}" | _canonical_caps)"
-  _inherited="$(_read_caps_from_file "$file" "" | _canonical_caps)"
+  _inherited="$(_read_caps_from_file "$rd" "" | _canonical_caps)"
   # ONLY for a per-box section. For the bare [caps] the "inherited" set IS the
   # set being written, so this fired on every no-op edit of the project config
   # and deleted [caps] outright: a silent, total capability wipe.
@@ -5833,7 +5861,10 @@ _build_setup_payload() {
   if [[ -z "$caps_file" ]]; then caps_file="$(_project_caps_file "$project")"; fi
   [[ -f "$caps_file" ]] || return 0
 
-  local line _lines
+  local line _lines left sz
+  # What the scripts may still inline: the whole budget of the door, or
+  # what _cfg_payloads left of it after the sections built before.
+  case "${_SETUP_LEFT:-all}" in all) left="$_DOOR_SETUP_BYTES" ;; *) left="$_SETUP_LEFT" ;; esac
   # Taken whole before the loop, which leaves at a script it refuses: a
   # writer behind a process substitution would then still be writing.
   _lines="$(_read_setup_from_file "$caps_file" "$box")" || _lines=""
@@ -5925,6 +5956,16 @@ _build_setup_payload() {
           _door_limits_row script >&2
           return 1
         fi
+        if [[ $rc -eq 0 && -n "$snap" ]]; then
+          sz="$(_path_size "$snap")"
+          if [[ "$sz" -gt "$left" ]]; then
+            rm -f "$snap" 2>/dev/null || true
+            warn "Setup script ${BOLD}${path_disp}${RESET} is not read. The scripts of a config are too large in all." >&2
+            echo -e "    ${DIM}The limits: 64 KB for all the scripts of one config together.${RESET}" >&2
+            return 1
+          fi
+          left=$(( left - sz ))
+        fi
 
         echo "# cleat setup: begin script $path"
         if [[ $rc -eq 0 && -n "$snap" ]]; then
@@ -5939,6 +5980,9 @@ _build_setup_payload() {
         ;;
     esac
   done <<< "$_lines"
+  # The budget a caller carries across its sections (_cfg_payloads).
+  if [[ -n "${_SETUP_LEFT:-}" ]]; then _SETUP_LEFT="$left"; fi
+  return 0
 }
 
 # Same fallback shape for the env file: .cleat.<box>.env else .cleat.env, so
@@ -8666,6 +8710,16 @@ _cfg_commit() {                          # <project> <stage> [<memo line>] [fill
   case "$1" in
     ""|*$'\t'*|*$'\n'*|*$'\r'*) rm -rf "$2" 2>/dev/null; return 1 ;;
   esac
+  # The copy to be written is measured by the door: a canonical form can be
+  # larger than the file it came from (exclude=x becomes exclude = x), and
+  # a copy over a limit reads as no approval. A yes then dropped every
+  # approval while it said Applied (round T2). Refused, the old copy stays.
+  if [[ "${4:-}" != fill && -f "$2/config" ]] && ! _door_within "$2/config" "" cfg; then
+    rm -rf "$2" 2>/dev/null
+    _ui_say warn "The approved copy would pass a project config's limits. It is not written."
+    _door_limits_row cfg
+    return 3
+  fi
   _cfg_dir "$1"
   ino="$(_cfg_folder_id "$1/.")"
   if [[ -z "$ino" ]] || ! ( umask 077 && printf '%s\n' "$1" > "$2/path" && printf '%s\n' "$ino" > "$2/ino" ) 2>/dev/null; then
@@ -9022,17 +9076,16 @@ _cfg_sec_put() {                         # <file> <sec> <body|__drop__>
   } > "$1.put" && mv -f "$1.put" "$1"
 }
 
-# The lines of <a> that <b> does not hold, both lists of lines.
+# The lines of <a> that <b> does not hold, both lists of lines, in the
+# order of <a>. One awk with <b> in an array: a match of each line over the
+# whole other list cost the square of a list inside the door (round T2).
+# <b> comes through a file of its own, never the environment, which holds
+# no more than 128 KB a value on Linux. awk reads it whole before <a>.
 _cfg_nl_minus() {                        # <a> <b>
-  local l out=""
-  while IFS= read -r l; do
-    [[ -n "$l" ]] || continue
-    case $'\n'"$2"$'\n' in
-      *$'\n'"$l"$'\n'*) ;;
-      *) out+="$l"$'\n' ;;
-    esac
-  done <<< "$1"
-  printf '%s' "${out%$'\n'}"
+  [[ -n "$1" ]] || return 0
+  LC_ALL=C awk '
+    FILENAME == ARGV[1] { b[$0] = 1; next }
+    $0 != "" && !($0 in b) { print }' <(printf '%s\n' "$2") - <<< "$1"
 }
 
 # The setup payload of each setup section of <file>, built as a box would
@@ -9045,7 +9098,7 @@ _CFG_PL_SEC=()
 _CFG_PL=()
 _CFG_PL_H=""
 _cfg_payloads() {                        # <file> <project> [loud]
-  local f="$1" b pl rc h="" d="" idx="" sec sf
+  local f="$1" b pl rc h="" d="" idx="" sec sf _SETUP_LEFT=all
   _CFG_PL_SEC=()
   _CFG_PL=()
   _CFG_PL_H=""
@@ -9065,7 +9118,17 @@ _cfg_payloads() {                        # <file> <project> [loud]
       _cleat_section_present "$f" "$sec" || continue
     fi
     rc=0
-    if [[ "${3:-}" == loud ]]; then
+    pl=""
+    if [[ -n "$d" ]]; then
+      # Built in this shell, so the scripts of every section draw on one
+      # budget (_DOOR_SETUP_BYTES): what a frame lays is bounded in all.
+      if [[ "${3:-}" == loud ]]; then
+        _build_setup_payload "$2" "$b" "$sf" > "$d/pl" || rc=$?
+      else
+        _build_setup_payload "$2" "$b" "$sf" > "$d/pl" 2>/dev/null || rc=$?
+      fi
+      if [[ $rc -eq 0 ]]; then pl="$(< "$d/pl")"; fi
+    elif [[ "${3:-}" == loud ]]; then
       pl="$(_build_setup_payload "$2" "$b" "$sf")" || rc=$?
     else
       pl="$(_build_setup_payload "$2" "$b" "$sf" 2>/dev/null)" || rc=$?
@@ -9647,8 +9710,28 @@ _cfg_frame_row() {                       # <label> <value>
 # The payload lines of setup section <sec> of the snapshot, bold and folded
 # under their first character, never cut. A launch shows at most
 # _CFG_FRAME_LIMIT of them in all and counts the rest (<limit> 0: no bound).
+_CFG_LAID_SEC=()
+_CFG_LAID_ROWS=()
+_CFG_LAID_N=()
 _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
-  local i=0 pl="" line found=0 _UI_SAY_HANG=20 room on off
+  local i=0 pl="" line found=0 _UI_SAY_HANG=20 room on off before="" n0
+  # A frame with no bound (cleat trust, --show) lays the payload of a
+  # section once and the same rows again where another box gets that
+  # section: 32 dropped boxes folded the bare setup 33 times (round T2).
+  if [[ "$3" -eq 0 ]]; then
+    while [[ $i -lt ${#_CFG_LAID_SEC[@]} ]]; do
+      if [[ "${_CFG_LAID_SEC[$i]}" == "$1" ]]; then
+        _CFG_ROWS+="${_CFG_LAID_ROWS[$i]}"
+        _CFG_FRAME_N=$(( _CFG_FRAME_N + _CFG_LAID_N[$i] ))
+        return 0
+      fi
+      i=$((i + 1))
+    done
+    i=0
+    before="$_CFG_ROWS"
+    _CFG_ROWS=""
+  fi
+  n0="$_CFG_FRAME_N"
   # The kit's one counting locale once for every line, as _cfg_cmd_rows sets
   # it: each line then sets no locale of its own (round T2).
   if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
@@ -9684,6 +9767,12 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
     fi
     _cfg_cmd_rows "$line" safe
   done <<< "$pl"
+  if [[ "$3" -eq 0 ]]; then
+    _CFG_LAID_SEC+=("$1")
+    _CFG_LAID_ROWS+=("$_CFG_ROWS")
+    _CFG_LAID_N+=($(( _CFG_FRAME_N - n0 )))
+    _CFG_ROWS="$before$_CFG_ROWS"
+  fi
 }
 
 # One setup command into _CFG_ROWS, bold from column 20 (B-23). For a person
@@ -9752,26 +9841,14 @@ _cfg_cmd_rows() {                        # <command> [safe]
     fi
     # The most of the rest that fits the room and one column more: a space
     # there ends a row that fits.
-    p="${rest:0:$(( room + 1 ))}"
-    _ui_width "$p"
-    if [[ $_UI_T -gt $(( room + 1 )) ]]; then _ui_fit_walk "$p" $(( room + 2 )); p="${_UI_T%…}"; fi
+    _cfg_fit_prefix "$rest" $(( room + 1 ))
+    p="$_UI_T"
     row="${p% *}"
     if [[ "$row" != "$p" && -n "${row// /}" ]]; then
       rest="${rest:$(( ${#row} + 1 ))}"
     else
-      row="$p"
-      _ui_width "$row"
-      if [[ $_UI_T -gt $room && $_UI_T -eq ${#row} ]]; then
-        row="${row:0:$room}"
-      else
-        # At most one column too wide, so the last character or two go:
-        # a character is one column or two (round T2, a second walk a row
-        # cost a line of wide characters twice the time).
-        while [[ $_UI_T -gt $room && ${#row} -gt 1 ]]; do
-          row="${row:0:$(( ${#row} - 1 ))}"
-          _ui_width "$row"
-        done
-      fi
+      _cfg_fit_prefix "$p" "$room"
+      row="$_UI_T"
       [[ -n "$row" ]] || row="${rest:0:1}"
       rest="${rest:${#row}}"
       # A combining mark stays with its base character (F2 of round T): the
@@ -9799,6 +9876,32 @@ _cfg_cmd_rows() {                        # <command> [safe]
   IFS=$'\n'
   _CFG_ROWS+="${rows[*]}"$'\n'
   return 0
+}
+
+# The longest start of <text> whose columns (the budget of _ui_width) are at
+# most <cols>, into _UI_T. Measured eight characters at a time: bash 3.2
+# costs a pattern over a text of characters outside ASCII the square of its
+# length, so the width of a whole row cost a window of 200 columns seconds
+# for a file inside the door (round T2). The caller sets the kit's locale.
+_cfg_fit_prefix() {                      # <text> <cols>
+  local t="$1" c="$2" n="${#1}" k=0 w=0 piece
+  while [[ $k -lt $n ]]; do
+    piece="${t:$k:8}"
+    _ui_width "$piece"
+    if [[ $(( w + _UI_T )) -le $c ]]; then
+      w=$(( w + _UI_T ))
+      k=$(( k + ${#piece} ))
+      continue
+    fi
+    while [[ $k -lt $n ]]; do
+      _ui_width "${t:$k:1}"
+      [[ $(( w + _UI_T )) -le $c ]] || break
+      w=$(( w + _UI_T ))
+      k=$(( k + 1 ))
+    done
+    break
+  done
+  _UI_T="${t:0:$k}"
 }
 
 # Whether <text> begins with a combining mark, by its bytes: the blocks of
@@ -9841,6 +9944,9 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
   local project="$1" prop="$2" copy="$3" how="$4" envb="$5" names="$6" okn="$7" limit="${8:-0}"
   local boxes b k sec psec inh v w a r key pv cv dflt label net l h sz="" cbare="" pbare="" dropped
   _CFG_ROWS=""
+  _CFG_LAID_SEC=()
+  _CFG_LAID_ROWS=()
+  _CFG_LAID_N=()
   _CFG_FRAME_PL=0
   _CFG_FRAME_MORE=0
   _CFG_FRAME_N=0
@@ -9848,6 +9954,15 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
   _CFG_FRAME_MAXROWS=0
   if _is_tty; then sz="$(_term_size measured)"; fi
   _CFG_FRAME_COLS="${sz#* }"
+  # Below 23 columns a fold leaves a command one column a row: cleat trust
+  # took 25 s that way over a file inside the door (round T2). A launch
+  # does not ask there (_cfg_ask). cleat trust and --show lay each command
+  # as one row, as off a terminal.
+  if [[ "$limit" -eq 0 ]]; then
+    case "$_CFG_FRAME_COLS" in ""|*[!0123456789]*) ;; *)
+      if [[ $_CFG_FRAME_COLS -lt 23 ]]; then _CFG_FRAME_COLS=0; fi ;;
+    esac
+  fi
   # A launch builds no more rows than its window shows: a frame taller than
   # that is not asked (J3), so a long value of the file holds no start.
   if [[ "$limit" -gt 0 && -n "$sz" ]]; then
@@ -10284,6 +10399,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   local project="$1" mode="${2:-prompt}" box="${_BOX:-main}"
   local copy changed=0 dp=0 ds=0 envf envb names="" okn="" gate=0 rc w
   local prop_p copy_p prop_s copy_s pf full vp="" vc="" bp bs ev=0 h fp how
+  local arc=0
   local said="" cs cc
   _SETUP_DECLARED=0
   _SETUP_TRUSTED=0
@@ -10429,10 +10545,15 @@ _resolve_project_config() {              # <project> <prompt|readonly>
         [[ $ev -eq 0 || $rc -eq 2 ]] || _CFG_ENV_SAID+="$said"
         case "$rc" in
           0)
-            if _cfg_approve "$project" PS "$envb" "$names"; then
+            arc=0
+            _cfg_approve "$project" PS "$envb" "$names" || arc=$?
+            if [[ $arc -eq 0 ]]; then
               dp=0
               ds=0
               _cfg_receipt "Applied. Undo with: cleat untrust"
+            elif [[ $arc -eq 3 ]]; then
+              # Over the door (_cfg_commit said so): the copy as it was.
+              echo ""
             else
               # A yes the store could not keep (T10): the line cleat trust
               # prints. The box starts with the copy as it was.
@@ -11096,11 +11217,10 @@ _project_env_view() {
   rm -f "$snap"
   [[ -n "$_PENV" ]] || return 0
   _PENV_BARE="$(printf '%s\n' "$_PENV" | awk 'NF && index($0, "=") == 0' | LC_ALL=C sort -u)"
+  # Approved when no bare name is missing from the approved ones (one pass).
   _PENV_APPROVED=1
-  while IFS= read -r n; do
-    [[ -n "$n" ]] || continue
-    case $'\n'"$_PENV_OKN"$'\n' in *$'\n'"$n"$'\n'*) ;; *) _PENV_APPROVED=0 ;; esac
-  done <<< "$_PENV_BARE"
+  n="$(_cfg_nl_minus "$_PENV_BARE" "$_PENV_OKN")"
+  [[ -z "$n" ]] || _PENV_APPROVED=0
 }
 
 # Make sure the env view describes this project's env file for the current box.
@@ -11116,22 +11236,25 @@ _project_env_current() {
 # The env view as KEY=VALUE lines, in file order: literal lines as written plus
 # each bare name with the host value it has, only when the view is approved.
 _project_env_lines() {
-  local e val
+  local e val kept
   [[ -n "$_PENV" ]] || return 0
+  # The bare names nobody approved taken out in two passes, never a match
+  # of each name over the approved list (round T2). A KEY=VALUE line is no
+  # bare name, so it stays.
+  kept="$(_cfg_nl_minus "$_PENV" "$(_cfg_nl_minus "$_PENV_BARE" "$_PENV_OKN")")"
   while IFS= read -r e; do
     [[ -n "$e" ]] || continue
     if [[ "$e" == *=* ]]; then
       printf '%s\n' "$e"
       continue
     fi
-    case $'\n'"$_PENV_OKN"$'\n' in *$'\n'"$e"$'\n'*) ;; *) continue ;; esac
     [[ "$e" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] || continue
     _cleat_user_value "$e"
     val="$_CLEAT_UV"
     if [[ -n "$val" ]]; then
       printf '%s=%s\n' "$e" "$val"
     fi
-  done <<< "$_PENV"
+  done <<< "$kept"
   return 0
 }
 
@@ -11162,12 +11285,11 @@ _warn_project_env_view() {
   _WARNED_PROJECT_ENV="${_WARNED_PROJECT_ENV}|$file|$box|"
   while IFS= read -r n; do
     [[ -n "$n" ]] || continue
-    case $'\n'"$_PENV_OKN"$'\n' in *$'\n'"$n"$'\n'*) continue ;; esac
     count=$((count + 1))
     if [[ $count -le 5 ]]; then
       shown="${shown:+$shown, }${n:0:64}"
     fi
-  done <<< "$_PENV_BARE"
+  done <<< "$(_cfg_nl_minus "$_PENV_BARE" "$_PENV_OKN")"
   if [[ $count -gt 5 ]]; then
     shown="$shown ${DIM}(+$((count - 5)) more)${RESET}"
   fi
@@ -45582,8 +45704,8 @@ _config_editor_save() {
   # caught it independently.
   local _ebox="${10:-}"
   local _esec_caps _esec_res _nsec_caps _nsec_res _ncopy=""
-  _esec_caps="$(_config_section_for "$config_file" "$_ebox" caps)"
-  _esec_res="$(_config_section_for "$config_file" "$_ebox" resources)"
+  _esec_caps="$(_config_section_for "${_CONFIG_RD:-$config_file}" "$_ebox" caps)"
+  _esec_res="$(_config_section_for "${_CONFIG_RD:-$config_file}" "$_ebox" resources)"
   # The sections of the approved copy the notes name, chosen from the copy
   # (as cmd_config does): the file only says where its own write goes.
   _nsec_caps="$_esec_caps"
@@ -45653,7 +45775,7 @@ _config_editor_save() {
     if [[ $_ewill -eq 1 ]] && ! _cfg_edit_ready "$project" "$config_file"; then return 1; fi
     _cfg_edit_begin "$project" "$config_file"
     # The capabilities the user turned, on the file's own list of that section.
-    _ecur="$(_read_caps_from_file "$config_file" "$_ebox" || true)"
+    _ecur="$(_read_caps_from_file "${_CONFIG_RD:-$config_file}" "$_ebox" || true)"
     for cap in "${KNOWN_CAPS[@]}"; do
       case ",${_bcaps},|${_efin}" in
         *,"$cap",*"|"*,"$cap",*) ;;
@@ -45673,8 +45795,8 @@ _config_editor_save() {
     # holds for the other key.
     if [[ "$mem_w" != "$_bmem" || "$cpu_w" != "$_bcpu" ]]; then
       _rm=1
-      _fm="$(_read_section_from_file "$config_file" "$_esec_res" memory || true)"
-      _fc="$(_read_section_from_file "$config_file" "$_esec_res" cpus || true)"
+      _fm="$(_read_section_from_file "${_CONFIG_RD:-$config_file}" "$_esec_res" memory || true)"
+      _fc="$(_read_section_from_file "${_CONFIG_RD:-$config_file}" "$_esec_res" cpus || true)"
       if [[ "$mem_w" != "$_bmem" ]]; then _fm="$mem_w"; _cfg_edit_note res "$_nsec_res" memory "$mem_w"; fi
       if [[ "$cpu_w" != "$_bcpu" ]]; then _fc="$cpu_w"; _cfg_edit_note res "$_nsec_res" cpus "$cpu_w"; fi
       _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$_fm" "$_fc" || return 1
@@ -45775,7 +45897,7 @@ _config_load() {                         # <config file> <scope> <project>
     # VM size.
     _CFG_WHAT="capabilities + resources"
     _CFG_CTX+=("A project .cleat caps memory at ${_PROJECT_MEM_CAP_GB} GB. Raise it in the global config.")
-    if _egress_project_ignores "$config_file"; then _CFG_CTX+=("$_EGRESS_IGNORED_NOTE"); fi
+    if _egress_project_ignores "${_CONFIG_RD:-$config_file}"; then _CFG_CTX+=("$_EGRESS_IGNORED_NOTE"); fi
     if [[ -n "$project" ]] && _cfg_pending "$project"; then _CFG_CTX+=(".cleat has changes you have not approved. cleat trust shows them."); fi
   fi
 
@@ -46114,7 +46236,7 @@ _config_picker_text() {
 
   if [[ "$scope" == "project" ]]; then
     echo -e "  ${DIM}A project .cleat caps memory at ${_PROJECT_MEM_CAP_GB} GB. Raise it in the global config.${RESET}"
-    _egress_project_ignored_note "$config_file"
+    _egress_project_ignored_note "${_CONFIG_RD:-$config_file}"
     if [[ -n "$project" ]] && _cfg_pending "$project"; then
       echo -e "  ${DIM}.cleat has changes you have not approved. cleat trust shows them.${RESET}"
     fi
@@ -46156,7 +46278,7 @@ _config_picker_text() {
       # Displays the egress state and changes nothing: a ttyless invocation
       # must never change a policy it could not display.
       egress)
-        if [[ "$scope" == "global" ]]; then _egress_config_text_line; else _egress_project_ignored_note "$config_file"; echo -e "  ${DIM}Egress policy is global: cleat egress${RESET}"; fi
+        if [[ "$scope" == "global" ]]; then _egress_config_text_line; else _egress_project_ignored_note "${_CONFIG_RD:-$config_file}"; echo -e "  ${DIM}Egress policy is global: cleat egress${RESET}"; fi
         ;;
       memory|memory[!a-zA-Z0-9]*)
         local _v; _v="$(_config_kw_value "${input#memory}")"
@@ -46296,11 +46418,38 @@ cmd_config() {
   else
     config_file="$CLEAT_GLOBAL_CONFIG"
   fi
+  # A project's file is read once, through the door, before any reader: a
+  # file over a limit held this verb half a minute in its readers before
+  # the writer refused it (round T2). Every reader of the verb and of its
+  # editor reads that copy. The writers take their own and refuse the same.
+  _config_rd_drop
+  if [[ "$config_file" != "$CLEAT_GLOBAL_CONFIG" ]]; then
+    local _rdrc=0 _rdt=""
+    _CONFIG_RD="$(_config_snapshot "$config_file")" || _rdrc=$?
+    # A link, a FIFO or a device reads as absent, as it did for every
+    # reader. The writers refuse it with their own words.
+    if [[ $_rdrc -eq 1 ]]; then
+      _rdrc=0
+      _CONFIG_RD="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || _rdrc=2
+    fi
+    if [[ $_rdrc -ne 0 || -z "$_CONFIG_RD" ]]; then
+      _CONFIG_RD=""
+      _config_refuse "$config_file" "$_rdrc"
+      exit 1
+    fi
+    _CONFIG_RD_OF="$config_file"
+    _UI_OLD_EXIT=""
+    if [ "$BASH_SUBSHELL" = 0 ]; then
+      _rdt="$(trap -p EXIT)"
+      if [ -n "$_rdt" ]; then eval "_ui_trap_arg ${_rdt#trap }"; fi
+    fi
+    trap "_config_rd_drop; ${_UI_OLD_EXIT:-:}" EXIT
+  fi
   # The sections this invocation writes. Empty box = the bare [caps]/[resources].
   local _sec_caps _sec_res _box_scope=""
   [[ -n "$box" ]] && _box_scope="$box"
-  _sec_caps="$(_config_section_for "$config_file" "$_box_scope" caps)"
-  _sec_res="$(_config_section_for "$config_file" "$_box_scope" resources)"
+  _sec_caps="$(_config_section_for "${_CONFIG_RD:-$config_file}" "$_box_scope" caps)"
+  _sec_res="$(_config_section_for "${_CONFIG_RD:-$config_file}" "$_box_scope" resources)"
   # The sections the same edit lands in on the approved copy, chosen from the
   # copy and never from the file: the box writes the file and would steer an
   # edit into a section that governs nothing. The warning that box main
@@ -46397,8 +46546,8 @@ cmd_config() {
     # project's memory into the box's section on a --cpus edit would silently
     # freeze that box against future project changes.
     local cur_mem cur_cpus
-    cur_mem="$(_read_section_from_file "$config_file" "$_sec_res" memory || true)"
-    cur_cpus="$(_read_section_from_file "$config_file" "$_sec_res" cpus || true)"
+    cur_mem="$(_read_section_from_file "${_CONFIG_RD:-$config_file}" "$_sec_res" memory || true)"
+    cur_cpus="$(_read_section_from_file "${_CONFIG_RD:-$config_file}" "$_sec_res" cpus || true)"
     if [[ "$res_key" == "memory" ]]; then cur_mem="$write_val"; else cur_cpus="$write_val"; fi
     if ! _cfg_edit_ready "$project" "$config_file"; then exit 1; fi
     _cfg_edit_begin "$project" "$config_file"
@@ -46468,7 +46617,7 @@ cmd_config() {
     local current_caps=()
     while IFS= read -r cap; do
       [[ -n "$cap" ]] && current_caps+=("$cap")
-    done < <(_read_caps_from_file "$config_file" "$_box_scope")
+    done < <(_read_caps_from_file "${_CONFIG_RD:-$config_file}" "$_box_scope")
 
     if [[ "$action" == "enable" ]]; then
       # Check if already enabled
@@ -46706,9 +46855,11 @@ _trust_approve() {                       # <project> <box> <yes>
       fi
       return 0
     fi
-    if ! _cfg_approve "$project" PS "$envb" "$names"; then
+    rc=0
+    _cfg_approve "$project" PS "$envb" "$names" || rc=$?
+    if [[ $rc -ne 0 ]]; then
       _cfg_snap_drop
-      error "Could not write the approval under ${CLEAT_CONFIG_DIR/#${HOME}/~}"
+      [[ $rc -eq 3 ]] || error "Could not write the approval under ${CLEAT_CONFIG_DIR/#${HOME}/~}"
       exit 1
     fi
     _cfg_snap_drop
@@ -46719,9 +46870,11 @@ _trust_approve() {                       # <project> <box> <yes>
     _ui_ask_hint "Nothing was approved."
     exit 1
   fi
-  if ! _cfg_approve "$project" PS "$envb" "$names"; then
+  rc=0
+  _cfg_approve "$project" PS "$envb" "$names" || rc=$?
+  if [[ $rc -ne 0 ]]; then
     _cfg_snap_drop
-    error "Could not write the approval under ${CLEAT_CONFIG_DIR/#${HOME}/~}"
+    [[ $rc -eq 3 ]] || error "Could not write the approval under ${CLEAT_CONFIG_DIR/#${HOME}/~}"
     exit 1
   fi
   _cfg_snap_drop

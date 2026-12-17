@@ -5415,7 +5415,8 @@ _CONFIG_FILE_MAX_BYTES=262144
 # time a project config was bounded only by 256 KiB. These limits keep every
 # reader cheap, so no place has to be hunted. The global config is the user's
 # own and keeps its bound alone. The approved copy is measured the same way
-# (_cfg_has_copy): one an earlier build made over a limit is no approval.
+# when it is written (_cfg_commit) and when it is read (_cfg_has_copy): one
+# over a limit is no approval.
 # A script is bounded at 64 KB and 2000 lines, not the 256 KB and 5000 lines
 # first ruled: cleat trust shows every line of it folded. A script of
 # combining marks that large held it past seven seconds on bash 3.2.
@@ -8628,9 +8629,11 @@ _cfg_containable() {                     # <project>
 }
 
 # Whether <project> has an approved copy a reader may take. Sets _CFG_D.
-# An approved copy over a limit of the door, which only an earlier build
-# could write, is no approval: the project is asked about as one first seen,
-# never read unmeasured. Measured once per process and store, again after
+# An approved copy over a limit of the door is no approval: the project is
+# asked about as one first seen, never read unmeasured. Every writer of the
+# copy measures what it writes (_cfg_commit), so only a build of this branch
+# from before that measure or a hand edit of the store makes one (W9 of
+# round H). Measured once per process and store, again after
 # _cfg_commit. A subshell inherits the verdict of its parent.
 _CFG_COPY_SEEN=""
 _CFG_COPY_OVER=0

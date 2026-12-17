@@ -1580,3 +1580,41 @@ SH
   run cmd_stop_all
   assert_output --partial "Nothing to stop."
 }
+
+# Round F (F2): with the rm capability off, cleat shell carries the off pair
+# a session's exec carries, so a box an earlier build made with the switch
+# frozen at 1 from a project env file does not hand it to a claude typed in
+# the shell. A value of the user's own is left as he set it. With the
+# capability on the shell carries nothing of the switch.
+@test "shell: with the rm capability off the exec turns off a 1 the box was created with" {
+  local cname v=CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS
+  mkdir -p "$TEST_TEMP/project"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_ps "$cname"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '%s=1\n' "$v" > "$TEST_TEMP/project/.cleat.env"
+  mock_docker_inspect_field "$cname" '{{range .Config.Env}}{{println .}}{{end}}' \
+    "PATH=/usr/bin\n$v=1"
+  run cmd_shell "$TEST_TEMP/project"
+  assert_success
+  run grep -- 'runuser -u coder -- bash$' "$DOCKER_CALLS"
+  assert_output --partial " -e $v=0 "
+  refute_output --partial "$v=1"
+  # The user's own --env keeps his value.
+  : > "$DOCKER_CALLS"
+  _CLI_ENVS=("$v=1")
+  run cmd_shell "$TEST_TEMP/project"
+  assert_success
+  run grep -- 'runuser -u coder -- bash$' "$DOCKER_CALLS"
+  assert_output --partial "$v=1"
+  refute_output --partial "$v=0"
+  # On: nothing of the switch on the shell.
+  : > "$DOCKER_CALLS"
+  _CLI_ENVS=()
+  _CLI_CAPS=(even-more-dangerous)
+  run cmd_shell "$TEST_TEMP/project"
+  assert_success
+  run grep -- 'runuser -u coder -- bash$' "$DOCKER_CALLS"
+  assert_success
+  refute_output --partial "$v"
+}

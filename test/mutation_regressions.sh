@@ -35185,6 +35185,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f_f3_dropped_value_words" "even-more-dangerous: a value of the user's from --env, --env-file or the env files is left as he set it" "$CLI" "$EXEC_CLAUDE_BATS"
 
+# F2: cleat shell carries the rm switch's off pair with the capability off.
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell()/,/^}$/{
+  s/^  cap_is_active even-more-dangerous || _emd_exec_env "[$]cname"$/  :/
+}
+SED
+try "f_f2_shell_off_pair" "shell: with the rm capability off the exec turns off a 1 the box was created with" "$CLI" "$DOCKER_COMMANDS_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

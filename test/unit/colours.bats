@@ -509,3 +509,16 @@ _col_pty() {
   assert_line --index 3 "  ▸ ● No limits           any site, nothing blocked                       now"
   assert_line --index 4 "    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries"
 }
+
+# --no-colour of ptycheck lets no walk off a rule: a walk with its colours
+# held to the grammar with no colour breaks it.
+@test "colours: the grammar with no colour refuses a walk that has its colours" {
+  _col_pty
+  run pty_walk 24x80 egress -- frame snap:front key:q exit
+  assert_success
+  run pty_check frames --grammar --no-colour
+  assert_failure 1
+  assert_output --partial "the ▸ at row 6 column 3 is not no colour in column 3"
+  run pty_check frames --grammar
+  assert_success
+}

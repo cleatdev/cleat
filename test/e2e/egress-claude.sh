@@ -1323,7 +1323,7 @@ emd_drop_record() {
   ( cd "$ROOT" && bash -c 'src="$1"; p="$2"; source "$src"; _cfg_dir "$p"; rm -f "$_CFG_D/person"' _ "$CLEAT_SRCABLE" "$PROJ" </dev/null >/dev/null 2>&1 )
 }
 emd_project_env() {
-  ( cd "$ROOT" && bash -c 'src="$1"; cn="$2"; p="$3"; shift 3; source "$src"; parse_global_flags "$@" claude two; _BOX=two; resolve_caps "$p"; resolve_env_args "$p"; _emd_exec_env "$cn"; printf "%s\n" ${_EMD_ENV[@]+"${_EMD_ENV[@]}"}' \
+  ( cd "$ROOT" && bash -c 'src="$1"; cn="$2"; p="$3"; shift 3; source "$src"; parse_global_flags "$@" claude two; _BOX=two; resolve_caps "$p" >/dev/null 2>&1; resolve_env_args "$p" >/dev/null 2>&1; _emd_exec_env "$cn"; printf "%s\n" ${_EMD_ENV[@]+"${_EMD_ENV[@]}"}' \
       _ "$CLEAT_SRCABLE" "$CN2" "$PROJ" "${TWO_FLAGS_NOCAP[@]}" </dev/null 2>/dev/null )
 }
 c_C25() {

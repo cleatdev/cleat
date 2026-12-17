@@ -151,6 +151,7 @@ C21||real key: the model runs node fetch in a Bash turn and a listed host is rea
 C22||real key: the model fetches the docs page with WebFetch under the core pack alone
 C23||real key: a curl to an unlisted host is denied and what the model says is kept
 C24||real key: with WebSearch denied by the project no web search is run
+C25||round H: even-more-dangerous from a .cleat a person approved: the five shapes run unasked, under claude -p and in a session cleat opens
 '
 
 usage() {
@@ -1305,6 +1306,70 @@ c_C09() {
   if words_have "Chrome"; then remark "Claude Code named Chrome at the start of the session"; fi
   want_eq "$(hook_count)" 0 "PermissionRequest lines in the settings of box two after the session"
   rm -rf "$PROJ"/emd-[pti]-[12345]
+}
+
+# Round H of v1.7.0: the same switch turned on from the project, in a
+# section of box two of its .cleat that a person approved with box two
+# launched without --cap even-more-dangerous. The approval is taken as cleat
+# takes a yes at a terminal (_cfg_approve PSH with a terminal): the
+# question itself is a case of the unit suite. Without the store's record of
+# that yes the copy's name is not honoured, which is the control.
+TWO_FLAGS_NOCAP=(--env ANTHROPIC_API_KEY --env "ANTHROPIC_BASE_URL=$FM_URL")
+emd_approve_person() {
+  ( cd "$ROOT" && bash -c 'src="$1"; p="$2"; source "$src"; _is_interactive() { return 0; }; _cfg_snapshot "$p" && _cfg_payloads "$_CFG_SNAP" "$p" && _cfg_approve "$p" PSH; rc=$?; _cfg_snap_drop; exit $rc' \
+      _ "$CLEAT_SRCABLE" "$PROJ" </dev/null >/dev/null 2>&1 )
+}
+emd_drop_record() {
+  ( cd "$ROOT" && bash -c 'src="$1"; p="$2"; source "$src"; _cfg_dir "$p"; rm -f "$_CFG_D/person"' _ "$CLEAT_SRCABLE" "$PROJ" </dev/null >/dev/null 2>&1 )
+}
+emd_project_env() {
+  ( cd "$ROOT" && bash -c 'src="$1"; cn="$2"; p="$3"; shift 3; source "$src"; parse_global_flags "$@" claude two; _BOX=two; resolve_caps "$p"; resolve_env_args "$p"; _emd_exec_env "$cn"; printf "%s\n" ${_EMD_ENV[@]+"${_EMD_ENV[@]}"}' \
+      _ "$CLEAT_SRCABLE" "$CN2" "$PROJ" "${TWO_FLAGS_NOCAP[@]}" </dev/null 2>/dev/null )
+}
+c_C25() {
+  local i missed="" got e=()
+  need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
+  rm -rf "$PROJ"/emd-[qj]-[12345]
+  printf '[box.two.caps]\neven-more-dangerous\n' > "$PROJ/.cleat"
+  emd_approve_person || { fail "the .cleat of box two could not be approved"; rm -f "$PROJ/.cleat"; return 0; }
+  # 1. claude -p with what cleat puts on a session's exec, the switch from
+  # the approved copy alone: every shape runs.
+  got="$(emd_project_env)"
+  while IFS= read -r i; do
+    if [ -n "$i" ]; then e+=("$i"); fi
+  done <<< "$got"
+  if [ "${e[*]-}" != "-e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1" ]; then
+    OUT="cleat put: ${e[*]-nothing}"
+    fail "the CLI under test puts no switch on the exec of box two from the approved .cleat"
+    rm -f "$PROJ/.cleat"
+    return 0
+  fi
+  for i in 1 2 3 4 5; do scratch_make "emd-q-$i"; done
+  emd_shapes emd-q | fm_script
+  headless "claude -p in box two with the switch of the approved .cleat, the five shapes" "$CN2" "" "go" "${e[@]}"
+  for i in 1 2 3 4 5; do scratch_emptied "emd-q-$i" || missed="$missed $i"; done
+  [ -z "$missed" ] || fail "under claude -p with the switch of the approved .cleat these shapes did not run:$missed"
+  # 2. A session of cleat's own at a terminal, launched without the flag.
+  missed=""
+  for i in 1 2 3 4 5; do scratch_make "emd-j-$i"; done
+  emd_shapes emd-j | fm_script
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS_NOCAP[@]}" claude two -- \
+    "wait:$PROMPT_WORDS" "line:go" "any:the scripted turns are done|Do you want to proceed" \
+    "pause:1500" "send:<ESC>" "pause:1500" "line:/exit" "wait:Session ended" "exit"
+  if ! blind; then
+    want_rc 0 "the walk through the session"
+    if words_have "Do you want to proceed"; then fail "the session of cleat's own asked before a delete with the switch of the approved .cleat"; fi
+    for i in 1 2 3 4 5; do scratch_emptied "emd-j-$i" || missed="$missed $i"; done
+    [ -z "$missed" ] || fail "in a session of cleat's own with the switch of the approved .cleat these shapes did not run:$missed"
+  fi
+  # 3. The control: without the record of a person's yes the copy's name is
+  # not honoured and nothing is put on the exec.
+  emd_drop_record
+  got="$(emd_project_env)"
+  if [ -n "$got" ]; then OUT="cleat put: $got"; fail "the copy's switch was honoured with no record of a person's yes"; fi
+  rm -f "$PROJ/.cleat"
+  rm -rf "$PROJ"/emd-[qj]-[12345]
 }
 
 # ── Cases: what a box is told and its work folder (round K of v1.7.0) ───────

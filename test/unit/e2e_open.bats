@@ -23,16 +23,18 @@ teardown() {
   _common_teardown
 }
 
-@test "open cases: --list names the six cases in order and asks docker nothing" {
+@test "open cases: --list names the eight cases in order and asks docker nothing" {
   run "$PROJECT_ROOT/test/e2e/open-owned.sh" --list
   assert_success
-  assert_equal "${#lines[@]}" 6
+  assert_equal "${#lines[@]}" 8
   assert_line --index 0 --partial "OP01  a caged box serves a page through cleat open"
   assert_line --index 1 --partial "OP02  docker stop of the box from outside"
   assert_line --index 2 --partial "OP03  the engine stops under a live forward"
   assert_line --index 3 --partial "OP04  the engine frozen under a new connection"
   assert_line --index 4 --partial "OP05  1000 connections, 50 streams let go"
   assert_line --index 5 --partial "OP06  a session ends while another runs"
+  assert_line --index 6 --partial "OP07  two ports a person approved in .cleat come up as a session starts"
+  assert_line --index 7 --partial "OP08  in a caged box a port of .cleat comes up and serves its page"
   run cat "$OPEN_CALLS"
   assert_output ""
 }
@@ -41,9 +43,9 @@ teardown() {
   run "$PROJECT_ROOT/test/e2e/open-owned.sh" --frobnicate
   assert_failure 2
   assert_output --partial "unknown argument: --frobnicate"
-  run "$PROJECT_ROOT/test/e2e/open-owned.sh" --only OP07
+  run "$PROJECT_ROOT/test/e2e/open-owned.sh" --only OP09
   assert_failure 2
-  assert_output --partial "no such case: OP07 (see --list)"
+  assert_output --partial "no such case: OP09 (see --list)"
   run "$PROJECT_ROOT/test/e2e/open-owned.sh" --only
   assert_failure 2
   assert_output --partial "--only needs case ids"
@@ -85,10 +87,10 @@ teardown() {
   local chk c
   run "$PROJECT_ROOT/test/e2e/prove-open-bites.sh" --check
   assert_success
-  assert_line "PASS: 7 breaks apply to $PROJECT_ROOT/bin/cleat, one line each"
+  assert_line "PASS: 10 breaks apply to $PROJECT_ROOT/bin/cleat, one line each"
   chk="$output"
   # Every case has a break.
-  for c in OP01 OP02 OP03 OP04 OP05 OP06; do
+  for c in OP01 OP02 OP03 OP04 OP05 OP06 OP07 OP08; do
     run grep -c " $c\$" <<< "$chk"
     refute_output "0"
   done

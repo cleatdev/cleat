@@ -65,6 +65,8 @@ OP03|the engine stops under a live forward: the forward ends and the next comman
 OP04|the engine frozen under a new connection: the client is reset within the handshake bound and the forward is there when the engine goes on (A1-52)
 OP05|1000 connections, 50 streams let go in the middle and 50 half-closing clients leave no process on the host and none in the box (R-7, A1-53)
 OP06|a session ends while another runs and the forward stays. The last ends, the forward closes and its terminal says so (L-3, L-9)
+OP07|two ports a person approved in .cleat come up as a session starts, at the printed addresses, a page answers on each and both go with the last session (B-41)
+OP08|in a caged box a port of .cleat comes up and serves its page, one that cannot costs one amber line and no session (B-41)
 '
 
 usage() {
@@ -820,6 +822,93 @@ c_OP06() {
   OUT="$(shell_out op06b)"
   want_has "Closed http://localhost:$hp → port 3050 with the session." "the terminal of the last session did not say the forward closed"
   wait_for 3 forward_ended "$C_PLAIN" 3050 "$hp" || fail "the forward is still there after its last session ended"
+}
+
+# ── Cases: the ports of a project's approved .cleat (round H, B-41) ──────────
+# The project's .cleat names box ports, approved by a person: the approval
+# is taken as cleat takes a yes at a terminal (_cfg_approve PSH with a
+# terminal), the question itself is a case of the unit suite. The session
+# is cleat shell in a pseudo-terminal: it opens the ports after its marker
+# and before its shell, one line each with the address.
+approve_ports() {                        # <project dir> <port...>
+  local d="$1" p
+  shift
+  { printf '[caps]\n[ports]\n'; for p in "$@"; do printf '%s\n' "$p"; done; } > "$d/.cleat"
+  cli_eval '_is_interactive() { return 0; }; _cfg_snapshot "$1" && _cfg_payloads "$_CFG_SNAP" "$1" && _cfg_approve "$1" PSH; rc=$?; _cfg_snap_drop; exit $rc' "$d"
+}
+# The host port the session printed for box port <port>, or nothing.
+shell_port() {                           # <name> <box port>
+  shell_out "$1" | sed -n "s|^  ▸ Forwarded port $2 to http://localhost:\([0123456789]*\) for this session\$|\1|p" | head -n 1
+}
+shell_says() { shell_out "$1" | grep -F -q -- "$2"; }
+# A page of its own on <port> in the box: python's http.server as coder.
+page_in_box() {                          # <cname> <port> <text>
+  docker exec -u coder "$1" sh -c 'mkdir -p "/tmp/www$1" && printf "%s\n" "$2" > "/tmp/www$1/index.html"' _ "$2" "$3"
+  docker exec -d -u coder "$1" python3 -m http.server "$2" --bind 127.0.0.1 --directory "/tmp/www$2"
+  wait_for 20 listens "$1" "$2"
+}
+
+c_OP07() {
+  local h1 h2
+  engine_up || { fail "the engine is not up"; return 0; }
+  box_up "$P_PLAIN" "$C_PLAIN" || { fail "the box did not come up"; return 0; }
+  approve_ports "$P_PLAIN" 3060 3061 || { fail "the .cleat of two ports could not be approved"; rm -f "$P_PLAIN/.cleat"; return 0; }
+  page_in_box "$C_PLAIN" 3060 "op07-a-$RUN_ID" || fail "the first server in the box never listened"
+  page_in_box "$C_PLAIN" 3061 "op07-b-$RUN_ID" || fail "the second server in the box never listened"
+  shell_open op07 "$P_PLAIN" "$C_PLAIN" || { fail "the cleat shell of the box held no session"; rm -f "$P_PLAIN/.cleat"; return 0; }
+  wait_for 30 shell_says op07 "Forwarded port 3061 to http://localhost:" || true
+  OUT="$(shell_out op07)"
+  h1="$(shell_port op07 3060)"
+  h2="$(shell_port op07 3061)"
+  [ -n "$h1" ] || fail "the session printed no line of port 3060 of .cleat"
+  [ -n "$h2" ] || fail "the session printed no line of port 3061 of .cleat"
+  want_not "were not forwarded" "a port of .cleat was named as not forwarded"
+  if [ -n "$h1" ]; then want_eq "$(fetch "http://localhost:$h1/")" "op07-a-$RUN_ID" "the page of port 3060 at its printed address"; fi
+  if [ -n "$h2" ]; then want_eq "$(fetch "http://localhost:$h2/")" "op07-b-$RUN_ID" "the page of port 3061 at its printed address"; fi
+  shell_close op07 || fail "the cleat shell did not end"
+  if [ -n "$h1" ]; then wait_for 5 forward_ended "$C_PLAIN" 3060 "$h1" || fail "port 3060 of .cleat is still forwarded after the last session ended"; fi
+  if [ -n "$h2" ]; then wait_for 5 forward_ended "$C_PLAIN" 3061 "$h2" || fail "port 3061 of .cleat is still forwarded after the last session ended"; fi
+  rm -f "$P_PLAIN/.cleat"
+}
+
+c_OP08() {
+  op08_body
+  # The cage goes, as at the end of OP01.
+  if exists "$C_CAGED"; then
+    xcl "$P_CAGED" rm
+    [ "$RC" = 0 ] || fail "cleat rm of the caged box said rc $RC"
+  fi
+  rm -f "$P_CAGED/.cleat"
+  awk '/^\[/{s=($0=="[egress]")} !s' "$CFG" > "$CFG.e2e" 2>/dev/null && cat "$CFG.e2e" > "$CFG" && rm -f "$CFG.e2e"
+}
+op08_body() {
+  local hp shim
+  engine_up || { fail "the engine is not up"; return 0; }
+  shim="$(cli_eval 'printf "%s" "$_EGRESS_SHIM_PORT"')"
+  [ -n "$shim" ] || { fail "the CLI under test named no port of its egress relay"; return 0; }
+  xcl "$P_CAGED" egress allow example.com
+  [ "$RC" = 0 ] || { fail "the policy could not be saved: cleat egress allow example.com said rc $RC"; return 0; }
+  E2E_CMD_BOUND=600 box_up "$P_CAGED" "$C_CAGED" || { fail "the caged box did not come up"; return 0; }
+  want_eq "$(box_net "$C_CAGED")" none "the network of the caged box"
+  # The port of cleat's own egress relay in a caged box is refused by the
+  # forward: the one port that cannot come up.
+  approve_ports "$P_CAGED" 3070 "$shim" || { fail "the .cleat of two ports could not be approved"; return 0; }
+  page_in_box "$C_CAGED" 3070 "op08-$RUN_ID" || fail "the server in the caged box never listened"
+  shell_open op08 "$P_CAGED" "$C_CAGED" || { fail "the cleat shell of the caged box held no session"; return 0; }
+  wait_for 30 shell_says op08 "of .cleat was not forwarded" || true
+  OUT="$(shell_out op08)"
+  hp="$(shell_port op08 3070)"
+  [ -n "$hp" ] || { fail "the session printed no line of port 3070 of .cleat"; return 0; }
+  want_has "  ! Port $shim of .cleat was not forwarded. cleat open $shim says why." "no amber line named the port that could not come up"
+  want_eq "$(printf '%s\n' "$OUT" | grep -c 'not forwarded')" 1 "the lines that name a port not forwarded"
+  want_not "✖" "a refusal of the forward printed a red line"
+  want_eq "$(fetch "http://localhost:$hp/")" "op08-$RUN_ID" "the page of port 3070 of the caged box at its printed address"
+  # The session still runs: its marker stands and its shell answers.
+  [ "$(markers "$C_CAGED")" -ge 1 ] || fail "the port that could not come up cost the session"
+  printf 'echo op08-shell-$((6*7))\r' > "$LOGS/op08.keys"
+  wait_for 20 shell_says op08 "op08-shell-42" || fail "the shell of the session did not answer after the ports came up"
+  shell_close op08 || fail "the cleat shell did not end"
+  wait_for 5 forward_ended "$C_CAGED" 3070 "$hp" || fail "port 3070 of .cleat is still forwarded after the last session ended"
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────

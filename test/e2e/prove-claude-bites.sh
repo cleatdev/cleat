@@ -94,6 +94,8 @@ summary-loses-its-egress-row~C06~FAIL~_egress_summary_row~    echo -e "  ${DIM}E
 launch-never-starts-claude~C06~FAIL~cmd_start~  exec_claude "$cname" --dangerously-skip-permissions~  sleep 600
 switch-not-on-the-exec~C09~FAIL~exec_claude~  _emd_exec_env "$cname"~  :
 switch-set-to-zero~C09~FAIL~_emd_exec_env~  _EMD_ENV=(-e "${_EMD_VAR}=1")~  _EMD_ENV=(-e "${_EMD_VAR}=0")
+switch-from-project-ignored~C25~FAIL~resolve_caps~    if [[ "$_PCAPS_UNSAFE_RM" == 1 ]] && _cfg_rm_honoured "$project" "$box"; then~    if false; then
+switch-from-project-without-record~C25~FAIL~_cfg_rm_honoured~  local sec=caps~  return 0
 acceptance-not-put-back~C10~FAIL~_refresh_settings_overlays~          _rso="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }~          _rso="$(jq 'del(.hooks)' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }
 tools-list-emptied~C07~FAIL~(top)~_EGRESS_REPORT_TOOL_HOSTS='downloads.claude.ai Claude Code at start~_EGRESS_REPORT_TOOL_HOSTS=''; : '
 section-layer-dropped~C15,C17~FAIL~_generate_kit_overlay~  _cleat_section_layer "$kit_dir" >> "$kit_dir/CLAUDE.md"~  :

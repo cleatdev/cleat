@@ -44,6 +44,9 @@ backstop-blind-to-a-gone-engine~OP03~FAIL~_open_backstop~    *) printf 'engine-g
 no-handshake-bound~OP04~FAIL~(top)~        if k.rc is None and not k.answered and now - k.born >= HANDSHAKE:~        if False:~the client of a frozen engine was not reset within its bound
 half-close-unbounded~OP05~FAIL~(top)~GRACE = '"$_OPEN_HALF_CLOSE_SECS"'~GRACE = 3600~in-box halves left in the box
 first-session-closes~OP06~FAIL~_open_session_end_begin~  _box_has_attached_session "$1" "$2" && return 0~  :~the first session to end closed the forward while another ran
+ports-of-copy-not-opened~OP07~FAIL~cmd_shell~  _cfg_open_ports "$box" || true~  :~the session printed no line of port 3060 of .cleat
+ports-of-copy-ignored~OP07~FAIL~resolve_caps~    _CFG_PORTS="$_CFG_BOX_PORTS"~    _CFG_PORTS=""~the session printed no line of port 3060 of .cleat
+port-not-up-said-nowhere~OP08~FAIL~_cfg_open_ports~      *) _ui_say warn "Port $bad of .cleat was not forwarded. cleat open $bad says why." ;;~      *) : ;;~no amber line named the port that could not come up
 BREAKS_END
 }
 BREAKS="$(breaks)"

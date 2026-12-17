@@ -34565,10 +34565,20 @@ try "x3_measure_after_read" "door: a file a bound over each limit is refused in 
 # section from the door's count while every reader takes it.
 cat > "$SED_TMP" << 'SED'
 /^_config_snapshot()/,/^}$/{
-  s@^        | LC_ALL=C tr -d '\\000' > "[$]tmp"$@        > "$tmp"@
+  s@^      LC_ALL=C tr -d '\\000' < "[$]raw" > "[$]tmp"$@      cat "$raw" > "$tmp"@
 }
 SED
 try "t2f1_a3_nul_kept_in_copy" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
+
+# The bytes of a config measured only after its NULs are taken out: a sparse
+# file of 2 GiB with a config at its head passed the door and was read cut
+# (R1 of round T2's second check).
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^    if \[\[ -n "[$]rawsz" && "[$]rawsz" != "[$]sz" \]\] || ! _door_within @    if ! _door_within @
+}
+SED
+try "t2f2_r1_measured_after_strip" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
 
 # The scripts of a config bounded each alone: 990 lines naming one script
 # at its limits held a launch near a minute (A1 of round T2's check).

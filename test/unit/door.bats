@@ -491,11 +491,27 @@ _door_refused_within_a_second() {        # <project>
   run _door_refused_within_a_second "$p"
   assert_output "over"
   # A NUL inside a box head: every reader drops it, so the door counts the
-  # head as a box section. 33 such heads are over, 32 pass.
+  # head as a box section. 33 such heads are over.
   { for i in $(seq 1 33); do printf '[\000box.b%s.caps]\ngit\n' "$i"; done; } > "$p/.cleat"
   run _door_refused_within_a_second "$p"
   assert_output "over"
+  # A config that holds a NUL is refused whole, 32 such heads too: the
+  # bytes read are measured before the NULs go. A sparse file of 2 GiB
+  # with a config at its head was read as that head.
   { for i in $(seq 1 32); do printf '[\000box.b%s.caps]\ngit\n' "$i"; done; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  printf '[caps]\nssh\n' > "$p/.cleat"
+  dd if=/dev/null of="$p/.cleat" bs=1 count=0 seek=2147483648 2> /dev/null
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  { printf '[caps]\nssh\n'; head -c 270000 /dev/zero; printf '\n[caps]\ngit\ndocker\n'; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  { printf '[caps]\nssh\n'; head -c 100 /dev/zero; printf '\n'; } > "$p/.cleat"
+  run _door_refused_within_a_second "$p"
+  assert_output "over"
+  { for i in $(seq 1 32); do printf '[box.b%s.caps]\ngit\n' "$i"; done; } > "$p/.cleat"
   run _door_refused_within_a_second "$p"
   assert_output "ok"
   # A line of 1 MiB: the read takes at most the bound, the door refuses.

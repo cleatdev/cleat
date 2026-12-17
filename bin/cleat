@@ -5474,12 +5474,13 @@ _door_limits_row() {                     # <cfg|script>
 # absent FILE copies as empty. Returns 2 when $CLEAT_CONFIG_DIR cannot hold the
 # copy. Returns 1, printing nothing, when FILE is a link, not a regular file
 # or swapped between the check and the open. Returns 3, printing nothing,
-# when FILE is over the limits of the door for <cfg|script> (cfg when none).
+# when FILE is over the limits of the door for <cfg|script> (cfg when none)
+# or is a config that holds a NUL.
 # The global config is host-only and may be a dotfiles link (stow, chezmoi),
 # so it alone is still read through one. It alone keeps the bound of
 # 256 KiB in place of the door (rc 1 over it).
 _config_snapshot() {
-  local src="$1" tmp sz
+  local src="$1" tmp sz raw rawsz=""
   mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || return 2
   tmp="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || return 2
   if [[ "$src" == "$CLEAT_GLOBAL_CONFIG" ]]; then
@@ -5491,11 +5492,18 @@ _config_snapshot() {
     if [[ "${2:-cfg}" == script ]]; then
       _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp"
     else
-      # Every reader of a config drops a NUL (the shell's own reads do). A
-      # NUL inside a head hid a box section from the count of the door, so
-      # the copy holds the bytes the readers read and the door measures them.
-      _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" \
-        | LC_ALL=C tr -d '\000' > "$tmp"
+      # Every reader of a config drops a NUL (the shell's own reads do), and
+      # mawk and gawk keep one in a line, so a head written [ NUL box. hid
+      # a box section from the count of the door. The NULs go from the
+      # copy, which the door measures. A config that held any is refused
+      # below: measured after the strip alone, a sparse file of 2 GiB with
+      # a config at its head passed the door and was read cut.
+      raw="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || {
+        rm -f "$tmp" 2>/dev/null; return 2; }
+      _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$raw"
+      LC_ALL=C tr -d '\000' < "$raw" > "$tmp"
+      rawsz="$(_path_size "$raw")"
+      rm -f "$raw" 2>/dev/null
     fi
     # A refused read prints nothing. A name that holds bytes but read as none
     # was swapped around the open, and an edit written over an empty preamble
@@ -5507,7 +5515,7 @@ _config_snapshot() {
   sz="$(_path_size "$tmp")"
   if [[ "$src" != "$CLEAT_GLOBAL_CONFIG" ]]; then
     # The door: the copy is measured before the shell reads a line of it.
-    if ! _door_within "$tmp" "$sz" "${2:-cfg}"; then
+    if [[ -n "$rawsz" && "$rawsz" != "$sz" ]] || ! _door_within "$tmp" "$sz" "${2:-cfg}"; then
       rm -f "$tmp" 2>/dev/null; return 3
     fi
   elif [[ "$sz" -gt "$_CONFIG_FILE_MAX_BYTES" ]]; then

@@ -17000,13 +17000,18 @@ _open_target() {                         # <box>
 # subshell, since a refusal of _open_forward exits, its words captured.
 # All of them stand under one bound of time (_CFG_PORTS_SECS): what is left
 # of it bounds each, a forward still running past it is told to end and
-# every port that did not come up is named in one amber line. Nothing stops
-# or holds the session past the bound. Ctrl-C is ignored meanwhile, so no
-# trap of the caller runs with the session still to start (A15 of the
-# attack). Each forward that came up prints one line with its address. They
-# end with the last session of the box, as one opened by hand does. A
-# second call for the same box in this process (the reopen after a live
-# account switch) opens nothing.
+# every port that did not come up is named in one amber line. The bound is
+# read on a clock of whole seconds and ending a forward past it takes up to
+# two seconds more, so a start is held at most about fourteen seconds with
+# the bound of ten (about thirteen measured, F9 of round F). Ctrl-C is
+# ignored meanwhile, so no trap of the caller runs with the session still
+# to start (A15 of the attack). It reaches the forward's subshell too: on
+# bash 5 the forward's own trap ends that port, which is then named not
+# forwarded, while bash 3.2 keeps it ignored in an async subshell and the
+# port comes up. Each forward that came up prints one line with its
+# address. They end with the last session of the box, as one opened by hand
+# does. A second call for the same box in this process (the reopen after a
+# live account switch) opens nothing.
 _CFG_PORTS_SECS=10
 _CFG_PORTS_DONE=""
 _cfg_open_ports() {                      # <box>

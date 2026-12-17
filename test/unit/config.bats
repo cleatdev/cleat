@@ -3819,4 +3819,26 @@ _Y12_MISSED="The change is in .cleat, not in the approved copy. Review it: cleat
   # The copy the verb read is gone after it.
   run ls -A "$CLEAT_CONFIG_DIR"
   refute_output --partial ".snap."
+  # --list reads what is in force: it says the two lines of a launch and
+  # lists the approved copy, no refusal of an edit (W6 of round H).
+  _cfg_migrate
+  _cfg_dir "$d"
+  mkdir -p "$_CFG_D"
+  printf '[caps]\ngh\n' > "$_CFG_D/config"
+  printf '%s\n' "$d" > "$_CFG_D/path"
+  _cfg_folder_id "$d/." > "$_CFG_D/ino"
+  run cmd_config --project --list
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "  ! .cleat is larger than a project config may be. It is not read."
+  assert_output --partial "    Limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 script lines."
+  refute_output --partial "Refusing to edit"
+  assert_output --regexp "\[✔\] gh"
+  printf '[caps]\ngit\n\000\n' > "$d/.cleat"
+  run cmd_config --project --list
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "  ! .cleat holds a NUL byte. It is not read."
+  assert_output --partial "    A project config is plain text."
+  refute_output --partial "Refusing to edit"
 }

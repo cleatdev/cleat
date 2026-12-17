@@ -34740,6 +34740,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_w5_fill_over_own" "question: a yes keeps an untrust another terminal made" "$CLI" "$TRUST_BATS"
 
+# cleat config --list of a config the door refuses says "Refusing to edit"
+# and lists nothing (W6 of the rulings, section 18).
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    if \[\[ "[$]action" == list && ( [$]_rdrc -eq 3 || [$]_rdrc -eq 4 ) \]\]; then$@    if false; then@
+}
+SED
+try "h_w6_list_refused_as_edit" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

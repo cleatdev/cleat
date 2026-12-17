@@ -46524,7 +46524,20 @@ cmd_config() {
     local _rdrc=0 _rdt=""
     _CONFIG_RD="$(_config_snapshot "$config_file")" || _rdrc=$?
     # A link, a FIFO or a device reads as absent, as it did for every
-    # reader. The writers refuse it with their own words.
+    # reader. The writers refuse it with their own words. --list only
+    # reads what is in force, the approved copy: a file the door refuses
+    # gets the two lines a launch says and reads as absent too (W6 of
+    # round H).
+    if [[ "$action" == list && ( $_rdrc -eq 3 || $_rdrc -eq 4 ) ]]; then
+      if [[ $_rdrc -eq 4 ]]; then
+        _ui_say warn "$(_sanitize_repo_str "${config_file##*/}") holds a NUL byte. It is not read."
+        _door_nul_row
+      else
+        _ui_say warn "$(_sanitize_repo_str "${config_file##*/}") is larger than a project config may be. It is not read."
+        _door_limits_row cfg
+      fi
+      _rdrc=1
+    fi
     if [[ $_rdrc -eq 1 ]]; then
       _rdrc=0
       _CONFIG_RD="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || _rdrc=2

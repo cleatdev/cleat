@@ -35159,6 +35159,24 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "p1_exclude_unguarded" "source_cli: a bats without bats_add_debug_exclude_path reads the CLI as before, without a word" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
 
+# ── Round F: the last tidy round ────────────────────────────────────────────
+# F11: the digits of a box port spelled out. A range follows the locale and
+# takes the digits of other scripts under a natural-language one.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ports_of()/,/^}$/{
+  s/^      0[*]|[*]\[!0123456789\][*]) /      0*|*[!0-9]*) /
+}
+SED
+try "f_f11_port_digits_spelled" "round H: a port line is one box port" "$CLI" "$TRUST_BATS"
+
+# F11: the line that counts a box's ports folds as the kit folds.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_h_lines()/,/^}$/{
+  s/^      _ui_say warn "\[/      warn "[/
+}
+SED
+try "f_f11_ports_count_folds" "round F: the count lines of ports and origins fold inside the window" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

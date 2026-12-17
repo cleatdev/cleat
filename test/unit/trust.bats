@@ -4337,7 +4337,11 @@ _H_FILE='[caps]\ngit\nunsafe-rm\n[ports]\n3000\n5173\n[browser]\norigin = docs.e
   assert_output --partial "[ports] in .cleat names 10 ports. The 8 lowest are kept."
   # Under a natural locale the ranges of a pattern take other digits: every
   # digit is spelled out.
-  ui_natural_locale
+  local loc
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "this host has no natural-language UTF-8 locale"
+  LC_ALL="$loc"
+  export LC_ALL
   run _canon_of "$p"
   assert_output "$(printf '[caps]\ngit\n[ports]\n1000\n2000\n3000\n4000\n5000\n6000\n7000\n8000')"
 }
@@ -4634,4 +4638,28 @@ _h_forward_standin() {
   assert_line "    Box main"
   assert_line "    Own section removed. What it gets stays the same."
   refute_output --partial "Ports"
+}
+
+# Round F (F11): the line that counts a box's ports, and the one that counts
+# the browser origins, fold as the kit folds: a long box name made the first
+# 97 columns at a terminal of 80.
+@test "round F: the count lines of ports and origins fold inside the window" {
+  local p="$TEST_TEMP/fwide" i row sec="box.abcdefghijklmnopqrstuvwxyz01234.ports"
+  mkdir -p "$p"
+  {
+    printf '[caps]\ngit\n[%s]\n' "$sec"
+    for i in $(seq 1001 1120); do printf '%s\n' "$i"; done
+    printf '[browser]\n'
+    for i in $(seq 1 40); do printf 'origin = https://h%s.example.com\n' "$i"; done
+  } > "$p/.cleat"
+  _is_tty() { return 0; }
+  _term_size() { printf '30 80'; }
+  run _warn_project_h_lines "$p/.cleat" "$p/.cleat" "$sec"$'\nbrowser\n'
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 --partial "  ! [$sec] in .cleat names 120 ports."
+  assert_output --partial "[browser] in .cleat names 40 origins."
+  while IFS= read -r row; do
+    run test "${#row}" -lt 80
+    assert_success
+  done <<< "$output"
 }

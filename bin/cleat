@@ -11647,7 +11647,7 @@ _warn_project_h_lines() {                # <snap> <file> <sections>
       _warn_h_list "Ignoring a line of [$sec] in the project .cleat that is no box port:" "$_CFG_PORTS_BAD" "(one port a line, 1 to 65535)"
     fi
     if [[ $_CFG_PORTS_N -gt $_CFG_PORTS_MAX ]]; then
-      warn "[$(_sanitize_repo_str "$sec")] in .cleat names $_CFG_PORTS_N ports. The $_CFG_PORTS_MAX lowest are kept."
+      _ui_say warn "[$(_sanitize_repo_str "$sec")] in .cleat names $_CFG_PORTS_N ports. The $_CFG_PORTS_MAX lowest are kept."
     fi
   done <<< "$3"
   f="$1"
@@ -11667,7 +11667,7 @@ _warn_project_h_lines() {                # <snap> <file> <sections>
     _warn_h_list "Ignoring an origin of [browser] in the project .cleat:" "$_CFG_HOSTS_BAD" "(not a host the box may open)"
   fi
   if [[ $_CFG_HOSTS_N -gt $_CFG_HOSTS_MAX || $_CFG_HOSTS_T -gt $_CFG_HOSTS_READ ]]; then
-    warn "[browser] in .cleat names $_CFG_HOSTS_T origins. At most $_CFG_HOSTS_MAX are kept."
+    _ui_say warn "[browser] in .cleat names $_CFG_HOSTS_T origins. At most $_CFG_HOSTS_MAX are kept."
   fi
   return 0
 }

@@ -2720,6 +2720,19 @@ hooks"
   cmp -s "$proj/.cleat" "$TEST_TEMP/before" || { echo "changed"; return 1; }
 }
 
+@test "write_caps: a .cleat that holds a NUL byte is refused by its own words and left intact" {
+  local proj="$TEST_TEMP/proj"
+  mkdir -p "$proj"
+  printf '[caps]\nssh\n\000\n' > "$proj/.cleat"
+  cp "$proj/.cleat" "$TEST_TEMP/before"
+  run _write_caps_to_file "$proj/.cleat" git
+  assert_failure
+  assert_output --partial "it holds a NUL byte."
+  assert_output --partial "A project config is plain text."
+  refute_output --partial "larger than"
+  cmp -s "$proj/.cleat" "$TEST_TEMP/before" || { echo "changed"; return 1; }
+}
+
 @test "write_caps: a .cleat that is a directory is refused and nothing lands in it" {
   # v1.5.3 moved its temp file INTO the directory.
   local proj="$TEST_TEMP/proj"

@@ -5468,6 +5468,11 @@ _door_within() {                         # <file> <size or empty> <cfg|script>
   [[ "$out" == ok ]]
 }
 
+# The dim row under a config refused for a NUL byte (W1 of round H).
+_door_nul_row() {
+  echo -e "    ${DIM}A project config is plain text.${RESET}"
+}
+
 # The dim row of the limits under a refusal of the door.
 _door_limits_row() {                     # <cfg|script>
   if [[ "$1" == script ]]; then
@@ -5481,8 +5486,8 @@ _door_limits_row() {                     # <cfg|script>
 # absent FILE copies as empty. Returns 2 when $CLEAT_CONFIG_DIR cannot hold the
 # copy. Returns 1, printing nothing, when FILE is a link, not a regular file
 # or swapped between the check and the open. Returns 3, printing nothing,
-# when FILE is over the limits of the door for <cfg|script> (cfg when none)
-# or is a config that holds a NUL.
+# when FILE is over the limits of the door for <cfg|script> (cfg when none).
+# Returns 4, printing nothing, when FILE is a config that holds a NUL byte.
 # The global config is host-only and may be a dotfiles link (stow, chezmoi),
 # so it alone is still read through one. It alone keeps the bound of
 # 256 KiB in place of the door (rc 1 over it).
@@ -5511,6 +5516,12 @@ _config_snapshot() {
       LC_ALL=C tr -d '\000' < "$raw" > "$tmp"
       rawsz="$(_path_size "$raw")"
       rm -f "$raw" 2>/dev/null
+    fi
+    # A config that held a NUL is refused with words of its own (W1 of
+    # round H): it is no larger than a config may be. A file of NULs alone
+    # too, which would read as empty below.
+    if [[ -n "$rawsz" && "$rawsz" -le "$_DOOR_CFG_BYTES" && "$rawsz" != "$(_path_size "$tmp")" ]]; then
+      rm -f "$tmp" 2>/dev/null; return 4
     fi
     # A refused read prints nothing. A name that holds bytes but read as none
     # was swapped around the open, and an edit written over an empty preamble
@@ -5570,6 +5581,9 @@ _config_refuse() {
   elif [[ "${2:-1}" -eq 3 ]]; then
     error "Refusing to edit ${shown}: it is larger than a project config may be."
     _door_limits_row cfg
+  elif [[ "${2:-1}" -eq 4 ]]; then
+    error "Refusing to edit ${shown}: it holds a NUL byte."
+    _door_nul_row
   elif [[ "$1" == "$CLEAT_GLOBAL_CONFIG" ]]; then
     error "Refusing to edit ${shown}: it is over 256 KB."
   else
@@ -8770,7 +8784,7 @@ _cfg_commit() {                          # <project> <stage> [<memo line>] [fill
 # and a device. Refused whole, never cut, over the limits of the door or
 # when it reads empty while it is not. _CFG_SNAP_STATE is absent (no file
 # there: an empty proposal), ok, refused (rc 1, _CFG_SNAP empty), over (rc 1:
-# over a limit of the door) or unreadable (rc 1: the config folder cannot
+# over a limit of the door), nul (rc 1: it holds a NUL byte) or unreadable (rc 1: the config folder cannot
 # hold the copy). The copy sits in Cleat's
 # config folder, never in TMPDIR. The caller removes it (_cfg_snap_drop).
 _CFG_SNAP=""
@@ -8791,6 +8805,7 @@ _cfg_snapshot() {                        # <project>
     _CFG_SNAP_STATE=refused
     if [[ $rc -eq 2 ]]; then _CFG_SNAP_STATE=unreadable; fi
     if [[ $rc -eq 3 ]]; then _CFG_SNAP_STATE=over; fi
+    if [[ $rc -eq 4 ]]; then _CFG_SNAP_STATE=nul; fi
     return 1
   fi
   _CFG_SNAP_STATE=ok
@@ -8824,6 +8839,11 @@ _cfg_say_refused() {                     # <project>
   if [[ "$_CFG_SNAP_STATE" == over ]]; then
     _ui_say warn ".cleat is larger than a project config may be. It is not read."
     _door_limits_row cfg
+    return 0
+  fi
+  if [[ "$_CFG_SNAP_STATE" == nul ]]; then
+    _ui_say warn ".cleat holds a NUL byte. It is not read."
+    _door_nul_row
     return 0
   fi
   if [[ "$_CFG_SNAP_STATE" == unreadable ]]; then
@@ -11204,12 +11224,14 @@ _PENV=""
 _PENV_BARE=""
 _PENV_LINK=0
 _PENV_OVER=0
+# 1 when the file refused by the door held a NUL byte (_PENV_OVER is 1 too).
+_PENV_NUL=0
 _PENV_APPROVED=0
 _PENV_OKN=""
 _PENV_OF=""
 _project_env_view() {
   local file="$1" box="$2" snap n rc=0
-  _PENV=""; _PENV_BARE=""; _PENV_LINK=0; _PENV_OVER=0; _PENV_APPROVED=0
+  _PENV=""; _PENV_BARE=""; _PENV_LINK=0; _PENV_OVER=0; _PENV_NUL=0; _PENV_APPROVED=0
   _PENV_OF="$file|$box"
   _PENV_OKN="$(_cfg_env_names "${file%/*}" "${file##*/}")"
   if [[ -L "$file" ]]; then
@@ -11219,8 +11241,9 @@ _project_env_view() {
   [[ -f "$file" ]] || return 0
   # Through the door (U1 of round T2): measured before a line is read.
   snap="$(_config_snapshot "$file" cfg)" || rc=$?
-  if [[ $rc -eq 3 ]]; then
+  if [[ $rc -eq 3 || $rc -eq 4 ]]; then
     _PENV_OVER=1
+    [[ $rc -ne 4 ]] || _PENV_NUL=1
     return 0
   elif [[ $rc -eq 2 ]]; then
     warn "Could not read ${BOLD}$(basename "$file")${RESET}: its variables are skipped this run" >&2
@@ -11313,8 +11336,14 @@ _warn_project_env_view() {
   echo -e "    ${DIM}Approve them with ${BOLD}cleat trust${target}${RESET}${DIM} or ${BOLD}--trust-project${RESET}${DIM}. Its KEY=VALUE lines still apply.${RESET}"
 }
 
-# The two lines of an env file over a limit of the door, named as it is.
+# The two lines of an env file over a limit of the door, named as it is. One
+# that held a NUL byte says so (_PENV_NUL of the env view of that file).
 _env_say_over() {                        # <file>
+  if [[ "$_PENV_NUL" == 1 ]]; then
+    warn "$(_sanitize_repo_str "${1##*/}") holds a NUL byte. It is not read."
+    _door_nul_row
+    return 0
+  fi
   warn "$(_sanitize_repo_str "${1##*/}") is larger than a project config may be. It is not read."
   _door_limits_row cfg
 }

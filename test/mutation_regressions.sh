@@ -34671,6 +34671,31 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_w2_limits_row_words" "door: a .cleat over a limit is refused whole at a launch" "$CLI" "$TRUST_BATS"
 
+# A config that holds a NUL named as one over the limits, whose row named
+# nothing a person could act on (W1 of the rulings, section 18).
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^      rm -f "[$]tmp" 2>/dev/null; return 4$@      rm -f "$tmp" 2>/dev/null; return 3@
+}
+SED
+try "h_w1_nul_named_over" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
+
+# A config of NULs alone read as a link or a swapped file again.
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^    if \[\[ -n "[$]rawsz" && "[$]rawsz" -le "[$]_DOOR_CFG_BYTES" && "[$]rawsz" != "[$](_path_size "[$]tmp")" \]\]; then$@    if false; then@
+}
+SED
+try "h_w1_nul_only_as_link" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
+
+# cleat config names a NUL as a file over the limits.
+cat > "$SED_TMP" << 'SED'
+/^_config_refuse()/,/^}$/{
+  s@^  elif \[\[ "[$]{2:-1}" -eq 4 \]\]; then$@  elif false; then@
+}
+SED
+try "h_w1_config_nul_words" "write_caps: a .cleat that holds a NUL byte is refused by its own words" "$CLI" "$CONFIG_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

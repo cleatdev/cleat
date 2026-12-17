@@ -2006,6 +2006,57 @@ _door_over_lines() {                     # <name>
   assert_output "$(_door_over_lines .cleat.ci.env)"
 }
 
+# W1 of round H: a config that holds a NUL byte is refused whole with words
+# of its own. It is no larger than a config may be, so the words of the
+# limits named nothing a person could act on. A file of NULs alone and an
+# env file that holds one take the same path.
+_door_nul_lines() {                      # <name>
+  printf '  ! %s holds a NUL byte. It is not read.\n' "$1"
+  printf '    A project config is plain text.'
+}
+
+@test "door: a config that holds a NUL byte is named so and refused whole" {
+  local p="$TEST_TEMP/doornul"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ngit\n\000docker\n' > "$p/.cleat"
+  _person
+  _term_size() { printf '30 80'; }
+  resolve_caps "$p" <<< "y" > "$TEST_TEMP/doornul.out" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/doornul.out"
+  assert_output "$(_door_nul_lines .cleat)"
+  run cap_is_active docker
+  assert_failure
+  run cap_is_active git
+  assert_success
+  run cmd_trust "$p" <<< "y"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "$(_door_nul_lines .cleat)"
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit')"
+  # NULs alone.
+  head -c 300 /dev/zero > "$p/.cleat"
+  _CFG_DONE=""
+  resolve_caps "$p" <<< "y" > "$TEST_TEMP/doornul2.out" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/doornul2.out"
+  assert_output "$(_door_nul_lines .cleat)"
+  run cap_is_active git
+  assert_success
+  # An env file.
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'FOO=bar\n\000\n' > "$p/.cleat.env"
+  _CFG_DONE=""
+  resolve_caps "$p" <<< "y" > "$TEST_TEMP/doornul3.out" 2>&1
+  resolve_env_args "$p" >> "$TEST_TEMP/doornul3.out" 2>&1
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/doornul3.out"
+  assert_output "$(_door_nul_lines .cleat.env)"
+  run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
+  refute_output --partial "FOO=bar"
+}
+
 # An env file over a limit after its names were approved: the frame of a
 # change of .cleat says nothing of them and a yes keeps them approved.
 @test "door: an env file over a limit changes no approved name" {

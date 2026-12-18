@@ -2622,3 +2622,27 @@ _bb_gone() { kill -0 "$1" 2>/dev/null || return 0; case "$(_proc_state "$1")" in
   run _bridge_host_is_local "internal.example.com"
   assert_failure
 }
+
+# X3 (e) of the closing round: a host of the user's own list that names the
+# host by a name under .internal (allowed until round F) is no longer
+# opened. A start names it once in one amber line, never in silence.
+@test "origin gate: a name under .internal in the user's own list is named once at a start" {
+  local out
+  mkdir -p "$TEST_TEMP/xp"
+  printf '[browser]\norigin = host.docker.internal\norigin = docs.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  out="$( { resolve_caps "$TEST_TEMP/xp"; resolve_caps "$TEST_TEMP/xp"; } < /dev/null 2>&1 )"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$out"
+  assert_line "  ! Browser origin host.docker.internal is no longer opened (a name of this host)"
+  run grep -c 'no longer opened' <<< "$out"
+  assert_output "1"
+  # Two are named on one line, a list without one says nothing.
+  printf '[browser]\norigin = host.docker.internal\norigin = https://gateway.docker.internal/x\n' > "$CLEAT_GLOBAL_CONFIG"
+  _WARNED_INTERNAL_ORIGINS=0
+  run _warn_internal_origins
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "  ! Browser origins host.docker.internal, gateway.docker.internal are no longer opened (names of this host)"
+  printf '[browser]\norigin = docs.example.com\norigin = internal.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  _WARNED_INTERNAL_ORIGINS=0
+  run _warn_internal_origins
+  assert_output ""
+}

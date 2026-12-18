@@ -11686,6 +11686,7 @@ resolve_caps() {
   local global_caps
   global_caps="$(_read_caps_from_file "$CLEAT_GLOBAL_CONFIG")"
   [[ -f "$CLEAT_GLOBAL_CONFIG" ]] && _warn_unknown_cleat_sections "$CLEAT_GLOBAL_CONFIG" global || true
+  _warn_internal_origins
 
   # 2. Project config: the approved copy (concept/16). The resolver compares
   # one snapshot of .cleat with the copy and asks about a change of meaning or
@@ -14868,6 +14869,33 @@ EOF
   }
   chmod 0600 "$file" 2>/dev/null || true
   return 0
+}
+
+# The hosts of the user's own browser list that name the host by a name an
+# engine gives it (under .internal, refused as local since round F, F10).
+# An entry he allowed before is no longer opened: named once a process at a
+# start in one amber line, never dropped in silence (X3 of the closing
+# round). Only an entry whose text holds the word is parsed.
+_WARNED_INTERNAL_ORIGINS=0
+_warn_internal_origins() {
+  local e h out="" n=0 l
+  [[ $_WARNED_INTERNAL_ORIGINS -eq 0 ]] || return 0
+  _WARNED_INTERNAL_ORIGINS=1
+  [[ -r "$CLEAT_GLOBAL_CONFIG" ]] || return 0
+  l="$(_read_section_all_from_file "$CLEAT_GLOBAL_CONFIG" browser origin 2>/dev/null)" || l=""
+  while IFS= read -r e; do
+    case "$e" in *[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]*) ;; *) continue ;; esac
+    h="$(_bridge_entry_host "$e" 2>/dev/null)" || h=""
+    case "$h" in
+      *.internal) out+="$h"$'\n'; n=$(( n + 1 )) ;;
+    esac
+  done <<< "$l"
+  [[ $n -gt 0 ]] || return 0
+  if [[ $n -eq 1 ]]; then
+    _warn_h_list "Browser origin" "$out" "is no longer opened (a name of this host)"
+  else
+    _warn_h_list "Browser origins" "$out" "are no longer opened (names of this host)"
+  fi
 }
 
 # The effective list: the shipped defaults FIRST, then the env var. It appends

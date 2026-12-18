@@ -35461,6 +35461,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x3d_probe_in_forwards" "a forward of the copy killed past the bound leaves no probe file" "$CLI" "$TRUST_BATS"
 
+# (e) A name under .internal of the user's own list dropped in silence at a
+# start, or named at every resolve of the process.
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  /^  _warn_internal_origins$/d
+}
+SED
+try "x3e_internal_unsaid" "a name under .internal in the user's own list is named once at a start" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_warn_internal_origins()/,/^}$/{
+  s@^  \[\[ [$]_WARNED_INTERNAL_ORIGINS -eq 0 \]\] || return 0$@  :@
+}
+SED
+try "x3e_internal_every_time" "a name under .internal in the user's own list is named once at a start" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -31906,7 +31906,7 @@ try "c_pipe_yes" "resolve_caps: a pipe of yes approves nothing" "$CLI" "$TRUST_B
 # The project switch takes setup too.
 cat > "$SED_TMP" << 'SED'
 /^_resolve_project_config()/,/^}$/{
-  s@^    if _cfg_approve "\$project" P "\$envb" "\$names"; then dp=0; approved=1; fi$@    if _cfg_approve "$project" PS "$envb" "$names"; then dp=0; approved=1; fi@
+  s@^      if _cfg_approve "\$project" P "\$envb" "\$names"; then dp=0; approved=1; fi$@      if _cfg_approve "$project" PS "$envb" "$names"; then dp=0; approved=1; fi@
 }
 SED
 try "c_switch_takes_both" "resolve_caps: CLEAT_TRUST_PROJECT=1 approves class P and writes the copy" "$CLI" "$TRUST_BATS"

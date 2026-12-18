@@ -35400,6 +35400,22 @@ s@"[$](_cfg_canon "[$]copy" "[$]copy")"@"$(cat "$copy")"@g
 SED
 try "x2_old_copy_browser_kept" "a store round H wrote with .browser. asks nothing at the next start" "$CLI" "$TRUST_BATS"
 
+# ── Round X (X3): the minors round F left ──────────────────────────────────
+# (a) The rm switch named by two words where a change takes it away: the
+# line of cleat trust --yes named one kind twice.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_h_kinds()/,/^}$/{
+  s@^  \[\[ "[$]a" == "[$]b" \]\] || out="even-more-dangerous"$@  if [[ "$a" != "$b" ]]; then if [[ "$a" == 1 ]]; then out="even-more-dangerous"; else out="the rm switch"; fi; fi@
+}
+SED
+try "x3a_box_kinds_two_words" "the line of cleat trust --yes off a terminal names each kind once in one word" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_h_kinds_of()/,/^}$/{
+  s@^  \[\[ "[$]a" == "[$]b" \]\] || out="even-more-dangerous"$@  if [[ "$a" != "$b" ]]; then if [[ -n "$(_cfg_nl_minus "$a" "$b")" ]]; then out="even-more-dangerous"; else out="the rm switch"; fi; fi@
+}
+SED
+try "x3a_h_kinds_two_words" "the line of cleat trust --yes off a terminal names each kind once in one word" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

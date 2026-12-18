@@ -10918,16 +10918,14 @@ _cfg_key_of() {                          # <body> <key>
 
 # The kinds of class H that change for one box between its h views <prop
 # view> and <copy view> (_cfg_box_view), in the words of the line off a
-# terminal, comma joined: even-more-dangerous where the proposal turns it
-# on (the rm switch where it turns it off), ports. Empty where nothing of
+# terminal, comma joined, one word a kind: even-more-dangerous where the
+# proposal turns the rm switch on or off, ports. Empty where nothing of
 # class H changes for the box.
 _cfg_box_h_kinds() {                     # <prop view> <copy view>
   local a b out=""
   a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s == "[rm]"')"
   b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s == "[rm]"')"
-  if [[ "$a" != "$b" ]]; then
-    if [[ "$a" == 1 ]]; then out="even-more-dangerous"; else out="the rm switch"; fi
-  fi
+  [[ "$a" == "$b" ]] || out="even-more-dangerous"
   a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s == "[ports]"' | LC_ALL=C sort -u)"
   b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s == "[ports]"' | LC_ALL=C sort -u)"
   [[ "$a" == "$b" ]] || out="${out:+$out, }ports"
@@ -10941,9 +10939,7 @@ _cfg_h_kinds_of() {                      # <prop h> <copy h>
   local a b out=""
   a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0; next } s ~ /caps\]$/ { print s }')"
   b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0; next } s ~ /caps\]$/ { print s }')"
-  if [[ "$a" != "$b" ]]; then
-    if [[ -n "$(_cfg_nl_minus "$a" "$b")" ]]; then out="even-more-dangerous"; else out="the rm switch"; fi
-  fi
+  [[ "$a" == "$b" ]] || out="even-more-dangerous"
   a="$(printf '%s\n' "$1" | awk '/^\[/ { s = $0 } s ~ /ports\]$/')"
   b="$(printf '%s\n' "$2" | awk '/^\[/ { s = $0 } s ~ /ports\]$/')"
   [[ "$a" == "$b" ]] || out="${out:+$out, }ports"
@@ -47943,7 +47939,8 @@ _trust_approve() {                       # <project> <box> <yes>
   fi
   # --yes off a terminal approves no kind of class H (round H): only a
   # person at a terminal does. Nor a change of class P that would change
-  # what class H gives a box (round F). What waits is named once.
+  # what class H gives a box (round F). What waits is named once, each
+  # kind in its one word (X3 of the closing round).
   hk=""
   if [[ $dh -eq 1 ]]; then hk="$(_cfg_h_kinds_of "$prop_h" "$copy_h")"; fi
   rc=0

@@ -4919,3 +4919,37 @@ _h_forward_standin() {
   assert_success
   assert_output --partial "Trusted"
 }
+
+# X3 (a) of the closing round: the line off a terminal names each kind once,
+# in one word a kind. A copy whose box dev holds the rm switch, approved by
+# a person: a file that renames the section to box qa moves the switch, as
+# a change of the whole file and of the box, and the line said
+# "even-more-dangerous, the rm switch".
+@test "closing round: the line of cleat trust --yes off a terminal names each kind once in one word" {
+  local p="$TEST_TEMP/x3a"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[box.dev.caps]\ngit\neven-more-dangerous\n[ports]\n3000\n' > "$p/.cleat"
+  _h_person_yes "$p"
+  printf '[caps]\ngit\n[box.qa.caps]\ngit\neven-more-dangerous\n[ports]\n3001\n' > "$p/.cleat"
+  _is_interactive() { return 1; }
+  _is_tty() { return 1; }
+  _BOX=""
+  _CFG_DONE=""
+  _CFG_COPY_SEEN=""
+  run cmd_trust --yes "$p" < /dev/null
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  ! Not approved without a person at a terminal: even-more-dangerous, ports"
+  refute_output --partial "the rm switch"
+  # A file that takes the switch away names it by the same word.
+  rm -rf "$p" "$CLEAT_CONFIG_DIR/approved"
+  mkdir -p "$p"
+  printf '[caps]\ngit\neven-more-dangerous\n' > "$p/.cleat"
+  _h_person_yes "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  _CFG_DONE=""
+  _CFG_COPY_SEEN=""
+  run cmd_trust --yes "$p" < /dev/null
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  ! Not approved without a person at a terminal: even-more-dangerous"
+}

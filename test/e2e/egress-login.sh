@@ -830,10 +830,12 @@ setup() {
 # a sign-in that completes has needed nothing else.
 CORE_HOSTS="api.anthropic.com claude.ai claude.com platform.claude.com code.claude.com"
 # The words of the real Claude Code for a code the token endpoint refused:
-# "Login failed" up to 2.1.323, "Couldn't log in" by 2.1.332. The status is
-# read out of either. Two expressions, because \| in a sed pattern is GNU only.
+# "Login failed" up to 2.1.323, "Couldn't log in" by 2.1.332, both with
+# "status code NNN". By 2.1.352 "Couldn't log in" ends in "(HTTP NNN)". The
+# status is read out of each. One expression a form, because \| in a sed
+# pattern is GNU only.
 refused_status() {
-  printf '%s\n' "$OUT" | sed -n -e 's/.*Login failed.*status code \([0-9][0-9][0-9]\).*/\1/p' -e "s/.*Couldn't log in.*status code \([0-9][0-9][0-9]\).*/\1/p" | head -n 1
+  printf '%s\n' "$OUT" | sed -n -e 's/.*Login failed.*status code \([0-9][0-9][0-9]\).*/\1/p' -e "s/.*Couldn't log in.*status code \([0-9][0-9][0-9]\).*/\1/p" -e "s/.*Couldn't log in.*(HTTP \([0-9][0-9][0-9]\)).*/\1/p" | head -n 1
 }
 said_refused() { has "Login failed" || has "Couldn't log in"; }
 c_L01() {

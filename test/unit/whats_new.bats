@@ -29,12 +29,12 @@ teardown() { _common_teardown; }
   _is_tty() { return 0; }
   run _maybe_show_release_highlight
   assert_success
-  assert_output --partial "New in v1.6.0"
-  # "Egress control" carries the cyan accent and the command its bold, both
+  assert_output --partial "New in v1.7.0"
+  # "cleat open" carries the cyan accent and each command its bold, all
   # asserted with their colour bytes, so a plain copy of the words fails.
-  assert_output --partial "$(printf '%b' "${CYAN}Egress control${RESET}.")"
-  assert_output --partial "$(printf '%b' "    ${DIM}Choose the hosts a box may reach. Off until you turn it on: ${RESET}")"
-  assert_output --partial "$(printf '%b' "${RESET}${BOLD}cleat egress${RESET}")"
+  assert_output --partial "$(printf '%b' "${CYAN}cleat open${RESET}.")"
+  assert_output --partial "$(printf '%b' "    ${DIM}See the app a box built: ${RESET}${BOLD}cleat open 3000${RESET}${DIM} puts it in your browser.${RESET}")"
+  assert_output --partial "$(printf '%b' "    ${DIM}Since v1.6.0: egress control, the hosts a box may reach: ${RESET}${BOLD}cleat egress${RESET}")"
   # The three dim lines of the v1.5.0 copy are gone. A copy that brings one back fails.
   refute_output --partial "conversations one at a time"
   refute_output --partial "Pin a box to a named Claude login"
@@ -47,9 +47,9 @@ teardown() { _common_teardown; }
   _is_tty() { return 0; }
   run _maybe_show_release_highlight
   assert_success
-  # Anchored to this release's section (#v1.6.0), not the bare changelog page:
+  # Anchored to this release's section (#v1.7.0), not the bare changelog page:
   # the /changelog page IDs each release by its version.
-  assert_output --partial "cleat.sh/changelog#v1.6.0"
+  assert_output --partial "cleat.sh/changelog#v1.7.0"
 }
 
 @test "whats-new: the changelog link is a clickable OSC 8 hyperlink in supporting terminals" {
@@ -59,7 +59,7 @@ teardown() { _common_teardown; }
   assert_success
   # OSC 8 link target is the full https URL and its visible label the short form,
   # both on this release's anchor.
-  assert_output --partial "$(printf '\033]8;;https://cleat.sh/changelog#v1.6.0\033\\cleat.sh/changelog#v1.6.0\033]8;;\033\\')"
+  assert_output --partial "$(printf '\033]8;;https://cleat.sh/changelog#v1.7.0\033\\cleat.sh/changelog#v1.7.0\033]8;;\033\\')"
 }
 
 @test "whats-new: the changelog link sits on its own line, not crammed onto the prose" {
@@ -69,9 +69,11 @@ teardown() { _common_teardown; }
   _is_tty() { return 0; }
   local out cl_line; out="$(_maybe_show_release_highlight)"
   cl_line="$(printf '%s\n' "$out" | grep -F 'cleat.sh/changelog')"
-  printf '%s' "$cl_line" | grep -qF "New in v1.6.0" \
+  printf '%s' "$cl_line" | grep -qF "New in v1.7.0" \
     && { echo "changelog crammed onto the headline line"; return 1; } || true
-  printf '%s' "$cl_line" | grep -qF "Choose the hosts" \
+  printf '%s' "$cl_line" | grep -qF "See the app" \
+    && { echo "changelog crammed onto a support line"; return 1; } || true
+  printf '%s' "$cl_line" | grep -qF "Since v1.6.0" \
     && { echo "changelog crammed onto a support line"; return 1; } || true
 }
 
@@ -368,15 +370,27 @@ teardown() { _common_teardown; }
   # Seen once under v1.6.0: the second showing now.
   echo "1.6.0 1" > "$LAST_SEEN_VERSION_FILE"
   run _maybe_show_release_highlight
-  assert_output --partial "New in v1.6.0"
+  assert_output --partial "New in v"
   run cat "$LAST_SEEN_VERSION_FILE"
   assert_output "1.6.0 2"
   # A state of an older version: a fresh count of three.
   echo "1.5.4 3" > "$LAST_SEEN_VERSION_FILE"
   run _maybe_show_release_highlight
-  assert_output --partial "New in v1.6.0"
+  assert_output --partial "New in v"
   run cat "$LAST_SEEN_VERSION_FILE"
   assert_output "1.6.0 1"
+}
+
+# The news of v1.7.0 is new news (R44): a user who saw the news of v1.6.0
+# three times sees it, three times, the first held for a key.
+@test "whats-new: a user who saw the news of v1.6.0 three times sees the news of v1.7.0" {
+  _is_tty() { return 0; }
+  echo "1.6.0 3" > "$LAST_SEEN_VERSION_FILE"
+  run _maybe_show_release_highlight
+  assert_success
+  assert_output --partial "New in v1.7.0"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "1.7.0 1"
 }
 
 @test "whats-new: new news starts the count again for a user who saw the old news three times" {
@@ -563,22 +577,21 @@ _news_at_terminal() {
   assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
 }
 
-# The words of the news are the maintainer's. The release that counts the
-# news per piece of news and holds its first showing keeps them byte for byte
-# as v1.6.0 printed them: the headline, the dim line, the changelog line, in
-# that order, with the blank above and below. Both forms of the link.
-@test "whats-new: the words of the news are byte for byte those v1.6.0 printed" {
+# The words of the news are the maintainer's (R44 of the release job): the
+# headline, the two dim lines with their commands bold, the changelog line,
+# in that order, with the blank above and below. Both forms of the link.
+@test "whats-new: the words of the news are byte for byte those the maintainer gave for v1.7.0" {
   _is_tty() { return 0; }
   _ONSTART_GAP_OPEN=0
   _supports_osc8() { return 1; }
   local out
   out="$(_maybe_show_release_highlight; printf .)"
-  assert_equal "${out%.}" $'\n  \E[0;34m\342\226\270\E[0m \E[1mNew in v1.6.0\E[0m. \E[0;36mEgress control\E[0m.\n    \E[2mChoose the hosts a box may reach. Off until you turn it on: \E[0m\E[1mcleat egress\E[0m\n    \E[2mChangelog:\E[0m \E[0;34m\E[4mhttps://cleat.sh/changelog#v1.6.0\E[0m\n\n'
+  assert_equal "${out%.}" $'\n  \E[0;34m\342\226\270\E[0m \E[1mNew in v1.7.0\E[0m. \E[0;36mcleat open\E[0m.\n    \E[2mSee the app a box built: \E[0m\E[1mcleat open 3000\E[0m\E[2m puts it in your browser.\E[0m\n    \E[2mSince v1.6.0: egress control, the hosts a box may reach: \E[0m\E[1mcleat egress\E[0m\n    \E[2mChangelog:\E[0m \E[0;34m\E[4mhttps://cleat.sh/changelog#v1.7.0\E[0m\n\n'
   rm -f "$LAST_SEEN_VERSION_FILE"
   _ONSTART_GAP_OPEN=0
   _supports_osc8() { return 0; }
   out="$(_maybe_show_release_highlight; printf .)"
-  assert_equal "${out%.}" $'\n  \E[0;34m\342\226\270\E[0m \E[1mNew in v1.6.0\E[0m. \E[0;36mEgress control\E[0m.\n    \E[2mChoose the hosts a box may reach. Off until you turn it on: \E[0m\E[1mcleat egress\E[0m\n    \E[2mChangelog:\E[0m \E[0;34m\E[4m\E]8;;https://cleat.sh/changelog#v1.6.0\E\\cleat.sh/changelog#v1.6.0\E]8;;\E\\\E[0m\n\n'
+  assert_equal "${out%.}" $'\n  \E[0;34m\342\226\270\E[0m \E[1mNew in v1.7.0\E[0m. \E[0;36mcleat open\E[0m.\n    \E[2mSee the app a box built: \E[0m\E[1mcleat open 3000\E[0m\E[2m puts it in your browser.\E[0m\n    \E[2mSince v1.6.0: egress control, the hosts a box may reach: \E[0m\E[1mcleat egress\E[0m\n    \E[2mChangelog:\E[0m \E[0;34m\E[4m\E]8;;https://cleat.sh/changelog#v1.7.0\E\\cleat.sh/changelog#v1.7.0\E]8;;\E\\\E[0m\n\n'
 }
 
 @test "whats-new: no state file is a fresh count of three with the hold at the first" {

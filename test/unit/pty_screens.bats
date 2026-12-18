@@ -931,25 +931,29 @@ screens_keys() {
   run pty_walk 30x80 run -- "at:Press any key to go on." asks snap:hold "key:x" "wait:Container started" snap:after exit
   assert_success
   run pty_row hold 2
-  assert_output "  ▸ New in v1.6.0. Egress control."
+  assert_output "  ▸ New in v1.7.0. cleat open."
+  run pty_row hold 3
+  assert_output "    See the app a box built: cleat open 3000 puts it in your browser."
   run pty_row hold 4
-  assert_output "    Changelog: https://cleat.sh/changelog#v1.6.0"
-  run pty_row hold 7
+  assert_output "    Since v1.6.0: egress control, the hosts a box may reach: cleat egress"
+  run pty_row hold 5
+  assert_output "    Changelog: https://cleat.sh/changelog#v1.7.0"
+  run pty_row hold 8
   assert_output "    Press any key to go on."
   run pty_cursor hold
-  assert_output "7 28 shown"
+  assert_output "8 28 shown"
   # After the key the line of the hold is gone and the launch prints where it
   # would with no hold: one blank under the news, then its own lines.
   run pty_frame after
   refute_output --partial "Press any key"
-  run pty_row after 5
-  assert_output ""
   run pty_row after 6
+  assert_output ""
+  run pty_row after 7
   assert_output --partial "!"
   run pty_verdict
   assert_output "exit 0, terminal sane"
   # The second launch shows the news without a hold.
-  run pty_walk 30x80 run -- "wait:New in v1.6.0" "wait:Container started" snap:second exit
+  run pty_walk 30x80 run -- "wait:New in v1.7.0" "wait:Container started" snap:second exit
   assert_success
   run pty_frame second
   refute_output --partial "Press any key"
@@ -964,12 +968,12 @@ screens_keys() {
   run pty_verdict
   assert_output "exit 130, terminal sane"
   run pty_cursor end
-  assert_output "8 1 shown"
+  assert_output "9 1 shown"
   run grep -c " run -d" "$DOCKER_CALLS"
   assert_output "0"
   # Counted before it was printed: the next launch is the second showing.
   run find "$TEST_TEMP" -name last_seen_version -exec cat {} +
-  assert_output "1.6.0 1"
+  assert_output "1.7.0 1"
 }
 
 # ── The drain before a key read (2026-12-10) ─────────────────────────────────

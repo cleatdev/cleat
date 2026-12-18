@@ -801,7 +801,7 @@ RELEASE_HIGHLIGHT_VERSION="1.6.1"
 # and one who saw it fewer times goes on from there. New news is new copy and
 # a new id, both the maintainer's. The gate above no longer brings any news
 # back by itself.
-RELEASE_HIGHLIGHT_NEWS_ID="1.6.0"
+RELEASE_HIGHLIGHT_NEWS_ID="1.7.0"
 # How many launches after an upgrade the highlight is shown before going quiet.
 # Bounded repetition aids feature discovery (people miss it the first time)
 # without training the eye to skip the startup block, where drift/update/security
@@ -33576,10 +33576,11 @@ _maybe_show_release_highlight() {
   # v0.16.1). We still own our OWN trailing blank below, so the bring-up that
   # follows needs none.
   [[ "${_ONSTART_GAP_OPEN:-0}" == "1" ]] || echo ""
-  info "${BOLD}New in v1.6.0${RESET}. ${CYAN}Egress control${RESET}."
-  echo -e "    ${DIM}Choose the hosts a box may reach. Off until you turn it on: ${RESET}${BOLD}cleat egress${RESET}"
+  info "${BOLD}New in v1.7.0${RESET}. ${CYAN}cleat open${RESET}."
+  echo -e "    ${DIM}See the app a box built: ${RESET}${BOLD}cleat open 3000${RESET}${DIM} puts it in your browser.${RESET}"
+  echo -e "    ${DIM}Since v1.6.0: egress control, the hosts a box may reach: ${RESET}${BOLD}cleat egress${RESET}"
   # A clickable, version-anchored changelog link. The /changelog page IDs each
-  # release `id="vX.Y.Z"` (changelog.astro), so #v1.6.0 deep-links to the 1.6.0
+  # release `id="vX.Y.Z"` (changelog.astro), so #v1.7.0 deep-links to the 1.7.0
   # release; _hyperlink makes it a real OSC 8 link where supported (clean short
   # text), else a bare clickable URL. Blue + underline reads as a link either
   # way. Keep the anchor version in lockstep with the "New in vX.Y.Z" label above.
@@ -33589,7 +33590,7 @@ _maybe_show_release_highlight() {
   # %s passes the already-rendered link through untouched.
   printf '    %bChangelog:%b %b%b%s%b\n' \
     "$DIM" "$RESET" "$BLUE" "$UNDERLINE" \
-    "$(_hyperlink "https://cleat.sh/changelog#v1.6.0" "cleat.sh/changelog#v1.6.0")" "$RESET"
+    "$(_hyperlink "https://cleat.sh/changelog#v1.7.0" "cleat.sh/changelog#v1.7.0")" "$RESET"
   # Trailing blank: the highlight owns its own separation from whatever follows
   # (the bring-up, or the "Docker tuned"/swap line that runs after it), so flag
   # the gap open. Without this, a post-upgrade start with a well-sized VM (pressure

@@ -1334,20 +1334,33 @@ try "v0.15.0_highlight_bounded_cap" "first 3 launches" "$CLI" "$WHATS_NEW_BATS"
 # milestone the highlight's editorial version equals VERSION, so the old
 # hardcoded-vs-${VERSION} distinction is unobservable; this instead guards that
 # the copy literally says the right version. Corrupt the version in the headline:
-# the "fresh install" test (which pins "New in v1.6.0", the copy of the egress
-# release) then fails.
+# the "fresh install" test (which pins "New in v1.7.0", the copy of the
+# release of cleat open) then fails.
 cat > "$SED_TMP" << 'SED'
-s/New in v1.6.0/New in v9.9.9/
+s/New in v1.7.0/New in v9.9.9/
 SED
 try "v0.15.0_highlight_label_frozen" "fresh install" "$CLI" "$WHATS_NEW_BATS"
 
-# The release highlight's one dim line tells what egress control does and names
-# the command. Corrupt a word of it so the "fresh install" test's assertion
-# fails, proving the line is guarded rather than only present.
+# The release highlight's dim line of egress control tells what it does and
+# names the command. Corrupt a word of it so the "fresh install" test's
+# assertion fails, proving the line is guarded rather than only present.
 cat > "$SED_TMP" << 'SED'
-/^_maybe_show_release_highlight()/,/^}$/ s/Choose the hosts a box may reach/Choose the hosts a box can reach/
+/^_maybe_show_release_highlight()/,/^}$/ s/the hosts a box may reach/the hosts a box can reach/
 SED
 try "v1.6.0_highlight_egress_dim_line" "fresh install" "$CLI" "$WHATS_NEW_BATS"
+
+# The dim line of cleat open in the news of v1.7.0 (R44). Corrupt a word.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ s/See the app a box built/See the app the box built/
+SED
+try "x1_news_open_line" "fresh install" "$CLI" "$WHATS_NEW_BATS"
+
+# The news of v1.7.0 is new news: its id moves with its copy. Leave the id
+# of v1.6.0: a user who saw that news three times sees nothing.
+cat > "$SED_TMP" << 'SED'
+s/^RELEASE_HIGHLIGHT_NEWS_ID="1.7.0"/RELEASE_HIGHLIGHT_NEWS_ID="1.6.0"/
+SED
+try "x1_news_id_not_moved" "a user who saw the news of v1.6.0 three times sees the news of v1.7.0" "$CLI" "$WHATS_NEW_BATS"
 
 # The release news is counted per piece of news (2026-12-09). Key the count by
 # the version of the CLI again: a version bump with the same news then shows it
@@ -1372,10 +1385,10 @@ s/^RELEASE_HIGHLIGHT_NEWS_ID="[^"]*"/RELEASE_HIGHLIGHT_NEWS_ID="9.9.9"/
 SED
 try "vnext_news_id_is_the_copy_number" "the id of the news is the number its first line says" "$CLI" "$WHATS_NEW_BATS"
 
-# The words of the news are the maintainer's, byte for byte as v1.6.0 printed
-# them. Add one space to the dim line: the test that holds the bytes fails.
+# The words of the news are the maintainer's, byte for byte as he gave them
+# (R44). Add one space to a dim line: the test that holds the bytes fails.
 cat > "$SED_TMP" << 'SED'
-/^_maybe_show_release_highlight()/,/^}$/ s/Off until you turn it on: /Off until you turn it on:  /
+/^_maybe_show_release_highlight()/,/^}$/ s/See the app a box built: /See the app a box built:  /
 SED
 try "vnext_news_words_byte_for_byte" "the words of the news are byte for byte" "$CLI" "$WHATS_NEW_BATS"
 
@@ -2242,10 +2255,10 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "bugfix_highlight_changelog_line" "version-anchored changelog link" "$CLI" "$WHATS_NEW_BATS"
 
-# That changelog link must deep-link to this release's section (#v1.6.0),
+# That changelog link must deep-link to this release's section (#v1.7.0),
 # not the bare page. Strip the anchor: the "version-anchored" test fails.
 cat > "$SED_TMP" << 'SED'
-s|cleat.sh/changelog#v1.6.0|cleat.sh/changelog|
+s|cleat.sh/changelog#v1.7.0|cleat.sh/changelog|
 SED
 try "bugfix_highlight_changelog_anchor" "version-anchored changelog link" "$CLI" "$WHATS_NEW_BATS"
 

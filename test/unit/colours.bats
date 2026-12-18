@@ -432,26 +432,10 @@ _col_helper_log() {
   assert_output $'\033[38;5;214mx\033[0m'
 }
 
-# A session under the stand-in with the colours forced: the logs of its
-# helpers hold no escape.
-@test "colours: after a session under the force the logs of its helpers hold no escape" {
-  _col_fakes
-  _col_project
-  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/fakes/xclip"
-  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/fakes/xdg-open"
-  printf '[caps]\ngit\nhooks\n' > "$TEST_TEMP/project/.cleat"
-  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
-  export CLICOLOR_FORCE=1
-  _col_cleat "$TEST_TEMP/session.out" start
-  # The session printed its colours: the force reached it.
-  run grep -c $'\033\\[0;32m' "$TEST_TEMP/session.out"
-  run test "$output" -ge 1
-  assert_success
-  local logs
-  logs="$(find "$XDG_CONFIG_HOME" "$HOME" -name '*.log' -o -name '*-log' 2>/dev/null)"
-  run grep -l $'\033' $logs /dev/null
-  assert_output ""
-}
+# The test of a whole session under the stand-in with the colours forced
+# left the tree in the closing round (X3): no helper wrote a line in colour
+# there, so it passed with every helper's rule taken out (M5 of the check of
+# round N). The test above holds the rule of each helper.
 
 # ── At a terminal ──────────────────────────────────────────────────────────
 # The walks run at a real pseudo-terminal, where cleat's own decision gives

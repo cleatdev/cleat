@@ -3120,6 +3120,8 @@ EOF
 # is a misconfiguration, not a green job. TEST_SHOW_TIMES=1 ends the line of
 # each file with its seconds. Without it the line is as it was, which
 # test/e2e/check.sh reads.
+# The copy runs without CLEAT_GATEWAY_TESTS, which the suite leg of CI sets:
+# the scratch tree has no gateway harness for test.sh to run.
 @test "regression vNEXT: test.sh refuses a shard with no file and says the seconds of each file only when asked" {
   local h="$TEST_TEMP/runner-shards"
   mkdir -p "$h/test/unit" "$h/test/lib"
@@ -3129,18 +3131,18 @@ EOF
   printf '@test "one" {\n  true\n}\n' > "$h/test/unit/a.bats"
   printf '@test "two" {\n  true\n}\n@test "three" {\n  true\n}\n' > "$h/test/unit/b.bats"
   # Two files, three shards: the third has nothing to run.
-  run env -u TEST_MAX_SKIPPED -u TEST_SHOW_TIMES TEST_SHARD_TOTAL=3 TEST_SHARD_INDEX=2 bash "$h/test.sh" < /dev/null
+  run env -u CLEAT_GATEWAY_TESTS -u TEST_MAX_SKIPPED -u TEST_SHOW_TIMES TEST_SHARD_TOTAL=3 TEST_SHARD_INDEX=2 bash "$h/test.sh" < /dev/null
   assert_failure
   assert_output --partial "more shards than test files"
   # The heavier file goes to shard 0, the other to shard 1.
-  run env -u TEST_MAX_SKIPPED -u TEST_SHOW_TIMES TEST_SHARD_TOTAL=3 TEST_SHARD_INDEX=0 bash "$h/test.sh" < /dev/null
+  run env -u CLEAT_GATEWAY_TESTS -u TEST_MAX_SKIPPED -u TEST_SHOW_TIMES TEST_SHARD_TOTAL=3 TEST_SHARD_INDEX=0 bash "$h/test.sh" < /dev/null
   assert_success
   assert_output --partial "(2 passed)"
   refute_output --partial "(1 passed)"
-  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES bash "$h/test.sh" < /dev/null
+  run env -u CLEAT_GATEWAY_TESTS -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES bash "$h/test.sh" < /dev/null
   assert_success
   assert_line --regexp $'^  .*✔.* a  .*\\(1 passed\\)\033\\[0m$'
-  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX TEST_SHOW_TIMES=1 bash "$h/test.sh" < /dev/null
+  run env -u CLEAT_GATEWAY_TESTS -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX TEST_SHOW_TIMES=1 bash "$h/test.sh" < /dev/null
   assert_success
   assert_line --regexp $'^  .*✔.* a  .*\\(1 passed\\)\033\\[0m  \033\\[2m[0-9]+s\033\\[0m$'
   assert_line --regexp $'^  .*✔.* b  .*\\(2 passed\\)\033\\[0m  \033\\[2m[0-9]+s\033\\[0m$'
@@ -3150,7 +3152,8 @@ EOF
 # prints the lines of a file only when the file ends, so the run named
 # neither the file nor the test. With TEST_PROGRESS_FILE it writes the name
 # of every file it starts and every line bats prints, as bats prints it.
-# What it prints is the same byte for byte.
+# What it prints is the same byte for byte. The copy runs without
+# CLEAT_GATEWAY_TESTS, as in the test above.
 _progress_harness() {                    # <dir>
   mkdir -p "$1/test/unit" "$1/test/lib"
   cp "$PROJECT_ROOT/test.sh" "$1/test.sh"
@@ -3174,7 +3177,7 @@ _progress_harness() {                    # <dir>
   grep -q '^ok 1 two' "$PROGRESS"
 }
 EOF
-  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES \
+  run env -u CLEAT_GATEWAY_TESTS -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES \
     PROGRESS="$p" TEST_PROGRESS_FILE="$p" bash "$h/test.sh" < /dev/null
   assert_success
   # The name of the first file comes first. The lines of bats came as they
@@ -3185,11 +3188,11 @@ EOF
   # file that cannot be opened makes the printf and the tee complain. Neither
   # complaint reaches what test.sh prints.
   printf '@test "four" {\n  false\n}\n' > "$h/test/unit/b.bats"
-  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES \
+  run env -u CLEAT_GATEWAY_TESTS -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES \
     TEST_PROGRESS_FILE="$TEST_TEMP/no-such-dir/progress" bash -c '"$@" 2>&1 | sed "s/([0-9]*s)//"; exit "${PIPESTATUS[0]}"' _ bash "$h/test.sh" < /dev/null
   assert_failure 1
   first="$output"
-  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES -u TEST_PROGRESS_FILE \
+  run env -u CLEAT_GATEWAY_TESTS -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES -u TEST_PROGRESS_FILE \
     bash -c '"$@" 2>&1 | sed "s/([0-9]*s)//"; exit "${PIPESTATUS[0]}"' _ bash "$h/test.sh" < /dev/null
   assert_failure 1
   assert_equal "$output" "$first"

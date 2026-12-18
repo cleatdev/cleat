@@ -752,7 +752,7 @@ try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .clea
 # Since round H the line off a terminal names it, by its one name.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_box_h_kinds()/,/^}$/{
-  s@then out="even-more-dangerous"; else@then out="unsafe-rm"; else@
+  s@^  \[\[ "[$]a" == "[$]b" \]\] || out="even-more-dangerous"$@  [[ "$a" == "$b" ]] || out="unsafe-rm"@
 }
 SED
 try "a2_z4_warn_name_held" "a project .cleat requesting even-more-dangerous is named off a terminal under its one name" "$CLI" "$CAPABILITIES_BATS"
@@ -29922,7 +29922,7 @@ try "open_max_forwards" "a ninth live forward on this machine is refused" "$CLI"
 # K3: the open-time exec proves the box's python3.
 cat > "$SED_TMP" << 'SED'
 /^_open_forward()/,/^}$/{
-  s/^  if ! _open_probe "[$]_OPEN_I_ID" "[$]_OPEN_FW\/.probe.[$][$]" "[$]bport"; then$/  if false; then/
+  s/^  if ! _open_probe "[$]_OPEN_I_ID" "[$]{_OPEN_PROBE_AT:-[$]_OPEN_FW\/.probe.[$][$]}" "[$]bport"; then$/  if false; then/
 }
 SED
 try "open_probe_box_python" "a box without a usable /usr/bin/python3 is refused" "$CLI" "$OPEN_BATS"

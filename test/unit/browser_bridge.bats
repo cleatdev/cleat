@@ -2588,8 +2588,8 @@ _bb_gone() { kill -0 "$1" 2>/dev/null || return 0; case "$(_proc_state "$1")" in
 }
 
 # Round F (F10): the names an engine gives the host are refused as local
-# hosts by the parser of the global list and of a project's alike and by
-# the gate on the opened URL. A name that only resolves to the loopback
+# hosts by the parser of the user's own list (the env value and the global
+# config) and by the gate on the opened URL. A name that only resolves to the loopback
 # cannot be judged by its text, so none is listed here.
 @test "origin gate: the names an engine gives the host are refused as local" {
   local h
@@ -2602,8 +2602,10 @@ _bb_gone() { kill -0 "$1" 2>/dev/null || return 0; case "$(_proc_state "$1")" in
     CLEAT_BROWSER_ORIGINS="$h docs.example.com"
     run _bridge_origins_from_env ok
     assert_output "docs.example.com"
-    _cfg_hosts_of "$(printf 'https://%s\ndocs.example.com\n' "$h")"
-    run printf '%s' "$_CFG_HOSTS_BAD"
+    printf '[browser]\norigin = https://%s\norigin = docs.example.com\n' "$h" > "$CLEAT_GLOBAL_CONFIG"
+    run _bridge_origins_from_config ok
+    assert_output "docs.example.com"
+    run _bridge_origins_from_config bad
     assert_output --partial "$h"
     _bridge_origin_allowed() { return 0; }
     run _bridge_dest_allowed "http://${h}:8080/x"

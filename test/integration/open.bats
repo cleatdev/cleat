@@ -34,6 +34,9 @@ setup_file() {
 
 setup() {
   _common_setup
+  # The release news counted as seen: its first showing at a terminal holds
+  # the launch of a cleat shell in a pty for a key the driver never types.
+  pty_news_seen
   INT_PROJECT="$TEST_TEMP/int-open"
   mkdir -p "$INT_PROJECT"
   KILLS="$TEST_TEMP/kill.pids"

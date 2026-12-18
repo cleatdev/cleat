@@ -49,6 +49,13 @@ _common_setup() {
       ;;
   esac
 
+  # A test reads cleat's output through a pipe, where cleat writes no colour
+  # (round N of v1.7.0). The tree forces the colours, so every byte test of a
+  # colour holds what it held. A test of the plain output or of NO_COLOR sets
+  # its own. A runner that exports NO_COLOR must not take them away.
+  export CLICOLOR_FORCE=1
+  unset NO_COLOR
+
   # The stub's directory sits beside TEST_TEMP, outside the checkout and
   # outside TEST_TEMP, its files links to the stubs of fixtures/mock_bin (so a
   # mutation of a stub is still seen). bin/cleat drops every PATH entry at or

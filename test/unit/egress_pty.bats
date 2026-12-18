@@ -2529,7 +2529,7 @@ SH
   # nothing is counted.
   run pty_check frames --known below
   assert_failure 2
-  assert_output "ptycheck: frames has no option --known. Its options: --max-wraps N, --line-wraps, --full-screen, --grammar. No walk is let off a rule by its name."
+  assert_output "ptycheck: frames has no option --known. Its options: --max-wraps N, --line-wraps, --full-screen, --grammar, --no-colour. No walk is let off a rule by its name."
   # Without it the same tape is judged as ever.
   run pty_check frames
   assert_failure 1

@@ -121,7 +121,12 @@ pty_walk() {
   # walk of anything but a small program run by bash. There is no switch for
   # it and no name that lets a walk off one of its rules: every screen is
   # made of the screen kit's builders.
-  if [ "${PTY_CLI##*/}" != bash ]; then gr=(--grammar); fi
+  # A walk under NO_COLOR is held to the same grammar with no colour in it
+  # (round N of v1.7.0): a mark or a warning that has a colour has none.
+  if [ "${PTY_CLI##*/}" != bash ]; then
+    gr=(--grammar)
+    if [ -n "${NO_COLOR:-}" ]; then gr+=(--no-colour); fi
+  fi
   if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} ${fs[@]+"${fs[@]}"} ${gr[@]+"${gr[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
     cat "$TEST_TEMP/walk.rules" >&2
     return 4
@@ -609,6 +614,7 @@ pty_gold_walk() {
   fi
   if [ "$SCENE_CLI" = validated ]; then setup="${setup:+$setup. }a validated engine"; fi
   if [ "$SCENE_CLI" = demo ]; then setup="made-up projects, no file read"; fi
+  if [ "$SCENE_NO_COLOUR" = 1 ]; then setup="${setup:+$setup. }NO_COLOR=1"; fi
   if [ -n "$SCENE_SEED" ]; then
     PTY_SEED_ABOUT=""
     if ! declare -F "pty_seed_$SCENE_SEED" > /dev/null; then
@@ -620,7 +626,9 @@ pty_gold_walk() {
     setup="${setup:+$setup. }$PTY_SEED_ABOUT"
   fi
   if [ "$rc" = 0 ]; then
+    if [ "$SCENE_NO_COLOUR" = 1 ]; then export NO_COLOR=1; fi
     pty_walk "$size" "${SCENE_CMD[@]}" -- "${SCENE_STEPS[@]}" > "$stem.log" 2>&1 || rc=$?
+    unset NO_COLOR
   fi
   if [ -f "$PTY_JSON" ]; then
     line="$(_pty_cname "$PROJECT")"

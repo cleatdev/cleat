@@ -1097,6 +1097,48 @@ CYAN='\033[0;36m'
 UNDERLINE='\033[4m'
 RESET='\033[0m'
 
+# Where the colours are written (round N of v1.7.0). Decided once, here, from
+# this process's standard output. Never again per line: cleat builds text in
+# command substitutions and prints it later. Such text carries what the
+# process decided. Builtins only: this runs before the binary has left
+# the folder it was started in, so it starts no program.
+# - Output that is no terminal (a pipe, a file, a log) or a terminal that
+#   says it is dumb gets no escape of colour or attribute at all.
+# - CLICOLOR_FORCE set, not empty and not 0 keeps every escape there (a pager
+#   that reads them, the test tree).
+# - NO_COLOR set and not empty takes every colour away, on a terminal too,
+#   and wins over CLICOLOR_FORCE. Bold, dim, underline and the reset stay:
+#   they are no colour.
+# The values are only compared, never printed or expanded into a command, so
+# an odd one (an escape, a newline, a long text) costs nothing. A helper cleat
+# leaves running (a watcher, a relay, a bridge) calls _colours_plain first:
+# its log is plain whatever the terminal was.
+_colours_plain() {
+  BOLD=""
+  DIM=""
+  UNDERLINE=""
+  RESET=""
+  _colours_none
+}
+_colours_none() {
+  RED=""
+  GREEN=""
+  YELLOW=""
+  AMBER=""
+  BLUE=""
+  CYAN=""
+}
+_colours_decide() {
+  local force=0
+  if [[ -n "${CLICOLOR_FORCE:-}" && "$CLICOLOR_FORCE" != 0 ]]; then force=1; fi
+  if [[ "$force" = 0 ]]; then
+    if [[ ! -t 1 || "${TERM:-}" = dumb ]]; then _colours_plain; fi
+  fi
+  if [[ -n "${NO_COLOR:-}" ]]; then _colours_none; fi
+  return 0
+}
+_colours_decide
+
 header() {
   echo ""
   echo -e "${BOLD}${CYAN}  ┌───────────────────────────────────────────┐${RESET}"
@@ -1894,15 +1936,19 @@ _UI_ONE="…"
 _UI_LOCALE=""
 
 # The colours as bytes, once: the frame is written with %s, which would print
-# a \033 spelling as it is.
+# a \033 spelling as it is. A colour the top of the file left empty (no
+# terminal, NO_COLOR) is an empty byte string here. Each is emptied first and
+# made only from a value that is not empty: bash 3.2 leaves the bytes of an
+# earlier printf -v in the variable when the result is empty.
 _ui_colours() {
-  printf -v _UI_B '%b' "$BOLD"
-  printf -v _UI_D '%b' "$DIM"
-  printf -v _UI_R '%b' "$RESET"
-  printf -v _UI_G '%b' "$GREEN"
-  printf -v _UI_A '%b' "$AMBER"
-  printf -v _UI_E '%b' "$RED"
-  printf -v _UI_C '%b' "$CYAN"
+  _UI_B="" _UI_D="" _UI_R="" _UI_G="" _UI_A="" _UI_E="" _UI_C=""
+  [[ -z "$BOLD" ]] || printf -v _UI_B '%b' "$BOLD"
+  [[ -z "$DIM" ]] || printf -v _UI_D '%b' "$DIM"
+  [[ -z "$RESET" ]] || printf -v _UI_R '%b' "$RESET"
+  [[ -z "$GREEN" ]] || printf -v _UI_G '%b' "$GREEN"
+  [[ -z "$AMBER" ]] || printf -v _UI_A '%b' "$AMBER"
+  [[ -z "$RED" ]] || printf -v _UI_E '%b' "$RED"
+  [[ -z "$CYAN" ]] || printf -v _UI_C '%b' "$CYAN"
   _UI_K=$'\033[K'
 }
 
@@ -14279,6 +14325,7 @@ _clipimg_claim_req() {
 # and this needs a tight fixed cadence at keystroke time. 250 ms worst-case
 # notice sits well inside the shim's 1.2 s give-up window.
 _clipimg_watcher() {
+  _colours_plain
   local clip_dir="$1" cname="$2"
   trap 'exit 0' TERM INT HUP
   local _ciw_parent=$$
@@ -14507,6 +14554,7 @@ _host_claim_dir() {
 }
 
 _clipboard_watcher() {
+  _colours_plain
   local clip_dir="$1"
   local clip_cmd="$2"
   local cname="${3:-}"
@@ -15286,6 +15334,7 @@ _port_in_use() {
 }
 
 _auth_callback_proxy() {
+  _colours_plain
   local port="$1"
   local cname="$2"
   local log_file="${3:-}"
@@ -18522,6 +18571,7 @@ _open_status_rows() {                    # <cname>
 _open_supervisor() {
   local nonce="${1:-}" cname="${2:-}" box="${3:-}" bport="${4:-}" first="${5:-}" last="${6:-}"
   local cid="${7:-}" started="${8:-}" py="${9:-}" dk="${10:-}" dir="${11:-}" log
+  _colours_plain
   set +e
   trap '' HUP INT
   umask 077
@@ -19138,6 +19188,7 @@ _browser_proxy_log() {
 }
 
 _browser_watcher() {
+  _colours_plain
   local clip_dir="$1"
   local open_cmd="$2"
   local cname="${3:-}"
@@ -29766,6 +29817,7 @@ _has_host_hooks() {
 }
 
 _hook_bridge_watcher() {
+  _colours_plain
   local hooks_file="$1"
   # The WORKSPACE, for path translation. For a plain box it is the project; for
   # a fork box it is the copy, and that distinction is the whole point (see

@@ -21,6 +21,8 @@
 #                 the scratch home before the walk (sessions, accounts,
 #                 accounts_trash, accounts_gone, kit), or an answer of the
 #                 docker stub for this walk (vm8)
+#   SCENE_NO_COLOUR  optional: 1 walks the screen with NO_COLOR=1 (round N of
+#                 v1.7.0): its frames hold bold and dim and no colour
 #   SCENE_CONFIG  optional: "home" has the config directory under the scratch
 #                 home, ~/.config/cleat, where cleat has it by default. For a
 #                 screen that shows its paths through the screen kit's
@@ -58,7 +60,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-mac-no-colour egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -73,6 +75,7 @@ _scene_reset() {
   SCENE_SCREEN=""
   SCENE_FORM=""
   SCENE_CONFIG=""
+  SCENE_NO_COLOUR=0
 }
 
 scene_egress_front() {
@@ -197,6 +200,14 @@ scene_egress_mac() {
     "key:not a host<ENTER>" "wait:✖" "at:Add a host >" snap:refused "key:<CTRL-U>docs.rs" "at:Add a host > docs.rs"
     "key:<ENTER>" frame snap:added "key:<ENTER>" "at:Save? [Y/n]" snap:review "key:n<ENTER>" frame snap:declined
     "key:<ENTER>" "at:Save? [Y/n]" "key:y<ENTER>" exit)
+}
+
+# The screen with the most states, under NO_COLOR: every state of it is told
+# by a glyph or by bold and dim (round N of v1.7.0).
+scene_egress_mac_no_colour() {
+  scene_egress_mac
+  SCENE_ABOUT="The walk of egress-mac under NO_COLOR: each state is told by its mark, the row under the cursor by bold and an aside by dim. No colour."
+  SCENE_NO_COLOUR=1
 }
 
 scene_egress_ctrl_c() {

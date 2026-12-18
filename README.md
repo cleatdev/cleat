@@ -979,7 +979,8 @@ when it needs it. At the start of every Claude session the box adds that
 never through a link and never over a `.gitignore` that is there. `cleat shell`
 writes no `.gitignore`.
 
-Cleat on your machine never reads, writes or deletes anything in that folder.
+Cleat on your machine never writes, runs or deletes anything in that folder.
+`cleat fork` copies it with the rest of the project.
 `cleat rm`, `clean`, `nuke`, `prune` and `stop-all` leave it as they leave the
 rest of the project. Clear it yourself with `rm -rf .cleat.work`. A fork box
 keeps its own in its copy, which `cleat fork rm` removes with the copy. Tools

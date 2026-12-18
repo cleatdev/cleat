@@ -33667,7 +33667,7 @@ cat > "$SED_TMP" << 'SED'
   s@^    fork)$@    claude) out="cleat-section = off" ;;\n    fork)@
 }
 /^_cfg_canon() {/,/^}$/{
-  s@^    for k in caps resources setup fork ports browser; do$@    for k in caps resources setup fork ports browser claude; do@
+  s@^    for k in caps resources setup fork ports; do$@    for k in caps resources setup fork ports claude; do@
 }
 SED
 try "k4_copy_drops_claude" "approved copy: a \[claude\] section of a project file stays out of the copy" "$CLI" "$TRUST_BATS"

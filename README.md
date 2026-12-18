@@ -1131,7 +1131,7 @@ A bare `KEY` line in the project env file (`.cleat.env`, or `.cleat.<box>.env`) 
 
 #### Ports, browser hosts and the rm switch
 
-Three kinds of a project's `.cleat` are approved only by a person at a terminal (stdin and stdout). No switch, no flag and no pipe approves them: not `--trust-project`, not `CLEAT_TRUST_PROJECT=1`, not `cleat trust --yes`. Nor does a switch approve a change of another kind that would change what these give a box, such as a box's own caps section dropped so that the box reads the rm switch of the bare one. Off a terminal they wait and the amber line names them.
+Three kinds of a project's `.cleat` are approved only by a person at a terminal (stdin and stdout). No switch, no flag and no pipe approves them: not `--trust-project`, not `CLEAT_TRUST_PROJECT=1`, not `cleat trust --yes`. Nor do they approve a change of another kind that would change what these give a box, such as a box's own caps section dropped so that the box reads the rm switch of the bare one. Off a terminal they wait and the amber line names them.
 
 ```ini
 # The rm switch, from the approved copy only

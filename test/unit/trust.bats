@@ -4859,3 +4859,49 @@ _h_forward_standin() {
     assert_failure
   done
 }
+
+@test "round F: cleat trust --yes off a terminal does not approve a dropped box caps section that gives the rm switch" {
+  local p="$TEST_TEMP/f6y" new tv
+  for new in '[caps]\ngit\neven-more-dangerous\n' \
+    '[caps]\ngit\neven-more-dangerous\n[box.DEV.caps]\ngit\n'; do
+    for tv in 0 1; do
+      rm -rf "$p" "$CLEAT_CONFIG_DIR/approved"
+      mkdir -p "$p"
+      printf '[caps]\ngit\neven-more-dangerous\n[box.dev.caps]\ngit\n' > "$p/.cleat"
+      _h_person_yes "$p"
+      printf "$new" > "$p/.cleat"
+      unset CLEAT_TRUST_PROJECT
+      [[ "$tv" != 1 ]] || export CLEAT_TRUST_PROJECT=1
+      _is_interactive() { return 1; }
+      _is_tty() { return 1; }
+      _BOX=""
+      _CFG_DONE=""
+      _CFG_COPY_SEEN=""
+      run cmd_trust --yes "$p" < /dev/null
+      assert_failure
+      run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+      assert_output --partial "Not approved without a person at a terminal: even-more-dangerous"
+      refute_output --partial "Trusted"
+      unset CLEAT_TRUST_PROJECT
+      _BOX=dev
+      _CFG_DONE=""
+      _CFG_COPY_SEEN=""
+      ACTIVE_CAPS=()
+      resolve_caps "$p" < /dev/null > /dev/null 2>&1
+      run cap_is_active even-more-dangerous
+      assert_failure
+    done
+  done
+  # A change of class P that leaves the rm switch where it was is approved.
+  rm -rf "$p" "$CLEAT_CONFIG_DIR/approved"
+  mkdir -p "$p"
+  printf '[caps]\ngit\neven-more-dangerous\n[box.dev.caps]\ngit\n' > "$p/.cleat"
+  _h_person_yes "$p"
+  printf '[caps]\ngit\neven-more-dangerous\n[box.dev.caps]\ngit\nssh\n' > "$p/.cleat"
+  _BOX=""
+  _CFG_DONE=""
+  _CFG_COPY_SEEN=""
+  run cmd_trust --yes "$p" < /dev/null
+  assert_success
+  assert_output --partial "Trusted"
+}

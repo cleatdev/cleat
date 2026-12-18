@@ -11078,6 +11078,34 @@ _cfg_pending() {                         # <project>
   return "$rc"
 }
 
+# What class H a class P approval of the snapshot would change for main, a
+# box either copy names or <box>: the words of _cfg_box_h_kinds, x where it
+# cannot tell, nothing where nothing changes. <cc> is the copy as it counts.
+_cfg_p_moves_h() {                       # <project> <box> <cc> <copy>
+  local project="$1" box="$2" cc="$3" copy="$4"
+  local _tw="" _tn _tf _te _tb="main" _tl
+  _tf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || _tf=""
+  _te="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || _te=""
+  if [[ -n "$_tf" && -n "$_te" ]]; then
+    _cfg_canon_put "$cc" > "$_te" 2>/dev/null || true
+    _tn="$(_cfg_canon "$_CFG_SNAP" "$copy" __all__ "$copy")"
+    _cfg_parts "$_tn"
+    if [[ -n "$_CFG_PT_H" ]]; then _tn="$(_cfg_eff "$_tn" "$project")"; fi
+    _cfg_canon_put "$_tn" > "$_tf" 2>/dev/null || true
+    while IFS= read -r _tl; do
+      case "$_tl" in "[box."*) _tl="${_tl#\[box.}"; _tb+=$'\n'"${_tl%%.*}" ;; esac
+    done <<< "$cc"$'\n'"$_tn"
+    while IFS= read -r _tl; do
+      [[ -n "$_tl" && -z "$_tw" ]] || continue
+      _tw="$(_cfg_box_h_kinds "$(_cfg_box_view "$_tf" "$_tl" h)" "$(_cfg_box_view "$_te" "$_tl" h)")"
+    done <<< "$_tb"$'\n'"$box"
+  else
+    _tw=x
+  fi
+  rm -f "$_tf" "$_te" 2>/dev/null || true
+  printf '%s' "$_tw"
+}
+
 # One resolver for the project config (B-8), replacing the two of v1.6. It
 # runs once per process and project. In order: the containment of the store
 # (B-10), the upgrade (B-12), one snapshot of .cleat (B-9), its canonical form
@@ -11211,29 +11239,10 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   # Neither approves a kind of class H (round H): only a person does. Nor
   # does the project switch approve a change of class P that would change
   # what class H gives a box (a dropped caps section of a box leaves it the
-  # bare one, which may hold the rm switch): the copy that approval would
-  # write against the copy, for main and every box either names (round F).
+  # bare one, which may hold the rm switch): _cfg_p_moves_h (round F).
   if [[ $dp -eq 1 ]] && [[ "${CLEAT_TRUST_PROJECT:-}" == "1" || "${_CLI_TRUST_PROJECT:-0}" == "1" ]]; then
-    local _tw="" _tn _tf _te _tb="main" _tl
-    _tf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || _tf=""
-    _te="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || _te=""
-    if [[ -n "$_tf" && -n "$_te" ]]; then
-      _cfg_canon_put "$cc" > "$_te" 2>/dev/null || true
-      _tn="$(_cfg_canon "$_CFG_SNAP" "$copy" __all__ "$copy")"
-      _cfg_parts "$_tn"
-      if [[ -n "$_CFG_PT_H" ]]; then _tn="$(_cfg_eff "$_tn" "$project")"; fi
-      _cfg_canon_put "$_tn" > "$_tf" 2>/dev/null || true
-      while IFS= read -r _tl; do
-        case "$_tl" in "[box."*) _tl="${_tl#\[box.}"; _tb+=$'\n'"${_tl%%.*}" ;; esac
-      done <<< "$cc"$'\n'"$_tn"
-      while IFS= read -r _tl; do
-        [[ -n "$_tl" && -z "$_tw" ]] || continue
-        _tw="$(_cfg_box_h_kinds "$(_cfg_box_view "$_tf" "$_tl" h)" "$(_cfg_box_view "$_te" "$_tl" h)")"
-      done <<< "$_tb"$'\n'"$box"
-    else
-      _tw=x
-    fi
-    rm -f "$_tf" "$_te" 2>/dev/null || true
+    local _tw
+    _tw="$(_cfg_p_moves_h "$project" "$box" "$cc" "$copy")"
     if [[ -z "$_tw" ]]; then
       newenv=1
       if _cfg_approve "$project" P "$envb" "$names"; then dp=0; approved=1; fi
@@ -47914,7 +47923,7 @@ cmd_trust() {
 # lines were shown changes nothing: what is approved is the snapshot shown.
 _trust_approve() {                       # <project> <box> <yes>
   local project="$1" box="$2" yes="$3" copy envf envb names="" okn="" gate=0 dp=0 ds=0 dh=0
-  local prop_p copy_p prop_s copy_s prop_h copy_h pf ce n_cmds caps fp how rc cs cc hk
+  local prop_p copy_p prop_s copy_s prop_h copy_h pf ce n_cmds caps fp how rc cs cc hk w
   if ! _cfg_snapshot "$project"; then
     _cfg_say_refused "$project"
     exit 1
@@ -48006,12 +48015,22 @@ _trust_approve() {                       # <project> <box> <yes>
     exit 1
   fi
   # --yes off a terminal approves no kind of class H (round H): only a
-  # person at a terminal does. What waits is named once.
+  # person at a terminal does. Nor a change of class P that would change
+  # what class H gives a box (round F). What waits is named once.
   hk=""
   if [[ $dh -eq 1 ]]; then hk="$(_cfg_h_kinds_of "$prop_h" "$copy_h")"; fi
   rc=0
+  if [[ $dp -eq 1 ]]; then
+    w="$(_cfg_p_moves_h "$project" "${box:-main}" "$cc" "$copy")"
+    if [[ "$w" == x ]]; then w="its changes"; fi
+    if [[ -n "$w" ]]; then
+      dp=0
+      case ", $hk, " in *", $w, "*) ;; *) hk="${hk:+$hk, }$w" ;; esac
+    fi
+  fi
   if [[ $(( dp + ds )) -gt 0 ]]; then
-    _cfg_approve "$project" PS "$envb" "$names" || rc=$?
+    if [[ $dp -eq 1 ]]; then how=PS; else how=S; fi
+    _cfg_approve "$project" "$how" "$envb" "$names" || rc=$?
   fi
   if [[ $rc -ne 0 ]]; then
     _cfg_snap_drop

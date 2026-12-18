@@ -13127,7 +13127,7 @@ try "v154_env_approval_applies" "approves env-file host variables and keeps them
 # matches the next launch.
 cat > "$SED_TMP" << 'SED'
 /^_trust_approve()/,/^}$/{
-  s@_cfg_approve "\$project" PS "\$envb" "\$names"@_cfg_approve "$project" PS@
+  s@_cfg_approve "\$project" "\$how" "\$envb" "\$names"@_cfg_approve "$project" "$how"@
 }
 SED
 try "v154_cmd_trust_records_env_names" "cleat trust --yes approves the host variables an env file asks for" "$CLI" "$TRUST_BATS"
@@ -34865,7 +34865,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  case "[$]2" in \*H\*) _is_interactive && hf="[$]_CFG_SNAP" ;; esac$@  case "$2" in *H*) hf="$_CFG_SNAP" ;; esac@
 }
 /^_trust_approve()/,/^}$/{
-  s@^    _cfg_approve "[$]project" PS "[$]envb" "[$]names" || rc=[$]?$@    _cfg_approve "$project" PSH "$envb" "$names" || rc=$?@
+  s@^    _cfg_approve "[$]project" "[$]how" "[$]envb" "[$]names" || rc=[$]?$@    _cfg_approve "$project" PSH "$envb" "$names" || rc=$?@
 }
 SED
 try "h_h3_pipe_approves" "round H: stdin from a pipe approves none of the three kinds" "$CLI" "$TRUST_BATS"
@@ -35290,11 +35290,20 @@ try "f_fix1_trust_project_h_guard" "round F: the project switch does not approve
 # Round F, fix 1: the guard compares the started box alone, not main and
 # every box the copy names.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_config()/,/^}$/{
-  s/^      done <<< "[$]_tb"[$]'\\n'"[$]box"$/      done <<< "$box"/
+/^_cfg_p_moves_h()/,/^}$/{
+  s/^    done <<< "[$]_tb"[$]'\\n'"[$]box"$/    done <<< "$box"/
 }
 SED
 try "f_fix1_trust_project_every_box" "round F: the project switch does not approve a dropped box caps section that gives the rm switch" "$CLI" "$TRUST_BATS"
+
+# Round F, fix 2: cleat trust --yes off a terminal approves a change of class
+# P that gives a box the rm switch.
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  s/^    w="[$](_cfg_p_moves_h "[$]project" "[$]{box:-main}" "[$]cc" "[$]copy")"$/    w=""/
+}
+SED
+try "f_fix2_trust_yes_h_guard" "round F: cleat trust --yes off a terminal does not approve a dropped box caps section that gives the rm switch" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

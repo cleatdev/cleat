@@ -16998,6 +16998,11 @@ _cfg_open_ports() {                      # <box>
     if [[ $rem -le 0 ]]; then bad+="${bad:+, }$p"; continue; fi
     (
       _OPEN_FOR_PROJECT="$_RESOLVED_PROJECT"
+      # The probe's scratch files in this call's own folder: a forward
+      # killed past the bound leaves its probe running, which writes them
+      # late. The folder goes with this call, never into the box's
+      # forwards folder (X3 of the closing round).
+      _OPEN_PROBE_AT="$d/.probe.$p"
       _OPEN_READY_SECS=$rem
       if [[ $_OPEN_DOCKER_SECS -gt $rem ]]; then _OPEN_DOCKER_SECS=$rem; fi
       _open_forward "$box" "$p" "" 1
@@ -17732,6 +17737,9 @@ _open_spawn() {                          # <self> <log> <context> <supervisor ar
 # 130, as everywhere else in cleat (L13 of round 3). A hangup or TERM exits 1.
 _OPEN_WAIT_FLAG=""
 _OPEN_PROBE_FILE=""
+# Where a forward's probe writes its scratch files, where not in the box's
+# forwards folder (set by _cfg_open_ports for the ports of a project).
+_OPEN_PROBE_AT=""
 _open_interrupted() {                    # <exit status>
   if [ -n "$_OPEN_WAIT_FLAG" ]; then printf 'interrupted\n' > "$_OPEN_WAIT_FLAG" 2>/dev/null || true; fi
   if [ -n "$_OPEN_PROBE_FILE" ]; then
@@ -17843,7 +17851,7 @@ _open_forward() {                        # <box> <box port> <host port or empty>
   # round 3).
   trap '_open_interrupted 130' INT
   trap '_open_interrupted 1' TERM HUP
-  if ! _open_probe "$_OPEN_I_ID" "$_OPEN_FW/.probe.$$" "$bport"; then
+  if ! _open_probe "$_OPEN_I_ID" "${_OPEN_PROBE_AT:-$_OPEN_FW/.probe.$$}" "$bport"; then
     _open_refuse "Box \"$box\" has no usable /usr/bin/python3." "cleat open needs it in the box."
   fi
   nonce="$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')" || nonce=""

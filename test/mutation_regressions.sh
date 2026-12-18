@@ -35452,6 +35452,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x3c_no_caps_no_row" "the user's own value 1 with the capability off prints the guard row" "$CLI" "$CAPABILITIES_BATS"
 
+# (d) The probe of a project's forward writes into the box's forwards
+# folder: a forward killed past the bound leaves .probe files there.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  /^      _OPEN_PROBE_AT="[$]d\/.probe.[$]p"$/d
+}
+SED
+try "x3d_probe_in_forwards" "a forward of the copy killed past the bound leaves no probe file" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

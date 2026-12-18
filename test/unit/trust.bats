@@ -4794,6 +4794,46 @@ _h_forward_standin() {
   assert_success
 }
 
+# X3 (d) of the closing round: a forward of the copy killed past the bound
+# leaves its probe running (the pipeline is a child of the forward), which
+# wrote .probe.<pid> and its .out into the box's forwards folder late. The
+# real _open_probe runs, its exec stood in by a box that answers late.
+@test "closing round: a forward of the copy killed past the bound leaves no probe file in the forwards folder" {
+  local fw n=0
+  CLEAT_RUN_DIR="$TEST_TEMP/run"
+  mkdir -p "$CLEAT_RUN_DIR"
+  _RESOLVED_PROJECT="$TEST_TEMP/proj"
+  mkdir -p "$_RESOLVED_PROJECT"
+  _open_box_up() { _open_target "$1"; _OPEN_I_CAGED=plain; _OPEN_I_ID=abc; _OPEN_I_STARTED=x; }
+  _box_has_attached_session() { return 0; }
+  _open_host_python() { echo /usr/bin/python3; }
+  _open_self() { echo "$BATS_TEST_FILENAME"; }
+  _open_interrupted() { :; }
+  _open_probe_run() {
+    local k=0
+    : > "$TEST_TEMP/probe.started"
+    while [ "$k" -lt 40 ]; do sleep 0.1; k=$(( k + 1 )); done
+    printf 'ok\nend\n'
+    printf '0\n' > "$2" 2>/dev/null
+    : > "$TEST_TEMP/probe.done"
+  }
+  _CFG_PORTS="3000"
+  _CFG_PORTS_SECS=1
+  _CFG_PORTS_DONE=""
+  _is_interactive() { return 0; }
+  _is_tty() { return 1; }
+  _cfg_open_ports main > "$TEST_TEMP/o" 2>&1
+  run test -e "$TEST_TEMP/probe.started"
+  assert_success
+  # The orphaned probe ends on its own: polled under a bound.
+  while [ ! -e "$TEST_TEMP/probe.done" ] && [ "$n" -lt 150 ]; do sleep 0.1; n=$(( n + 1 )); done
+  run test -e "$TEST_TEMP/probe.done"
+  assert_success
+  fw="$CLEAT_RUN_DIR/$(container_name_for "$_RESOLVED_PROJECT" main)/forwards"
+  run ls -A "$fw"
+  refute_output --partial ".probe"
+}
+
 # Round F (F8): the ports of a caged box print once, after their forward
 # lines, the line cleat open prints for a caged box, in the same words. The
 # forward stands in by the real _open_show of cleat open.

@@ -9508,7 +9508,7 @@ try "vnext_bridge_proxy_gated" "the callback proxy does not bind for an unallowl
 # opener reading the cleaned copy disagree about where the browser is going.
 cat > "$SED_TMP" << 'SED'
 /^_browser_watcher()/,/^}$/{
-  s@^        if _bridge_dest_allowed "[$]_clean_url" click; then _dest_ok=1; fi$@        if _bridge_dest_allowed "$url" click; then _dest_ok=1; fi@
+  s@^        if _bridge_dest_allowed "[$]_clean_url"; then _dest_ok=1; fi$@        if _bridge_dest_allowed "$url"; then _dest_ok=1; fi@
 }
 SED
 try "vnext_bridge_gate_on_clean_url" "the gate reads the bytes that are OPENED" "$CLI" "$BROWSER_BRIDGE_BATS"
@@ -10792,13 +10792,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_browser_section_known_global" "a browser section in the global config" "$CLI" "$PROVISION_BATS"
 
-# And in a project .cleat it is read since round H, never called unknown.
+# And in a project .cleat it says where origins go, not merely "unknown".
+# Round H read it, v1.7.0 ignores it again with the words of v1.6.1 (R39).
 cat > "$SED_TMP" << 'SED'
 /^_warn_unknown_cleat_sections()/,/^}$/{
-  s@^          browser|ports)$@          __nobrowser__|ports)@
+  s@^          browser)$@          __nobrowser__)@
 }
 SED
-try "vnext_browser_section_project_warns" "a browser section in a project .cleat is read" "$CLI" "$PROVISION_BATS"
+try "vnext_browser_section_project_warns" "says origins are global" "$CLI" "$PROVISION_BATS"
 
 # The watcher opens nothing until a backend writes the ready file. One entry per
 # backend, each against the test that drives that backend for real.
@@ -31722,7 +31723,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  case "[$]2" in \*H\*) _is_interactive && hf="[$]_CFG_SNAP" ;; esac$@  hf="$_CFG_SNAP"@
 }
 SED
-try "c_canon_keeps_rm" "approved copy: the canonical form holds the rm capability, ports and browser hosts, a copy without a person none of them" "$CLI" "$TRUST_BATS"
+try "c_canon_keeps_rm" "approved copy: the canonical form holds the rm capability and ports, never .browser., a copy without a person none of them" "$CLI" "$TRUST_BATS"
 
 # A list section of the canonical form kept in file order.
 cat > "$SED_TMP" << 'SED'
@@ -34845,7 +34846,7 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_w8_env_warning_unfolded" "question: the warning of host variables not passed folds inside the window" "$CLI" "$TRUST_BATS"
 
-# ── Round H: the rm capability, ports and browser hosts of a project ─────────
+# ── Round H: the rm capability and ports of a project ────────────────────────
 # The record of a person's yes not written: a copy that holds the three
 # kinds is not honoured (J4).
 cat > "$SED_TMP" << 'SED'
@@ -34853,7 +34854,7 @@ cat > "$SED_TMP" << 'SED'
   s@^    if ! ( umask 077 && _cfg_h_items "[$]_CFG_PT_H" > "[$]st/person" ) 2>/dev/null; then$@    if ! ( umask 077 \&\& : > "$st/person" ) 2>/dev/null; then@
 }
 SED
-try "h_h1_record_written" "round H: a person's yes at a terminal approves the rm capability, ports and browser hosts and the store records it" "$CLI" "$TRUST_BATS"
+try "h_h1_record_written" "round H: a person's yes at a terminal approves the rm capability and ports, the store records it" "$CLI" "$TRUST_BATS"
 
 # A copy's kind of class H honoured without the record of a person's yes.
 cat > "$SED_TMP" << 'SED'
@@ -34862,7 +34863,7 @@ cat > "$SED_TMP" << 'SED'
   s@^    ck && [$]0 == "even-more-dangerous" { if ((hd "\\t" [$]0) in ok) print; next }$@    ck \&\& $0 == "even-more-dangerous" { print; next }@
 }
 SED
-try "h_h1_eff_unfiltered" "round H: a person's yes at a terminal approves the rm capability, ports and browser hosts and the store records it" "$CLI" "$TRUST_BATS"
+try "h_h1_eff_unfiltered" "round H: a person's yes at a terminal approves the rm capability and ports, the store records it" "$CLI" "$TRUST_BATS"
 
 # The rm capability of the copy joins the box with no record of a person.
 cat > "$SED_TMP" << 'SED'
@@ -34870,7 +34871,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  local sec=caps$@  return 0@
 }
 SED
-try "h_h1_rm_without_record" "round H: a person's yes at a terminal approves the rm capability, ports and browser hosts and the store records it" "$CLI" "$TRUST_BATS"
+try "h_h1_rm_without_record" "round H: a person's yes at a terminal approves the rm capability and ports, the store records it" "$CLI" "$TRUST_BATS"
 
 # Stdin from a pipe approves class H: the approval takes it without a person.
 cat > "$SED_TMP" << 'SED'
@@ -34881,7 +34882,7 @@ cat > "$SED_TMP" << 'SED'
   s@^    _cfg_approve "[$]project" "[$]how" "[$]envb" "[$]names" || rc=[$]?$@    _cfg_approve "$project" PSH "$envb" "$names" || rc=$?@
 }
 SED
-try "h_h3_pipe_approves" "round H: stdin from a pipe approves none of the three kinds" "$CLI" "$TRUST_BATS"
+try "h_h3_pipe_approves" "round H: stdin from a pipe approves none of the two kinds" "$CLI" "$TRUST_BATS"
 
 # The project switch approves class H with its own.
 cat > "$SED_TMP" << 'SED'
@@ -34889,23 +34890,7 @@ cat > "$SED_TMP" << 'SED'
   s@^      if _cfg_approve "[$]project" P "[$]envb" "[$]names"; then dp=0; approved=1; fi$@      if _cfg_approve "$project" PSH "$envb" "$names"; then dp=0; dh=0; approved=1; fi@
 }
 SED
-try "h_h3_switch_approves" "round H: neither environment switch nor the flag approves the three kinds" "$CLI" "$TRUST_BATS"
-
-# The browser hosts exported: every child and another cleat would see them.
-cat > "$SED_TMP" << 'SED'
-/^resolve_caps()/,/^}$/{
-  s@^    _CFG_BROWSER_HOSTS="[$]_CFG_BOX_HOSTS"$@    export _CFG_BROWSER_HOSTS="$_CFG_BOX_HOSTS"@
-}
-SED
-try "h_h3_hosts_exported" "round H: the browser hosts stay in this process" "$CLI" "$TRUST_BATS"
-
-# The browser hosts written to the global config.
-cat > "$SED_TMP" << 'SED'
-/^resolve_caps()/,/^}$/{
-  s@^    _CFG_BROWSER_HOSTS="[$]_CFG_BOX_HOSTS"$@    _CFG_BROWSER_HOSTS="$_CFG_BOX_HOSTS"; for _bwh in $_CFG_BOX_HOSTS; do _bridge_origin_write "$_bwh" > /dev/null 2>\&1; done@
-}
-SED
-try "h_h3_global_written" "round H: the browser hosts stay in this process, the global config untouched" "$CLI" "$TRUST_BATS"
+try "h_h3_switch_approves" "round H: neither environment switch nor the flag approves the two kinds" "$CLI" "$TRUST_BATS"
 
 # The rm capability in the fingerprint that decides a recreate.
 cat > "$SED_TMP" << 'SED'
@@ -34913,7 +34898,7 @@ cat > "$SED_TMP" << 'SED'
   s@^    \[\[ "[$]_fp_c" == even-more-dangerous \]\] || _fp_caps+=("[$]_fp_c")$@    _fp_caps+=("$_fp_c")@
 }
 SED
-try "h_h3_fp_takes_rm" "round H: the browser hosts stay in this process, the global config untouched and the fingerprint the same" "$CLI" "$TRUST_BATS"
+try "h_h3_fp_takes_rm" "round H: a project's .browser. opens nothing after a person's yes, the global config untouched and the fingerprint the same" "$CLI" "$TRUST_BATS"
 
 # The ports of the copy in the fingerprint (B-43).
 cat > "$SED_TMP" << 'SED'
@@ -34921,45 +34906,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  fingerprint_input+="caps:"$@  fingerprint_input+="ports:${_CFG_PORTS:-}"; fingerprint_input+="caps:"@
 }
 SED
-try "h_h6_fp_takes_ports" "round H: the browser hosts stay in this process, the global config untouched and the fingerprint the same" "$CLI" "$TRUST_BATS"
-
-# A project host counts as a sign-in page (J1): it would start the callback
-# proxy on a port the URL names.
-cat > "$SED_TMP" << 'SED'
-/^_is_auth_url()/,/^}$/{
-  s@^  _bridge_dest_allowed "[$]url" || return 1$@  _bridge_dest_allowed "$url" click || return 1@
-}
-SED
-try "h_h2_auth_takes_project" "round H: a project's browser host joins only the click list" "$CLI" "$TRUST_BATS"
-try "h_h2_auth_takes_project_watcher" "round H: a project's browser host passes the gate of a link and never starts the callback proxy" "$CLI" "$BROWSER_BRIDGE_BATS"
-
-# The click list without the project's hosts.
-cat > "$SED_TMP" << 'SED'
-/^_bridge_origins_effective()/,/^}$/{
-  s@^  if \[ "[$]{1:-}" = click \] && \[ -n "[$]{_CFG_BROWSER_HOSTS:-}" \]; then$@  if false; then@
-}
-SED
-try "h_h2_click_list_empty" "round H: a project's browser host joins only the click list" "$CLI" "$TRUST_BATS"
-
-# The watcher's gate of a link without the project's hosts.
-cat > "$SED_TMP" << 'SED'
-/^_browser_watcher()/,/^}$/{
-  s@^        if _bridge_dest_allowed "[$]_clean_url" click; then _dest_ok=1; fi$@        if _bridge_dest_allowed "$_clean_url"; then _dest_ok=1; fi@
-}
-SED
-try "h_h2_watcher_no_click" "round H: a project's browser host passes the gate of a link" "$CLI" "$BROWSER_BRIDGE_BATS"
-
-# More browser hosts kept than 32, a local host kept.
-cat > "$SED_TMP" << 'SED'
-s@^_CFG_HOSTS_MAX=32$@_CFG_HOSTS_MAX=3200@
-SED
-try "h_h2_hosts_max" "round H: browser entries refuse local hosts, keep at most 32" "$CLI" "$TRUST_BATS"
-cat > "$SED_TMP" << 'SED'
-/^_cfg_hosts_of()/,/^}$/{
-  s@^    if \[\[ -n "[$]h" \]\] && _bridge_host_is_local "[$]h"; then h=""; fi$@    :@
-}
-SED
-try "h_h2_local_kept" "round H: browser entries refuse local hosts, keep at most 32" "$CLI" "$TRUST_BATS"
+try "h_h6_fp_takes_ports" "round H: a project's .browser. opens nothing after a person's yes, the global config untouched and the fingerprint the same" "$CLI" "$TRUST_BATS"
 
 # Port lines: more than 8, a leading zero, a number past 65535.
 cat > "$SED_TMP" << 'SED'
@@ -35047,21 +34994,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_h6_summary_ports_row" "round H: the launch summary has no row for the ports" "$CLI" "$TRUST_BATS"
 
-# The rows of the three kinds left out of the frame.
+# The rows of the two kinds left out of the frame.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_frame_rows()/,/^}$/{
   s@^          _cfg_frame_h_rows "[$]k" "[$]b" "[$]how"$@          :@
 }
 SED
-try "h_h7_rows_left_out" "round H: a change of the three kinds shows added and gone rows" "$CLI" "$TRUST_BATS"
+try "h_h7_rows_left_out" "round H: a change of the two kinds shows added and gone rows" "$CLI" "$TRUST_BATS"
 
-# The view of a box without the three kinds: a start asks no box about them.
+# The view of a box without the two kinds: a start asks no box about them.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_box_view()/,/^}$/{
   s@^  if \[\[ "[$]3" == h \]\]; then$@  if [[ "$3" == h ]]; then return 0; fi; if false; then@
 }
 SED
-try "h_h7_box_view_blind" "round H: a change of the three kinds shows added and gone rows, a start only what changes for its box" "$CLI" "$TRUST_BATS"
+try "h_h7_box_view_blind" "round H: a change of the two kinds shows added and gone rows, a start only what changes for its box" "$CLI" "$TRUST_BATS"
 
 # The view in memory of a dropped box section without the ports.
 cat > "$SED_TMP" << 'SED'
@@ -35071,15 +35018,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h_h7_box_mem_ports" "round H: a dropped ports section that changes nothing for its box says so" "$CLI" "$TRUST_BATS"
 
-# QL-8: the canonical writer drops the ports and browser hosts again, so a
+# QL-8: the canonical writer drops the ports again, so a
 # project approved before round H is never asked about them.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_canon()/,/^}$/{
   s@^      if \[\[ "[$]h" == - \]\]; then$@      if true; then@
 }
 SED
-try "h_h7_ql8_dropped" "round H: a project approved by the tree before round H is asked once about the three kinds" "$CLI" "$TRUST_BATS"
-try "h_h7_ql8_dropped_released" "upgrade: a project trusted by v1.6.0 that lists the three kinds is asked once about them" "$CLI" "$TRUST_BATS"
+try "h_h7_ql8_dropped" "round H: a project approved by the tree before round H is asked once about the two kinds" "$CLI" "$TRUST_BATS"
+try "h_h7_ql8_dropped_released" "upgrade: a project trusted by v1.6.0 that lists the two kinds is asked once about them" "$CLI" "$TRUST_BATS"
 
 # The forward of a port of the copy targets the folder cleat was typed in.
 cat > "$SED_TMP" << 'SED'
@@ -35088,13 +35035,6 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "h_h5_open_target_caller" "round H: the forward of a port of the copy targets the session's project" "$CLI" "$TRUST_BATS"
-
-# Every origin value parsed: a file of 1000 origin lines costs 1000
-# processes of the parser at each read.
-cat > "$SED_TMP" << 'SED'
-s@^_CFG_HOSTS_READ=64$@_CFG_HOSTS_READ=6400@
-SED
-try "h_h2_origins_read_unbounded" "round H: at most 64 origin values are parsed" "$CLI" "$TRUST_BATS"
 
 # Fix 1 of round H: a box with no caps section in the file nor in the copy
 # read the copy's bare [caps] on one side only and printed Deletes gone for
@@ -35189,7 +35129,7 @@ cat > "$SED_TMP" << 'SED'
   s/^      _ui_say warn "\[/      warn "[/
 }
 SED
-try "f_f11_ports_count_folds" "round F: the count lines of ports and origins fold inside the window" "$CLI" "$TRUST_BATS"
+try "f_f11_ports_count_folds" "round F: the count line of ports folds inside the window" "$CLI" "$TRUST_BATS"
 
 # F3: the line of a dropped project value speaks for any value, 0 too.
 cat > "$SED_TMP" << 'SED'
@@ -35241,7 +35181,7 @@ cat > "$SED_TMP" << 'SED'
   s@^      _trust_print_lines "    " "[$]cc"$@      _trust_print_lines "    " "$(cat "$copy")"@
 }
 SED
-try "f_f4_show_in_force" "round F: trust --show lists the copy's rm switch, ports and hosts without a person's record as waiting" "$CLI" "$TRUST_BATS"
+try "f_f4_show_in_force" "round F: trust --show lists the copy's rm switch and ports without a person's record as waiting" "$CLI" "$TRUST_BATS"
 
 # F4: config --list ticks the copy's rm switch without the record.
 cat > "$SED_TMP" << 'SED'
@@ -35434,6 +35374,31 @@ cat > "$SED_TMP" << 'SED'
 /^  export CLICOLOR_FORCE=1$/d
 SED
 try "n_colours_setup_force" "a warning in the pane is amber on every line of it" "$SETUP_BASH" "$UI_KIT_BATS"
+
+# ── Round X (X2): a project's [browser] is ignored in v1.7.0 (R39) ─────────
+# The section read as round H read it: kept silent, no warning of v1.6.1.
+cat > "$SED_TMP" << 'SED'
+/^_warn_unknown_cleat_sections()/,/^}$/{
+  s@^            warn "Section \[browser\] in .cleat is ignored @            : "Section [browser] in .cleat is ignored @
+}
+SED
+try "x2_browser_warning_silent" "round H: a person's yes at a terminal approves the rm capability and ports, the store records it" "$CLI" "$TRUST_BATS"
+
+# The words of the warning not those of v1.6.1.
+cat > "$SED_TMP" << 'SED'
+/^_warn_unknown_cleat_sections()/,/^}$/{
+  s@(browser origins are global: [$]{BOLD}cleat browser allow <host>@(browser origins are project-wide: ${BOLD}cleat browser allow <host>@
+}
+SED
+try "x2_browser_warning_words" "is ignored with the words of v1.6.1, its box form unknown" "$CLI" "$TRUST_BATS"
+
+# A copy round H wrote read as it stands, never through the canonical
+# reader: its [browser] then differs from the proposal and the next start
+# asks about a kind that does not exist.
+cat > "$SED_TMP" << 'SED'
+s@"[$](_cfg_canon "[$]copy" "[$]copy")"@"$(cat "$copy")"@g
+SED
+try "x2_old_copy_browser_kept" "a store round H wrote with .browser. asks nothing at the next start" "$CLI" "$TRUST_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

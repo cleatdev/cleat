@@ -1082,19 +1082,15 @@ _s_ask() {                               # <first|changed>
   refute_output --partial "is ignored"
 }
 
-# Round H (H2): a project's [browser] is read, approved only by a person at
-# a terminal. Under the switch nothing of it applies and nothing calls the
-# section ignored or unknown. A box form has no meaning: an unknown section.
-@test "warn_unknown_sections: a browser section in a project .cleat is read, a box form of it is unknown" {
-  printf '[browser]\norigin = auth.example.com\n[box.dev.browser]\norigin = x.example.com\n' > "$PROJECT/.cleat"
+@test "warn_unknown_sections: a browser section in a project .cleat says origins are global" {
+  # Not the generic "unknown" line. Someone who wrote this expected it to work,
+  # and an allowlist in a file the box edits would not be one.
+  printf '[browser]\norigin = auth.example.com\n' > "$PROJECT/.cleat"
   export CLEAT_TRUST_PROJECT=1
-  resolve_caps "$PROJECT" > "$TEST_TEMP/brs.out" 2>&1
-  run printf '%s' "${_CFG_BROWSER_HOSTS:-}"
-  assert_output ""
-  run cat "$TEST_TEMP/brs.out"
-  refute_output --partial "Section [browser] in .cleat is ignored"
+  run resolve_caps "$PROJECT"
+  assert_output --partial "Section [browser] in .cleat is ignored"
+  assert_output --partial "browser origins are global"
   refute_output --partial "Unknown section [browser]"
-  assert_output --partial "Unknown section [box.dev.browser]"
 }
 
 @test "warn_unknown_sections: fires at most once per file per process" {

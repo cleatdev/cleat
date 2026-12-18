@@ -679,8 +679,23 @@ _door_refused_within_a_second() {        # <project>
 # Round F (F1): an awk of a Mac's lineage loses one byte at a NUL that ends a
 # line, the slack of one byte for a file with no final newline, so a config
 # with one NUL before a line end passed the door there. The shell's own read
-# names it on every awk this host has. A file with no NUL passes with a
-# final newline and without one.
+# names it on every awk this host has and on macawk, a stand-in that loses
+# each NUL of its file as a Mac's awk loses one at a line end, so the test
+# needs no awk of a Mac's lineage on the host. A file with no NUL passes
+# with a final newline and without one.
+_door_awk_as() {                         # <awk name or macawk> <awk args...>
+  local a="$1" last c n
+  shift
+  if [[ "$a" != macawk ]]; then
+    command "$a" "$@"
+    return
+  fi
+  for last in "$@"; do :; done
+  c="$TEST_TEMP/macawk.in"
+  tr -d '\000' < "$last" > "$c"
+  n=$(( $# - 1 ))
+  command awk "${@:1:$n}" "$c"
+}
 @test "door: one NUL before a line end is named on every awk, with no final newline too" {
   local p="$TEST_TEMP/lastnul" a f out
   mkdir -p "$p"
@@ -689,15 +704,18 @@ _door_refused_within_a_second() {        # <project>
   printf '[caps]\ngit\nssh\000\n' > "$p/n3"
   printf '[caps]\ngit\nssh' > "$p/o1"
   printf '[caps]\ngit\nssh\n' > "$p/o2"
-  for a in awk original-awk nawk mawk gawk; do
-    command -v "$a" > /dev/null 2>&1 || continue
+  for a in macawk awk original-awk nawk mawk gawk; do
+    case "$a" in
+      macawk) ;;
+      *) command -v "$a" > /dev/null 2>&1 || continue ;;
+    esac
     for f in n1 n2 n3; do
-      out="$(awk() { command "$a" "$@"; }; _door_within "$p/$f" "$(_path_size "$p/$f")" cfg; printf '%s' "$_DOOR_WHY")"
+      out="$(awk() { _door_awk_as "$a" "$@"; }; _door_within "$p/$f" "$(_path_size "$p/$f")" cfg; printf '%s' "$_DOOR_WHY")"
       run printf '%s %s %s' "$a" "$f" "$out"
       assert_output "$a $f nul"
     done
     for f in o1 o2; do
-      out="$(awk() { command "$a" "$@"; }; _door_within "$p/$f" "$(_path_size "$p/$f")" cfg && printf ok)"
+      out="$(awk() { _door_awk_as "$a" "$@"; }; _door_within "$p/$f" "$(_path_size "$p/$f")" cfg && printf ok)"
       run printf '%s %s %s' "$a" "$f" "$out"
       assert_output "$a $f ok"
     done

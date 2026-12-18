@@ -568,8 +568,8 @@ st_0_2() {
   expect_rc "block B exits 0" 0
   expect_not_contains "no NOT BASH 3.2 line" "NOT BASH 3.2"
   expect_line "type cleat | head -1 prints: cleat is a function" "cleat is a function"
-  # bin/cleat: cmd_version prints "cleat v$VERSION", VERSION="1.6.1"
-  expect_contains "cleat --version prints cleat v1.6.1" "cleat v1.6.1"
+  # bin/cleat: cmd_version prints "cleat v$VERSION", VERSION="1.7.0"
+  expect_contains "cleat --version prints cleat v1.7.0" "cleat v1.7.0"
   # bin/cleat:12885, the help row "egress why <host|pkg> [box]": the released v1.5.4 has no egress verb
   expect_line "cleat egress --help | grep -c 'egress why' prints 1 (this is the candidate)" "1"
   return 0
@@ -847,8 +847,8 @@ st_0_5() {
 
   hdr "The image's labels"
   dk -- image inspect "$MT_IMAGE" --format 'spec={{index .Config.Labels "sh.cleat.image-spec"}} version={{index .Config.Labels "sh.cleat.version"}}'
-  # _do_build labels the build with _IMAGE_SPEC_VERSION (MT_SPEC) and VERSION="1.6.1" (bin/cleat)
-  expect_line "spec=$MT_SPEC version=1.6.1" "spec=$MT_SPEC version=1.6.1"
+  # _do_build labels the build with _IMAGE_SPEC_VERSION (MT_SPEC) and VERSION="1.7.0" (bin/cleat)
+  expect_line "spec=$MT_SPEC version=1.7.0" "spec=$MT_SPEC version=1.7.0"
   spec=$(sed -n 's/^spec=\([^ ]*\) .*$/\1/p' "$OUT" 2>/dev/null | head -n 1)
   record_value image.spec "$spec" "the image-spec label"
 

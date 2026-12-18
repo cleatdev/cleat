@@ -784,7 +784,7 @@ _cleat_abs_path() {
 }
 
 # ── Config ──────────────────────────────────────────────────────────────────
-VERSION="1.6.1"
+VERSION="1.7.0"
 # Gates the on-start release highlight (_maybe_show_release_highlight): must
 # equal VERSION to fire. Moved to the new VERSION at each tag. A mismatch shows
 # nothing (fail-safe), so a release step that was forgotten shows no stale
@@ -793,7 +793,7 @@ VERSION="1.6.1"
 # label are editorial, set by hand below, not derived from VERSION (a big
 # feature stays highlighted across several releases, labelled with the version
 # it shipped in).
-RELEASE_HIGHLIGHT_VERSION="1.6.1"
+RELEASE_HIGHLIGHT_VERSION="1.7.0"
 # The piece of news the highlight tells, named by the version that introduced
 # it: the number its first line says after "New in v". The showings are
 # counted per piece of news, never per version of the CLI. A release with no

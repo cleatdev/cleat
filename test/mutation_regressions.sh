@@ -35431,6 +35431,27 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x3b_typed_ticks_unrecorded" "config editor: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
 
+# (c) The user's own value 1 with the capability off not noted: the summary
+# hides a session that runs without the prompt.
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s@^    if \[\[ "[$]have" == 1 && "[$]v" == 1 \]\]; then _EMD_USER_ON=1; fi$@    :@
+}
+SED
+try "x3c_user_on_unnoted" "the user's own value 1 with the capability off prints the guard row" "$CLI" "$CAPABILITIES_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_print_caps()/,/^}$/{
+  s@^  if \[\[ [$]user_on -eq 1 \]\]; then _CAPS_GUARD+=(even-more-dangerous); fi$@  :@
+}
+SED
+try "x3c_guard_row_left_out" "the user's own value 1 with the capability off prints the guard row" "$CLI" "$CAPABILITIES_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_print_caps()/,/^}$/{
+  s|^  \[\[ [$]{#ACTIVE_CAPS\[@\]} -eq 0 && [$]user_on -eq 0 \]\] && return 0$|  [[ ${#ACTIVE_CAPS[@]} -eq 0 ]] \&\& return 0|
+}
+SED
+try "x3c_no_caps_no_row" "the user's own value 1 with the capability off prints the guard row" "$CLI" "$CAPABILITIES_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

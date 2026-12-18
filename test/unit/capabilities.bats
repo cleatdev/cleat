@@ -2234,3 +2234,30 @@ $TEST_TEMP/project"
   assert_output --partial "even-more-dangerous"
   refute_output --partial "PermissionRequest"
 }
+
+# X3 (c) of the closing round: with the capability off, the user's own value
+# 1 (env file, --env-file, --env) rides the exec and the session runs without
+# the prompt. The launch summary says so on the guard row the capability
+# prints, red with its one description. A value other than 1 or none: no row.
+@test "summary: the user's own value 1 with the capability off prints the guard row of the capability" {
+  local red
+  red="$(echo -e "${RED}${BOLD}even-more-dangerous")"
+  ACTIVE_CAPS=(git)
+  _RESOLVED_ENV_ARGS=("${_EMD_VAR}=1")
+  run _print_summary_block "cleat-test-main"
+  assert_output --partial "$red"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    guard:    even-more-dangerous ($(_cap_description even-more-dangerous))"
+  _RESOLVED_ENV_ARGS=("${_EMD_VAR}=0")
+  run _print_summary_block "cleat-test-main"
+  refute_output --partial "even-more-dangerous"
+  _RESOLVED_ENV_ARGS=()
+  run _print_summary_block "cleat-test-main"
+  refute_output --partial "even-more-dangerous"
+  # With no capability at all the row stands alone under Caps.
+  ACTIVE_CAPS=()
+  _RESOLVED_ENV_ARGS=("${_EMD_VAR}=1")
+  run _print_summary_block "cleat-test-main"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    guard:    even-more-dangerous ($(_cap_description even-more-dangerous))"
+}

@@ -46899,6 +46899,25 @@ _config_view_file() {                    # <config file> <project>
   fi
 }
 
+# The caps lines <caps> of a project's approved copy as the project editor
+# shows them (X3 of the closing round): the rm switch only where the record
+# of a person's yes holds it (_cfg_rm_honoured), as cleat config --list
+# shows it. Into _CFG_RMW_CAPS. rc 0 where the switch was left out.
+_CFG_RMW_CAPS=""
+_config_rm_held() {                      # <project> <box> <caps>
+  local c out="" rc=1
+  _CFG_RMW_CAPS=""
+  while IFS= read -r c; do
+    if [[ "$c" == even-more-dangerous ]] && ! _cfg_rm_honoured "$1" "${2:-main}"; then
+      rc=0
+      continue
+    fi
+    out+="$c"$'\n'
+  done <<< "$3"
+  _CFG_RMW_CAPS="${out%$'\n'}"
+  return $rc
+}
+
 # Everything the drawn editor shows, read once into the _CFG_ variables: the
 # file, the machine and the egress policy. After this a frame runs no command
 # and a key forks nothing. Until 2026-11 every key asked again for the seven
@@ -46961,6 +46980,13 @@ _config_load() {                         # <config file> <scope> <project>
     if [[ "${#_cn}" -gt "$_CFG_NAMEW" ]]; then _CFG_NAMEW="${#_cn}"; fi
   done
   caps="$(_read_caps_from_file "$view" "$_box_scope" || true)"
+  if [[ "$scope" != global && -n "$project" ]] && _config_rm_held "$project" "$_box_scope" "$caps"; then
+    caps="$_CFG_RMW_CAPS"
+    case "${_CFG_CTX[*]:-}" in
+      *".cleat has changes you have not approved."*) ;;
+      *) _CFG_CTX+=(".cleat has changes you have not approved. cleat trust shows them.") ;;
+    esac
+  fi
   while IFS= read -r cap; do
     i=0
     while [[ $i -lt ${#_CFG_CAP[@]} ]]; do
@@ -47248,10 +47274,11 @@ _config_picker_text() {
 
   local _active="" cap
   local mem cpus _pair vm_gb
-  local show_gen=0 gen_on=0
+  local show_gen=0 gen_on=0 _rmw=0
   [[ "$scope" == "global" && -n "$project" ]] && show_gen=1
   if [[ "$from" == editor ]]; then
     _config_ticked
+    case "${_CFG_CTX[*]:-}" in *".cleat has changes you have not approved."*) _rmw=1 ;; esac
     _active="$_CFG_T"
     mem="${_CFG_MEM[_CFG_MI]}"
     cpus="${_CFG_CPU[_CFG_CI]}"
@@ -47262,6 +47289,10 @@ _config_picker_text() {
     # A project's .cleat shows the approved copy, what is in force (Y6).
     _view="$(_config_view_file "$config_file" "$project")"
     _caps="$(_read_caps_from_file "$_view" "$_box_scope" || true)"
+    if [[ "$scope" != global && -n "$project" ]] && _config_rm_held "$project" "$_box_scope" "$_caps"; then
+      _caps="$_CFG_RMW_CAPS"
+      _rmw=1
+    fi
     while IFS= read -r cap; do
       [[ -n "$cap" ]] && _active="${_active:+${_active},}${cap}"
     done <<< "$_caps"
@@ -47277,7 +47308,7 @@ _config_picker_text() {
   if [[ "$scope" == "project" ]]; then
     echo -e "  ${DIM}A project .cleat caps memory at ${_PROJECT_MEM_CAP_GB} GB. Raise it in the global config.${RESET}"
     _egress_project_ignored_note "${_CONFIG_RD:-$config_file}"
-    if [[ -n "$project" ]] && _cfg_pending "$project"; then
+    if [[ -n "$project" ]] && { [[ $_rmw -eq 1 ]] || _cfg_pending "$project"; }; then
       echo -e "  ${DIM}.cleat has changes you have not approved. cleat trust shows them.${RESET}"
     fi
   fi

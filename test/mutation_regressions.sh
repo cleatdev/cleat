@@ -35416,6 +35416,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x3a_h_kinds_two_words" "the line of cleat trust --yes off a terminal names each kind once in one word" "$CLI" "$TRUST_BATS"
 
+# (b) The project editor ticks the rm switch of a copy no person's yes
+# holds, drawn and typed.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  if \[\[ "[$]scope" != global && -n "[$]project" \]\] && _config_rm_held "[$]project" "[$]_box_scope" "[$]caps"; then$@  if false; then@
+}
+SED
+try "x3b_editor_ticks_unrecorded" "config editor: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    if \[\[ "[$]scope" != global && -n "[$]project" \]\] && _config_rm_held "[$]project" "[$]_box_scope" "[$]_caps"; then$@    if false; then@
+}
+SED
+try "x3b_typed_ticks_unrecorded" "config editor: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

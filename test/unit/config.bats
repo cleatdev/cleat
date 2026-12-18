@@ -3921,3 +3921,40 @@ _Y12_MISSED="The change is in .cleat, not in the approved copy. Review it: cleat
   assert_line --partial "[·] even-more-dangerous"
   assert_line "  .cleat has changes you have not approved. cleat trust shows them."
 }
+
+# X3 (b) of the closing round: the editor of a project's .cleat ticks the rm
+# switch only where the record of a person's yes holds it, as --list does.
+# Without the record the row is not ticked and the line of what waits
+# stands among the lines above the rows, drawn and typed.
+@test "config editor: the rm switch of a copy without a person's record is not ticked and waits" {
+  local d="$TEST_TEMP/x3b" i on
+  mkdir -p "$d"
+  cd "$d"
+  _is_interactive() { return 0; }
+  run cmd_config --project --enable git
+  assert_success
+  run cmd_config --project --enable even-more-dangerous
+  assert_success
+  _is_interactive() { return 1; }
+  _cfg_dir "$d"
+  rm -f "$_CFG_D/person"
+  _CFG_HV_OF=""
+  _config_vm_gb() { printf '8'; }
+  _config_load "$d/.cleat" project "$d"
+  on=""
+  i=0
+  while [[ $i -lt ${#_CFG_CAP[@]} ]]; do
+    on+="${_CFG_CAP[$i]}=${_CFG_ON[$i]} "
+    i=$((i + 1))
+  done
+  run printf '%s' "$on"
+  assert_output --partial "git=1 "
+  assert_output --partial "even-more-dangerous=0 "
+  run printf '%s\n' "${_CFG_CTX[@]}"
+  assert_line ".cleat has changes you have not approved. cleat trust shows them."
+  run _config_picker_text "$d/.cleat" project "$d" < /dev/null
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --partial ".cleat has changes you have not approved. cleat trust shows them."
+  assert_line --partial "[✔] git"
+  assert_line --partial "[·] even-more-dangerous"
+}

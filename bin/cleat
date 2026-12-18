@@ -1128,11 +1128,21 @@ _colours_none() {
   BLUE=""
   CYAN=""
 }
+# TERM=dumb takes the colours only where the environment gave it: bash gives
+# itself an unexported TERM=dumb where none was set, which says nothing of
+# the terminal (X3 of the closing round). The attribute is read by the
+# builtin declare, in a subshell only where TERM is dumb. No program starts.
 _colours_decide() {
   local force=0
   if [[ -n "${CLICOLOR_FORCE:-}" && "$CLICOLOR_FORCE" != 0 ]]; then force=1; fi
   if [[ "$force" = 0 ]]; then
-    if [[ ! -t 1 || "${TERM:-}" = dumb ]]; then _colours_plain; fi
+    if [[ ! -t 1 ]]; then
+      _colours_plain
+    elif [[ "${TERM:-}" = dumb ]]; then
+      case "$(declare -p TERM 2>/dev/null)" in
+        "declare -"*x*" TERM="*) _colours_plain ;;
+      esac
+    fi
   fi
   if [[ -n "${NO_COLOR:-}" ]]; then _colours_none; fi
   return 0

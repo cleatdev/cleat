@@ -216,6 +216,8 @@ _col_decide() {
     if [ "$where" = tty ]; then export TERM=xterm-256color; fi
     local a
     for a in "$@"; do export "${a?}"; done
+    # As bash leaves TERM where none was set: there and not exported.
+    if [ "${_COL_UNEXPORT_TERM:-}" = 1 ]; then export -n TERM; fi
     source_cli
     if [ "$where" = tty ]; then
       # The decision again, as at the top of the file, with stdout a
@@ -280,6 +282,17 @@ _col_tty_decide() {
   run _col_decide tty TERM=dumb
   assert_line "BOLD= DIM= UNDERLINE= RESET="
   assert_line "RED= GREEN= YELLOW= AMBER= BLUE= CYAN="
+}
+
+# X3 (g) of the closing round: with no TERM in its environment bash gives
+# itself an unexported TERM=dumb. That says nothing of the terminal, so the
+# colours stay. A TERM=dumb the environment gave takes them (the test above).
+@test "colours: at a terminal the TERM=dumb bash gives itself where none was set keeps the colours" {
+  run _col_decide tty TERM=dumb
+  assert_line "RED= GREEN= YELLOW= AMBER= BLUE= CYAN="
+  run _col_decide tty TERM=dumb _COL_UNEXPORT_TERM=1
+  assert_line 'BOLD=\033[1m DIM=\033[2m UNDERLINE=\033[4m RESET=\033[0m'
+  assert_line 'RED=\033[0;31m GREEN=\033[0;32m YELLOW=\033[0;33m AMBER=\033[38;5;214m BLUE=\033[0;34m CYAN=\033[0;36m'
 }
 
 @test "colours: CLICOLOR_FORCE keeps every escape off a terminal and NO_COLOR wins over it" {

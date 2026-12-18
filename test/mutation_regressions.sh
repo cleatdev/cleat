@@ -35310,7 +35310,9 @@ try "n_colours_force_zero" "colours: CLICOLOR_FORCE keeps every escape off a ter
 
 # A dumb terminal taken for a terminal.
 cat > "$SED_TMP" << 'SED'
-s@^    if \[\[ ! -t 1 || "[$]{TERM:-}" = dumb \]\]; then _colours_plain; fi$@    if [[ ! -t 1 ]]; then _colours_plain; fi@
+/^_colours_decide() {/,/^}$/{
+  s@^    elif \[\[ "[$]{TERM:-}" = dumb \]\]; then$@    elif false; then@
+}
 SED
 try "n_colours_dumb_ignored" "colours: at a terminal every constant is there and NO_COLOR takes the colours only" "$CLI" "$COLOURS_BATS"
 
@@ -35475,6 +35477,21 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "x3e_internal_every_time" "a name under .internal in the user's own list is named once at a start" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# (g) The TERM=dumb bash gives itself where none was set takes the colours
+# at a real terminal.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  s@^        "declare -"[*]x[*]" TERM="[*]) _colours_plain ;;$@        *) _colours_plain ;;@
+}
+SED
+try "x3g_unexported_dumb_plain" "the TERM=dumb bash gives itself where none was set keeps the colours" "$CLI" "$COLOURS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  s@^        "declare -"[*]x[*]" TERM="[*]) _colours_plain ;;$@        "declare -"*" TERM="*) _colours_plain ;;@
+}
+SED
+try "x3g_attribute_unread" "the TERM=dumb bash gives itself where none was set keeps the colours" "$CLI" "$COLOURS_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

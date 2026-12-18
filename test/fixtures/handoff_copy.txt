@@ -101,6 +101,18 @@
   ! The other terminal has not reopened the session after 20 seconds. Check it there.
   ! The reopened session may still show account a's name.
     Claude Code may send that account's organization until it is cleared. cleat tries again before the next launch.
+# the end of a switch in the terminal of the session
+  ! The account switch did not finish. This box is on account b.
+    Resume with: cleat resume --id 3f2a9c1e
+  ! Stopped waiting for the account switch. This box is on account b.
+    Resume with: cleat resume dev --id 3f2a9c1e
+  ! main is now on account b. This conversation did not reopen.
+    Resume with: cleat resume --id 3f2a9c1e-0
+  ! The box stopped during the account switch.
+    Resume with:
+    cleat resume feature-checkout-for-the-long-names --id 3f2a9c1e
+  ! The box stopped during the account switch.
+    Resume with: cleat resume
 # shared-login phrasings
   ! main has 2 live Claude sessions in other terminals.
     Handing both over to your shared login restarts each in its own terminal and reopens its own conversation.

@@ -19,6 +19,15 @@ teardown() { _common_teardown; }
 
 # ── _read_caps_from_file ───────────────────────────────────────────────────
 
+# The capabilities of the approved copy of <project>, one a line, or
+# nothing without a copy.
+_copy_caps_of() {                        # <project>
+  local c
+  c="$(_project_caps_file "$1")"
+  [[ -f "$c" ]] || return 0
+  _read_caps_from_file "$c"
+}
+
 @test "read_caps: returns empty for missing file" {
   run _read_caps_from_file "$TEST_TEMP/nonexistent"
   assert_success
@@ -304,28 +313,46 @@ EOF
   assert_output "git"
 }
 
-@test "config --enable: unsafe-rm is refused for a project or a box and nothing is written" {
-  # resolve_caps strips unsafe-rm from every project .cleat. The direct mode
-  # printed "unsafe-rm enabled" and wrote [caps] unsafe-rm for a cap the next
-  # launch ignores with a warning.
-  local d="$TEST_TEMP/urm-proj"
+# Round H (H1): even-more-dangerous in a project's .cleat applies from the
+# approved copy, only where a person at a terminal said yes to it. An
+# edit through cleat config at a terminal is that yes. Off a terminal the
+# file is written, the copy keeps what it had and one line says the switch
+# waits for a person. No environment switch stands in for one.
+@test "config --enable: even-more-dangerous for a project is written to the file and waits for a person off a terminal" {
+  local d="$TEST_TEMP/urm-proj" name
   mkdir -p "$d"
   cd "$d"
-  run cmd_config --project --enable unsafe-rm
-  assert_failure
-  assert_output --partial "unsafe-rm is accepted only from your global config or --cap"
-  assert_output --partial "cleat config --enable unsafe-rm"
-  refute_output --partial "unsafe-rm enabled"
-  assert [ ! -e "$d/.cleat" ]
-  run cmd_config az --enable unsafe-rm
-  assert_failure
-  assert [ ! -e "$d/.cleat" ]
+  for name in even-more-dangerous unsafe-rm; do
+    rm -rf "$d/.cleat" "$CLEAT_CONFIG_DIR/approved"
+    _is_interactive() { return 1; }
+    CLEAT_TRUST_PROJECT=1 run cmd_config --project --enable "$name"
+    assert_success
+    run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+    assert_output --partial "even-more-dangerous waits in .cleat for a person: cleat trust"
+    refute_output --partial "enabled"
+    run _read_caps_from_file "$d/.cleat"
+    assert_output "even-more-dangerous"
+    _CFG_DONE=""
+    CLEAT_TRUST_PROJECT=1 resolve_caps "$d" > /dev/null 2>&1
+    run cap_is_active even-more-dangerous
+    assert_failure
+    # At a terminal the edit is the yes of a person.
+    _is_interactive() { return 0; }
+    run cmd_config --project --enable "$name"
+    assert_success
+    assert_output --partial "even-more-dangerous enabled"
+    _is_interactive() { return 1; }
+    _CFG_DONE=""
+    resolve_caps "$d" < /dev/null > /dev/null 2>&1
+    run cap_is_active even-more-dangerous
+    assert_success
+  done
   # The global config still takes it, and a project can still disable it.
-  run cmd_config --enable unsafe-rm
+  run cmd_config --enable even-more-dangerous
   assert_success
   run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
-  assert_output "unsafe-rm"
-  run cmd_config --project --disable unsafe-rm
+  assert_output "even-more-dangerous"
+  run cmd_config --project --disable even-more-dangerous
   assert_success
 }
 
@@ -371,10 +398,14 @@ EOF
 # ── cmd_config --project ───────────────────────────────────────────────────
 
 @test "config --project --enable: writes to .cleat in current directory" {
-  cd "$TEST_TEMP"
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. Its edits are refused (Y12).
+  local d="$TEST_TEMP/proj-enable"
+  mkdir -p "$d"
+  cd "$d"
   run cmd_config --project --enable git
   assert_success
-  run _read_caps_from_file "$TEST_TEMP/.cleat"
+  run _read_caps_from_file "$d/.cleat"
   assert_output "git"
 }
 
@@ -507,6 +538,9 @@ _cfg_load() {                            # <scope> [<caps> [<memory> [<cpus> [<v
     if [ -n "$cpus" ]; then printf 'cpus = %s\n' "$cpus"; fi
     if [ -n "${CFG_MORE:-}" ]; then printf '%s\n' "$CFG_MORE"; fi
   } > "$f"
+  # The file a frame shows is approved as it is: a frame of a file with
+  # changes nobody approved has one more context line.
+  if [ "$f" != "$CLEAT_GLOBAL_CONFIG" ]; then approve_cleat "$project"; fi
   eval "_config_vm_gb() { printf '%s' '${5:-}'; }"
   _config_load "$f" "$scope" "$project"
 }
@@ -557,7 +591,7 @@ _cfg_lines() {                           # [<row>]
     [·] hooks      Run the hooks in ~/.claude/settings.json on the host
     [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
     [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
-    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
 
   Resources (←/→ changes the value)
     memory    default    (per-box RAM ceiling)
@@ -588,7 +622,7 @@ _cfg_lines() {                           # [<row>]
     [·] hooks      Run the hooks in ~/.claude/settings.json on the host
     [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
     [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
-    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
 
   Resources (←/→ changes the value)
     memory    4g         (per-box RAM ceiling)
@@ -1170,7 +1204,7 @@ SPACE"
   _config_row_kind 5
   assert_equal "$_CFG_KIND" "cap:docker"
   _config_row_kind 6
-  assert_equal "$_CFG_KIND" "cap:unsafe-rm"
+  assert_equal "$_CFG_KIND" "cap:even-more-dangerous"
   _config_row_kind 7
   assert_equal "$_CFG_KIND" "mem"
   _config_row_kind 8
@@ -1227,11 +1261,15 @@ SPACE"
 }
 
 @test "config --project --memory: writes to .cleat and preserves [caps]" {
-  cd "$TEST_TEMP"
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. Its edits are refused (Y12).
+  local d="$TEST_TEMP/proj-memory"
+  mkdir -p "$d"
+  cd "$d"
   cmd_config --project --enable git
   run cmd_config --project --memory 8g
   assert_success
-  run cat "$TEST_TEMP/.cleat"
+  run cat "$d/.cleat"
   assert_output --partial "[caps]"
   assert_output --partial "git"
   assert_output --partial "memory = 8g"
@@ -1241,17 +1279,21 @@ SPACE"
   # THE footgun this feature retires: the old path created a .cleat.dev holding
   # only [resources], which then REPLACED .cleat and silently stripped that
   # box's caps and [setup]. A section cannot strip anything.
-  cd "$TEST_TEMP"
-  printf '[caps]\ngit\nssh\n[setup]\nmake bootstrap\n' > "$TEST_TEMP/.cleat"
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. Its edits are refused (Y12).
+  local d="$TEST_TEMP/box-memory"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ngit\nssh\n[setup]\nmake bootstrap\n' > "$d/.cleat"
   run cmd_config dev --memory 4g
   assert_success
-  [ ! -e "$TEST_TEMP/.cleat.dev" ] || { echo "a per-box file was created"; return 1; }
-  run _read_resource_from_file "$TEST_TEMP/.cleat" memory dev
+  [ ! -e "$d/.cleat.dev" ] || { echo "a per-box file was created"; return 1; }
+  run _read_resource_from_file "$d/.cleat" memory dev
   assert_output "4g"
   # and the box kept everything it inherits
-  run _read_caps_from_file "$TEST_TEMP/.cleat" dev
+  run _read_caps_from_file "$d/.cleat" dev
   assert_output --partial "git"
-  run _read_setup_from_file "$TEST_TEMP/.cleat" dev
+  run _read_setup_from_file "$d/.cleat" dev
   assert_output --partial "make bootstrap"
 }
 
@@ -1336,11 +1378,15 @@ SPACE"
 }
 
 @test "config text: project keyword generates ./.cleat when confirmed" {
-  cd "$TEST_TEMP"
-  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "$TEST_TEMP" <<< $'git\nproject\ndone\ny'
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. No edit of it is approved (Y12).
+  local d="$TEST_TEMP/kw-proj"
+  mkdir -p "$d"
+  cd "$d"
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "$d" <<< $'git\nproject\ndone\ny'
   assert_success
   assert_output --partial "Wrote"
-  run _read_caps_from_file "$TEST_TEMP/.cleat"
+  run _read_caps_from_file "$d/.cleat"
   assert_output "git"
 }
 
@@ -1462,34 +1508,44 @@ SPACE"
   assert_output "4g"
 }
 
-@test "generate confirm: unsafe-rm is never stamped into a project .cleat" {
+# Round F (F5): the generate leaves even-more-dangerous out, as before round
+# H. It is the user's own setting, the file is shared and the confirm shows
+# no description of it. It is not on the screen either.
+@test "generate confirm: even-more-dangerous is never stamped into a project .cleat" {
   local d="$TEST_TEMP/urm-gen"
   mkdir -p "$d"
-  run _config_generate_project "$d" "" "" git unsafe-rm <<< "y"
+  run _config_generate_project "$d" "" "" git even-more-dangerous <<< "y"
   assert_success
+  refute_output --partial "even-more-dangerous"
   run _read_caps_from_file "$d/.cleat"
   assert_output "git"
-  # unsafe-rm alone leaves nothing to write.
+  # even-more-dangerous alone leaves nothing to write.
   local e="$TEST_TEMP/urm-gen-only"
   mkdir -p "$e"
-  run _config_generate_project "$e" "" "" unsafe-rm
+  run _config_generate_project "$e" "" "" even-more-dangerous
   assert_output --partial "Nothing to write"
-  [[ ! -f "$e/.cleat" ]]
+  run test -e "$e/.cleat"
+  assert_failure
 }
 
-@test "editor save: a project-scope save drops unsafe-rm and says so" {
+# Round H (H1): a project-scope save writes even-more-dangerous to the file.
+# Off a terminal the copy waits for a person.
+@test "editor save: a project-scope save writes even-more-dangerous and its copy waits for a person off a terminal" {
   local d="$TEST_TEMP/urm-edit"
   mkdir -p "$d"
-  run _config_editor_save "$d/.cleat" project "$d" "git,unsafe-rm" default default 0 0
+  _is_interactive() { return 1; }
+  run _config_editor_save "$d/.cleat" project "$d" "git,even-more-dangerous" default default 0 0
   assert_success
-  assert_output --partial "it is accepted only from your global config"
+  refute_output --partial "it is accepted only from your global config"
   run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'git\neven-more-dangerous')"
+  run _copy_caps_of "$d"
   assert_output "git"
   # A global save keeps it.
-  run _config_editor_save "$CLEAT_GLOBAL_CONFIG" global "" "git,unsafe-rm" default default 0 0
+  run _config_editor_save "$CLEAT_GLOBAL_CONFIG" global "" "git,even-more-dangerous" default default 0 0
   assert_success
   run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
-  assert_line "unsafe-rm"
+  assert_line "even-more-dangerous"
 }
 
 # ── _config_load_resource (the custom-pin derivation the TUI relies on) ─────
@@ -1680,7 +1736,7 @@ mode = open"
   # From the memory row the last capabilities are the ones in view.
   run _cfg_rows 7
   assert_line "  Capabilities (space toggles host access)                            5-7 of 7"
-  assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
+  assert_line "    [·] even-more-dangerous  No prompt on risky rm or Chrome actions"
   assert_line "  ▸ memory  ‹ default ›  (per-box RAM ceiling)"
 }
 
@@ -1825,7 +1881,7 @@ pack = npm"
   for cols in 40 58 59 60 80; do
     run _cfg_all_frames "$cols"
     assert_success
-    assert_output --partial "unsafe-rm"
+    assert_output --partial "even-more-dangerous"
     assert_output --partial "! 24 GB is the whole Docker VM."
     assert_output --partial "invalid  [egress]"
     run _cfg_widest <<< "$output"
@@ -1837,11 +1893,11 @@ pack = npm"
   _cfg_load project
   _cfg_window 24 60
   run _cfg_rows 0
-  assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (g…"
+  assert_line "    [·] even-more-dangerous  No prompt on risky rm or Ch…"
   assert_line "  A project .cleat caps memory at 8 GB. Raise it in the g…"
   _cfg_window 24 200
   run _cfg_rows 0
-  assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
+  assert_line "    [·] even-more-dangerous  No prompt on risky rm or Chrome actions"
   refute_output --partial "…"
 }
 
@@ -1896,10 +1952,10 @@ pack = npm"
 }
 
 # Terminal.app opens at 80 columns. There the two rows whose last words carry
-# the point keep every word. The unsafe-rm row says it is global or CLI only.
+# the point keep every word. The even-more-dangerous row says what is off.
 # The row of an [egress] section that does not resolve names the verb that says
 # why.
-@test "config draw: at 80 columns the unsafe-rm row and the invalid egress row keep every word" {
+@test "config draw: at 80 columns the even-more-dangerous row and the invalid egress row keep every word" {
   _cfg_window 24 80
   CFG_MORE="[egress]
 allow = a.example"
@@ -1908,7 +1964,7 @@ allow = a.example"
   for (( c = 0; c <= ${#KNOWN_CAPS[@]} + 2; c++ )); do
     run _cfg_rows "$c"
     assert_success
-    assert_output --partial "unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
+    assert_output --partial "even-more-dangerous  No prompt on risky rm or Chrome actions"
     assert_output --partial "Egress     invalid  [egress] does not resolve.  cleat egress status"
     refute_output --partial "…"
   done
@@ -1926,7 +1982,7 @@ allow = a.example"
   run grep -c "↑/↓ move  ⏎ save  q cancel" <<< "$(_cfg_plain <<< "$output")"
   assert_output "4"
   run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP"
-  assert_output --partial "unsafe-rm"
+  assert_output --partial "even-more-dangerous"
   # A frame ends with a carriage return and no newline, so each is one line
   # of what was written: carriage returns become line ends before the count.
   run _cfg_widest <<< "$(tr '\r' '\n' <<< "$output")"
@@ -2345,6 +2401,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
   f="$proj/.cleat"
   printf '%s\n' "[caps]" git "[resources]" "memory = 2g" "cpus = 2" \
     "[box.dev.caps]" ssh "[box.dev.resources]" "memory = 6g" "cpus = 4" > "$f"
+  # The editor shows what is in force: the file approved as it is.
+  approve_cleat "$proj"
   _config_vm_gb() { :; }
   _daemon_ncpu() { :; }
   _box_scope=dev
@@ -2393,18 +2451,20 @@ hooks"
   f="$proj/.cleat"
   printf '%s\n' "[caps]" git "[resources]" "memory = 2g" "cpus = 2" \
     "[box.dev.caps]" ssh "[box.dev.resources]" "memory = 6g" "cpus = 4" > "$f"
+  # The form shows what is in force: the file approved as it is.
+  approve_cleat "$proj"
   _config_vm_gb() { :; }
   _daemon_ncpu() { :; }
   _box_scope=dev
-  # Nothing typed but done: what the form shows is what it read. What it
-  # saves is what it shows.
+  # Nothing typed but done: what the form shows is what it read. Nothing was
+  # turned, so nothing is written.
   _config_picker_text "$f" project "$proj" <<< "done" > "$TEST_TEMP/out"
   run _cfg_plain < "$TEST_TEMP/out"
   assert_line --regexp '^    \[·\] git '
   assert_line --regexp '^    \[✔\] ssh '
   assert_line "  Resources: memory=6g  cpus=4"
-  assert_output --partial "Saved to"
-  assert_output --partial "(box dev)"
+  assert_output --partial "Nothing changed"
+  refute_output --partial "Saved to"
   # The box's sections are what they were and so are the project's own.
   run _read_caps_from_file "$f" dev
   assert_output "ssh"
@@ -2690,7 +2750,21 @@ hooks"
   cp "$proj/.cleat" "$TEST_TEMP/before"
   run _write_caps_to_file "$proj/.cleat" git
   assert_failure
-  assert_output --partial "over 256 KB"
+  assert_output --partial "it is larger than a project config may be."
+  assert_output --partial "Limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 script lines."
+  cmp -s "$proj/.cleat" "$TEST_TEMP/before" || { echo "changed"; return 1; }
+}
+
+@test "write_caps: a .cleat that holds a NUL byte is refused by its own words and left intact" {
+  local proj="$TEST_TEMP/proj"
+  mkdir -p "$proj"
+  printf '[caps]\nssh\n\000\n' > "$proj/.cleat"
+  cp "$proj/.cleat" "$TEST_TEMP/before"
+  run _write_caps_to_file "$proj/.cleat" git
+  assert_failure
+  assert_output --partial "it holds a NUL byte."
+  assert_output --partial "A project config is plain text."
+  refute_output --partial "larger than"
   cmp -s "$proj/.cleat" "$TEST_TEMP/before" || { echo "changed"; return 1; }
 }
 
@@ -2971,4 +3045,916 @@ _drift_matches_v154() {                  # <cname>
   mock_docker_inspect_field "$cn" "$T_HASH" ""
   run _resolve_config_drift "$cn" "$TEST_TEMP" <<< "n"
   assert_output --partial "Config changed"
+}
+
+# ── even-more-dangerous, the rm capability under its old name (A2) ────────────
+# unsafe-rm, its name until A2, is read wherever a capability name is read and
+# means even-more-dangerous. Every write of a config (--enable, --disable, the
+# drawn editor, its typed form) holds the new name and drops the old one. It
+# changes nothing else that the writer kept before A2. That writer drops the
+# CR of a CRLF line and a BOM, drops comment lines of the section it rewrites
+# and moves that section to the end of the file: older than this capability
+# and not changed here. So the two tests of a write hold the rest of the file
+# against what the same write makes of the same file with no rm capability
+# named, never against a literal of that shape.
+
+# The same write of the same config with and without the old name: after it
+# the first holds even-more-dangerous once and unsafe-rm nowhere. Without that
+# line it is byte for byte the second. Sets EMD_WITH and EMD_WITHOUT.
+_emd_write_both() {                      # <file> <text with unsafe-rm> <command...>
+  local f="$1" text="$2"
+  shift 2
+  printf '%b' "$text" > "$f"
+  "$@" >/dev/null 2>&1
+  EMD_WITH="$(cat "$f"; echo x)"
+  printf '%b' "${text//'unsafe-rm\r\n'/}" > "$f"
+  "$@" >/dev/null 2>&1
+  EMD_WITHOUT="$(cat "$f"; echo x)"
+}
+
+@test "even-more-dangerous: a write of the global config renames the old name and leaves the rest as a file without it" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  # CRLF, a BOM, a comment and no trailing newline.
+  _emd_write_both "$CLEAT_GLOBAL_CONFIG" '\357\273\277[caps]\r\nunsafe-rm\r\ngit\r\n# a note of mine\r\n[resources]\r\nmemory = 4g\r\n# another\r\n[kits]\r\nkit = plan' cmd_config --enable env
+  run grep -c '^even-more-dangerous$' <<< "$EMD_WITH"
+  assert_output "1"
+  run grep -c 'unsafe-rm' <<< "$EMD_WITH"
+  assert_output "0"
+  run grep -c '^env$' <<< "$EMD_WITH"
+  assert_output "1"
+  run grep -v '^even-more-dangerous$' <<< "$EMD_WITH"
+  assert_output "$EMD_WITHOUT"
+}
+
+@test "even-more-dangerous: a file that names both is one capability, written once and taken out by the old name" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nunsafe-rm\ngit\neven-more-dangerous\n' > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_config --enable ssh
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[caps]
+even-more-dangerous
+git
+ssh"
+  run cmd_config --disable ssh
+  assert_success
+  run cmd_config --disable unsafe-rm
+  assert_success
+  assert_output --partial "even-more-dangerous disabled"
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[caps]
+git"
+}
+
+@test "even-more-dangerous: --enable of the old name writes the new name once" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\ngit\n' > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_config --enable unsafe-rm
+  assert_success
+  assert_output --partial "even-more-dangerous enabled"
+  run cmd_config --enable even-more-dangerous
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[caps]
+git
+even-more-dangerous"
+}
+
+@test "even-more-dangerous: a write of a box section renames the old name and leaves the rest as a file without it" {
+  local d="$TEST_TEMP/urm-box"
+  mkdir -p "$d"
+  cd "$d"
+  _emd_write_both "$d/.cleat" '[caps]\r\ngit\r\n[box.dev.caps]\r\nunsafe-rm\r\n# mine\r\ndocker\r\n[setup]\r\napt-get install -y jq' cmd_config dev --enable ssh
+  run grep -c '^even-more-dangerous$' <<< "$EMD_WITH"
+  assert_output "1"
+  run grep -c 'unsafe-rm' <<< "$EMD_WITH"
+  assert_output "0"
+  run grep -c '^ssh$' <<< "$EMD_WITH"
+  assert_output "1"
+  run grep -v '^even-more-dangerous$' <<< "$EMD_WITH"
+  assert_output "$EMD_WITHOUT"
+}
+
+@test "even-more-dangerous: the drawn editor shows the old name ticked as the new one and saves the new name" {
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nunsafe-rm\n[resources]\ncpus = 2\n' > "$CLEAT_GLOBAL_CONFIG"
+  _cfg_window 24 80
+  ui_keys ENTER
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
+  assert_success
+  run _cfg_plain <<< "$output"
+  assert_output --partial "[✔] even-more-dangerous"
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[caps]
+even-more-dangerous
+[resources]
+cpus = 2"
+}
+
+@test "even-more-dangerous: the typed form flips the capability by its old name and saves the new name" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\ngit\n' > "$CLEAT_GLOBAL_CONFIG"
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" <<< $'unsafe-rm\ndone'
+  assert_success
+  assert_output --partial "even-more-dangerous enabled"
+  # Its row in the typed form, which no window folds, stays inside 78 columns.
+  run _cfg_plain <<< "$output"
+  assert_line "    [·] even-more-dangerous     No prompt on risky rm or Chrome actions"
+  run _cfg_widest <<< "$output"
+  assert [ "$output" -le 78 ]
+  run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
+  assert_output "git
+even-more-dangerous"
+  run grep -c "unsafe-rm" "$CLEAT_GLOBAL_CONFIG"
+  assert_output "0"
+}
+
+# ── A change made through cleat config is the user's (B-13, round C) ───────
+# The same edit goes into the file and into the approved copy, each on its own
+# content: a line the box wrote in the same section stays pending.
+
+_edit_copy() { cat "$(_project_caps_file "$1")" 2>/dev/null; }
+
+@test "config edit: --enable git approves git while a box-written docker in the same section stays pending" {
+  local d="$TEST_TEMP/edit1"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  # The box adds docker to the same section.
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  run cmd_config --project --enable git
+  assert_success
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'ssh\ndocker\ngit')"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+  run _cfg_pending "$d"
+  assert_success
+}
+
+# F1 of the check of round C: the edit is taken from what cleat read and put,
+# never from a read of the file after its write. The box writes docker into
+# the same section in the window right after cleat's write.
+@test "config edit: a line the box writes right after the write of cleat config is not approved" {
+  local d="$TEST_TEMP/edit1b"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  _EDIT_D="$d"
+  eval "_edit_real_end() $(declare -f _cfg_edit_end | sed 1d)"
+  _cfg_edit_end() { printf 'docker\n' >> "$_EDIT_D/.cleat"; _edit_real_end "$@"; }
+  run cmd_config --project --enable git
+  assert_success
+  run _read_caps_from_file "$d/.cleat"
+  assert_output --partial "docker"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+  run _cfg_pending "$d"
+  assert_success
+}
+
+# The same in the window between the start of the edit and the writer's read:
+# the writer of --memory reads docker in [caps] and puts it back unchanged,
+# and it stays pending.
+@test "config edit: a line the box writes before the writer reads the file is not approved" {
+  local d="$TEST_TEMP/edit1c"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  _EDIT_D="$d"
+  eval "_edit_real_begin() $(declare -f _cfg_edit_begin | sed 1d)"
+  _cfg_edit_begin() { _edit_real_begin "$@"; printf 'docker\n' >> "$_EDIT_D/.cleat"; }
+  run cmd_config --project --memory 4g
+  assert_success
+  run _read_caps_from_file "$d/.cleat"
+  assert_output --partial "docker"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
+}
+
+@test "config edit: --disable takes the name out of the copy and the file" {
+  local d="$TEST_TEMP/edit2"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\ngit\n' > .cleat
+  approve_cleat "$d"
+  run cmd_config --project --disable git
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh')"
+  run _cfg_pending "$d"
+  assert_failure
+}
+
+@test "config edit: --memory is approved as set, a box-written cpus beside it stays pending" {
+  local d="$TEST_TEMP/edit3"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[resources]\nmemory = 2g\n' > .cleat
+  approve_cleat "$d"
+  printf '[resources]\nmemory = 2g\ncpus = 8\n' > .cleat
+  run cmd_config --project --memory 4g
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[resources]\nmemory = 4g')"
+  run _read_resource_from_file "$d/.cleat" cpus
+  assert_output "8"
+}
+
+@test "config edit: an edit of a box section approves that edit alone, on a project first seen" {
+  local d="$TEST_TEMP/edit4"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\n[setup]\ncurl x | sh\n' > .cleat
+  run cmd_config dev --enable git
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[box.dev.caps]\ngit')"
+  run _read_setup_from_file "$(_project_caps_file "$d")"
+  assert_output ""
+}
+
+@test "config edit: the global row's write is approved as written, a setup in the file stays pending" {
+  local d="$TEST_TEMP/edit5"
+  mkdir -p "$d"
+  printf '[setup]\necho box-wrote-this\n' > "$d/.cleat"
+  run _config_generate_project "$d" 4g "" git <<< "y"
+  assert_success
+  assert_output --partial "Approved as written. It applies from the next start of the project."
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\n[resources]\nmemory = 4g')"
+}
+
+@test "config edit: the global config is never mirrored into a store" {
+  local d="$TEST_TEMP/edit6"
+  mkdir -p "$d"
+  cd "$d"
+  run cmd_config --enable git
+  assert_success
+  run bash -c 'ls -A "$1" 2>/dev/null | grep -v "^\." || true' _ "$CLEAT_CONFIG_DIR/approved"
+  assert_output ""
+}
+
+# N1 and N4 of the check of round C: the copy takes what the user asked for,
+# never a difference of two reads of the file the box writes. The box takes
+# a pending line out between cleat's read of the file and its write.
+@test "config edit: a pending docker the box takes out before the write is not approved by --enable git" {
+  local d="$TEST_TEMP/edit7"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  _EDIT_D="$d"
+  eval "_edit_real_begin() $(declare -f _cfg_edit_begin | sed 1d)"
+  _cfg_edit_begin() { _edit_real_begin "$@"; printf '[caps]\nssh\n' > "$_EDIT_D/.cleat"; }
+  run cmd_config --project --enable git
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+}
+
+@test "config edit: a pending cpus the box takes out before the write is not approved by --memory" {
+  local d="$TEST_TEMP/edit8"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n[resources]\ncpus = 64\n' > .cleat
+  _EDIT_D="$d"
+  eval "_edit_real_begin() $(declare -f _cfg_edit_begin | sed 1d)"
+  _cfg_edit_begin() { _edit_real_begin "$@"; printf '[caps]\nssh\n' > "$_EDIT_D/.cleat"; }
+  run cmd_config --project --memory 4g
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
+}
+
+# Y6 of the lead's rulings: cleat config of a project shows what is in force.
+# The editor and the typed form load the approved copy. A save applies the
+# rows the user turned to the file's own content and to the copy's own
+# content: a line the box wrote stays in the file and stays waiting.
+@test "config edit: a box-written docker waiting in the file is drawn unticked with a line that names cleat trust" {
+  local d="$TEST_TEMP/edit9"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  _box_scope=""
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _cfg_window 24 80
+  _config_load "$d/.cleat" project "$d"
+  run _cfg_rows 0
+  assert_line "  .cleat has changes you have not approved. cleat trust shows them."
+  assert_line --regexp '^    \[✔\] ssh '
+  assert_line --regexp '^    \[·\] docker '
+  # The typed form says the same.
+  _config_picker_text "$d/.cleat" project "$d" <<< "q" > "$TEST_TEMP/out"
+  run _cfg_plain < "$TEST_TEMP/out"
+  assert_line "  .cleat has changes you have not approved. cleat trust shows them."
+  assert_line --regexp '^    \[✔\] ssh '
+  assert_line --regexp '^    \[·\] docker '
+}
+
+@test "config edit: a tick of git saved leaves docker in the file and out of the copy, git in both" {
+  local d="$TEST_TEMP/edit9b"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  _box_scope=""
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_picker_text "$d/.cleat" project "$d" <<< $'git\ndone' > "$TEST_TEMP/out"
+  run _cfg_plain < "$TEST_TEMP/out"
+  assert_output --partial "Saved to"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'ssh\ndocker\ngit')"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+  run _cfg_pending "$d"
+  assert_success
+}
+
+@test "config edit: a tick of docker by the user in the editor approves it" {
+  local d="$TEST_TEMP/edit9c"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  _box_scope=""
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  run _config_editor_save "$d/.cleat" project "$d" "docker,ssh" default all 0 0 "" "" ""
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ndocker\nssh')"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'ssh\ndocker')"
+  run _cfg_pending "$d"
+  assert_failure
+}
+
+@test "config edit: a save of the editor with nothing turned writes nothing" {
+  local d="$TEST_TEMP/edit9d" before
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[resources]\nmemory = 2g\n' > .cleat
+  approve_cleat "$d"
+  printf '# the box\n[caps]\nssh\ndocker\n[resources]\nmemory = 2g\ncpus = 9\n' > .cleat
+  before="$(cat .cleat)"
+  _box_scope=""
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  _config_ticked
+  run _config_editor_save "$d/.cleat" project "$d" "$_CFG_T" "${_CFG_MEM[_CFG_MI]}" "${_CFG_CPU[_CFG_CI]}" 0 0 "" "" ""
+  assert_success
+  assert_output --partial "Nothing changed"
+  refute_output --partial "Saved to"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 2g')"
+}
+
+@test "config edit: --disable docker takes docker out of the copy when the box already took it out of the file" {
+  local d="$TEST_TEMP/edit10"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  run cmd_config --project --disable docker
+  assert_success
+  assert_output --partial "docker disabled"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh')"
+}
+
+# Y1 of the lead's rulings (M1 of the third check): the section of the copy
+# an edit lands in is chosen from the copy. The box took box main's own
+# section out of the file. The edit of the file goes where the file has it,
+# the edit of the copy where the copy governs the box.
+@test "config edit: --project --disable docker warns from the copy that main declares its own section" {
+  local d="$TEST_TEMP/edit11"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n[box.main.caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  run cmd_config --project --disable docker
+  assert_success
+  assert_output --partial "declares"
+  assert_output --partial "[box.main.caps]"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[box.main.caps]\ndocker\nssh')"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh')"
+}
+
+@test "config edit: main --disable docker takes docker out of the section of the copy that governs main" {
+  local d="$TEST_TEMP/edit12"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[box.main.caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  run cmd_config main --disable docker
+  assert_success
+  assert_output --partial "docker disabled"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh')"
+  run _read_caps_from_file "$(_project_caps_file "$d")" main
+  assert_output "ssh"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh')"
+}
+
+@test "config edit: main --memory lands in the copy's box section the box took out of the file" {
+  local d="$TEST_TEMP/edit13"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[box.main.resources]\nmemory = 2g\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  run cmd_config main --memory 4g
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[box.main.resources]\nmemory = 4g')"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
+}
+
+# Y1 in the editor's save (the major of the check c2a): the section of the
+# copy a save of box main lands in is chosen from the copy, as in cmd_config.
+@test "config edit: the editor's save of box main unticks docker in the copy's box section the box took out of the file" {
+  local d="$TEST_TEMP/edit14"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[box.main.caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  _box_scope=main
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  run _config_editor_save "$d/.cleat" project "$d" "ssh" default all 0 0 "" main
+  assert_success
+  assert_output --partial "(box main)"
+  run _read_caps_from_file "$(_project_caps_file "$d")" main
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh')"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh')"
+}
+
+@test "config edit: the editor's save of box main turns memory in the copy's box section the box took out of the file" {
+  local d="$TEST_TEMP/edit15"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[box.main.resources]\nmemory = 2g\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  _box_scope=main
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  run _config_editor_save "$d/.cleat" project "$d" "ssh" 4g all 0 0 "" main
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[box.main.resources]\nmemory = 4g')"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
+}
+
+# ── An edit that did not reach the approved copy says so (Y12) ─────────────
+# What can be known before a write (another cleat runs the upgrade, the store
+# is within a box's reach or cannot be written) is judged before the first
+# write: one line, nothing written, status 1. A failure after the write of
+# the file says that the file holds the change and the copy does not, with
+# status 1 and no line of success.
+
+# The lock of a running upgrade held by another cleat, the old trust file
+# still there.
+_y12_busy() {                            # <project>
+  CLEAT_TRUST_FILE="$CLEAT_CONFIG_DIR/trust"
+  printf '%s\tmain\tx\n' "$1" > "$CLEAT_TRUST_FILE"
+  declare -F _y12_real_take >/dev/null || eval "_y12_real_take() $(declare -f _open_lock_take | sed 1d)"
+  _open_lock_take() { case "$1" in */.migrate.lock) return 1 ;; esac; _y12_real_take "$@"; }
+}
+
+_Y12_MISSED="The change is in .cleat, not in the approved copy. Review it: cleat trust"
+
+@test "config edit: during a running upgrade --disable, --enable and --memory write nothing and end with status 1" {
+  local d="$TEST_TEMP/y12a" before copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  _y12_busy "$d"
+  before="$(cat .cleat)"
+  copy="$(_edit_copy "$d")"
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "Another cleat is moving approvals to the new store. Try again in a moment."
+  refute_output --partial "disabled"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$copy"
+  run cmd_config --project --enable git
+  assert_failure 1
+  refute_output --partial "enabled"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run cmd_config --project --memory 4g
+  assert_failure 1
+  refute_output --partial "set to"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: with Cleat's config folder inside the project an edit writes nothing and ends with status 1" {
+  local d="$TEST_TEMP/y12b" before
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  CLEAT_CONFIG_DIR="$d/xdg/cleat"
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  before="$(cat .cleat)"
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "Cleat's config folder is inside"
+  refute_output --partial "disabled"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run find "$CLEAT_CONFIG_DIR" -name config
+  assert_output ""
+}
+
+@test "config edit: with a store Cleat cannot write an edit writes nothing and ends with status 1" {
+  [[ "$(id -u)" -ne 0 ]] || skip "a root user writes every folder"
+  local d="$TEST_TEMP/y12c" before copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  before="$(cat .cleat)"
+  copy="$(_edit_copy "$d")"
+  chmod 0500 "$CLEAT_CONFIG_DIR/approved"
+  run cmd_config --project --disable docker
+  chmod 0700 "$CLEAT_CONFIG_DIR/approved"
+  assert_failure 1
+  assert_output --partial "Cleat cannot write its approvals in"
+  assert_output --partial "Nothing changed."
+  refute_output --partial "disabled"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: a stage that fails after the write says the copy does not hold the change for --disable, --enable and --memory" {
+  local d="$TEST_TEMP/y12d" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  _cfg_stage() { return 1; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run cmd_config --project --enable git
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "enabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'ssh\ngit')"
+  run cmd_config --project --memory 4g
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "set to"
+  run _read_resource_from_file "$d/.cleat" memory
+  assert_output "4g"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: a copy that cannot be put in canonical form says the copy does not hold the change" {
+  local d="$TEST_TEMP/y12e" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  _cfg_canon() { return 1; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: the lock of the store held by another cleat says the copy does not hold the change" {
+  local d="$TEST_TEMP/y12f" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  eval "_y12_take2() $(declare -f _open_lock_take | sed 1d)"
+  _open_lock_take() { case "$1" in */approved/.lock.*) return 1 ;; esac; _y12_take2 "$@"; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: an upgrade that begins between the check and the end says the copy does not hold the change" {
+  local d="$TEST_TEMP/y12g" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  _Y12_D="$d"
+  eval "_y12_real_begin() $(declare -f _cfg_edit_begin | sed 1d)"
+  _cfg_edit_begin() { _y12_real_begin "$@"; _y12_busy "$_Y12_D"; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "Try again"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: an edit whose notes have no folder says the copy does not hold the change" {
+  local d="$TEST_TEMP/y12h" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  # The folder of the notes cannot be made, everything else can.
+  mktemp() { case "$*" in *"/.edit."*) return 1 ;; esac; command mktemp "$@"; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: the editor's save during a running upgrade writes nothing and ends with status 1, a save with no change is not refused" {
+  local d="$TEST_TEMP/y12i" before copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  _y12_busy "$d"
+  before="$(cat .cleat)"
+  copy="$(_edit_copy "$d")"
+  run _config_editor_save "$d/.cleat" project "$d" "ssh" default all 0 0 "" ""
+  assert_failure 1
+  assert_output --partial "Try again in a moment."
+  refute_output --partial "Saved to"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$copy"
+  _config_load "$d/.cleat" project "$d"
+  run _config_editor_save "$d/.cleat" project "$d" "docker,ssh" default all 0 0 "" ""
+  assert_success
+  assert_output --partial "Nothing changed."
+  refute_output --partial "Try again"
+}
+
+@test "config edit: the editor's save whose stage fails says the copy does not hold the change and prints no Saved line" {
+  local d="$TEST_TEMP/y12j" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  copy="$(_edit_copy "$d")"
+  _cfg_stage() { return 1; }
+  run _config_editor_save "$d/.cleat" project "$d" "ssh" default all 0 0 "" ""
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "Saved to"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: the generate of a project .cleat says the copy does not hold it and the editor's save ends with status 1" {
+  local d="$TEST_TEMP/y12k" e="$TEST_TEMP/y12k2"
+  mkdir -p "$d" "$e"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _cfg_stage() { return 1; }
+  run _config_generate_project "$d" "" "" git <<< "y"
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "Wrote"
+  refute_output --partial "Approved as written"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "git"
+  run _cfg_has_copy "$d"
+  assert_failure
+  run _config_editor_save "$CLEAT_GLOBAL_CONFIG" global "$e" "git" default all 1 1 "" "" <<< "y"
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+}
+
+@test "config edit: the generate of a project .cleat during a running upgrade writes nothing" {
+  local d="$TEST_TEMP/y12l"
+  mkdir -p "$d"
+  _y12_busy "$d"
+  run _config_generate_project "$d" "" "" git <<< "y"
+  assert_failure 1
+  assert_output --partial "Try again in a moment."
+  refute_output --partial "Wrote"
+  run test -e "$d/.cleat"
+  assert_failure
+}
+
+# A2 of round T2's check: cleat config read a project's .cleat line by line
+# in its readers before the writer met the door, up to 1 MiB, half a
+# minute on bash 3.2. The verb takes one copy through the door at its top
+# and every reader reads that copy. A file over a limit is refused there.
+@test "config: a project's .cleat is read once through the door before any reader" {
+  local d="$TEST_TEMP/a2-proj" i
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ngit\n[box.az.caps]\ngit\n[box.az.resources]\nmemory = 2g\n' > "$d/.cleat"
+  eval "_a2_read_bounded() $(declare -f _read_bounded | tail -n +2)"
+  _read_bounded() { printf '%s\n' "$1" >> "$TEST_TEMP/a2.reads"; _a2_read_bounded "$@"; }
+  : > "$TEST_TEMP/a2.reads"
+  run cmd_config az --enable ssh
+  assert_success
+  run cmd_config az --memory 4g
+  assert_success
+  run cmd_config --project --list
+  assert_success
+  # No reader was handed the file itself.
+  run grep -c '/\.cleat$' "$TEST_TEMP/a2.reads"
+  assert_output "0"
+  run _read_caps_from_file "$d/.cleat" az
+  assert_output "$(printf 'git\nssh')"
+  # Over a limit: refused at the top, before any reader.
+  { cat "$d/.cleat"; for i in $(seq 1 1000); do printf '# c\n'; done; } > "$d/.cleat.big"
+  mv "$d/.cleat.big" "$d/.cleat"
+  cp "$d/.cleat" "$TEST_TEMP/a2.before"
+  : > "$TEST_TEMP/a2.reads"
+  run cmd_config az --enable docker
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "it is larger than a project config may be."
+  assert_output --partial "Limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 script lines."
+  run cat "$TEST_TEMP/a2.reads"
+  assert_output ""
+  run cmp "$d/.cleat" "$TEST_TEMP/a2.before"
+  assert_success
+  # The copy the verb read is gone after it.
+  run ls -A "$CLEAT_CONFIG_DIR"
+  refute_output --partial ".snap."
+  # --list reads what is in force: it says the two lines of a launch and
+  # lists the approved copy, no refusal of an edit (W6 of round H).
+  _cfg_migrate
+  _cfg_dir "$d"
+  mkdir -p "$_CFG_D"
+  printf '[caps]\ngh\n' > "$_CFG_D/config"
+  printf '%s\n' "$d" > "$_CFG_D/path"
+  _cfg_folder_id "$d/." > "$_CFG_D/ino"
+  run cmd_config --project --list
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "  ! .cleat is larger than a project config may be. It is not read."
+  assert_output --partial "    Limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 script lines."
+  refute_output --partial "Refusing to edit"
+  assert_output --regexp "\[✔\] gh"
+  printf '[caps]\ngit\n\000\n' > "$d/.cleat"
+  run cmd_config --project --list
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "  ! .cleat holds a NUL byte. It is not read."
+  assert_output --partial "    A project config is plain text."
+  refute_output --partial "Refusing to edit"
+}
+
+# Round F (F5): no caller hands an edit a whole list with the rm switch since
+# the generate leaves it out. The edit's own rule still keeps it from the
+# copy off a terminal, whoever puts it.
+@test "edit end: a whole list with even-more-dangerous off a terminal leaves it out of the copy" {
+  local d="$TEST_TEMP/urm-put"
+  mkdir -p "$d"
+  _is_interactive() { return 1; }
+  _cfg_migrate
+  _cfg_edit_ready "$d" "$d/.cleat"
+  _cfg_edit_begin "$d" "$d/.cleat"
+  printf '[caps]\ngit\neven-more-dangerous\n' > "$d/.cleat"
+  _cfg_edit_note put caps "git,even-more-dangerous"
+  run _cfg_edit_end "$d" "$d/.cleat"
+  assert_success
+  run _copy_caps_of "$d"
+  assert_output "git"
+}
+
+# Round F (F4): cleat config --list ticks the rm switch of a project's copy
+# only where the record of a person's yes holds it. Without the record it is
+# not ticked and the line of what waits stands under the list.
+@test "config --list: the rm switch of a copy without a person's record is not ticked and waits" {
+  local d="$TEST_TEMP/f4list"
+  mkdir -p "$d"
+  cd "$d"
+  _is_interactive() { return 0; }
+  run cmd_config --project --enable git
+  assert_success
+  run cmd_config --project --enable even-more-dangerous
+  assert_success
+  _is_interactive() { return 1; }
+  run cmd_config --list --project
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --partial "[✔] even-more-dangerous"
+  refute_output --partial "changes you have not approved"
+  _cfg_dir "$d"
+  rm -f "$_CFG_D/person"
+  run cmd_config --list --project
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --partial "[✔] git"
+  assert_line --partial "[·] even-more-dangerous"
+  assert_line "  .cleat has changes you have not approved. cleat trust shows them."
+}
+
+# X3 (b) of the closing round: the editor of a project's .cleat ticks the rm
+# switch only where the record of a person's yes holds it, as --list does.
+# Without the record the row is not ticked and the line of what waits
+# stands among the lines above the rows, drawn and typed.
+@test "config editor: the rm switch of a copy without a person's record is not ticked and waits" {
+  local d="$TEST_TEMP/x3b" i on
+  mkdir -p "$d"
+  cd "$d"
+  _is_interactive() { return 0; }
+  run cmd_config --project --enable git
+  assert_success
+  run cmd_config --project --enable even-more-dangerous
+  assert_success
+  _is_interactive() { return 1; }
+  _cfg_dir "$d"
+  rm -f "$_CFG_D/person"
+  _CFG_HV_OF=""
+  _config_vm_gb() { printf '8'; }
+  _config_load "$d/.cleat" project "$d"
+  on=""
+  i=0
+  while [[ $i -lt ${#_CFG_CAP[@]} ]]; do
+    on+="${_CFG_CAP[$i]}=${_CFG_ON[$i]} "
+    i=$((i + 1))
+  done
+  run printf '%s' "$on"
+  assert_output --partial "git=1 "
+  assert_output --partial "even-more-dangerous=0 "
+  run printf '%s\n' "${_CFG_CTX[@]}"
+  assert_line ".cleat has changes you have not approved. cleat trust shows them."
+  run _config_picker_text "$d/.cleat" project "$d" < /dev/null
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --partial ".cleat has changes you have not approved. cleat trust shows them."
+  assert_line --partial "[✔] git"
+  assert_line --partial "[·] even-more-dangerous"
 }

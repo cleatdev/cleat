@@ -21,6 +21,8 @@
 #                 the scratch home before the walk (sessions, accounts,
 #                 accounts_trash, accounts_gone, kit), or an answer of the
 #                 docker stub for this walk (vm8)
+#   SCENE_NO_COLOUR  optional: 1 walks the screen with NO_COLOR=1 (round N of
+#                 v1.7.0): its frames hold bold and dim and no colour
 #   SCENE_CONFIG  optional: "home" has the config directory under the scratch
 #                 home, ~/.config/cleat, where cleat has it by default. For a
 #                 screen that shows its paths through the screen kit's
@@ -31,7 +33,13 @@
 #                 its own to (trust). The first screen the walk stops on shows
 #                 the title that list holds for the name. Never empty: every
 #                 screen is on the screen kit
-#   SCENE_FORM    optional: "typed" for a walk in a window too small for the
+#   SCENE_FORM    optional: "question" for a walk of a question a launch asks
+#                 before any screen (the check of a box's own image). It names
+#                 no screen (SCENE_SCREEN empty). Its walk ends at the
+#                 question (Ctrl-C) or goes on into the session its answer
+#                 leads to, under the stand-in of docker exec: the session's
+#                 end puts the terminal's modes back as it found them.
+#                 "typed" for a walk in a window too small for the
 #                 drawn screen, which gets its typed form or its plain list.
 #                 Every screen has one such scene and one that ends in Ctrl-C.
 #                 "note" for a walk that waits for no key under a frame: a
@@ -52,7 +60,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-mac-no-colour egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -67,6 +75,7 @@ _scene_reset() {
   SCENE_SCREEN=""
   SCENE_FORM=""
   SCENE_CONFIG=""
+  SCENE_NO_COLOUR=0
 }
 
 scene_egress_front() {
@@ -191,6 +200,14 @@ scene_egress_mac() {
     "key:not a host<ENTER>" "wait:✖" "at:Add a host >" snap:refused "key:<CTRL-U>docs.rs" "at:Add a host > docs.rs"
     "key:<ENTER>" frame snap:added "key:<ENTER>" "at:Save? [Y/n]" snap:review "key:n<ENTER>" frame snap:declined
     "key:<ENTER>" "at:Save? [Y/n]" "key:y<ENTER>" exit)
+}
+
+# The screen with the most states, under NO_COLOR: every state of it is told
+# by a glyph or by bold and dim (round N of v1.7.0).
+scene_egress_mac_no_colour() {
+  scene_egress_mac
+  SCENE_ABOUT="The walk of egress-mac under NO_COLOR: each state is told by its mark, the row under the cursor by bold and an aside by dim. No colour."
+  SCENE_NO_COLOUR=1
 }
 
 scene_egress_ctrl_c() {
@@ -385,6 +402,16 @@ scene_config_project() {
   SCENE_CMD=(config --project)
   SCENE_STEPS=(frame snap:opens "press:<DOWN><DOWN><SPACE>" snap:env-ticked "key:<ENTER>" "wait:Create .cleat.env in" "at:? [Y/n]"
     snap:asks-for-env-file "key:n<ENTER>" exit)
+}
+
+scene_config_pending() {
+  SCENE_ABOUT="cleat config --project where .cleat holds docker, which the box wrote and nobody approved: the editor shows what is in force, git ticked and docker not, under a line that names cleat trust. ssh ticked and saved: docker stays in the file and waits."
+  SCENE_SCREEN=config
+  SCENE_CONFIG=home
+  SCENE_SEED=pending
+  SCENE_SIZES="24x80 30x100"
+  SCENE_CMD=(config --project)
+  SCENE_STEPS=(frame snap:opens "press:<DOWN><SPACE>" snap:ssh-ticked "key:<ENTER>" "wait:Saved to" exit)
 }
 
 scene_config_ctrl_c() {
@@ -759,4 +786,149 @@ scene_account_small() {
   SCENE_SEED=accounts
   SCENE_CONFIG=home
   SCENE_STEPS=(exit)
+}
+
+# ── The check of a box's own image ──────────────────────────────────────────
+# The question a start asks of a box made from an older image while the
+# image on the machine is current. It is no screen: a blank line, the
+# headline, its rows at four spaces and the question.
+
+scene_image_box_ctrl_c() {
+  SCENE_ABOUT="cleat start of a box made from an older image: the blank line, the headline that names the box, the rows that say what stays and what goes, the question with its default yes, then Ctrl-C at the bracket, which ends cleat with 130 and removes nothing."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box
+  SCENE_STEPS=("at:now? [Y/n]" snap:asks "key:<CTRL-C>" exit)
+}
+
+scene_image_box_yes() {
+  SCENE_ABOUT="The same question answered y: the receipt that names the box and the current image, then the box made again and a session that ends, the terminal as it was found."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box_mounted
+  SCENE_STEPS=("at:now? [Y/n]" "key:y<ENTER>" exit)
+}
+
+scene_image_box_no() {
+  SCENE_ABOUT="The same question answered n: the receipt that keeps the box and names its recreate, then the start goes on into a session that ends with the terminal as it was found. The box of the seed reports its mounts, so the start keeps it as it is."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box_mounted
+  SCENE_STEPS=("at:now? [Y/n]" "key:n<ENTER>" exit)
+}
+
+scene_image_box_enter() {
+  SCENE_ABOUT="The same question answered with Enter alone, which is its default yes: the receipt of the recreate, the box made again and a session that ends, the terminal as it was found."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box_mounted
+  SCENE_STEPS=("at:now? [Y/n]" "key:<ENTER>" exit)
+}
+
+scene_image_box_narrow() {
+  SCENE_ABOUT="The same question in a window of 40 columns: the headline folded under its own words, each row folded at four spaces, the question folded with the bracket kept clear of the edge, then Ctrl-C at the bracket."
+  SCENE_FORM=question
+  SCENE_SIZES="24x40"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box
+  SCENE_STEPS=("at:[Y/n]" snap:asks "key:<CTRL-C>" exit)
+}
+
+# ── The one question of a project config ────────────────────────────────────
+# What a launch asks about a project's .cleat (the maintainer's decisions 8
+# and 11). It is no screen: a blank line, the headline, its rows at four
+# spaces, the consequence, the question, one receipt and a blank line.
+
+scene_cleat_first() {
+  SCENE_ABOUT="cleat run of a project whose .cleat asks for host access, a host variable, memory and setup, nothing approved: the frame in the maintainer's words, then n, the default word no is not written after a typed answer, the receipt, then the box starts without it."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_first
+  SCENE_STEPS=("at:Apply it? [y/N]" snap:asks "key:n<ENTER>" exit)
+}
+
+scene_cleat_changed() {
+  SCENE_ABOUT="cleat run after the approved .cleat changed: only what changed, Added and Removed, the memory old to new, the whole new setup, then Enter: the kit writes no after the bracket, the receipt keeps the approved copy."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_changed
+  SCENE_STEPS=("at:Apply the changes? [y/N]" snap:asks "key:<ENTER>" exit)
+}
+
+scene_cleat_declined() {
+  SCENE_ABOUT="cleat run of the same .cleat after a no: nothing is asked, one dim line says the changes wait and names cleat trust, the box starts without them."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_declined
+  SCENE_STEPS=(exit)
+}
+
+scene_cleat_trust() {
+  SCENE_ABOUT="cleat trust after that no: the same question in full, asked past the remembered no, then y and the receipt that names cleat untrust."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(trust)
+  SCENE_SEED=cleat_declined
+  SCENE_STEPS=("at:Apply it? [y/N]" snap:asks "key:y<ENTER>" exit)
+}
+
+scene_cleat_narrow() {
+  SCENE_ABOUT="The first start in a window of 40 columns: the headline folded under its own words, each value folded at column 20, the setup commands under their first character, never cut, then Ctrl-C at the bracket, which ends cleat and approves nothing."
+  SCENE_FORM=question
+  SCENE_SIZES="40x40"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_first
+  SCENE_STEPS=("at:[y/N]" snap:asks "key:<CTRL-C>" exit)
+}
+
+scene_cleat_ctrl_c() {
+  SCENE_ABOUT="The first start, Ctrl-C at the bracket: cleat ends with 130, nothing is approved and no no is remembered."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_first
+  SCENE_STEPS=("at:Apply it? [y/N]" "key:<CTRL-C>" exit)
+}
+
+scene_cleat_long() {
+  SCENE_ABOUT="A .cleat whose setup holds 17 commands: 15 shown, one amber row names cleat trust --show for the other two, no question at the start, one line names cleat trust, the box starts without it."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_long
+  SCENE_STEPS=(exit)
+}
+
+scene_cleat_boxes() {
+  SCENE_ABOUT="A .cleat with sections of its own for two boxes: the bare rows, then each box under a dim line with its name, the default box first, the headline naming what a box section grants beyond the bare list, then n."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_boxes
+  SCENE_STEPS=("at:Apply it? [y/N]" snap:asks "key:n<ENTER>" exit)
+}
+
+scene_cleat_small() {
+  SCENE_ABOUT="The first start in a window too short for the frame: no frame and no question, one amber line names cleat trust, the box starts without it."
+  SCENE_FORM=question
+  SCENE_SIZES="10x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_first
+  SCENE_STEPS=(exit)
+}
+
+scene_cleat_dropped() {
+  SCENE_ABOUT="cleat run after the file dropped the section of the default box that narrowed it to git: under the dim line of the box what it would get from the bare section, docker added in amber with its words and git removed, then n and the receipt that keeps the approved copy."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_dropped
+  SCENE_STEPS=("at:Apply the changes? [y/N]" snap:asks "key:n<ENTER>" exit)
 }

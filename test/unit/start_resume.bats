@@ -639,3 +639,367 @@ _rs_conv() {
   run grep -F -- "--resume $_rs_mine" "$DOCKER_CALLS"
   assert_failure
 }
+
+# ── Round S: cleat resume [box] --id <id> (B-50, B-51) ─────────────────────
+# main is run as the binary runs it. Every step after the parse that a wrong
+# id must never reach says its name, so a test sees how far it got.
+s_main_setup() {
+  load "../lib/egress_fixtures"
+  S_P="$HOME/proj"; mkdir -p "$S_P"; cd "$S_P"
+  _maybe_prompt_cli_update() { echo "STEP:update-offer"; }
+  _maybe_warn_multiple_installs() { :; }
+  _ensure_daemon() { echo "STEP:daemon"; }
+  _maybe_sweep_idle_boxes() { echo "STEP:sweep:$#:$*"; }
+  _maybe_check_docker_pressure() { :; }
+  _maybe_show_release_highlight() { :; }
+  _maybe_announce_docker_ready() { :; }
+  _maybe_hold_release_news() { :; }
+  _maybe_gate_on_docker_config() { :; }
+  cmd_resume() { echo "RESUME box=${_BOX} uuid=${_RESUME_ID_UUID:-}"; }
+  S_ID="3f2a9c1e-0000-4000-8000-000000000001"
+  S_DIR="$(_sessions_key_dir "$S_P" main)"
+  : > "$DOCKER_CALLS"
+}
+s_no_step() {
+  refute_output --partial "STEP:"
+  refute_output --partial "RESUME"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "resume --id: a second --id, an empty one and a wrong shape end with 1 before the update offer, Docker and the sweep" {
+  s_main_setup
+  run main resume --id 3f2a9c1e --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Give --id once."
+  s_no_step
+  run main resume --id
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "--id needs a session id."
+  s_no_step
+  run main resume --id=
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "--id needs a session id."
+  s_no_step
+  run main resume --id ""
+  assert_failure 1
+  run _plain "$output"
+  s_no_step
+  run main resume --id zz
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Not a session id: zz"
+  s_no_step
+  run main resume --id 3f2a
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Too short: 3f2a"
+  s_no_step
+}
+
+@test "resume --id: a bare word names a box and only the flag names an id, even where a box of that name exists" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  mkdir -p "$(_sessions_key_dir "$S_P" 3f2a9c1e)"
+  run main resume 3f2a9c1e
+  assert_success
+  run _plain "$output"
+  assert_output --partial "RESUME box=3f2a9c1e uuid="
+  refute_output --partial "uuid=$S_ID"
+  run main resume --id 3f2a9c1e
+  assert_success
+  run _plain "$output"
+  assert_output --partial "RESUME box=main uuid=$S_ID"
+}
+
+@test "resume --id: the flag stands before or after the box or as --id= while the sweep gets the box alone" {
+  s_main_setup
+  local d; d="$(_sessions_key_dir "$S_P" dev)"
+  _rs_conv "$d" "$S_ID" claude-opus-5 claude-opus-5
+  run main resume dev --id 3f2a9c1e
+  assert_success
+  run _plain "$output"
+  assert_output --partial "STEP:sweep:1:dev"
+  assert_output --partial "RESUME box=dev uuid=$S_ID"
+  run main resume --id 3f2a9c1e dev
+  run _plain "$output"
+  assert_output --partial "STEP:sweep:1:dev"
+  assert_output --partial "RESUME box=dev uuid=$S_ID"
+  run main r --id=3f2a9c1e-0000 dev
+  run _plain "$output"
+  assert_output --partial "RESUME box=dev uuid=$S_ID"
+  # Only the named box's key dir: main has no such conversation.
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "No conversation of this box matches 3f2a9c1e."
+}
+
+@test "resume --id: each refusal of the resolve is said with no docker call" {
+  s_main_setup
+  local other="3f2a9c1e-1111-4111-8111-111111111111"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "No conversation of this box matches 3f2a9c1e."
+  assert_output --partial "Run cleat session to see the ids."
+  s_no_step
+  run main resume dev --id 3f2a9c1e
+  run _plain "$output"
+  assert_output --partial "Run cleat session dev to see the ids."
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  _rs_conv "$S_DIR" "$other" claude-opus-5 claude-opus-5
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Ambiguous: 3f2a9c1e matches more than one session."
+  assert_output --partial "$other"
+  s_no_step
+  rm -f "$S_DIR/$other.jsonl"
+  printf '{"type":"custom-title","customTitle":"x"}\n' > "$S_DIR/$S_ID.jsonl"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e has no conversation to resume."
+  s_no_step
+  rm -f "$S_DIR/$S_ID.jsonl"
+  _rs_conv "$TEST_TEMP/elsewhere" "$S_ID" claude-opus-5 claude-opus-5
+  ln -s "$TEST_TEMP/elsewhere/$S_ID.jsonl" "$S_DIR/$S_ID.jsonl"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e is no regular file. cleat does not open it."
+  s_no_step
+  rm -f "$S_DIR/$S_ID.jsonl"
+  local t; t="$(_sessions_trash_dir "$S_DIR")"; mkdir -p "$t/20260101000000-$S_ID"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e is in the trash."
+  assert_output --partial "Put it back with: cleat session restore 3f2a9c1e"
+  s_no_step
+}
+
+@test "resume --id: no other verb takes --id" {
+  s_main_setup
+  run main start --id 3f2a9c1e
+  assert_failure
+  refute_output --partial "RESUME"
+  parse_global_flags --id 3f2a9c1e resume
+  assert_equal "${_REMAINING_ARGS[0]}" "--id"
+}
+
+@test "resume --id: cmd_resume resumes exactly the conversation the id names" {
+  local p="$TEST_TEMP/project" sdir
+  mkdir -p "$p"
+  mock_docker_images "cleat"
+  sdir="$(_sessions_key_dir "$p" main)"
+  _rs_conv "$sdir" "$_rs_mine" claude-opus-5 claude-opus-5
+  _rs_conv "$sdir" "$_rs_other" claude-opus-5 claude-opus-5
+  touch -t 202601010000 "$sdir/$_rs_mine.jsonl"
+  _RESUME_ID_UUID="$_rs_mine"
+  run cmd_resume "$p"
+  assert_success
+  run assert_docker_exec_has "--resume $_rs_mine"
+  assert_success
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+# ── Round S: a conversation open in another terminal is refused (B-52) ────
+s_live_pid() { sleep 300 & S_PID=$!; }
+s_marker() {                             # <pid> <sid> [<tty>]
+  local d="$CLEAT_RUN_DIR/$(container_name_for "$S_P" main)"
+  mkdir -p "$d"
+  printf 'kind=claude exec=\ngen=1\nsid=%s\ntty=%s\n' "$2" "${3:-}" > "$d/.attached.$1"
+}
+
+@test "resume --id: a live marker of that conversation refuses before Docker and names its terminal" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "$S_ID" /dev/ttys004
+  run main resume --id 3f2a9c1e
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e is open in another terminal: /dev/ttys004"
+  assert_output --partial "Use that terminal, or end the session there first."
+  s_no_step
+}
+
+@test "resume --id: a marker with no terminal refuses with the box, a dead one or another conversation refuses nothing" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "$S_ID"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e is open in another terminal of this box."
+  s_marker "$S_PID" "3f2a9c1e-9999-4999-8999-999999999999" /dev/ttys004
+  run main resume --id 3f2a9c1e
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  assert_success
+  assert_output --partial "RESUME box=main uuid=$S_ID"
+  # The pid is dead now: a killed session leaves its marker behind.
+  s_marker "$S_PID" "$S_ID" /dev/ttys004
+  run main resume --id 3f2a9c1e
+  assert_success
+  assert_output --partial "RESUME box=main uuid=$S_ID"
+}
+
+@test "resume --id: the live sessions the box reports refuse, a probe that cannot answer refuses nothing" {
+  local p="$TEST_TEMP/project" sdir cname
+  load "../lib/egress_fixtures"
+  mkdir -p "$p"
+  mock_docker_images "cleat"
+  cname="$(container_name_for "$p" main)"
+  mock_docker_ps "$cname"
+  mock_docker_ps_a "$cname"
+  mkdir -p "$CLEAT_RUN_DIR/${cname}/settings"
+  echo '{}' > "$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  sdir="$(_sessions_key_dir "$p" main)"
+  _rs_conv "$sdir" "$_rs_mine" claude-opus-5 claude-opus-5
+  _RESUME_ID="11111111"; _RESUME_ID_UUID="$_rs_mine"
+  _box_live_session_ids() { printf '%s\n' "$_rs_other" "$_rs_mine"; }
+  run cmd_resume "$p"
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 11111111 is open in another terminal of this box."
+  run grep -c -- "--resume" "$DOCKER_CALLS"
+  assert_output "0"
+  : > "$DOCKER_CALLS"
+  _box_live_session_ids() { :; }
+  run cmd_resume "$p"
+  assert_success
+  run assert_docker_exec_has "--resume $_rs_mine"
+  assert_success
+}
+
+@test "resume --id: the second refusal comes before the box is touched or anything of a session is said" {
+  # Round L (Z4): a refusal by the box's list of live sessions or by a marker
+  # met only now announces nothing and leaves the box as it found it.
+  local p="$TEST_TEMP/project" sdir cname
+  load "../lib/egress_fixtures"
+  mkdir -p "$p"
+  mock_docker_images "cleat"
+  cname="$(container_name_for "$p" main)"
+  mock_docker_ps "$cname"
+  mock_docker_ps_a "$cname"
+  mkdir -p "$CLEAT_RUN_DIR/${cname}/settings"
+  echo '{}' > "$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  sdir="$(_sessions_key_dir "$p" main)"
+  _rs_conv "$sdir" "$_rs_mine" claude-opus-5 claude-opus-5
+  _RESUME_ID="11111111"; _RESUME_ID_UUID="$_rs_mine"
+  _box_live_session_ids() { printf '%s\n' "$_rs_mine"; }
+  : > "$DOCKER_CALLS"
+  run cmd_resume "$p"
+  assert_failure 1
+  run _plain "$output"
+  assert_output "  ✖ Session 11111111 is open in another terminal of this box."
+  # No docker call that changes, starts or enters the box.
+  run grep -E '^docker (start|stop|rm|run|create|exec|kill|restart) ' "$DOCKER_CALLS"
+  assert_failure
+  # A stopped box with a live marker of that conversation stays stopped.
+  mock_docker_ps ""
+  _box_live_session_ids() { echo "PROBED" >> "$TEST_TEMP/probed"; }
+  local d="$CLEAT_RUN_DIR/$cname"
+  sleep 300 &
+  local pid=$!
+  printf 'kind=claude exec=\ngen=1\nsid=%s\ntty=/dev/ttys009\n' "$_rs_mine" > "$d/.attached.$pid"
+  : > "$DOCKER_CALLS"
+  run cmd_resume "$p"
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 11111111 is open in another terminal: /dev/ttys009"
+  refute_output --partial "Session resumed"
+  run grep -E '^docker (start|stop|rm|run|create|exec|kill|restart) ' "$DOCKER_CALLS"
+  assert_failure
+  run test -e "$TEST_TEMP/probed"
+  assert_failure
+}
+
+@test "resume --id: a conversation another live terminal moved to by /clear is refused by its hook's file" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "3f2a9c1e-9999-4999-8999-999999999999" /dev/ttys004
+  local d="$CLEAT_RUN_DIR/$(container_name_for "$S_P" main)/clip"
+  mkdir -p "$d"
+  printf '%s\n' "$S_ID" > "$d/.session.$S_PID"
+  run main resume --id 3f2a9c1e-0000
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e-0000 is open in another terminal: /dev/ttys004"
+  s_no_step
+}
+
+# Round L (Z2): the file of Cleat's hook for a live session stands for that
+# session once it names a conversation of the box. Marker X, hook file Y.
+S_Y="7b3e5d21-0000-4000-8000-000000000002"
+s_hook_file() {                          # <pid> <text>
+  local d="$CLEAT_RUN_DIR/$(container_name_for "$S_P" main)/clip"
+  mkdir -p "$d"
+  printf '%s' "$2" > "$d/.session.$1"
+}
+
+@test "resume --id: after a /clear the conversation a live terminal left goes on and the one it runs is refused" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  _rs_conv "$S_DIR" "$S_Y" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "$S_ID" /dev/ttys004
+  s_hook_file "$S_PID" "$S_Y"
+  local rc1 out1
+  # The pid ends before any assert: one left alive would hold the run.
+  run main resume --id 3f2a9c1e
+  rc1="$status"; out1="$output"
+  run main resume --id 7b3e5d21
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 7b3e5d21 is open in another terminal: /dev/ttys004"
+  run printf 'status %s\n%s' "$rc1" "$out1"
+  assert_line --index 0 "status 0"
+  assert_output --partial "RESUME box=main uuid=$S_ID"
+}
+
+@test "resume --id: a hook file that is a link, a FIFO, too long, of another shape or names no transcript leaves the marker's id refused" {
+  local d shape got=""
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  _rs_conv "$S_DIR" "$S_Y" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "$S_ID" /dev/ttys004
+  d="$CLEAT_RUN_DIR/$(container_name_for "$S_P" main)/clip"
+  mkdir -p "$d"
+  printf '%s' "$S_Y" > "$TEST_TEMP/y-file"
+  for shape in link fifo long upper none; do
+    rm -f "$d/.session.$S_PID"
+    case "$shape" in
+      link) ln -s "$TEST_TEMP/y-file" "$d/.session.$S_PID" ;;
+      fifo) mkfifo "$d/.session.$S_PID" ;;
+      long) s_hook_file "$S_PID" "$S_Y$(printf '%0200d' 0)" ;;
+      upper) s_hook_file "$S_PID" "7B3E5D21-0000-4000-8000-000000000002" ;;
+      none) s_hook_file "$S_PID" "9c9c9c9c-0000-4000-8000-000000000009" ;;
+    esac
+    run swap_call 10 "$d/.session.$S_PID" main resume --id 3f2a9c1e
+    got="$got $shape $(_plain "$output" | grep -c 'Session 3f2a9c1e is open in another terminal: /dev/ttys004' || true)"
+  done
+  # The pid ends before any assert: one left alive would hold the run.
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  run printf '%s' "$got"
+  assert_output " link 1 fifo 1 long 1 upper 1 none 1"
+}

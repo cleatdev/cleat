@@ -1188,9 +1188,10 @@ jobs:
   e2e-egress-linux:
     name: egress e2e (ubuntu, cage logic on an engine not yet validated)
     runs-on: ubuntu-latest
-    # The step limits add up to 264 minutes, so 270 for the job. A healthy
-    # run should take about an hour.
-    timeout-minutes: 270
+    # The step limits add up to 344 minutes, so 350 for the job, under the
+    # 360 a hosted runner allows. A healthy run should take about an hour
+    # and a half.
+    timeout-minutes: 350
     needs: test-linux
     continue-on-error: true       # advisory, see the banner above
     steps:
@@ -1246,9 +1247,10 @@ jobs:
       # daemon that systemd owns is what the first push shows. A step runs
       # whether or not the one before it passed. A script that is not in the
       # tree fails its step: a step that ends green because its script was
-      # renamed or lost would stay green for good. The three steps that use
+      # renamed or lost would stay green for good. The five steps that use
       # this daemon come before the two that put a bottle on it:
-      # egress-owned.sh refuses a daemon that holds a container it did not make.
+      # egress-owned.sh and open-owned.sh refuse a daemon that holds a
+      # container they did not make.
       - name: Mark the runner's engine as one the tests own
         if: success() || failure()
         timeout-minutes: 1
@@ -1289,6 +1291,29 @@ jobs:
           rc=0; ./test/e2e/check.sh --full --native --only login --logs "$RUNNER_TEMP/check-login" > "$RUNNER_TEMP/check-login.txt" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/check-login/login.out" 2>/dev/null || echo "the script wrote no output"
           cat "$RUNNER_TEMP/check-login.txt"; exit "$rc"
+      # cleat open on this daemon (round H of v1.7.0): its cases stop a box
+      # from outside cleat, stop and freeze the engine and open the ports a
+      # project's approved .cleat names at a session. Like egress-owned.sh
+      # it runs only where the file above exists, which only a bottle and
+      # this throwaway runner have. --assume-validated for its caged case:
+      # this engine reads as engine-linux. Then the bite script makes copies
+      # of bin/cleat with one line broken and proves a case fails on each.
+      # NEVER RUN on this runner before the push that adds it: only a push
+      # shows it green.
+      - name: Owned engine, cleat open on a real engine (open-owned.sh)
+        if: success() || failure()
+        timeout-minutes: 30
+        run: |
+          [ -f test/e2e/open-owned.sh ] || { echo "::error::test/e2e/open-owned.sh is not in this tree, so this step proved nothing"; exit 1; }
+          rc=0; ./test/e2e/open-owned.sh --assume-validated > "$RUNNER_TEMP/open-owned.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/open-owned.log"; exit "$rc"
+      - name: Owned engine, the open cases bite (prove-open-bites.sh)
+        if: success() || failure()
+        timeout-minutes: 45
+        run: |
+          [ -f test/e2e/prove-open-bites.sh ] || { echo "::error::test/e2e/prove-open-bites.sh is not in this tree, so this step proved nothing"; exit 1; }
+          rc=0; ./test/e2e/prove-open-bites.sh --assume-validated > "$RUNNER_TEMP/open-bites.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/open-bites.log"; exit "$rc"
       - name: The one command, the way a developer runs it (check.sh, the harness in a bottle)
         # test/e2e/check.sh is what the maintainer types after a change. Here
         # it builds the bottle and runs the quick set of cases inside it, so
@@ -1340,7 +1365,8 @@ jobs:
                    "$RUNNER_TEMP"/check-engine/engine-evidence/*/*/*.fail \
                    "$HOME"/.cleat-e2e-owned/logs/*/*.fail \
                    "$HOME"/.cleat-e2e-claude/logs/*/*.fail \
-                   "$HOME"/.cleat-e2e-login/logs/*/*.fail; do
+                   "$HOME"/.cleat-e2e-login/logs/*/*.fail \
+                   "$HOME"/.cleat-e2e-open/logs/*/*.fail; do
             [ -f "$f" ] || continue
             n=$((n + 1))
             echo "=== ${f%.fail}.log"

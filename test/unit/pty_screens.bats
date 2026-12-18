@@ -88,7 +88,10 @@ screens_walked() {
 # where every redraw is one frame. Then those that open a prompt or a review.
 EGRESS_KEY_SCENES="egress-front egress-custom egress-long egress-ctrl-c"
 EGRESS_ASK_SCENES="egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-box egress-validated egress-mac egress-typed-host egress-hosts-cut"
-EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES"
+# The walk of egress-mac again under NO_COLOR (round N of v1.7.0): its frames
+# are held, its redraws are egress-mac's and are not counted twice.
+EGRESS_NO_COLOUR_SCENES="egress-mac-no-colour"
+EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES $EGRESS_NO_COLOUR_SCENES"
 TYPED_SCENES="typed-choices typed-list"
 # The screen kit's demo screen, test/pty/demo-screen.bash. Those walked by
 # keys alone first, then the typed field, the two resizes (one to a window
@@ -100,7 +103,7 @@ DEMO_SCENES="$DEMO_KEY_SCENES demo-field demo-resize demo-narrow demo-small"
 # frame. Then those that save, where printed lines and a question follow the
 # frame. Then its typed form.
 CONFIG_KEY_SCENES="config-global config-note config-short config-ctrl-c"
-CONFIG_SAVE_SCENES="config-save config-project"
+CONFIG_SAVE_SCENES="config-save config-project config-pending"
 CONFIG_SCENES="$CONFIG_KEY_SCENES $CONFIG_SAVE_SCENES config-small"
 # cleat config handing over to the egress editor: two screens in one walk.
 HANDOFF_SCENES="config-egress-off"
@@ -128,6 +131,15 @@ SESSION_SCENES="$SESSION_KEY_SCENES $SESSION_ASK_SCENES session-small"
 ACCOUNT_KEY_SCENES="account-list account-menu account-trash account-short account-narrow account-ctrl-c"
 ACCOUNT_ASK_SCENES="account-use account-rename account-remove account-restore account-emptied"
 ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-none"
+# The questions a launch asks before any screen: the recreate of a box made
+# from an older image, Ctrl-C at its bracket, in a window of 80 columns and
+# of 40. Its yes, its no and Enter, each into the session it leads to under
+# the stand-in of docker exec, which ends with the terminal as it was found.
+QUESTION_SCENES="image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter"
+# The one question of a project config: first seen, changed, declined and
+# then cleat trust, 40 columns, Ctrl-C at the bracket, more than 15 payload
+# lines, two boxes.
+CLEAT_QUESTION_SCENES="cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped"
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 
@@ -181,6 +193,24 @@ ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-no
   screens_match $ACCOUNT_SCENES
 }
 
+@test "screens: the question of a box made from an older image draws its golden frames in every window" {
+  # The blank line, the headline that names the box, the rows at four
+  # spaces, the question with its default yes and Ctrl-C at its bracket,
+  # which ends cleat with 130. At 40 columns every row is folded at four
+  # spaces and the bracket stands clear of the edge. Then y, n and Enter,
+  # each with its receipt and the session after it.
+  screens_match $QUESTION_SCENES
+}
+
+@test "screens: the one question of a project config draws its golden frames in every window" {
+  # The frame in the maintainer's words (decision 11): the blank line, the
+  # headline, the rows at four spaces with their labels in a column of 16,
+  # the consequence, the question with its default no, the receipt. First
+  # seen, changed, a no remembered and then cleat trust, 40 columns, Ctrl-C
+  # at the bracket, more than 15 setup commands and two boxes.
+  screens_match $CLEAT_QUESTION_SCENES
+}
+
 @test "screens: a scene that names a seed nobody wrote fails with the reason and one that breaks a rule fails its walk, whatever it says it is known to break" {
   # Scenes of this test alone. The first stops before its walk.
   scene_seedless() {
@@ -229,7 +259,7 @@ ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-no
   # them, both by test/pty/golden.sh update.
   local scene size want=""
   # A scene in no group would be walked and never compared.
-  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $DEMO_SCENES $CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
+  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $DEMO_SCENES $CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES $QUESTION_SCENES $CLEAT_QUESTION_SCENES"
   assert_success
   assert_output "$(printf '%s\n' $PTY_SCENES | LC_ALL=C sort | tr '\n' ' ')"
   for scene in $PTY_SCENES; do
@@ -375,14 +405,17 @@ screens_coverage() {                     # <list> <table>
     [ -n "$line" ] || continue
     set -- $line
     scene="$1"; screen="$2"; form="$3"
-    if [ "$screen" = - ]; then
+    if [ "$form" = question ]; then
+      # A question a launch asks stands before any screen.
+      if [ "$screen" != - ]; then echo "$scene is a question and names the screen $screen. A question is on no screen."; fi
+    elif [ "$screen" = - ]; then
       echo "$scene names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
     elif ! grep -q "^$screen:." <<< "$list"; then
       echo "$scene names the screen $screen, which _UI_SCREENS does not hold."
     fi
     case "$form" in
-      drawn|typed|note) ;;
-      *) echo "$scene has the form $form. A scene is drawn, typed or note (SCENE_FORM)." ;;
+      drawn|typed|note|question) ;;
+      *) echo "$scene has the form $form. A scene is drawn, typed, note or question (SCENE_FORM)." ;;
     esac
   done <<< "$table"
   while IFS= read -r line; do
@@ -474,7 +507,12 @@ screens_coverage() {                     # <list> <table>
   assert_output "The screen account has no scene in a window too small for it (SCENE_FORM=typed)."
   # A form word nobody knows is named.
   run screens_coverage "$all_list" "$table"$'\n'"account-odd account tpyed keys"
-  assert_output "account-odd has the form tpyed. A scene is drawn, typed or note (SCENE_FORM)."
+  assert_output "account-odd has the form tpyed. A scene is drawn, typed, note or question (SCENE_FORM)."
+  # A question names no screen. One that names a screen is told so.
+  run grep -c '^image-box-ctrl-c - question ctrl-c$' <<< "$table"
+  assert_output 1
+  run screens_coverage "$all_list" "$table"$'\n'"image-odd config question keys"
+  assert_output "image-odd is a question and names the screen config. A question is on no screen."
   # What each walk really opened on: the title the list holds for the name
   # its scene gives, on the row the hidden cursor waits on. A typed form
   # shows it on a row above its prompt.
@@ -893,25 +931,29 @@ screens_keys() {
   run pty_walk 30x80 run -- "at:Press any key to go on." asks snap:hold "key:x" "wait:Container started" snap:after exit
   assert_success
   run pty_row hold 2
-  assert_output "  ▸ New in v1.6.0. Egress control."
+  assert_output "  ▸ New in v1.7.0. cleat open."
+  run pty_row hold 3
+  assert_output "    See the app a box built: cleat open 3000 puts it in your browser."
   run pty_row hold 4
-  assert_output "    Changelog: https://cleat.sh/changelog#v1.6.0"
-  run pty_row hold 7
+  assert_output "    Since v1.6.0: egress control, the hosts a box may reach: cleat egress"
+  run pty_row hold 5
+  assert_output "    Changelog: https://cleat.sh/changelog#v1.7.0"
+  run pty_row hold 8
   assert_output "    Press any key to go on."
   run pty_cursor hold
-  assert_output "7 28 shown"
+  assert_output "8 28 shown"
   # After the key the line of the hold is gone and the launch prints where it
   # would with no hold: one blank under the news, then its own lines.
   run pty_frame after
   refute_output --partial "Press any key"
-  run pty_row after 5
-  assert_output ""
   run pty_row after 6
+  assert_output ""
+  run pty_row after 7
   assert_output --partial "!"
   run pty_verdict
   assert_output "exit 0, terminal sane"
   # The second launch shows the news without a hold.
-  run pty_walk 30x80 run -- "wait:New in v1.6.0" "wait:Container started" snap:second exit
+  run pty_walk 30x80 run -- "wait:New in v1.7.0" "wait:Container started" snap:second exit
   assert_success
   run pty_frame second
   refute_output --partial "Press any key"
@@ -926,10 +968,99 @@ screens_keys() {
   run pty_verdict
   assert_output "exit 130, terminal sane"
   run pty_cursor end
-  assert_output "8 1 shown"
+  assert_output "9 1 shown"
   run grep -c " run -d" "$DOCKER_CALLS"
   assert_output "0"
   # Counted before it was printed: the next launch is the second showing.
   run find "$TEST_TEMP" -name last_seen_version -exec cat {} +
-  assert_output "1.6.0 1"
+  assert_output "1.7.0 1"
+}
+
+# ── The drain before a key read (2026-12-10) ─────────────────────────────────
+# On a Mac the kit drains the terminal in a child before every key read, so
+# a Ctrl-C in the wait for the terminal to read a frame ends the child and
+# bash runs the screen's trap (_ui_settle, concept/48 3.6). Here a copy of the
+# binary drains as on a Mac, through a stand-in of the tool
+# (test/fixtures/drain_stand_in.py) that logs each call (pty_drain_cli). A
+# Linux pty never waits for a drain, so the stand-in is made to wait.
+
+# Milliseconds from the Ctrl-C of the last walk to the last bytes the program
+# wrote, which its way out writes as it ends.
+_drain_ctrl_c_to_end() {
+  python3 -c 'import json, sys
+ev = [e for e in json.load(open(sys.argv[1]))["events"] if "ms" in e]
+key = [e["ms"] for e in ev if e["t"] == "key" and e["b64"] == "Aw=="]
+out = [e["ms"] for e in ev if e["t"] == "out"]
+print(int(out[-1] - key[-1]))' "$PTY_TAPE"
+}
+
+@test "screens: Ctrl-C while the drain before a key read waits ends the screen with 130 as the drain ends, with a sane terminal" {
+  # The stand-in waits half a second where perl waits for the terminal to
+  # read the frame. The Ctrl-C comes a sixth of a second into that wait,
+  # before any key read began.
+  pty_drain_cli "sleep 0.5"
+  PTY_CLI="$PTY_DEMO"
+  export CLEAT_DEMO_CLI="$PTY_DRAIN_CLI"
+  run pty_walk 24x80 -- "wait:Cleat trust" "pause:160" "raw:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # One drain began, the Ctrl-C ended it and no read followed. Its
+  # descriptor 1 was the terminal.
+  run grep -c "^at " "$TEST_TEMP/drain.log"
+  assert_output 1
+  run grep -c "^slept" "$TEST_TEMP/drain.log"
+  assert_output 0
+  run grep -c "^at none out tty " "$TEST_TEMP/drain.log"
+  assert_output 1
+  # At once: well inside the half second the stand-in had left.
+  run _drain_ctrl_c_to_end
+  assert_success
+  run test "$output" -lt 300
+  assert_success
+  # A tool that does not die of the Ctrl-C: the screen still ends with 130,
+  # as soon as the tool ends and with no key.
+  pty_drain_cli "ignore-int" "sleep 0.5"
+  run pty_walk 24x80 -- "wait:Cleat trust" "pause:160" "raw:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run grep -c "^at " "$TEST_TEMP/drain.log"
+  assert_output 1
+  run grep -c "^slept" "$TEST_TEMP/drain.log"
+  assert_output 1
+  run _drain_ctrl_c_to_end
+  assert_success
+  local ms="$output"
+  run test "$ms" -ge 200
+  assert_success
+  run test "$ms" -lt 1500
+  assert_success
+}
+
+@test "screens: with a drain before every key read, as on a Mac, every screen draws its golden frames and drains before each key" {
+  # One walk a screen, its typed field, its printed lines and its question
+  # among them, each against the golden frames of the binary that does not
+  # drain. Nothing of the drain may show on the screen.
+  local scene keep_cli="$CLI" PTY_GOLDEN_WRITE=""
+  pty_drain_cli
+  CLI="$PTY_DRAIN_CLI"
+  export CLEAT_DEMO_CLI="$PTY_DRAIN_CLI"
+  PTY_GOLD_OUT="$TEST_TEMP/gold-drain"
+  mkdir -p "$PTY_GOLD_OUT"
+  for scene in egress-find egress-review egress-ctrl-c demo-field config-save kit-models session-rename account-rename; do
+    pty_gold_walk "$scene" 24x80
+    run pty_gold_walked "$scene" 24x80
+    assert_success
+    run pty_gold_same "$scene" 24x80
+    assert_success
+  done
+  CLI="$keep_cli"
+  # Every call drained the terminal, with PERL5OPT and PERL5LIB empty.
+  run grep -c "^at " "$TEST_TEMP/drain.log"
+  assert_success
+  run test "$output" -ge 40
+  assert_success
+  run grep -vc "^at [0-9a-z]* out tty PERL5OPT \[\] PERL5LIB \[\] args -mPOSIX -e POSIX::tcdrain(1) or exit 1$" "$TEST_TEMP/drain.log"
+  assert_output 0
 }

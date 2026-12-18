@@ -71,7 +71,7 @@ OWNED_MARK="/etc/cleat-e2e-owned-engine"
 #          duo   two caged boxes of this tree, both running
 # The table sits in single quotes, so no title may hold an apostrophe.
 CASES='
-O01|none||the released CLI makes its box from the released image, the new CLI launches it unasked while no policy is saved
+O01|none||the released CLI makes its box from the released image, the new CLI launches it off a terminal with one line and no question while no policy is saved
 O02|none||a policy saved while the released box runs says it keeps its network, off a terminal it is refused and kept
 O03|old||over the released image one question carries the refresh and the recreate, a no keeps the box
 O04|old||with a host path gone and the released image a no keeps the box and the refusal names cleat rebuild
@@ -89,6 +89,8 @@ O15|none||record: what the engine reports as the source of a bind made through a
 O16|duo||sweep: a box with Claude Code working in it is left alone however old its stamp, also after its cleat was killed
 O17|duo||sweep: the box being launched is not stopped by its own launch, idle past the grace as it is
 O18|duo||sweep: a create held before its gateway exists keeps its labelled socket volume and ends caged
+O19|none||a box of the released image is asked once on a terminal, a yes puts the image of this tree under it, its setup runs again and the Claude home of the host stays
+O20|none||a caged box made from an image one spec older is asked once on a terminal and a yes brings it back caged with one healthy gateway
 '
 
 usage() {
@@ -1137,12 +1139,14 @@ c_O01() {
   case "$OUT" in "running none "*|"running "*" [v"*) fail "the released CLI made a caged box" ;; "running "*" []") ;; *) fail "the released box is not running uncaged: $OUT" ;; esac
   id0="$(docker inspect -f '{{.Id}}' "$C_OLD" 2>/dev/null)"
   # The upgrade: this tree's CLI and this tree's image, no policy ever saved.
-  # On a terminal, where a question could be asked. None may be.
+  # Its output is a terminal and its input is not, so nobody can answer: the
+  # box made from the older image is named in one line and nothing is asked.
   image_put candidate || fail "could not put this tree's image under the name"
   xpty "$P_OLD" --stdin-null -- start
   want_has "Egress:     off  ·  full network egress" "the summary of the upgraded launch has no egress-off row"
   want_not "Config changed" "the released box reads as changed to the new CLI with no policy saved"
-  want_not "Recreat" "the launch spoke of a recreate"
+  want_has "$C_OLD runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat" "the launch did not name the box made from an older image"
+  want_not "Recreating" "the launch began a recreate"
   want_not "Refresh the image" "the launch offered an image refresh although the image is this tree's"
   want_questions 0 "questions on the first launch after the upgrade"
   id1="$(docker inspect -f '{{.Id}}' "$C_OLD" 2>/dev/null)"
@@ -1797,6 +1801,83 @@ c_O18() {
 N_OK=0 N_FAIL=0 N_KNOWN=0 N_RUN=0
 FAILED_IDS=""
 T_START=$SECONDS
+
+# A box of the released image, upgraded on a terminal that answers yes. The
+# login of the host stands in as a file of the sandbox's ~/.claude, which
+# every box mounts. The project's [setup] is approved by this tree's CLI
+# after the released box was made, so only a box this tree makes runs it.
+c_O19() {
+  local id0 id1 spec
+  old_make || return 0
+  policy_drop
+  image_put candidate || { fail "could not put this tree's image under the name"; return 0; }
+  printf 'e2e: the host login stands here\n' > "$HOME/.claude/e2e-login-placeholder"
+  printf '[setup]\ndate +%%s > /home/coder/.e2e-setup-ran\n' > "$P_OLD/.cleat"
+  xcl "$P_OLD" trust --yes
+  want_rc 0 "cleat trust --yes of the [setup]"
+  id0="$(docker inspect -f '{{.Id}}' "$C_OLD" 2>/dev/null)"
+  x "the released box before the yes" box_root_sh "$C_OLD" 'test -e /home/coder/.e2e-setup-ran && echo had-marker || echo no-marker'
+  want_has "no-marker" "the released box ran the setup before the yes"
+  E2E_PTY_DEADLINE=600 E2E_CMD_BOUND=660 xpty "$P_OLD" --answer '[Y/n] =y' --run "Claude launched=e2e-end-session $C_OLD" -- start
+  want_has "Box $C_OLD was made from an older Cleat image" "the box made from the older image was not asked"
+  want_has "What was installed or updated in the box goes and its [setup] runs again." "the question does not say the setup runs again"
+  want_has "Recreating $C_OLD on the current image." "a yes did not say it recreates the box"
+  want_not "Refresh the image" "an image question was asked"
+  want_questions 1 "questions when the box is asked"
+  want_has "[ptyask] ran: Claude launched" "the launch never reached its session"
+  id1="$(docker inspect -f '{{.Id}}' "$C_OLD" 2>/dev/null)"
+  [ -n "$id1" ] && [ "$id1" != "$id0" ] || fail "the box was not replaced: $id0 then $id1"
+  want_eq "$(box_image "$C_OLD")" "$CAND_ID" "the image the replaced box runs"
+  spec="$(docker inspect -f '{{index .Config.Labels "sh.cleat.image-spec"}}' "$C_OLD" 2>/dev/null)"
+  want_eq "$spec" "$CLI_SPEC" "the image spec the replaced box carries"
+  x "the replaced box after its setup" box_root_sh "$C_OLD" 'test -s /home/coder/.e2e-setup-ran && echo has-marker || echo no-marker'
+  want_has "has-marker" "the setup did not run again in the replaced box"
+  x "the host login from the replaced box" box_root_sh "$C_OLD" 'cat /home/coder/.claude/e2e-login-placeholder'
+  want_has "the host login stands here" "the replaced box does not see the host's Claude home"
+  exists "$G_OLD" && fail "a gateway was made for a box with no policy"
+  # The next launch off a terminal says nothing of the image.
+  xcl "$P_OLD" start
+  want_not "older Cleat image" "the replaced box is still named as made from an older image"
+  rm -f "$P_OLD/.cleat" "$HOME/.claude/e2e-login-placeholder"
+}
+
+# A caged box made from an image one spec older than this tree's, built FROM
+# this tree's image with the label alone changed: the relay is there, so the
+# caged create takes it. The name goes back to this tree's image before the
+# launch on a terminal that answers yes.
+c_O20() {
+  local id0 id1 older
+  wipe_box "$C_SWC" "$H_SWC" "$P_SWC"
+  image_put candidate || { fail "this tree's image is not here"; return 0; }
+  policy_on "$P_SWC" || { fail "could not save the policy"; return 0; }
+  printf 'FROM %s\nLABEL sh.cleat.image-spec=%s\n' "$E2E_CAND_TAG" "$(( CLI_SPEC - 1 ))" \
+    | docker build -q -t cleat-e2e-owned:older -f - "$SBX_TMP" > "$LOGS/$CASE_ID.older-build.log" 2>&1 \
+    || { fail "could not build the image one spec older"; return 0; }
+  older="$(image_id cleat-e2e-owned:older)"
+  own_image "$older"
+  docker tag cleat-e2e-owned:older cleat:latest >/dev/null 2>&1 || { fail "could not put the older image under the name"; return 0; }
+  E2E_CMD_BOUND=420 xcl "$P_SWC" run
+  want_rc 0 "cleat run of the caged box on the older image"
+  case "$(box_shape "$C_SWC")" in *" none [v"*) ;; *) fail "the box made from the older image is not caged: $(box_shape "$C_SWC")"; return 0 ;; esac
+  want_eq "$(docker inspect -f '{{index .Config.Labels "sh.cleat.image-spec"}}' "$C_SWC" 2>/dev/null)" "$(( CLI_SPEC - 1 ))" "the spec the caged box carries"
+  id0="$(docker inspect -f '{{.Id}}' "$C_SWC" 2>/dev/null)"
+  xcl "$P_SWC" stop
+  image_put candidate || { fail "could not put this tree's image back under the name"; return 0; }
+  E2E_PTY_DEADLINE=600 E2E_CMD_BOUND=660 xpty "$P_SWC" --answer '[Y/n] =y' --run "Claude launched=e2e-end-session $C_SWC" -- start
+  want_has "Box $C_SWC was made from an older Cleat image" "the caged box made from the older image was not asked"
+  want_has "Recreating $C_SWC on the current image." "a yes did not say it recreates the box"
+  want_questions 1 "questions when the caged box is asked"
+  want_has "[ptyask] ran: Claude launched" "the launch never reached its session"
+  id1="$(docker inspect -f '{{.Id}}' "$C_SWC" 2>/dev/null)"
+  [ -n "$id1" ] && [ "$id1" != "$id0" ] || fail "the caged box was not replaced: $id0 then $id1"
+  case "$(box_shape "$C_SWC")" in *" none [v"*) ;; *) fail "the replaced box did not come back caged: $(box_shape "$C_SWC")" ;; esac
+  want_eq "$(box_image "$C_SWC")" "$CAND_ID" "the image the replaced caged box runs"
+  want_eq "$(gw_health "$G_SWC")" healthy "the gateway of the replaced caged box"
+  x "gateways for the box" docker ps -a --filter "label=sh.cleat.gateway-for=$H_SWC" --format '{{.Names}}'
+  want_eq "$OUT" "$G_SWC" "containers labelled as this box's gateway"
+  wipe_box "$C_SWC" "$H_SWC" "$P_SWC"
+  docker rmi cleat-e2e-owned:older >/dev/null 2>&1 || true
+}
 
 run_case() {                             # <index>
   local id="${IDS[$1]}" need="${NEEDS[$1]}" known="${KNOWNS[$1]}" title="${TITLES[$1]}"

@@ -1,0 +1,26 @@
+# You are running inside Cleat
+
+- This session runs in a Cleat box named feature-branch-number-twelve: a Linux
+  Docker container on the user's Mac. Claude Code runs here with permissions
+  off.
+- /workspace is a copy of the user's project made for this fork box. Files
+  you write land in that copy on their disk, never in their project folder.
+- Put scratch files, helper scripts and logs in
+  /workspace/.cleat.work/feature-branch-number-twelve/, never in the project
+  root. When you create .cleat.work, also create .cleat.work/.gitignore
+  holding the one line `*`, so git ignores the folder.
+- A server you start is reachable inside this box only: Cleat publishes no
+  port. Bind it to localhost or 0.0.0.0. The user reaches it by running
+  `cleat open --box feature-branch-number-twelve <port>` with your port, in
+  the project folder on their machine. It prints the URL to use, which can
+  name another port, and opens their browser. Give them that command. Never
+  give a localhost URL on its own: it answers only after cleat open.
+- `cleat` commands run on the user's machine, not in this box. Name them, do
+  not run them.
+- Of the user's machine this box holds the project folder, their Claude Code
+  settings, and: their git identity (~/.gitconfig, read only), their SSH keys
+  (~/.ssh, read only), their SSH agent, their GitHub CLI login (gh), their
+  Docker engine (containers you start run on their machine, outside this box),
+  environment variables they set for this project. SSH keys, cloud credentials
+  and other projects are not here unless listed. Ask the user rather than
+  search for them.

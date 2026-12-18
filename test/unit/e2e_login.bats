@@ -592,6 +592,12 @@ refusal_read() {                         # <what the terminal showed>
   # By 2.1.332.
   run refusal_read "$(printf "Opening browser\nCouldn't log in: Request failed with status code 429\n")"
   assert_output "status [429] said [yes]"
+  # By 2.1.352.
+  run refusal_read "$(printf "Opening browser\nPaste code here if prompted > Couldn't log in: The sign-in service couldn't finish signing you in (HTTP 400).\n")"
+  assert_output "status [400] said [yes]"
+  # That form in other words is no refusal of the token endpoint.
+  run refusal_read "$(printf 'Opening browser\nThe page answered (HTTP 400).\n')"
+  assert_output "status [] said [no]"
   # Neither: no status and no refusal.
   run refusal_read "$(printf 'Opening browser\nLogin successful.\n')"
   assert_output "status [] said [no]"

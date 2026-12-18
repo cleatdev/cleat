@@ -148,8 +148,9 @@ teardown() {
   # above them in the scrollback.
   run pty_frame end
   assert_line --index 0 "  Save what every box may reach?"
+  # The Enter took the default: the kit wrote it after the bracket.
   run pty_row end 15
-  assert_output "    Save? [Y/n]"
+  assert_output "    Save? [Y/n] yes"
   run pty_row end 16
   # The path with ~ for the home directory under every bash. Until
   # 2026-11-15 bash 3.2 printed it so and later shells printed it whole.
@@ -1332,6 +1333,9 @@ teardown() {
     printf '%s\n' 'set -euo pipefail'
     awk '/^_read_esc_rest\(\)/,/^}$/' "$CLI"
     awk '/^_ui_key\(\)/,/^}$/' "$CLI"
+    # The drain before the key read, which starts nothing off a Mac.
+    grep -E '^_UI_SETTLE(_TOOL)?=' "$CLI"
+    awk '/^_ui_settle\(\)/,/^}$/' "$CLI"
     awk '/^_term_size\(\)/,/^}$/' "$CLI"
     awk '/^_term_rows\(\)/,/^}$/' "$CLI"
     awk '/^_term_cols\(\)/,/^}$/' "$CLI"
@@ -1512,6 +1516,32 @@ SH
   assert_output "exit 0, terminal sane"
 }
 
+@test "egress pty: every question drains what was typed before it is drawn, also with no screen before it" {
+  # P3 of round Q. An Enter typed during a long launch waited in the queue
+  # and answered the next question unread, its default word written on a
+  # wrong row. No screen gave way here, so nothing marked a drain: the
+  # question drains on its own. A small program on the kit reads one key so
+  # the rest of that write waits in the queue, then asks.
+  _pty_setup
+  cat > "$TEST_TEMP/kit-ask-drain" <<SH
+source "$CLI"
+printf 'one> '
+IFS= read -rsn1 k
+printf '\n'
+_UI_DRAIN=0
+if _ui_ask n "Go on?"; then printf 'ANSWER-yes\n'; else printf 'ANSWER-no\n'; fi
+SH
+  PTY_CLI=bash
+  run pty_walk 24x80 "$TEST_TEMP/kit-ask-drain" -- "at:one>" asks "raw:x<ENTER>" "at:Go on? [y/N]" asks snap:ask "key:y<ENTER>" "wait:ANSWER-yes" exit
+  assert_success
+  # The queued Enter wrote no default word: the question waited.
+  run pty_frame ask
+  refute_line --partial "ANSWER-"
+  refute_line --partial "[y/N] no"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
 @test "egress pty: the drain of typed-ahead keys asks for echo off in the change to key mode, before it reads the queue" {
   # A BSD terminal driver that goes from key mode to line mode with input
   # waiting marks it to be put through the line discipline again (PENDIN).
@@ -1521,7 +1551,9 @@ SH
   # PENDIN, so no test here can see the echo. What is held is the order of
   # the calls: the saved modes, then echo off and key mode in one change,
   # then the read, then the saved modes back. stty and dd are recorded on
-  # their way to the real ones.
+  # their way to the real ones. The process's one read of the terminal's
+  # modes (_restore_terminal save), which the first drain would take, is
+  # taken before the record starts.
   _pty_setup
   local bin="$TEST_TEMP/drain-bin" log="$TEST_TEMP/drain.log" real
   mkdir -p "$bin"
@@ -1535,6 +1567,7 @@ source "$CLI"
 printf 'one> '
 IFS= read -rsn1 k
 printf '\n'
+_restore_terminal save
 : > "$log"
 _ui_drain
 printf 'ask> '
@@ -2496,7 +2529,7 @@ SH
   # nothing is counted.
   run pty_check frames --known below
   assert_failure 2
-  assert_output "ptycheck: frames has no option --known. Its options: --max-wraps N, --line-wraps, --full-screen, --grammar. No walk is let off a rule by its name."
+  assert_output "ptycheck: frames has no option --known. Its options: --max-wraps N, --line-wraps, --full-screen, --grammar, --no-colour. No walk is let off a rule by its name."
   # Without it the same tape is judged as ever.
   run pty_check frames
   assert_failure 1

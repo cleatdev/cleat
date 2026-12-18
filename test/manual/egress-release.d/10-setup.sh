@@ -406,7 +406,7 @@ touches), not ac6ee85 itself. The run certifies exactly one commit." "HEAD is th
   p10_count_is docker/cleat-egress-shim 'supervisor started again in place' 1 "the relay restarts itself"
   run_cmd -- grep -n -E '^(_EGRESS_ENFORCING|_EGRESS_VALIDATED_ENGINES|_IMAGE_SPEC_VERSION)=' bin/cleat
   expect_match "_EGRESS_ENFORCING=1" '^[0-9]+:_EGRESS_ENFORCING=1$'
-  expect_match "_IMAGE_SPEC_VERSION=6" '^[0-9]+:_IMAGE_SPEC_VERSION=6$'
+  expect_match "_IMAGE_SPEC_VERSION=$MT_SPEC" "^[0-9]+:_IMAGE_SPEC_VERSION=$MT_SPEC\$"
   if [ "$MT_EXPECT_ENGINE" = desktop-macos ]; then
     expect_match "_EGRESS_VALIDATED_ENGINES=\"desktop-macos\"" '^[0-9]+:_EGRESS_VALIDATED_ENGINES="desktop-macos"$'
   else
@@ -785,7 +785,7 @@ P10_EOF
 reg 0.4 0 auto gate st_0_4 "A clean starting state"
 
 # ---------------------------------------------------------------------------------------------
-# 0.5 The box image at spec 6, built from this tree [RELEASE GATE]
+# 0.5 The box image at this tree's spec, built from this tree [RELEASE GATE]
 # ---------------------------------------------------------------------------------------------
 
 st_0_5() {
@@ -814,8 +814,8 @@ st_0_5() {
     # 2.24's rule: never remove mt-spec6 while MT_IMAGE reads spec 4, it may be the only copy of
     # the candidate image. Then the tag goes only after this rebuild has proved itself.
     val cur -- docker image inspect "$MT_IMAGE" --format '{{index .Config.Labels "sh.cleat.image-spec"}}'
-    if [ "$cur" = 6 ] || [ "${DRY:-0}" = 1 ]; then
-      say "A $MT_IMAGE:mt-spec6 tag 2.24 left in an earlier attempt is an older spec 6 build: removing the tag."
+    if [ "$cur" = "$MT_SPEC" ] || [ "${DRY:-0}" = 1 ]; then
+      say "A $MT_IMAGE:mt-spec6 tag 2.24 left in an earlier attempt is an older spec $MT_SPEC build: removing the tag."
       img_rm "$MT_IMAGE:mt-spec6"
       [ "$RC" = 0 ] || check_note "$MT_IMAGE:mt-spec6 could not be removed (rc $RC): a container may still use it"
     else
@@ -847,8 +847,8 @@ st_0_5() {
 
   hdr "The image's labels"
   dk -- image inspect "$MT_IMAGE" --format 'spec={{index .Config.Labels "sh.cleat.image-spec"}} version={{index .Config.Labels "sh.cleat.version"}}'
-  # bin/cleat: _do_build labels the build with _IMAGE_SPEC_VERSION=6 and VERSION="1.6.1"
-  expect_line "spec=6 version=1.6.1" "spec=6 version=1.6.1"
+  # _do_build labels the build with _IMAGE_SPEC_VERSION (MT_SPEC) and VERSION="1.6.1" (bin/cleat)
+  expect_line "spec=$MT_SPEC version=1.6.1" "spec=$MT_SPEC version=1.6.1"
   spec=$(sed -n 's/^spec=\([^ ]*\) .*$/\1/p' "$OUT" 2>/dev/null | head -n 1)
   record_value image.spec "$spec" "the image-spec label"
 
@@ -896,7 +896,7 @@ st_0_5() {
   check_note "This replaced $MT_IMAGE:latest, which your daily v1.5.4 boxes also use. The relay stays idle in a box without the socket volume. 1.1 builds and tags $MT_IMAGE again from the same tree."
   return 0
 }
-reg 0.5 0 expect gate st_0_5 "The box image at spec 6, built from this tree"
+reg 0.5 0 expect gate st_0_5 "The box image at this tree's spec, built from this tree"
 
 # ---------------------------------------------------------------------------------------------
 # 0.6 The gateway image [RELEASE GATE]

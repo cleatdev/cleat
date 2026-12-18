@@ -67,10 +67,10 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 
 | | Claude Code on your machine | Claude Code in a Cleat box |
 |---|---|---|
-| Permission prompts | Auto mode asks again after 3 blocks in a row | Off. One check we know of stays: it asks before an `rm` it judges dangerous ([`unsafe-rm`](#available-capabilities) answers most shapes of it) |
+| Permission prompts | Auto mode asks again after 3 blocks in a row | Off. One check we know of stays: it asks before an `rm` it judges dangerous ([`even-more-dangerous`](#available-capabilities) turns it off) |
 | Toolchains and system packages Claude installs | Land on your host | Land in the box. `cleat rm` throws them away |
 | Your project | Read-write | Read-write, the same folder. `node_modules` and `.venv` stay in it |
-| A dev server Claude starts | Answers at `localhost` | Not at `localhost` on your machine. Cleat publishes no port ([Host connectivity](#host-connectivity)) |
+| A dev server Claude starts | Answers at `localhost` | Answers at `localhost` once you run `cleat open <port>`. A box publishes no ports ([cleat open](#see-the-app-cleat-open)) |
 | Your Claude login | On your machine | In the box too. Claude Code needs it |
 | `~/.ssh`, `~/.aws`, other projects | Auto mode asks before the first read | Not mounted. Add host access one capability at a time |
 | The network | Open | Open by default. [Egress control](#egress-pick-the-hosts-a-box-may-reach) can narrow it |
@@ -80,10 +80,11 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 
 **Work fast.**
 
-- **One command**: `cleat` starts the box for the project you are in. `cleat resume` picks the last conversation back up, even after `cleat rm`.
+- **One command**: `cleat` starts the box for the project you are in. `cleat resume` picks the last conversation back up, even after `cleat rm`. Every session ends with the command that reopens that very conversation.
 - **Account switching**: `cleat account` keeps two or more Claude logins under names. Hit a usage limit and move a box to another login you signed in to before. No browser.
 - **Kits**: add one with `cleat kit` and the session plans while `worker` and `scout` subagents do the bulk on Sonnet 5.5 by default.
 - **Screenshots in, text out**: ctrl+v pastes an image from your host clipboard into Claude Code in the box. `pbcopy`, `xclip` and `xsel` in the box copy to your host clipboard.
+- **See the app**: `cleat open 3000` puts a dev server of the box at `localhost` on your machine and opens your browser. It answers on this machine only and lasts while a session runs in the box.
 - **Session management**: `cleat session` lists a box's conversations with their real sizes and deletes the one you pick. It stays restorable for 30 days.
 - **Your host's services**: MCP servers and endpoints on your host answer at `host.docker.internal`, with no capability.
 
@@ -100,13 +101,13 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 - **Idle sweep**: on the next interactive start Cleat stops the boxes you walked away from. A box with a live session is never touched.
 - **Docker autopilot**: after a reboot Cleat starts Docker Desktop, OrbStack, Colima or rootless Docker and carries on.
 - **A wall for runaways**: every box has a memory ceiling and a process limit. When a box dies of memory Cleat says why and names the fix.
-- **`unsafe-rm`**: an opt-in capability that answers Claude Code's prompt before an `rm` it judges dangerous, though not every shape of one. Global config or `--cap` only.
+- **`even-more-dangerous`**: an opt-in capability that turns on Claude Code's own switch for its prompt before an `rm` it judges dangerous, whatever the shape of the command. The switch also lets Claude in Chrome act without a prompt. From the global config, `--cap` or a project's `.cleat` once a person said yes to it at a terminal. The prompt guards against a mistake of the model, not against a box that works to remove it: a hook the box adds to the project's own settings or a program named `claude` it puts first on its own `PATH` answers the prompt without the capability.
 - **Sleep is yours to stop**: Cleat does not keep the machine awake. Keep it awake yourself for a night run.
 
 **Stay safe.** *Give the agent a cage, not your keys.*
 
-- **Capabilities**: `git`, `ssh`, `env`, `hooks`, `gh`, `docker` and `unsafe-rm`, all off by default. Each names what it opens.
-- **Workspace trust**: a cloned repo's `.cleat` cannot grant itself host access. It waits for your yes.
+- **Capabilities**: `git`, `ssh`, `env`, `hooks`, `gh`, `docker` and `even-more-dangerous`, all off by default. Each names what it opens.
+- **Workspace trust**: the host reads only the copy of a project's `.cleat` you approved, kept where no box can write. A change of the file waits for your yes.
 - **Contained Claude home**: a box sees only its own project's history. Your CLAUDE.md, agents, commands, skills and plugins are read-only in it.
 - **Bridges with limits**: your own hooks run on the host only with `hooks` on. A URL the box opens reaches your browser only at a listed origin, unless you set `CLEAT_BROWSER_BRIDGE=always`.
 - **Still in reach**: your project with everything in it, a `.env` included. Your Claude login. The open internet and the services on your host at `host.docker.internal`, unless an egress policy is on. A URL the box writes can open in your browser and text it copies lands on your clipboard, each within stated limits.
@@ -130,7 +131,7 @@ I leave Claude Code running workflows for hours, often overnight. The campfire v
 - **An [Anthropic](https://www.anthropic.com/) account**: a Pro, Max, Team or Enterprise plan, or an API key
 - **git**: used by the installer
 - **python3**, recommended. Cleat finishes a browser sign-in through it and answers your browser with a page of its own. Without it Cleat falls back to socat, or with neither tool to pasting the code Claude Code shows (see [Browser bridge](#browser-bridge)). The installer suggests it where it is missing. macOS ships it with the Command Line Tools.
-- **jq**, recommended. With it your `~/.claude/settings.json` reaches the box and the `hooks` and `unsafe-rm` capabilities work. Without it the box gets none of your settings and those two capabilities stay off.
+- **jq**, recommended. With it your `~/.claude/settings.json` reaches the box and the `hooks` capability works. Without it the box gets none of your settings and that capability stays off.
 
 ---
 
@@ -238,7 +239,10 @@ That's it. You're in Claude Code with permissions off, in this project's box.
 
 Run Cleat from a project folder. It refuses to start a box of your home folder
 or of a folder that holds it: there the box would write every file of your home
-folder. `cleat stop` and `cleat rm` still work there.
+folder. It refuses Cleat's own config folder (`~/.config/cleat`, or `cleat`
+under the `XDG_CONFIG_HOME` you set) and a folder that holds it for the same
+reason: the box would write Cleat's own config. `cleat stop` and `cleat rm`
+still work there.
 
 ---
 
@@ -253,6 +257,9 @@ cleat
 
 # Resume your last session
 cleat resume
+
+# Resume the conversation a session end named
+cleat resume --id 3f2a9c1e
 
 # Check what's running
 cleat ps
@@ -311,6 +318,7 @@ cleat start                        # the default box (main)
 cleat start ci --desc "docker box" # a separate ci sandbox
 cleat config ci --enable docker    # give just the ci box the docker cap
 cleat resume dev                  # resume the dev box's last session
+cleat resume dev --id 3f2a9c1e    # resume one conversation of the dev box
 cleat status                      # list this project's boxes
 ```
 
@@ -447,8 +455,9 @@ cleat kit show plan-big-execute-small  # read every line it injects, first
 
 A kit merges on top of your own config inside the box, so your global
 CLAUDE.md and agents keep working: the kit section is appended and clearly
-marked, after a `Cleat box notes` section every box carries with the
-clipboard-bridge rules. Its content stays off the host: kits live in generated
+marked, after the section Cleat adds for Claude
+([What Claude is told in a box](#what-claude-is-told-in-a-box)) and a
+`Cleat box notes` section every box carries with the clipboard-bridge rules. Its content stays off the host: kits live in generated
 mask files mounted into the box, nothing kit-related lands in your `~/.claude`
 and native `claude` never sees them. Different boxes can run different kits on the
 same repo. Kits contain instructions and subagents only, no hooks and no settings.
@@ -534,6 +543,42 @@ Only a real session id is ever touched. That directory also holds this project's
 
 Listing works with Docker down, which is usually when you want it.
 
+### See the app: `cleat open`
+
+Claude starts a dev server in the box. On your machine, in the same project:
+
+```bash
+cleat open 5173
+```
+
+```
+  ✔ http://localhost:5173 → port 5173 in box "main"
+    Opened in your browser.
+    It closes when the last session in the box ends.
+    End it sooner: cleat open --close 5173
+```
+
+- `cleat open` with no port lists what listens in the box: the forwards it has open first, then `cleat open <port>` for each port a server listens on, at most 20 and then how many more. With exactly one such port, a session in the box and you at the terminal, it asks whether to open it. Enter says yes. What it prints are numbers it read, never text from the box.
+- A forward of a port nothing listens on yet still comes up and says so on one line. It connects once the server starts.
+- The forward answers at `http://localhost:<port>` on this machine only. Cleat binds 127.0.0.1 and ::1 and nothing else. It answers on `127.0.0.1` too, but only `localhost` is supported: Next.js drops its reload socket on the other.
+- A port taken on your machine moves up and the line says so: `Port 3000 is taken on this machine. Using 3001.` `cleat open 8080:3000` picks the port on your machine and refuses one that is taken. A box port under 1024 gets one from 8080 up.
+- `--box <name>` names a box. A bare number is always a port. `--no-browser` prints the link and opens nothing. Off a terminal no browser opens and the URL stands alone on a line of its own, for a script.
+- It needs a running box with a session in it (`cleat`, `cleat resume` or `cleat shell` in another terminal). The forward lives while one runs. It ends with the last one, on `cleat open --close <port>` or when the box stops. `cleat open` never starts or changes a box.
+- When the last session of the box ends, its terminal says so after its own lines, one line a forward: `Closed http://localhost:5173 → port 5173 with the session.` A session that ends while another runs in the box leaves every forward up and says nothing. A dev server started in the session keeps running in the box (measured on Linux): a new session and `cleat open` reach it again.
+- A forward that ends where no command could say so (the box stopped from outside, Docker went away, the last session was killed, its relay died) is told once by the next `cleat open`, `cleat status` or session of that box, before anything else: `Forward http://localhost:5173 of box "main" ended: the box stopped.`
+- `cleat open --list` shows the live forwards of every box of the project, each with its URL, its box port and its box. `cleat open --close --all` ends every forward of the box (`--box <name>` for another). `cleat status` shows each live forward as a dim row under its box, a named box too when Docker is down. All three read this machine's own state, so they work with Docker down.
+- A box with a live forward is never stopped as idle at the start of another session. The check reads this machine's own state and asks Docker nothing.
+- `cleat stop` and `cleat rm` end the forwards of their box before they touch Docker. A `cleat open` of that box still coming up is waited for (at most 14 seconds), so its forward is closed and named too. `cleat stop-all`, `cleat clean` and `cleat nuke` end every forward on this machine. Each says what it closed, one line a forward. None waits more than 15 seconds for the forwards to end. They need no Docker for it.
+- Bounds: 32 open connections per forward and 8 forwards on this machine, over every box and project. Past 32 a new connection is reset at once. Past 8 `cleat open` refuses and names `--close`.
+- A new connection that Docker does not answer within 10 seconds (an engine that froze) is reset, so the browser does not hang on it. The forward stays and serves again once Docker does. No timer ends a connection that has been answered, however long it is idle or streams.
+- A client that closes its sending side and then reads the answer (a scripted client, `nc -N`) gets it: the box side reads on for up to 5 seconds after the end of what the client sent, then ends.
+- It needs `python3` on your machine and `/usr/bin/python3` in the box, which the image has. On a Mac without Apple's Command Line Tools it says so and names `xcode-select --install`.
+- Exit status 0 when the forward is up, an open one was reused or the list was printed. 130 on Ctrl-C while it asks the box or waits for the forward. 1 for everything else.
+
+What it opens. A forwarded port is as exposed as the same dev server run on your machine at `127.0.0.1`: other programs and other users of this machine can connect, nothing on the network can. The page belongs to the box and runs in your browser with your browser's network. For a box under an egress policy that is a way out of the cage. `cleat open` says so in amber every time. Browsers keep cookies by host, not by port: a page on `localhost:3000` gets the cookies of every other app you use on `localhost` and its script can read those not marked HttpOnly. A program on this machine that later listens on the same port with a wildcard address can lose its `localhost` clients to the box. The limits of the browser bridge do not apply to a page you opened.
+
+`cleat open` is not egress open mode, which is `cleat egress open`.
+
 ### Egress: pick the hosts a box may reach
 
 Off by default. A box reaches any host on any port, the same as every box on your machine today. When the work is sensitive, you can turn a box into a caged box: it keeps no network of its own and a small gateway in front of it proxies only the hosts you allow, on port 443 and nothing else. One policy covers every box. Until you turn it on, nothing about your boxes changes.
@@ -594,7 +639,7 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 
 **Opening up and turning it off.** `cleat egress open` allows every TLS name for one run of the box and logs each one, with no recreate. `cleat egress off` gives the box a real Docker network back, which it can only do by recreating the box: `Box <box> recreated with a normal network. Egress control stays off for it:  cleat egress <box> turns it back on.` Your workspace is untouched, but anything installed inside that box since it was created is gone, the same as `cleat rm` followed by `cleat`.
 
-**Upgrading.** The release that ships egress control changes what is in the box image. After the on-start upgrade offer or a Homebrew upgrade, the next start on a terminal says `Cleat image is out of date` and asks whether to refresh it (`Refresh the image now?`, default yes). A yes recreates that project's box. A no keeps it and the question returns at the next start. `cleat update` on a git install fetches the new image itself, so after it nothing is asked unless that download failed. The boxes of your other projects keep running as they were made. A box you put under a policy has to be made again to be caged: its next `cleat start` or `cleat resume` on a terminal offers that (`Recreate <box> under the policy now?`). Your workspace is untouched either way.
+**Upgrading.** The release that ships egress control changes what is in the box image. After the on-start upgrade offer or a Homebrew upgrade, the next start on a terminal says `Cleat image is out of date` and asks whether to refresh it (`Refresh the image now?`, default yes). A yes recreates that project's box. A no keeps it and the question returns at the next start. `cleat update` on a git install fetches the new image itself, so after it nothing is asked unless that download failed. The box of every other project is asked once at its own next start, since it still runs the image it was made from (see **A box made from an older image** below). A box you put under a policy has to be made again to be caged: its next `cleat start` or `cleat resume` on a terminal offers that (`Recreate <box> under the policy now?`). Your workspace is untouched either way.
 
 ### Command reference
 
@@ -604,6 +649,7 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 | `cleat` | Build + run + launch Claude Code (all-in-one) |
 | `cleat start [box]` | The same as `cleat`, for the default box or a named one |
 | `cleat resume [box]` | Resume the most recent conversation not open in another terminal, keeping its 1M context when it had one (recreates the container if `cleat rm` was run since: sessions persist on the host) |
+| `cleat resume [box] --id <id>` | Resume exactly the conversation the id names, the one a session end printed or `cleat session` lists. A conversation open in another terminal is refused with the name of that terminal |
 
 #### Lifecycle
 | Command | Description |
@@ -634,15 +680,18 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 | `cleat config <box> --enable <cap>` | Per-box config (writes `[box.<box>.caps]` in `.cleat`, replacing the project set for that box) |
 | `cleat config <box> --list` | Per-box view: names the box and marks each value declared or inherited |
 
-In the global scope the editor's last row, **Also write these to this project's .cleat**, writes your current caps and resources into `./.cleat` so a per-project config never has to be hand-written. It preserves the rest of the file (an existing `[setup]`, any `[box.*]` sections) and does not auto-trust (the file goes through the normal trust prompt on the next run).
+In the global scope the editor's last row, **Also write these to this project's .cleat**, writes your current caps and resources into `./.cleat` so a per-project config never has to be hand-written. It preserves the rest of the file (an existing `[setup]`, any `[box.*]` sections). What it writes is your edit, so it is approved as written. Anything else in the file stays waiting for your approval.
+
+For a project, `cleat config` shows what is in force: the approved copy. A project with no approval shows nothing ticked. When `.cleat` holds changes nobody approved, the editor and `--list` say so in one line that names `cleat trust`. A change you make through `cleat config` is yours: the rows you turn go into `.cleat` and into the approved copy, each on its own content. The file is never rewritten with the whole list on the screen, so a line a box wrote stays in the file and stays waiting. A save with nothing turned writes nothing. An edit that cannot reach the approved copy says so and ends with status 1: before any write when another cleat is moving approvals, when Cleat cannot write its store or when the store lies inside a folder a box writes, after the write with `The change is in .cleat, not in the approved copy. Review it: cleat trust`.
 
 #### Workspace trust
 | Command | Description |
 |---|---|
-| `cleat trust [path] [box]` | Record approval for a project's (or a box's) `.cleat` capabilities, `[setup]` and env-file host variables |
-| `cleat trust [box]` | Trust a box of the current project (a lone valid box name) |
-| `cleat trust --list` | List trusted projects and boxes (yellow = config changed since approval) |
-| `cleat untrust [path] [box]` | Remove a project's (or a box's) trust entry |
+| `cleat trust [path]` | Show everything the project's `.cleat` asks for, then ask once. Off a terminal it approves only with `--yes` |
+| `cleat trust --show [path]` | Print what `cleat trust` would ask about in full (every box and every setup line) without asking, then the approved `.cleat`, what waits in the file and the approved `[setup]` as it runs |
+| `cleat trust --revert [path]` | Write the version you approved back over `.cleat`. Asks first (default no), needs `--yes` off a terminal |
+| `cleat trust --list` | List the projects with an approved `.cleat` (yellow = the file has changes that wait) |
+| `cleat untrust [path]` | Remove the project's approved `.cleat` |
 
 #### Kits
 | Command | Description |
@@ -668,8 +717,8 @@ In the global scope the editor's last row, **Also write these to this project's 
 | `--env KEY=VALUE` | Pass environment variable to container |
 | `--env KEY` | Inherit from host environment |
 | `--env-file PATH` | Load env vars from file |
-| `--trust-project` | Auto-approve the current project's `.cleat` caps and env-file host variables without prompting |
-| `--trust-setup` | Auto-approve the current project's `[setup]` provisioning without prompting |
+| `--trust-project` | Approve the capabilities, resources, fork excludes and env-file host variables of the project's `.cleat` without a question |
+| `--trust-setup` | Approve the project's `[setup]` without a question |
 | `--desc <text>` | Set the box's description at start (host-side, never recreates) |
 | `--fork` | Give the box its own copy of the project instead of the live tree (create time only) |
 
@@ -719,6 +768,7 @@ In the global scope the editor's last row, **Also write these to this project's 
 | `cleat shell [box]` | Open bash inside the container |
 | `cleat login [box]` | Sign in to Anthropic by running `claude auth login`. A pinned box saves the login to its account |
 | `cleat logs [box]` | Tail container logs |
+| `cleat open <port>` | Forward a port of the box to `localhost` on your machine and open your browser. Also `<hostport>:<port>`, `--box <name>`, `--no-browser`, `--close <port>`, `--close --all` and `--list`. With no port it lists what listens in the box. See [cleat open](#see-the-app-cleat-open) |
 
 #### Accounts
 | Command | Description |
@@ -759,8 +809,8 @@ project. A relative path you type (`--env-file .env.local`, `cleat status ../web
 `cleat trust ./web`) is still read against the folder you ran Cleat in. A
 relative `HOME` is refused and a relative `XDG_CONFIG_HOME` is ignored, so the
 config folder is never inside a project. A relative `SSH_AUTH_SOCK` is not
-forwarded. Cleat refuses to make a box of `/` or of your home folder (see
-**Getting started**). A session opened by an earlier
+forwarded. Cleat refuses to make a box of `/`, of your home folder or of its own
+config folder (see **Getting started**). A session opened by an earlier
 Cleat keeps its old helpers until it ends: when one still runs for a box, a new
 session of that box says so in one line. End it.
 
@@ -820,7 +870,7 @@ session of that box says so in one line. End it.
 Containers run with these protections by default:
 
 - `--pids-limit 4096`: a fork bomb stays inside the box
-- A per-box memory ceiling (a quarter of your Docker VM's memory, clamped to 4–8 GB, or 2 GB when Docker does not report its VM size) with swap disabled. A runaway process OOMs inside its own box instead of swap-thrashing every session at once. Set it with `cleat config` (the arrow-key editor has a Resources group) or `cleat config --memory 4g --cpus 2`, or hand-write a `[resources]` section in `~/.config/cleat/config` or `<project>/.cleat` (`[box.<name>.resources]` to change one box). The editor's choices are built from your actual machine. Cpus come from the core count Docker reports. On a VM bigger than 8 GB the memory ring climbs in real stops to the VM's size, so a 24 GB VM can be asked for all 24 GB. Past 8 GB it annotates instead of blocking, with a note that gets blunter as the number climbs and the full reason at the whole-VM value (a box that grows into everything starves the daemon and the VM's own OOM killer starts firing). Repo-supplied values are capped (8g memory, your core count for cpus). CPU is unlimited unless you set it, since an idle core costs nothing. If a session is ever OOM-killed (often a test runner spawning one worker per host core), Cleat says so and how to fix it: raise `memory`, cap workers (`jest --maxWorkers=2`) or set `cpus`
+- A per-box memory ceiling (a quarter of your Docker VM's memory, clamped to 4–8 GB, or 2 GB when Docker does not report its VM size) with swap disabled. A runaway process OOMs inside its own box instead of swap-thrashing every session at once. Set it with `cleat config` (the arrow-key editor has a Resources group) or `cleat config --memory 4g --cpus 2`, or hand-write a `[resources]` section in `~/.config/cleat/config` or `<project>/.cleat` (`[box.<name>.resources]` to change one box). The editor's choices are built from your actual machine. Cpus come from the core count Docker reports. On a VM bigger than 8 GB the memory ring climbs in real stops to the VM's size, so a 24 GB VM can be asked for all 24 GB. Past 8 GB it annotates instead of blocking, with a note that gets blunter as the number climbs and the full reason at the whole-VM value (a box that grows into everything starves the daemon and the VM's own OOM killer starts firing). Repo-supplied values apply once you approve them and are capped (8g memory, your core count for cpus). CPU is unlimited unless you set it, since an idle core costs nothing. If a session is ever OOM-killed (often a test runner spawning one worker per host core), Cleat says so and how to fix it: raise `memory`, cap workers (`jest --maxWorkers=2`) or set `cpus`
 - `--init`: a real PID 1 reaps orphaned processes, so long sessions can't wedge on zombie buildup and `cleat stop` is instant
 - Numeric UID/GID validation in the entrypoint to prevent injection attacks
 - Node.js bookworm-slim base image, pinned by digest, so it changes only in a release
@@ -886,6 +936,57 @@ when missing: an empty `CLAUDE.md`, empty directories for every masked or per-bo
 an empty `loop.md`, `{"bindings":[]}` for `keybindings.json` and `{}` for the other
 masked JSON files. Mount targets, not content.
 
+### What Claude is told in a box
+
+The `CLAUDE.md` Claude Code reads in a box is composed on the host at every
+launch: your own `~/.claude/CLAUDE.md` first, byte for byte, then a section
+Cleat adds under `# ── Cleat session context ──`, then the box notes and the
+provisioning notes, then a kit's section when a kit is on. Your own file is
+only read.
+
+The section tells Claude where it is. It names the box and says that Claude
+Code runs there with permissions off, in a Linux container on your Mac, your
+Linux machine or your Windows machine under WSL2. It says that `/workspace` is
+your live project folder (or the copy of a fork box) and that what your
+machine installed there (`node_modules`, `.venv`, compiled binaries) is never
+reinstalled, rebuilt or deleted unless you asked for exactly that. It says
+where scratch files go, that a server Claude starts is reached with
+`cleat open <port>` (`cleat open --box <box> <port>` for a named box) and that
+`cleat` commands run on your machine, not in the box. It lists what of your
+machine the box holds: your git identity, SSH keys, SSH agent, GitHub CLI
+login, Docker engine and project variables, each only when the box has it. A box under an egress policy is told so. The section is about 2 KB,
+roughly 400 to 700 tokens a session. `cleat kit` and an egress change reuse
+the text of the last launch.
+
+To turn it off, put this in `~/.config/cleat/config`:
+
+```
+[claude]
+cleat-section = off
+```
+
+The next launch composes without it. A value other than `off`, `on` or
+nothing keeps the section and says so. A `[claude]` section in a project `.cleat` is
+ignored, since the box can write that file.
+
+### The work folder `.cleat.work/`
+
+The section asks Claude to put scratch files, helper scripts and logs in
+`.cleat.work/<box>/` of the project (`.cleat.work/main/` for the default box)
+and to give the folder a `.gitignore` holding `*`. Claude makes the folder
+when it needs it. At the start of every Claude session the box adds that
+`.gitignore` to a `.cleat.work` that has none. It writes from inside the box,
+never through a link and never over a `.gitignore` that is there. `cleat shell`
+writes no `.gitignore`.
+
+Cleat on your machine never writes, runs or deletes anything in that folder.
+`cleat fork` copies it with the rest of the project.
+`cleat rm`, `clean`, `nuke`, `prune` and `stop-all` leave it as they leave the
+rest of the project. Clear it yourself with `rm -rf .cleat.work`. A fork box
+keeps its own in its copy, which `cleat fork rm` removes with the copy. Tools
+that do not read git's ignore rules (some linters and test runners, a
+`docker build` with `COPY . .`) can still see what is in it.
+
 ### Host environment
 
 What Cleat cleans from the environment it starts in, so a folder the box writes does not pick a tool Cleat runs on your host. The limits follow the list.
@@ -923,7 +1024,7 @@ cleat --cap ssh start
 | `hooks` | mount | Runs the hooks in `~/.claude/settings.json` on the host, each in the folder of its event as Claude Code does. Cleat's own tools for it start from `/`. Hooks from the project's own `.claude/settings*.json` never run there. |
 | `gh` | mount | Mounts `~/.config/gh` (read-write). `gh auth login` inside container writes tokens to host. |
 | `docker` | sandbox | Mounts the host's Docker socket at `/var/run/docker.sock` (or passes `DOCKER_HOST` for a daemon reached over TCP). `docker`, `docker compose` and anything that talks to the daemon run against your host: sibling containers, zero overhead. **Sandbox-escaping. See security note below.** |
-| `unsafe-rm` | guard | Answers the prompt a night run meets under `--dangerously-skip-permissions`: Claude Code asks before an `rm` it judges dangerous, such as `cd build && rm -rf *`. Left unanswered, current Claude Code refuses that removal after two minutes by default and the run goes on without it. With the capability on, Cleat installs a `PermissionRequest` hook that answers when a top-level part of the command starts with `rm` or `rmdir`, so the cleanup runs. It does not answer a removal behind `bash -c`, `timeout`, `command`, `env` or an `if`. A command that removes nothing is never answered. **This disarms a real guard**: `/workspace` and `~/.claude` are read-write host mounts. The guard is a rail against an accidental `rm`, not a boundary, because it runs inside the box with the agent. Global or `--cap` only, never a project `.cleat`. Default off, red warning every launch. |
+| `even-more-dangerous` | guard | Turns off the prompt a night run meets under `--dangerously-skip-permissions`: Claude Code asks before an `rm` it judges dangerous, such as `cd build && rm -rf *`. Left unanswered, current Claude Code refuses that removal after two minutes by default and the run goes on without it. With the capability on, Cleat starts Claude Code in the box with Claude Code's own switch, `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1`, so such an `rm` runs without a prompt whatever its shape (`bash -c`, `timeout`, `command`, `env` or an `if` included). The switch is wider than `rm`: Claude in Chrome actions in any Chrome connected to your account can run without a prompt too. Claude Code prints both warnings at every start. With the capability on, a value you give that variable yourself (your env file, `--env-file` or `--env`, never a project env file) or the box's own environment holds is left as given. With it off, every session and `cleat shell` exec carries the variable at `0` unless your env file, `--env-file` or `--env` sets it, which turns off a value a box was created with. Where your own value is `1` with the capability off, the session runs without the prompt and the launch summary shows the red guard row of the capability. When your value is not `1` with the capability on, Claude Code keeps its prompt and the launch and `cleat status` show the capability in amber with your own value kept. Any `PermissionRequest` hook in the box turns the switch off, even one that matches nothing, so Cleat writes none. When one reaches the box the launch says in one line that the prompt is still on and where the hook is: your Claude settings (with the `hooks` capability) or the project's `.claude/settings.json` or `settings.local.json`. Without the `hooks` capability a project file the box was made with reaches it with its hooks stripped, so only one added later counts. Cleat never reads a settings file that is a link, which Claude Code in the box follows, so a hook behind one is not named. A Claude Code older than 2.1.311 does not know the switch: when Cleat offers a newer Claude Code for a box with the capability on, one line names `cleat upgrade-claude`. **This disarms a guard against a mistake of the model**: `/workspace` and `~/.claude` are read-write host mounts. It is no guard against a box that works to remove it: without the capability a hook the box adds to the project's own settings or a program named `claude` it puts first on its own `PATH` answers the prompt. Turning the capability on or off never asks to recreate a box. A project's `[caps]` turns it on only after a person said yes at a terminal (see the project config below). Its earlier name, `unsafe-rm`, still works and means this capability. Default off, red warning every launch. |
 
 > Cloud CLI caps (`az`, `aws`, `gcloud`) and the lazy-install framework that backed them shipped in v0.11.0 / v0.12.0 and were removed after v0.12.3. They bloated first-run time without earning their weight. Install the CLI in the box with a `[setup]` section and pass credentials with `--env` or the `env` cap.
 
@@ -969,8 +1070,8 @@ and marks every value declared or inherited, so you can see at a glance which
 project edits will still reach it.
 
 Per-box sections are project-only. The global config ignores them with a warning,
-because a box name belongs to one project. Resources from a project `.cleat` are
-still clamped (8 GB memory, your daemon's core count for cpus). Per-box sections
+because a box name belongs to one project. Resources from a project `.cleat` apply
+once you approve them and are still clamped (8 GB memory, your daemon's core count for cpus). Per-box sections
 are clamped the same way. Environment variables are the one thing that stays in
 sidecar files: `.cleat.<box>.env`, falling back to `.cleat.env`.
 
@@ -992,73 +1093,109 @@ The post-launch summary and `cleat status` group active caps by behavior:
 
 - **mount** (green): `git`, `ssh`, `env`, `hooks`, `gh`. Bind-mount auth/identity, no install.
 - **sandbox** (amber): `docker`. Mounts the host socket, breaks isolation.
-- **guard** (red): `unsafe-rm`. Disables the box's delete-safety prompt.
+- **guard** (red): `even-more-dangerous`. Risky `rm` and Claude in Chrome actions run without a prompt. The line reads `guard:    even-more-dangerous (No prompt on risky rm or Chrome actions)`.
 
 When only one mount or sandbox category is active the line collapses to a single coloured row. A guard cap always renders in the labeled block, as do caps that span categories. The landing page mockups use the same UI so the CLI and the marketing copy stay in lockstep.
 
 ### Workspace trust: project `.cleat` approval
 
-A project's `.cleat` file lives in the repo. Whoever controls the repo controls that file. Cleat won't silently apply a `.cleat`'s capabilities on first run. Instead, on first launch inside a project with a `.cleat`, you'll see:
+A project's `.cleat` lives in the repo. The box can write every file of the project at any moment. So Cleat never reads a value from that file. It reads the **approved copy**: the meaning of the `.cleat` you said yes to, kept in `~/.config/cleat/approved/`, a folder no box mounts. Every reader on the host reads that copy: the start, the recreate question, `cleat setup`, `cleat config`, the memory and CPU of a box, fork excludes and the host variables of the env file. The file in the project is a proposal.
+
+Cleat never applies a change to `.cleat` that you did not approve.
+
+On the first start of a project with a `.cleat` you see what it asks for, in one question:
 
 ```
-  ▸ Project .cleat [caps] requests host access: docker, env (beyond the sandbox)
-    Trust this project's .cleat? (applies its caps; approve once, undo with cleat untrust) [y/N]
-```
 
-The prompt names the exact section being approved, so a second box asking for
-something else is never mistaken for the project default:
-
-```
-  ▸ Project .cleat [box.ci.caps] requests host access: gh (beyond the sandbox)
-```
-
-Say yes and the approval is stored at `~/.config/cleat/trust`. Next launch, nothing to see. Cleat silently applies the caps.
-
-Approval is keyed on the **canonical list of capabilities** declared in `.cleat`, not the raw file. Comment edits and cap reordering don't invalidate trust. Adding, removing or changing a cap triggers a re-prompt that says `changed since you trusted it`.
-
-Only capabilities Cleat knows count. A name it does not know (a typo, a cap this version lacks or a line like `docker,git`) is ignored with a warning and grants nothing. It never appears in the prompt and never counts toward the approval. The same goes for `unsafe-rm`, which a project file can never grant. Cleat reads `.cleat` once per check: the caps it shows you, the caps it records and the caps it applies all come from that one read, so a file rewritten during a launch is checked again.
-
-The hash is per box, so trust rows are keyed on (project, box). Editing one box's
-section re-prompts for that box only. Every other box keeps its approval.
-
-A bare `KEY` line in the project env file (`.cleat.env`, or `.cleat.<box>.env`)
-copies a variable from your shell into the box, so it joins the same approval.
-The prompt lists those names as host variables, never their values:
+  ▸ This project's .cleat asks for more than a plain box
+    Host access     docker (breaks isolation), git
+    Host variables  AWS_PROFILE
+    Memory          8g
+    Setup           runs once in the box as coder, full network access
+                    curl -sL https://example.com/install.sh | sudo bash
+                    npm ci
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] no
+  ▸ Not applied. The box starts without it.
 
 ```
-  ▸ Project .cleat.env asks for host variables: GH_TOKEN (their values go from your shell into the box)
-    Trust this project? (grants what it asks for above, approve once, undo with cleat untrust) [y/N]
+
+There is one row for each kind a yes approves (host access, host variables, memory and CPU, fork excludes, setup, ports and the rm switch). Each box's own section stands under its name, so a yes approves nothing you did not see. The `[setup]` commands are shown in full, folded and never cut. When a box section grants a capability the bare `[caps]` does not hold, the headline names it too (`asks for more than a plain box, its boxes also get docker`). Enter is a no. A yes makes that meaning the approved copy (`▸ Applied. Undo with: cleat untrust`). Next launch, nothing to see.
+
+A change is judged by meaning, not bytes. A comment, blank lines, CRLF or a reorder inside a list asks nothing. A reorder of `[setup]` lines does, because order is what they mean. When the file changed since you approved it, the start shows only what changed (`Added` and `Removed` for host access, `Variables added` and `Variables gone` for host variables, `Excludes added` and `Excludes gone` for fork excludes, `Memory  4g → 8g`, the whole new `[setup]`) and asks again. Enter keeps the approved copy and the change stays in the file, unapplied (`▸ Kept the approved .cleat. The changes stay in the file.`). A no is remembered for the box it was given at: the same change is not asked about again at a start of that box. One dim line says it waits and names `cleat trust`, which shows it and asks. A further change of the file asks again. A start asks only about what changes for the box it starts: a change of another box's own section waits for that box or for `cleat trust`. When what a yes would approve does not fit the window (more than 15 `[setup]` lines, or a window too small) the start does not ask at all and names `cleat trust`, which shows all of it first.
+
+The file is never rewritten to match the copy by itself, since Cleat cannot tell whether the box, your own editor or a teammate's commit changed it. `cleat trust --revert` writes the approved version back when you ask for it.
+
+Cleat reads `.cleat` once per launch, through a reader that refuses a link and a FIFO. Every file of a project that a box can write and Cleat reads as config is measured before a line of it is read: a `.cleat`, a `.cleat.env` or a box's own `.cleat.<box>.env` holds at most 64 KB, 1000 lines, 2048 bytes a line, 32 box sections and 32 lines that name a setup script. It holds no NUL byte. A setup script holds at most 64 KB, 2000 lines and 4096 bytes a line. The scripts one `.cleat` names hold at most 64 KB together. A file over a limit is refused whole: nothing of it applies, the start goes on with the copy you approved and one line names the file with a row of the limits. `cleat trust` says the same and approves nothing. A yes whose approved copy would pass these limits (the copy writes `exclude = x` where the file wrote `exclude=x`) is refused and the copy you approved before stays. `cleat config` reads a project's `.cleat` once the same way. It refuses to edit one over a limit. No real project config comes near these limits. They keep a file the box wrote from holding your start. What it shows you is what it records: a file rewritten while you read the question changes nothing. Only capabilities Cleat knows count. An approval belongs to the project folder itself, known by its inode and its birth time: a new folder at the same path (a fresh clone) is asked about as a project first seen. Where the system gives no birth time (GNU coreutils before 8.31, some network and FUSE mounts) the inode alone is kept, so a folder made again at the same path may keep the approval of the folder that was there. When Cleat's config folder lies inside a folder a box can write (a dotfiles repo that holds `XDG_CONFIG_HOME`), nothing of the project's `.cleat` is read and one line says why.
+
+A bare `KEY` line in the project env file (`.cleat.env`, or `.cleat.<box>.env`) copies a variable from your shell into the box, so its names are part of the same approval. A name passes only when it is one you approved.
+
+#### Ports and the rm switch
+
+Two kinds of a project's `.cleat` are approved only by a person at a terminal (stdin and stdout). No switch, no flag and no pipe approves them: not `--trust-project`, not `CLEAT_TRUST_PROJECT=1`, not `cleat trust --yes`. Nor do they approve a change of another kind that would change what these give a box, such as a box's own caps section dropped so that the box reads the rm switch of the bare one. Off a terminal they wait and the amber line names them.
+
+```ini
+# The rm switch, from the approved copy only
+[caps]
+even-more-dangerous
+
+# Box ports of the default box, one a line
+[ports]
+3000
+5173
+
+# A named box's own ports
+[box.api.ports]
+8080
 ```
 
-A project whose env file names no host variable keeps the approval it had.
-Adding or removing a name asks again. Until approved the names are skipped with
-a warning and the file's `KEY=VALUE` lines still apply. `cleat trust` and
-`CLEAT_TRUST_PROJECT=1` approve them along with the caps.
+The question shows each on a row of its own:
+
+```
+    Ports           3000, 5173, on localhost while a session runs
+    Deletes         No prompt on risky rm or Chrome actions
+```
+
+- **Ports.** One box port a line, 1 to 65535, at most 8 a box (the lowest are kept and one line says so). A line that is anything else (a leading zero, a sign, a host port, a range, a protocol) is dropped and named. The file names no host port: the host picks it, as `cleat open` does. `[ports]` is the default box's alone and never reaches a named box. `[box.main.ports]` replaces it. At a session of a person (`cleat`, `cleat resume`, `cleat claude`, `cleat shell`) the approved ports open on `localhost` after the session has begun and before Claude Code takes the screen, each with one line: `▸ Forwarded port 3000 to http://localhost:3000 for this session`. For a caged box one more line follows, the one `cleat open` prints: the page runs in your browser, outside the cage. The ports have ten seconds to come up. Ending one that has not takes a little longer, so a start waits for them at most about fourteen seconds (about thirteen was measured). A port that does not come up costs one amber line naming it (`! Port 5173 of .cleat was not forwarded. cleat open 5173 says why.`) and never the session. A Ctrl-C meanwhile does not stop the start. Under bash 5 it can end the port then coming up, which that line then names. Under bash 3.2 that port comes up. No browser opens. They end with the last session of the box, as a forward of `cleat open` does. A session off a terminal opens none.
+- **The rm switch.** `even-more-dangerous` (or its earlier name `unsafe-rm`) in the caps section a box reads applies to that box from the approved copy, only where a person at a terminal said yes to it. Cleat records that yes in its store. A copy that holds the name without the record does not apply it. `cleat trust --show` and `cleat config --list` show it as waiting (`cleat trust --show` a port without the record too). `cleat config --project --enable even-more-dangerous` at a terminal is that yes. Off one it writes the file and the switch waits for the question. The confirm of `cleat config` that writes a project `.cleat` from your global settings leaves the switch out. The launch summary shows it in red as for the global config.
+
+A project approved before this release whose `.cleat` already names one of the two is asked once about them at its next start, with only their rows.
+
+What the approval does not cover:
+
+- The `docker` capability. It hands the box your Docker engine and so the host, the approved copies included.
+- The other files of a repository that the host runs by other tools: `.git/hooks`, `.envrc`, package scripts. No approval covers those.
 
 #### Scripting & CI
 
-Non-interactive contexts (pipes, CI, `cleat … | tee log`) can't answer a prompt, so they default-deny: project `.cleat` caps are dropped with a one-line warning (`Project .cleat skipped in non-interactive mode`), global config and `--cap` flags still apply. To opt in explicitly:
-
-`CLEAT_TRUST_SETUP=1` (or `--trust-setup`) approves a project's `[setup]` commands only. `CLEAT_TRUST_PROJECT=1` never covers it: caps and setup are separate consent classes.
+Off a terminal nothing is asked: the approved copy runs and one amber line names what this start would have asked about (`Not applied from .cleat, no terminal to ask: docker, setup`), with a dim line under it (`Review it at a terminal: cleat trust`). A person means stdin and stdout both at a terminal, so `yes | cleat` approves nothing. To approve explicitly:
 
 ```bash
-cleat --trust-project                 # one-off session flag, caps only
+cleat --trust-project                 # capabilities, resources, fork excludes, host variables
 CLEAT_TRUST_PROJECT=1 cleat           # env var (same effect)
-cleat --trust-setup                   # one-off session flag, [setup] commands only
+cleat --trust-setup                   # [setup] commands only
 CLEAT_TRUST_SETUP=1 cleat             # env var (same effect)
-cleat trust                           # persist for this project, once (caps and setup)
+cleat trust --yes                     # all of it, once
 ```
+
+Each switch approves its own class and nothing of the other. While `CLEAT_TRUST_PROJECT=1` or `--trust-project` is set and the project has a `.cleat`, the launch summary says so in an amber row at every launch: `Config:     .cleat approved by CLEAT_TRUST_PROJECT=1`.
 
 #### Subcommands
 
 ```bash
-cleat trust                  # trust the current dir's .cleat
-cleat trust ~/proj           # trust a specific project
-cleat trust web              # trust the current project's "web" box ([box.web.*])
-cleat trust --list           # show all trusted projects and boxes
-cleat untrust web            # untrust just the "web" box
-cleat untrust ~/proj         # remove a project's trust entry
+cleat trust                  # review the current dir's .cleat and approve it
+cleat trust ~/proj           # the same for a specific project
+cleat trust --show           # what cleat trust asks about in full, the approved .cleat and setup (box text made safe)
+cleat trust --revert         # write the approved version back over .cleat
+cleat trust --list           # show all projects with an approved .cleat
+cleat untrust ~/proj         # remove a project's approval (and its rows in trust.migrated)
 ```
+
+An approval covers the whole project with all its box sections. `cleat trust web` and `cleat untrust web` still work and act on the project.
+
+#### Upgrading from v1.6
+
+The first start after the upgrade turns the old trust file into approved copies, once. A project whose approval still matches its `.cleat` carries over with no question. `[resources]` and fork excludes carry as they were, since they applied without a question before. One dim line names them once. A row that does not match today's file asks as a changed file. A box whose own section was never approved for it gets nothing of the project until you are asked, never the default box's capabilities. With more than five projects one dim line says the move first (`Moving the approvals of 24 projects to the new store, once.`). A second `cleat` started while it runs asks nothing and writes no approval until it ends. A trust file that is a link is not moved: its projects are asked about once more.
 
 #### What trust covers
 
@@ -1066,9 +1203,10 @@ cleat untrust ~/proj         # remove a project's trust entry
 |---|---|
 | `~/.config/cleat/config` (global) | ✔ always: user's own file |
 | `--cap <name>` CLI flag | ✔ always: affirmative typed action |
-| `<project>/.cleat` | requires approval per-project, per-cap-set |
-| bare `KEY` lines in `<project>/.cleat.env` | requires approval, part of the same decision as the caps |
-| `[setup]` in `<project>/.cleat` | requires approval per-project, a separate consent class from caps |
+| `<project>/.cleat` capabilities, resources, fork excludes | only through the approved copy |
+| `even-more-dangerous` and `[ports]` in `<project>/.cleat` | only through the approved copy, with a person's yes at a terminal |
+| bare `KEY` lines in `<project>/.cleat.env` | only the names you approved |
+| `[setup]` in `<project>/.cleat` | only through the approved copy, a separate consent class |
 
 `cleat status` never prompts: it's read-only and silently omits untrusted project caps when displaying.
 
@@ -1097,15 +1235,17 @@ instead of writing commands inline. List as many `script` directives as you
 like, mixed with inline commands, in any order. Copy-paste examples live in
 [`examples/setup/`](examples/setup): `dotnet` (inline commands), `python` (one
 script file) and `rust` (two script files). A script must live inside the
-project, must not be a symlink and must be at most 1 MiB. One that breaks any of
-these is refused and setup is skipped for that run.
+project, must not be a symlink and must hold at most 64 KB, 2000 lines and 4096
+bytes a line. The scripts one `.cleat` names, in every setup section and each
+time it names them, hold at most 64 KB together. One that breaks any of these
+is refused and setup is skipped for that run.
 
-Setup trust is separate from capability trust. `CLEAT_TRUST_SETUP=1` (or
-`--trust-setup`) approves it non-interactively, `cleat trust` approves both
-caps and setup together and editing `[setup]` re-prompts without ever
-recreating the container. Trust is per (project, box): `cleat trust <box>`
-approves what that box resolves to, a `[box.<name>.setup]` section when it
-declares one, otherwise the bare `[setup]`.
+Setup is part of the one question a start asks about `.cleat`, but its
+switch is its own: `CLEAT_TRUST_SETUP=1` (or `--trust-setup`) approves it
+non-interactively, `cleat trust` approves caps and setup together and editing
+`[setup]` asks again without ever recreating the container. A box runs the
+`[box.<name>.setup]` section when it declares one, otherwise the bare
+`[setup]`.
 
 A failed command prints its exit code and the box still opens. Fix `.cleat`
 or the box, then retry with `cleat setup`.
@@ -1188,7 +1328,10 @@ from your shell. Your own sources (`~/.config/cleat/env`, `--env-file` and
 it, so its bare names go through workspace trust: the trust prompt lists them as
 the host variables the project asks for and a new name asks again. Until you
 approve, they are skipped with a warning while the file's `KEY=VALUE` lines
-still apply. A project env file that is a symlink is not read at all.
+still apply. A project env file that is a symlink is not read at all. A project
+env file never sets `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`: the
+line is dropped with a warning. A project turns that switch on with
+`even-more-dangerous` in its `[caps]`, which only a person approves.
 
 ### Configuration drift detection
 
@@ -1207,12 +1350,25 @@ A Cleat version bump on its own does **not** trigger this: the drift check looks
 
 Non-TTY runs (CI, scripts) print the notice and continue with the existing container. They never auto-destroy.
 
+**A box made from an older image.** Refreshing the image changes the image on the machine, not the boxes already made from the old one. So when the image is current and a box was made from an older one (the box of every other project after an upgrade), its next start on a terminal asks once:
+
+```
+
+  ▸ Box cleat-backend-a1b2c3d4 was made from an older Cleat image
+    Recreating it puts this release's image under it.
+    The project, the login and the conversations stay.
+    What was installed or updated in the box goes and its [setup] runs again.
+    Recreate cleat-backend-a1b2c3d4 now? [Y/n]
+```
+
+A yes recreates the box with nothing to download. A no is remembered for that box: the next three starts say `cleat-backend-a1b2c3d4 runs on an older Cleat image. Recreate when ready: cleat rm && cleat` and after that only `cleat status` does (`Box image: ● older than this release`). It is never asked beside another question of the same start, nor while a Claude session, a `cleat shell` or a `cleat open` forward runs in the box. `cleat claude` only names it. Off a terminal it is one line and nothing is asked. A fork box is never asked. A box with its own egress file is asked once a release, since `cleat rm` would forget that file.
+
 ### Config files
 
 ```
 ~/.config/cleat/config    ← global capabilities, [resources], [kits], [fork] dir,
                             [browser] origins added with cleat browser allow,
-                            [egress] policy
+                            [egress] policy, [claude] cleat-section
 ~/.config/cleat/env       ← global env vars
 ~/.config/cleat/forks/    ← fork workspace copies (default root, moved by [fork] dir)
 ~/.config/cleat/egress-boxes/ ← a box's own egress additions (cleat egress <box>)
@@ -1238,8 +1394,8 @@ cannot hang a launch by planting one there.
 `cleat config` never edits a project file through a link. The project folder is
 the box's workspace, so the new `.cleat` is built under `~/.config/cleat` and
 renamed into the project, where nothing at the final name is followed. A
-`.cleat` that is a symlink, a directory or larger than 256 KB is refused with
-`Refusing to edit`. To edit a shared `.cleat`, edit the file the link points to.
+`.cleat` that is a symlink, a directory or over the limits of a project config is
+refused with `Refusing to edit`. To edit a shared `.cleat`, edit the file the link points to.
 `.cleat.env` is never created over a link either. Project edits need
 `~/.config/cleat` to be writable.
 
@@ -1265,13 +1421,19 @@ What Cleat prints at start and at exit.
 
 Slow operations (image build, container start) show animated braille spinners that resolve to checkmarks. When stdout is not a TTY (piped, CI), spinners degrade to static lines.
 
+Colours are written only to a terminal. Piped into a file, a log or another program (or with `TERM=dumb`), Cleat writes plain text with no escape codes. So do the logs of its watchers and bridges. `NO_COLOR=1` drops the colours on a terminal too. Bold and dim stay. Every state of a screen but two is still told by its mark (`▸`, `●`, `✔`, `!`) or by bold and dim. The two are told by their words alone: `docker` in the headline of the question of a project config (amber beside the bold of the other capabilities, the row under it says `breaks isolation`) and the line of a saved egress policy on an engine not validated (`Boxes on this machine will refuse to start until you switch engine or run cleat egress off.`). `CLICOLOR_FORCE=1` keeps the colours where the output is no terminal, for `less -R`. `NO_COLOR` wins over it.
+
 Claude Code opens on its prompt. Cleat starts it with `--dangerously-skip-permissions` in the box and keeps Claude Code's acceptance of that mode in the box's own copy of `~/.claude/settings.json` (`skipDangerousModePermissionPrompt`). So the Bypass Permissions warning of Claude Code is not shown at a launch. Your host file is never changed. Cleat never reads the box's copy back to add the key: it sets the key while it reads your host file. On a host without jq the box's copy gets the key only when the box is created. A box made by an older Cleat shows the warning there until you accept it once in that box. Claude Code then keeps the acceptance itself and nothing rewrites the file on such a host.
 
 ### Exit
 
 ```
-  ✔ Session ended. Resume with: cleat resume
+  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e
 ```
+
+The command names the conversation this terminal ran, so four terminals quit in one folder print four commands and each pasted command reopens its own. The id is the first 8 characters of the conversation's id, longer only when another conversation of the box shares them. A box other than `main` is named before the flag (`cleat resume dev --id 3f2a9c1e`). After a `/clear` the command names the conversation after the clear, the one Claude Code itself names. Ctrl-C and a crash print `▸ Resume with: cleat resume --id 3f2a9c1e` under their own lines. A session quit before its first message says `✔ Session ended with no conversation to resume.` A command that would pass 78 columns stands on a row of its own, whole, so it pastes as one.
+
+`cleat resume --id` refuses a conversation that is still open in another terminal and names that terminal (`Session 3f2a9c1e is open in another terminal: /dev/ttys004`), since two terminals writing one conversation would split it. Claude Code itself does not refuse it.
 
 With egress control on, the end of a session also reports what the policy denied. The calls the tools in the box make by themselves are named apart and are no warning:
 
@@ -1360,7 +1522,7 @@ For a login worth shipping, Cleat prints the exact origin when it refuses one, s
 
 Containers can reach services on the host via `host.docker.internal`. No capability needed. User-defined hooks, MCP servers and HTTP endpoints on the host work out of the box. The one exception is a box under an [egress policy](#egress-pick-the-hosts-a-box-may-reach): it has no network of its own, so `host.docker.internal` is not reachable from it.
 
-Cleat passes no `-p`, so a dev server Claude starts inside a box does not answer at `localhost` on your machine. Test it from inside the box: `cleat shell`, then `curl localhost:3000`.
+A box publishes no ports: Cleat passes no `-p`. A dev server Claude starts in a box answers at `localhost` on your machine only when you ask, with [`cleat open <port>`](#see-the-app-cleat-open). It forwards that one port on 127.0.0.1 and ::1 of your machine and nothing wider. From inside the box it answers as always: `cleat shell`, then `curl localhost:3000`.
 
 ```bash
 # In .cleat.env (with env capability enabled)

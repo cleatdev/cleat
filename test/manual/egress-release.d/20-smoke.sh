@@ -133,7 +133,7 @@ p20_box() {
 # p20_count_gw, p20_count_vol: the scenario's two wc -l lines of 1.1 (run through val).
 p20_count_gw() { docker ps -aq --filter label=sh.cleat.role=gateway | wc -l | tr -d ' '; }
 p20_count_vol() { docker volume ls -q --filter label=sh.cleat.role=egress-sock | wc -l | tr -d ' '; }
-# p20_spec_label: the image-spec label of MT_IMAGE (1.1's "still 6").
+# p20_spec_label: the image-spec label of MT_IMAGE (1.1's "still the tree's spec").
 p20_spec_label() { docker image inspect "$MT_IMAGE" --format '{{index .Config.Labels "sh.cleat.image-spec"}}'; }
 # p20_img_state REF: present or absent.
 p20_img_state() {
@@ -232,7 +232,7 @@ p20_pull_arch() {
 # (bin/cleat:20274) or "Claude exited with code N" (bin/cleat:20276) to the end. Without either
 # line the whole capture follows a first line __P20_NO_END_LINE__.
 p20_end_region() {
-  LC_ALL=C awk '/Session ended\. Resume with: cleat resume|Claude exited with code [0-9]+/ { k = 0; f = 1 }
+  LC_ALL=C awk '/Session ended\. Resume with:|Session ended with no conversation|Claude exited with code [0-9]+/ { k = 0; f = 1 }
     { line[++k] = $0 }
     END { if (!f) print "__P20_NO_END_LINE__"; for (i = 1; i <= k; i++) print line[i] }' "$1"
 }
@@ -466,7 +466,7 @@ st_1_1() {
   expect_eq "the gateway count is back where it started" "$agw" "$bgw"
   expect_eq "the socket volume count is back where it started" "$avol" "$bvol"
   val spec -- p20_spec_label
-  expect_eq "the $MT_IMAGE image still carries image-spec 6" "$spec" 6
+  expect_eq "the $MT_IMAGE image still carries image-spec $MT_SPEC" "$spec" "$MT_SPEC"
   run_cmd -t 300 -- egimg
   expect_contains "egimg: the relay is this tree's (the file built from the same tree)" "relay: this tree's"
   expect_contains "egimg: the entrypoint is this tree's" "entrypoint: this tree's"

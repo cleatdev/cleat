@@ -28,8 +28,12 @@ ended    exit 0, terminal sane
  18|    Save? [Y/n]
 --- colour
   2 3-32 bold: Save what every box may reach?
- 10 3-3 fg=214: !
- 12 3-3 fg=214: !
+ 10 3-58 fg=214: ! pypi, rust, ruby and apt-debian also reach other sites
+ 11 5-23 fg=214: on the same server.
+ 12 3-36 fg=214: ! Anyone can upload to github-raw,
+ 13 5-34 fg=214: objects.githubusercontent.com,
+ 14 5-44 fg=214: release-assets.githubusercontent.com and
+ 15 5-42 fg=214: github-releases.githubusercontent.com.
  17 5-40 dim: No box can read or change this file.
 
 === not-saved: main screen, cursor hidden
@@ -57,6 +61,8 @@ ended    exit 0, terminal sane
  22|  Not saved. Your changes are still here.
  23|  ↑/↓ move  → open  ⏎ save  q cancel
 --- colour
+  1 5-44 fg=214: release-assets.githubusercontent.com and
+  2 5-42 fg=214: github-releases.githubusercontent.com.
   4 5-40 dim: No box can read or change this file.
   6 3-3 fg=blue: ▸
   8 3-14 bold: Cleat egress
@@ -94,6 +100,8 @@ ended    exit 0, terminal sane
  14|    No box can read or change this file.
  15|    Save? [Y/n]
 --- colour
+  1 5-44 fg=214: release-assets.githubusercontent.com and
+  2 5-42 fg=214: github-releases.githubusercontent.com.
   4 5-40 dim: No box can read or change this file.
   6 3-3 fg=blue: ▸
   8 3-32 bold: Save what every box may reach?
@@ -114,13 +122,15 @@ ended    exit 0, terminal sane
  12|    Allowed   5 hosts, HTTPS only. Was no control.
  13|
  14|    No box can read or change this file.
- 15|    Save? [Y/n]
+ 15|    Save? [Y/n] yes
  16|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  17|    Saved. Boxes on this machine will refuse to start until
  18|you switch engine
  19|    or run cleat egress off. Validated: Docker Desktop on ma
  20|cOS.
 --- colour
+  1 5-44 fg=214: release-assets.githubusercontent.com and
+  2 5-42 fg=214: github-releases.githubusercontent.com.
   4 5-40 dim: No box can read or change this file.
   6 3-3 fg=blue: ▸
   8 3-32 bold: Save what every box may reach?

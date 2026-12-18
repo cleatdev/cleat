@@ -49,6 +49,13 @@ _common_setup() {
       ;;
   esac
 
+  # A test reads cleat's output through a pipe, where cleat writes no colour
+  # (round N of v1.7.0). The tree forces the colours, so every byte test of a
+  # colour holds what it held. A test of the plain output or of NO_COLOR sets
+  # its own. A runner that exports NO_COLOR must not take them away.
+  export CLICOLOR_FORCE=1
+  unset NO_COLOR
+
   # The stub's directory sits beside TEST_TEMP, outside the checkout and
   # outside TEST_TEMP, its files links to the stubs of fixtures/mock_bin (so a
   # mutation of a stub is still seen). bin/cleat drops every PATH entry at or
@@ -298,7 +305,26 @@ source_cli() {
   # which runs the real binary as a subprocess under full `set -euo pipefail`.
   # That layer caught the corrupted-cache bug that sourced tests missed.
   sed 's/^set -euo pipefail$/# [stripped for testing; strict mode via smoke.bats]/' "$CLI" > "$_cli_tmp"
+  # bats runs a test under a DEBUG trap that copies a stack trace at every
+  # command. Over the 2.2 MB copy that was half the cost of a test. So the
+  # trap (bats' own or a test's) is lifted while the copy is read and put
+  # back after. Then bats is told to leave the folder of the copy out of its
+  # trace (a bats from 1.5.0 has the call), so the CLI functions a test
+  # calls are not traced either. Lines of the test file still are: a failure
+  # names the line of the test, not the frames inside the CLI. A CLI function
+  # that exits or reads an unset variable is named at the line before its call.
+  # test_tree.bats fails when this folder is not on the list bats leaves out.
+  local _cli_dbg
+  _cli_dbg="$(trap -p DEBUG)"
+  trap - DEBUG
   source "$_cli_tmp"
+  if [[ -n "$_cli_dbg" ]]; then eval "$_cli_dbg"; fi
+  if declare -F bats_add_debug_exclude_path > /dev/null; then
+    case " ${BATS_DEBUG_EXCLUDE_PATHS[*]-} " in
+      *" $_cli_root/bin "*) ;;
+      *) bats_add_debug_exclude_path "$_cli_root/bin" ;;
+    esac
+  fi
   rm -f "$_cli_tmp"
   # Default to a non-WSL host. The shipped _is_wsl greps /proc/version for
   # "microsoft"; the Windows/WSL2 CI leg runs on a real microsoft-WSL2 kernel,
@@ -668,7 +694,7 @@ mutation_harness_tree() {
     docker/clip docker/cleat-egress-shim test.sh test/integration/lifecycle.bats test/setup.bash \
     test/fixtures/mock_bin/docker test/lib/egress_int_teardown.bash test/lib/egress_shim.bash \
     test/e2e/check.sh test/e2e/host-facts.sh test/e2e/lib/engine-desktop-mac.sh test/e2e/egress-real.sh \
-    test/e2e/egress-engine.sh; do
+    test/e2e/egress-engine.sh test/e2e/open-owned.sh; do
     printf 'pristine %s\n' "$f" > "$t/$f"
   done
   awk -v reg="$1" '
@@ -879,4 +905,107 @@ standin_cleat() {
     DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     DOCKER_EXIT_CODE="${DOCKER_EXIT_CODE:-0}" \
     "$BASH" "$CLI" "$@"
+}
+
+# ── A transcript swapped at the moment of its read ─────────────────────────
+# A box can put a link or a FIFO in place of a transcript between the host's
+# look at the name and its read. These make that swap land every time.
+#
+# swap_standin TOOL PATH WHAT: a stand-in for TOOL (tail or head), first on
+# the PATH this sets, that on its first run moves PATH aside, puts a link to
+# WHAT there (a FIFO when WHAT is "fifo"), runs the real tool and then puts
+# the original back. A reader that opened the file before it runs the tool
+# reads the original. One that hands the tool the name reads the link's
+# target, or waits on the FIFO. Later runs are the real tool.
+swap_standin() {                         # <tail|head> <path> <target|fifo>
+  local _tool="$1" _path="$2" _what="$3" _real _dir="$TEST_TEMP/swapbin"
+  _real="$(command -v "$_tool")"
+  mkdir -p "$_dir"
+  {
+    printf '#!/bin/sh\n'
+    printf 'if [ -e "%s/.ran" ]; then exec "%s" "$@"; fi\n' "$_dir" "$_real"
+    printf ': > "%s/.ran"\n' "$_dir"
+    printf 'mv "%s" "%s.orig"\n' "$_path" "$_path"
+    if [ "$_what" = fifo ]; then
+      printf 'mkfifo "%s"\n' "$_path"
+    else
+      printf 'ln -s "%s" "%s"\n' "$_what" "$_path"
+    fi
+    printf '"%s" "$@"\n' "$_real"
+    printf 'rc=$?\n'
+    printf 'rm -f "%s"\n' "$_path"
+    printf 'mv "%s.orig" "%s"\n' "$_path" "$_path"
+    printf 'exit $rc\n'
+  } > "$_dir/$_tool"
+  chmod +x "$_dir/$_tool"
+  PATH="$_dir:$PATH"
+}
+
+# swap_call SECS PATH COMMAND...: COMMAND (a function of the CLI) in the
+# background, its output and status in files. Waits at most SECS. A run that
+# still waits then gets a writer for the FIFO at PATH, so no process of the
+# test is left behind. The status is then 124. Prints the output.
+swap_call() {                            # <secs> <path> <command...>
+  local _secs="$1" _path="$2" _i=0 _pid _w
+  shift 2
+  rm -f "$TEST_TEMP/swap.rc"
+  # The command in a subshell of its own: one that calls exit still leaves
+  # its status.
+  ( ( "$@" ) > "$TEST_TEMP/swap.out" 2>&1; echo "$?" > "$TEST_TEMP/swap.rc" ) &
+  _pid=$!
+  while [ ! -e "$TEST_TEMP/swap.rc" ] && [ "$_i" -lt $(( _secs * 10 )) ]; do
+    sleep 0.1
+    _i=$(( _i + 1 ))
+  done
+  if [ ! -e "$TEST_TEMP/swap.rc" ]; then
+    if [ -p "$_path" ]; then
+      ( exec 9> "$_path" ) &
+      _w=$!
+    fi
+    _i=0
+    while [ ! -e "$TEST_TEMP/swap.rc" ] && [ "$_i" -lt 50 ]; do sleep 0.1; _i=$(( _i + 1 )); done
+    [ -z "${_w:-}" ] || kill "$_w" 2> /dev/null || true
+    [ -z "${_w:-}" ] || wait "$_w" 2> /dev/null || true
+    [ -e "$TEST_TEMP/swap.rc" ] || kill "$_pid" 2> /dev/null || true
+    wait "$_pid" 2> /dev/null || true
+    cat "$TEST_TEMP/swap.out"
+    return 124
+  fi
+  wait "$_pid" 2> /dev/null || true
+  cat "$TEST_TEMP/swap.out"
+  return "$(cat "$TEST_TEMP/swap.rc")"
+}
+
+# The release news of the CLI under test, counted as seen three times in the
+# config of this test's HOME. Its first showing at a terminal holds a launch
+# for one key, which a walk of a session that is not about the news never
+# types. A CLI with no news id is left alone.
+pty_news_seen() {                        # [the cleat whose news is counted]
+  local cli="${1:-$CLI}" id dir
+  id="$(sed -n 's/^RELEASE_HIGHLIGHT_NEWS_ID="\(.*\)"$/\1/p' "$cli")"
+  [ -n "$id" ] || return 0
+  dir="${XDG_CONFIG_HOME:-$HOME/.config}/cleat/state"
+  mkdir -p "$dir" && printf '%s 3\n' "$id" > "$dir/last_seen_version"
+}
+
+# Approve a project's .cleat as it is now, both classes and the bare names of
+# the env file of <box>, the way cleat trust --yes does (the approved copy of
+# concept/16). In the shell of a test that sourced the CLI it runs the CLI's
+# own functions in a subshell. Elsewhere it runs the binary.
+approve_cleat() {
+  local project="$1" box="${2:-main}"
+  if declare -F _cfg_approve >/dev/null 2>&1; then
+    (
+      _cfg_snapshot "$project" || exit 1
+      _cfg_payloads "$_CFG_SNAP" "$project"
+      _ac_env="$(_project_env_file "$project" "$box")"
+      _project_env_view "$_ac_env" "$box"
+      _cfg_approve "$project" PS "${_ac_env##*/}" "$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"
+      _ac_rc=$?
+      _cfg_snap_drop
+      exit "$_ac_rc"
+    )
+  else
+    "$CLI" trust --yes "$project" >/dev/null 2>&1
+  fi
 }

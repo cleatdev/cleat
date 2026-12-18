@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 
 load "../setup"
+load "../pty/pty"
 
 setup() {
   _common_setup
@@ -269,6 +270,54 @@ MOCK
   run warn "caution: something happened"
   assert_output --partial "38;5;214"
   assert_output --partial "caution: something happened"
+}
+
+# Round L (B-56): a warning is amber from its mark to its end.
+_tx_colours() { AMBER='\033[38;5;214m'; RESET='\033[0m'; BOLD='\033[1m'; DIM='\033[2m'; }
+
+@test "warn: the mark and the whole text are amber, a reset inside the text turns amber on again" {
+  _tx_colours
+  run warn "Run ${BOLD}cleat rm${RESET} first ${DIM}(it keeps the sessions)${RESET}"
+  assert_output $'  \033[38;5;214m! Run \033[1mcleat rm\033[0m\033[38;5;214m first \033[2m(it keeps the sessions)\033[0m\033[38;5;214m\033[0m'
+  # With the colours empty no escape at all.
+  AMBER=''; RESET=''; BOLD=''; DIM=''
+  run warn "Run ${BOLD}cleat rm${RESET} first"
+  assert_output "  ! Run cleat rm first"
+  run warn ""
+  assert_output "  ! "
+}
+
+# T15 of round T (side b F10): a warning that is a row at four spaces is
+# amber from its mark to its end, as warn is at two.
+@test "warn: warn_row is warn at four spaces, amber from its mark to its end" {
+  _tx_colours
+  run warn_row "Run ${BOLD}cleat rm${RESET} first ${DIM}(it keeps the sessions)${RESET}"
+  assert_output $'    \033[38;5;214m! Run \033[1mcleat rm\033[0m\033[38;5;214m first \033[2m(it keeps the sessions)\033[0m\033[38;5;214m\033[0m'
+  local a
+  a="$(warn "x ${DIM}y${RESET} z")"
+  run warn_row "x ${DIM}y${RESET} z"
+  assert_output "  $a"
+}
+
+@test "warn: warn_sandbox writes the same bytes as warn" {
+  _tx_colours
+  local a
+  a="$(warn "Docker socket mounted. ${DIM}(full host control)${RESET}")"
+  run warn_sandbox "Docker socket mounted. ${DIM}(full host control)${RESET}"
+  assert_output "$a"
+}
+
+@test "warn: text of the box made safe cannot switch the colour of a warning" {
+  _tx_colours
+  local t
+  t="$(_sanitize_repo_str $'x\\033[0my')"
+  run warn "Section [${t}] in .cleat is ignored ${DIM}(aside)${RESET}"
+  # Two amber escapes: the mark and the one after the reset of the aside. None
+  # where the section name spells a reset as text.
+  run grep -o $'\033\\[38;5;214m' <<< "$output"
+  assert_equal "${#lines[@]}" 2
+  run warn "Section [${t}] in .cleat is ignored"
+  assert_output --partial 'x\033[0my'
 }
 
 @test "warn_sandbox: the whole line is amber, matching the sandbox cap" {
@@ -731,9 +780,17 @@ EOF
 @test "exec_claude: exit 0 shows session ended message" {
   _host_clip_cmd() { echo ""; }
   export DOCKER_EXIT_CODE=0
+  # A clean end names the conversation by the host's id: plant its transcript.
+  local sid="3f2a9c1e-0000-4000-8000-000000000002" dir
+  _RESOLVED_PROJECT="$TEST_TEMP/proj"; _BOX=main
+  mkdir -p "$_RESOLVED_PROJECT"
+  dir="$(_sessions_key_dir "$_RESOLVED_PROJECT" main)"; mkdir -p "$dir"
+  _session_new_id() { printf '%s' "$sid"; }
+  printf '{"type":"user","message":{"role":"user"},"parentUuid":null}\n' > "$dir/$sid.jsonl"
   run exec_claude "test-ctr" --dangerously-skip-permissions
   assert_output --partial "Session ended"
-  assert_output --partial "cleat resume"
+  assert_output --partial "Resume with: "
+  assert_output --partial "cleat resume --id 3f2a9c1e"
 }
 
 @test "exec_claude: exit 130 (Ctrl-C) shows no message" {
@@ -922,7 +979,7 @@ EOF
   mock_docker_ps "$cname"
   _wait_for_coder_remap() { true; }
   _ensure_docker_access() { true; }
-  _restore_terminal() { echo "RESTORE_TERMINAL_CALLED"; }
+  _restore_terminal() { [ "${1:-}" = save ] && return 0; echo "RESTORE_TERMINAL_CALLED"; }
   run cmd_shell "$TEST_TEMP/project"
   assert_success
   assert_output --partial "RESTORE_TERMINAL_CALLED"
@@ -936,7 +993,7 @@ EOF
   _wait_for_coder_remap() { true; }
   _ensure_docker_access() { true; }
   _host_open_cmd() { echo ""; }
-  _restore_terminal() { echo "RESTORE_TERMINAL_CALLED"; }
+  _restore_terminal() { [ "${1:-}" = save ] && return 0; echo "RESTORE_TERMINAL_CALLED"; }
   run cmd_login "$TEST_TEMP/project"
   assert_success
   assert_output --partial "RESTORE_TERMINAL_CALLED"
@@ -1301,4 +1358,282 @@ sshremote"
   _fork_dir() { printf '%s\n' "$TEST_TEMP/forkcopy"; }
   run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
   assert_output --partial "git over ssh cannot leave this box"
+}
+
+# ── The modes a session ends with ─────────────────────────────────────────
+# The end of a session puts back the modes cleat read before it, never a
+# `stty sane` of its own. A stand-in stty writes its arguments, one call a
+# line. It answers -g with STTY_G (or fails as STTY_FAIL says). The terminal is
+# a file of the test, so the bytes written to it are read back whole.
+stty_standin() {                         # <modes for -g>
+  STTY_G="$1"
+  STTY_FAIL=""
+  : > "$TEST_TEMP/stty"
+  stty() {
+    echo "$*" >> "$TEST_TEMP/stty"
+    case "${1:-}" in
+      -g) [ "$STTY_FAIL" != read ] || return 1; printf '%s\n' "$STTY_G" ;;
+      sane) ;;
+      *) [ "$STTY_FAIL" != put ] || return 1 ;;
+    esac
+    return 0
+  }
+  _TERM_DEV="$TEST_TEMP/tty"
+  : > "$_TERM_DEV"
+  _is_tty() { return 0; }
+  _TERM_MODES=""
+  _TERM_MODES_READ=0
+}
+
+RESET_BYTES=$'\033[?1049l\033[?2004l\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?25h\033[0m'
+
+@test "terminal: the end of a session puts back the modes read before it and no stty sane" {
+  stty_standin "500:5:bf:8a3b:3:1c:7f:15:4:0:1:0:11:13:1a:0:12:f:17:16:0:0"
+  _restore_terminal save
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_line --index 0 "-g"
+  assert_line --index 1 "500:5:bf:8a3b:3:1c:7f:15:4:0:1:0:11:13:1a:0:12:f:17:16:0:0"
+  refute_output --partial "sane"
+  # The escape sequences of the reset, byte for byte.
+  run cat "$_TERM_DEV"
+  assert_output "$RESET_BYTES"
+  # The form of a BSD stty, put back as it was read.
+  stty_standin "gfmt1:cflag=4b00:iflag=6b02:lflag=200005cb:oflag=3:discard=f:erase=7f:ispeed=9600:ospeed=9600"
+  _restore_terminal save
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_line --index 1 "gfmt1:cflag=4b00:iflag=6b02:lflag=200005cb:oflag=3:discard=f:erase=7f:ispeed=9600:ospeed=9600"
+  refute_output --partial "sane"
+}
+
+@test "terminal: with nothing read or nothing usable the end of a session runs stty sane" {
+  stty_standin "500:5:bf"
+  # Nothing read.
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_output "sane"
+  run cat "$_TERM_DEV"
+  assert_output "$RESET_BYTES"
+  # A read that failed.
+  stty_standin "500:5:bf"
+  STTY_FAIL=read
+  _restore_terminal save
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_line --index 1 "sane"
+  # A read that gave what no stty writes.
+  local junk
+  for junk in "" "500:5 bf" "500;5" '$(id)' "500:5:bf"$'\n'"x"; do
+    stty_standin "$junk"
+    _restore_terminal save
+    _restore_terminal
+    run cat "$TEST_TEMP/stty"
+    assert_line --index 1 "sane"
+  done
+  # Saved modes that stty refuses.
+  stty_standin "500:5:bf"
+  STTY_FAIL=put
+  _restore_terminal save
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_line --index 1 "500:5:bf"
+  assert_line --index 2 "sane"
+}
+
+@test "terminal: the modes are read once a process and never off a terminal" {
+  stty_standin "500:5:bf"
+  _restore_terminal save
+  _restore_terminal save
+  _restore_terminal save
+  run grep -c -- "^-g$" "$TEST_TEMP/stty"
+  assert_output "1"
+  # Off a terminal nothing is read and nothing is put back.
+  stty_standin "500:5:bf"
+  _is_tty() { return 1; }
+  _restore_terminal save
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_output ""
+  run cat "$_TERM_DEV"
+  assert_output ""
+}
+
+# A stand-in stty that keeps the terminal's state: -g answers it, -echo
+# switches the echo off, echo and sane switch it on, a string of modes is put
+# in place. One call a line in $TEST_TEMP/stty.
+STTY_ON="500:5:bf:8a3b:3:1c:7f:15:4:0:1:0:11:13:1a:0:12:f:17:16:0:0"
+STTY_OFF="500:5:bf:8a33:3:1c:7f:15:4:0:1:0:11:13:1a:0:12:f:17:16:0:0"
+stty_modes_standin() {
+  STTY_CUR="$STTY_ON"
+  : > "$TEST_TEMP/stty"
+  stty() {
+    echo "$*" >> "$TEST_TEMP/stty"
+    case "${1:-}" in
+      -g) printf '%s\n' "$STTY_CUR" ;;
+      -echo) STTY_CUR="$STTY_OFF" ;;
+      echo|sane) STTY_CUR="$STTY_ON" ;;
+      *) STTY_CUR="$1" ;;
+    esac
+    return 0
+  }
+  _TERM_DEV="$TEST_TEMP/tty"
+  : > "$_TERM_DEV"
+  _is_tty() { return 0; }
+  _TERM_MODES=""
+  _TERM_MODES_READ=0
+  _UI_STTY=""
+  _UI_ECHO_OFF=0
+}
+
+@test "terminal: a read of the modes while the kit has the echo off or a screen open reads nothing" {
+  stty_modes_standin
+  _ui_echo_off
+  : > "$TEST_TEMP/stty"
+  _restore_terminal save
+  run cat "$TEST_TEMP/stty"
+  assert_output ""
+  assert_equal "$_TERM_MODES" ""
+  # The refused read is not the one read of the process.
+  assert_equal "$_TERM_MODES_READ" 0
+  # With nothing read the end runs stty sane: a terminal that echoes.
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_output "sane"
+  assert_equal "$STTY_CUR" "$STTY_ON"
+  # The same under an open screen with the echo on.
+  stty_modes_standin
+  _UI_ON=1
+  _restore_terminal save
+  _UI_ON=0
+  run cat "$TEST_TEMP/stty"
+  assert_output ""
+  assert_equal "$_TERM_MODES_READ" 0
+}
+
+@test "terminal: after a read refused under the kit's echo off a later read takes the modes" {
+  stty_modes_standin
+  _ui_echo_off
+  _restore_terminal save
+  _ui_echo_restore
+  : > "$TEST_TEMP/stty"
+  _restore_terminal save
+  assert_equal "$_TERM_MODES" "$STTY_ON"
+  assert_equal "$_TERM_MODES_READ" 1
+  # The end puts back the modes with the echo on.
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_line --index 0 "-g"
+  assert_line --index 1 "$STTY_ON"
+  assert_equal "$STTY_CUR" "$STTY_ON"
+}
+
+@test "terminal: a screen whose questions read the modes under it leaves a terminal that echoes" {
+  # A question or a drain under an open screen asks for the read. Whatever
+  # the opener read, the end of the session never puts back the echo off.
+  stty_modes_standin
+  _ui_terminal() { return 0; }
+  _ui_open egress > /dev/null
+  _restore_terminal save
+  _ui_close keep > /dev/null
+  _restore_terminal
+  assert_equal "$STTY_CUR" "$STTY_ON"
+  run grep -c -- "^$STTY_OFF\$" "$TEST_TEMP/stty"
+  assert_output "0"
+}
+
+@test "terminal: cleat status reads no modes of the terminal" {
+  stty_standin "500:5:bf"
+  mkdir -p "$TEST_TEMP/project"
+  run cmd_status "$TEST_TEMP/project"
+  assert_success
+  run grep -c -- "^-g$" "$TEST_TEMP/stty"
+  assert_output "0"
+}
+
+@test "terminal: the shell and the login read the modes before their exec and put them back after" {
+  mkdir -p "$TEST_TEMP/project"
+  local cname
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_ps "$cname"
+  _wait_for_coder_remap() { true; }
+  _ensure_docker_access() { true; }
+  _host_open_cmd() { echo ""; }
+  stty_standin "500:5:bf"
+  # The exec writes into the same list, so the order is read.
+  printf '#!/bin/sh\necho exec >> "%s"\nexit 0\n' "$TEST_TEMP/stty" > "$TEST_TEMP/exec.sh"
+  chmod +x "$TEST_TEMP/exec.sh"
+  export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/exec.sh"
+  run cmd_shell "$TEST_TEMP/project"
+  assert_success
+  run grep -vx "size" "$TEST_TEMP/stty"
+  assert_output "$(printf -- '-g\nexec\n500:5:bf')"
+  stty_standin "500:5:bf"
+  run cmd_login "$TEST_TEMP/project"
+  run grep -vx "size" "$TEST_TEMP/stty"
+  assert_output "$(printf -- '-g\nexec\n500:5:bf')"
+}
+
+# The same in a real terminal: bin/cleat walked in a pseudo-terminal into a
+# session through the docker stub. The walk judges the terminal at the end
+# against the modes the pty had before the program started.
+@test "terminal pty: a session walked in a terminal ends with the terminal as it found it" {
+  _pty_setup
+  pty_seed_news_seen
+  run pty_walk 24x80 start -- exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "terminal pty: modes a person set before a session are still set after it" {
+  _pty_setup
+  pty_seed_news_seen
+  # bash sets flow control off and an erase character of its own, runs
+  # cleat, says what it finds after and puts the pty back as it was.
+  PTY_CLI=bash
+  run pty_walk 24x80 -c 'o="$(stty -g)"; stty -ixon erase "^H"; a="$(stty -g)"; "$0" start; b="$(stty -g)"; if [ "$a" = "$b" ]; then echo "MODES KEPT"; else echo "MODES CHANGED"; fi; case " $(stty -a | tr ";" " ") " in *" -ixon "*) echo "FLOW CONTROL OFF" ;; *) echo "FLOW CONTROL ON" ;; esac; stty "$o"' "$CLI" -- 'wait:FLOW CONTROL' exit
+  assert_success
+  run pty_frame end
+  assert_output --partial "MODES KEPT"
+  assert_output --partial "FLOW CONTROL OFF"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+# The first start after an update holds the release news for one key before
+# the session. The hold switches the echo off and drains typed-ahead keys
+# with it off, so no read of the modes may happen there: the end would put
+# the echo off back and leave the shell deaf. No seed of the news, so it
+# holds.
+@test "terminal pty: modes a person set survive the hold of the release news and a session" {
+  _pty_setup
+  PTY_CLI=bash
+  run pty_walk 24x80 -c 'o="$(stty -g)"; stty -ixon erase "^H"; a="$(stty -g)"; "$0" start; b="$(stty -g)"; if [ "$a" = "$b" ]; then echo "MODES KEPT"; else echo "MODES CHANGED"; fi; case " $(stty -a | tr ";" " ") " in *" -echo "*) echo "ECHO OFF" ;; *) echo "ECHO ON" ;; esac; case " $(stty -a | tr ";" " ") " in *" -ixon "*) echo "FLOW CONTROL OFF" ;; *) echo "FLOW CONTROL ON" ;; esac; stty "$o"' "$CLI" -- 'wait:any key' 'key:x' 'wait:FLOW CONTROL' exit
+  assert_success
+  # The hold was met (its step waited for it) and took its line away again.
+  run pty_frame end
+  assert_output --partial "New in v"
+  assert_output --partial "Session ended"
+  assert_output --partial "MODES KEPT"
+  assert_output --partial "ECHO ON"
+  assert_output --partial "FLOW CONTROL OFF"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "terminal pty: a session that dies with the terminal raw is still healed" {
+  _pty_setup
+  pty_seed_news_seen
+  # The session's exec sets raw modes without echo and dies by a signal it
+  # cannot catch, as a crashed program in the box would leave the terminal.
+  printf '#!/bin/sh\ncase "$*" in *clip-daemon*) stty raw -echo </dev/tty; echo crashed >> "%s"; kill -KILL $$ ;; esac\nexit 0\n' "$TEST_TEMP/crash" > "$TEST_TEMP/exec.sh"
+  chmod +x "$TEST_TEMP/exec.sh"
+  export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/exec.sh"
+  run pty_walk 24x80 start -- exit
+  assert_success
+  run cat "$TEST_TEMP/crash"
+  assert_output "crashed"
+  run pty_verdict
+  assert_output --partial "terminal sane"
 }

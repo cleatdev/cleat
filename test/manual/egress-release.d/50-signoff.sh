@@ -699,11 +699,11 @@ p50_gen_owed() {
   printf '| The resolver never yielding a mapped IPv6 candidate (Appendix B, still inferred) | %s |\n' "owed: no hand test here. By hand"
   p50_stv 2.30
   case "$P50_S" in
-    PASS) t="measured in 2.30 after the box removed its own hook: the delete mid-session showed: $(p50_kvq rail.midsession) (a prompt: Claude Code read the settings again, no prompt: the session kept its hook). PermissionRequest lines after the resume: $(p50_kvq rail.after_resume) (1 or more: the resume put the hook back). It fixes the rail residual's wording only" ;;
+    PASS) t="measured in 2.30: no PermissionRequest line in the box at the launch or the resume, the switch on the session's claude. The delete Claude Code asks about without it: $(p50_kvq rail.midsession). Claude processes with the switch after the resume: $(p50_kvq rail.after_resume)" ;;
     pending|SKIP|missing) t="2.30 $(p50_word "$P50_S"): run it (./egress-release.sh --only 2.30) or waive it in writing" ;;
     *) t="2.30 $(p50_word "$P50_S"): read its checks, then run it again or waive it in writing" ;;
   esac
-  printf '| Whether a box can disarm its own unsafe-rm guard (2.30) | %s |\n' "$(p50_cell "$t")"
+  printf '| Whether the rm switch rides the session with no hook (2.30) | %s |\n' "$(p50_cell "$t")"
   p50_stv 2.24a
   a=$(kv_get rec.upgrade.r63 "")
   printf '| R6-3 per-box image-spec check: built, or deferred in writing | %s |\n' "$(p50_cell "by hand: built or deferred in writing. The evidence, 2.24a $(p50_word "$P50_S"): ${a:-not recorded}")"
@@ -752,7 +752,7 @@ p50_gen_owed() {
   printf '| EGRESS-CATALOGUE.md:10 says egress control is enforced (mended 2026-12-02) | %s |\n' "done before the release: nothing to rule"
   printf '\n**After the tag (W8).** First check after publishing the image: on a Mac holding a v1.5.4 box and the\n'
   printf 'v1.5.4 image, `cleat` on a terminal asks `Refresh the image and recreate <box> now? [Y/n]` once. A yes\n'
-  printf 'leaves the image-spec label at 6, the box on `none` and Claude caged. `Refresh the image now?` never\n'
+  printf 'leaves the image-spec label at %s, the box on `none` and Claude caged. `Refresh the image now?` never\n' "${MT_SPEC:-?}"
   printf 'appears. The release notes name the one question.\n'
   printf '\n**Section 4 of the scenario.** What the release notes and the site may and may not say: read it before\n'
   printf 'writing either. Stage three claims nothing in public. "Under validation", never "validated".\n'

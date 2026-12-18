@@ -745,6 +745,28 @@ _hist_fixture() {
   assert_output --partial "not running"
 }
 
+# B-41 of round H: cleat shell opens the ports of the approved copy as a
+# session of claude does, after its marker and before the exec.
+@test "shell: opens the ports of the approved copy after its marker and before the exec" {
+  mkdir -p "$TEST_TEMP/project"
+  local cname
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_ps "$cname"
+  _cfg_open_ports() {
+    if ls "$CLEAT_RUN_DIR/$cname"/.attached.* > /dev/null 2>&1; then
+      printf 'PORTS %s marker=yes\n' "$1" >> "$DOCKER_CALLS"
+    else
+      printf 'PORTS %s marker=no\n' "$1" >> "$DOCKER_CALLS"
+    fi
+    return 0
+  }
+  run cmd_shell "$TEST_TEMP/project"
+  assert_success
+  run grep -n 'PORTS\|runuser -u coder -- bash' "$DOCKER_CALLS"
+  assert_line --index 0 --regexp '^[0-9]+:PORTS main marker=yes$'
+  assert_line --index 1 --regexp '^[0-9]+:.*runuser -u coder -- bash'
+}
+
 @test "shell: execs bash as coder with HOME and PATH set" {
   mkdir -p "$TEST_TEMP/project"
   local cname
@@ -1557,4 +1579,42 @@ SH
   printf '%s\n' "$GW" > "$DOCKER_MOCK_DIR/ps_a_output"
   run cmd_stop_all
   assert_output --partial "Nothing to stop."
+}
+
+# Round F (F2): with the rm capability off, cleat shell carries the off pair
+# a session's exec carries, so a box an earlier build made with the switch
+# frozen at 1 from a project env file does not hand it to a claude typed in
+# the shell. A value of the user's own is left as he set it. With the
+# capability on the shell carries nothing of the switch.
+@test "shell: with the rm capability off the exec turns off a 1 the box was created with" {
+  local cname v=CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS
+  mkdir -p "$TEST_TEMP/project"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_ps "$cname"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '%s=1\n' "$v" > "$TEST_TEMP/project/.cleat.env"
+  mock_docker_inspect_field "$cname" '{{range .Config.Env}}{{println .}}{{end}}' \
+    "PATH=/usr/bin\n$v=1"
+  run cmd_shell "$TEST_TEMP/project"
+  assert_success
+  run grep -- 'runuser -u coder -- bash$' "$DOCKER_CALLS"
+  assert_output --partial " -e $v=0 "
+  refute_output --partial "$v=1"
+  # The user's own --env keeps his value.
+  : > "$DOCKER_CALLS"
+  _CLI_ENVS=("$v=1")
+  run cmd_shell "$TEST_TEMP/project"
+  assert_success
+  run grep -- 'runuser -u coder -- bash$' "$DOCKER_CALLS"
+  assert_output --partial "$v=1"
+  refute_output --partial "$v=0"
+  # On: nothing of the switch on the shell.
+  : > "$DOCKER_CALLS"
+  _CLI_ENVS=()
+  _CLI_CAPS=(even-more-dangerous)
+  run cmd_shell "$TEST_TEMP/project"
+  assert_success
+  run grep -- 'runuser -u coder -- bash$' "$DOCKER_CALLS"
+  assert_success
+  refute_output --partial "$v"
 }

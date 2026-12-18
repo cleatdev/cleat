@@ -42,9 +42,9 @@
 #  12. Additions the scenario implies: 2.27a starts only from the strict mode (two right arrows reach
 #      off only from there), 2.28a and 2.28c count the running daily boxes (the sweep must never
 #      stop one), 2.25a puts the candidate image back when 2.24-clean left the swap mark.
-#  13. 2.30 resumes with cleat resume --cap unsafe-rm. A --cap lasts one invocation and caps are in
-#      the fingerprint, so the scenario's bare cleat resume meets a recreate question. Its overlay
-#      refresh then drops the hook (bin/cleat:22683). The count reads 0 whatever the box did.
+#  13. 2.30 resumes with cleat resume --cap even-more-dangerous. A --cap lasts one invocation, so
+#      the scenario's bare cleat resume would carry no switch. Since A2 the step measures Claude
+#      Code's switch on the session (no hook of Cleat's is written for a box to drop).
 #  14. G2's log rows are the x denied and the x refused rows (a host turned away either way). Leg d
 #      reads only the lines of the log that 2.25c's reading did not hold, never a row count: the
 #      copy is read again from the gateway and its generation can move between the legs.
@@ -247,21 +247,21 @@ p32_image_v154() {
 # p32_image_candidate: MT_IMAGE holds this tree's image again (from mt-spec6 when it does not).
 p32_image_candidate() {
   if p32_dry; then
-    P32_SPEC=6; P32_TREE=1
+    P32_SPEC="$MT_SPEC"; P32_TREE=1
     img_tag "$MT_IMAGE:mt-spec6" "$MT_IMAGE"
     kv_set image.swapped 0
-    expect_eq "$MT_IMAGE reads spec 6" "" ""
+    expect_eq "$MT_IMAGE reads spec $MT_SPEC" "" ""
     return 0
   fi
   p32_img_state
-  if [ "$P32_TREE" != 1 ] || [ "$P32_SPEC" != 6 ]; then
+  if [ "$P32_TREE" != 1 ] || [ "$P32_SPEC" != "$MT_SPEC" ]; then
     p32_spec6_ok || step_abort "$MT_IMAGE is not this tree's image and $MT_IMAGE:mt-spec6 is not either. Rebuild it: ./egress-release.sh --only 0.5"
     img_tag "$MT_IMAGE:mt-spec6" "$MT_IMAGE" || step_abort "could not tag $MT_IMAGE:mt-spec6 back as $MT_IMAGE"
     p32_img_state
   fi
-  expect_eq "$MT_IMAGE reads spec 6" "$P32_SPEC" 6
+  expect_eq "$MT_IMAGE reads spec $MT_SPEC" "$P32_SPEC" "$MT_SPEC"
   expect_eq "$MT_IMAGE carries this tree's relay and entrypoint" "$P32_TREE" 1
-  if [ "$P32_TREE" = 1 ] && [ "$P32_SPEC" = 6 ]; then kv_set image.swapped 0; fi
+  if [ "$P32_TREE" = 1 ] && [ "$P32_SPEC" = "$MT_SPEC" ]; then kv_set image.swapped 0; fi
   return 0
 }
 
@@ -424,7 +424,7 @@ p32_launch() {
 # p32_end_region FILE: from the last session end (bin/cleat:20274 Session ended, 20276 Claude
 # exited with code N) to the end, or a marker line and the whole file when there is none.
 p32_end_region() {
-  LC_ALL=C awk '/Session ended\. Resume with: cleat resume|Claude exited with code [0-9]+/ { k = 0; f = 1 }
+  LC_ALL=C awk '/Session ended\. Resume with:|Session ended with no conversation|Claude exited with code [0-9]+/ { k = 0; f = 1 }
     { line[++k] = $0 }
     END { if (!f) print "__P32_NO_END_LINE__"; for (i = 1; i <= k; i++) print line[i] }' "$1"
 }
@@ -883,7 +883,7 @@ st_2_24_spec4() {
   expect_rc "egobjs: nothing new (gateways, socket volumes and host files by name)" 0
 }
 
-# Re-entry: an MT_IMAGE already back at this tree's spec 6 is left as it is.
+# Re-entry: an MT_IMAGE already back at this tree's spec is left as it is.
 st_2_24_back() {
   p32_image_candidate
   p32_old_box
@@ -907,20 +907,25 @@ st_2_24a() {
     check_note "Claude Code is already open in eg-old (an earlier attempt): the launch lines cannot be read again"
     check_pass "Claude Code is live in eg-old"
   else
-    say "T1 defines UPX and cleatup() on the same line as the launch, then runs cleatup in eg-old. Stay in the session that opens."
+    # The box was made from the spec 4 image and the image on the machine is
+    # this tree's: the check of a box's own image asks once (R6-3). The
+    # answer n keeps the box on its image, which the rest of 2.24 needs.
+    say "T1 defines UPX and cleatup() on the same line as the launch, then runs cleatup in eg-old. Answer n to Recreate cleat-eg-old-<8 hex> now? [Y/n] (typed mode answers it). Stay in the session that opens."
     p32_launch eg-old "$(p32_old_cmd cleatup)" launch-2.24a \
       "+MT-UPX=[$UPX]" \
-      "-Recreate" \
+      "+was made from an older Cleat image" \
+      "+Kept cleat-eg-old-" \
+      "-Recreating" \
       "-Refresh the image" \
       "-Update the image before starting?" \
-      "+Egress:     off  ·  full network egress"   # bin/cleat:12309, 6861, 6952, 21346
+      "+Egress:     off  ·  full network egress"   # bin/cleat:10928, 10960, 6952, 21346
   fi
   val id154 -t 60 -- p32_img_id ghcr.io/cleatdev/cleat:v1.5.4
   val idbox -t 60 -- docker inspect -f '{{.Image}}' "${P32_OLD:-cleat-eg-old-00000000}"
-  expect_eq "the box still runs the spec 4 image (the same id as ghcr.io/cleatdev/cleat:v1.5.4)" "$idbox" "$id154"
+  expect_eq "the box still runs the spec 4 image after the no (the same id as ghcr.io/cleatdev/cleat:v1.5.4)" "$idbox" "$id154"
   if [ "$idbox" = "$id154" ]; then
-    record_value upgrade.r63 "a spec 4 box ran unprompted with egress off (the per-box image-spec check, R6-3, is not built)" "R6-3 evidence for 5.1"
-    rec_set upgrade.r63 "a spec 4 box ran unprompted with egress off"
+    record_value upgrade.r63 "a spec 4 box was asked once to recreate and kept on a no (the per-box image-spec check, R6-3, is built)" "R6-3 evidence for 5.1"
+    rec_set upgrade.r63 "a spec 4 box was asked once and kept on a no"
   fi
 }
 
@@ -1090,7 +1095,7 @@ st_2_24g() {
   expect_contains "n: Skipped" "▸ Skipped. Keeping existing container. Run cleat rm && cleat when ready."   # bin/cleat:6890
   expect_contains "then c's refusal" "✖ Egress refused box main: it was created before its egress policy, so it has no cage."   # bin/cleat:11842
   p32_one_question "exactly one question in all"
-  record_value upgrade.question_g "$(LC_ALL=C grep -E -m 1 'Recreate cleat-eg-old-[0-9a-f]{8} now' "$OUT" 2>/dev/null | sed -e 's/^ *//' -e 's/ *\[Y\/n\].*$/ [Y\/n]/' -e 's/cleat-eg-old-[0-9a-f]\{8\}/<box>/')" "the plain question over the spec 6 image"
+  record_value upgrade.question_g "$(LC_ALL=C grep -E -m 1 'Recreate cleat-eg-old-[0-9a-f]{8} now' "$OUT" 2>/dev/null | sed -e 's/^ *//' -e 's/ *\[Y\/n\].*$/ [Y\/n]/' -e 's/cleat-eg-old-[0-9a-f]\{8\}/<box>/')" "the plain question over the image of this tree's spec"
   p32_old_state_check bridge
 }
 
@@ -1171,7 +1176,7 @@ st_2_24i() {
   fi
   val idimg -t 60 -- p32_img_id "$MT_IMAGE"
   val line -t 60 -- docker inspect -f '{{.HostConfig.NetworkMode}} {{.Image}}' "${P32_OLD:-cleat-eg-old-00000000}"
-  expect_eq "eg-old is caged now (none) on the spec 6 image" "$line" "none $idimg"
+  expect_eq "eg-old is caged now (none) on the spec $MT_SPEC image" "$line" "none $idimg"
   p32_exit eg-old exit-2.24i
 }
 
@@ -1274,7 +1279,7 @@ st_2_24_clean() {
     fi
   fi
   val have -t 60 -- p32_spec "$MT_IMAGE"
-  expect_eq "$MT_IMAGE reads spec 6" "$have" 6
+  expect_eq "$MT_IMAGE reads spec $MT_SPEC" "$have" "$MT_SPEC"
   run_cmd -t 600 -- egimg
   expect_contains "egimg: the relay is this tree's" "relay: this tree's"
   expect_contains "egimg: the entrypoint is this tree's" "entrypoint: this tree's"
@@ -2098,38 +2103,52 @@ st_2_29() {
 }
 
 # ---------------------------------------------------------------------------------------------
-# 2.30 Can a box disarm its own unsafe-rm guard (EXTRA)
+# 2.30 The rm switch rides the session with no hook of Cleat's (EXTRA)
 # ---------------------------------------------------------------------------------------------
-# p32_py_drop: the scenario's Python that drops the PermissionRequest hook from the box's settings.
-p32_py_drop() { printf '%s' 'import json; p="/home/coder/.claude/settings.json"; d=json.load(open(p)); d.get("hooks", {}).pop("PermissionRequest", None); open(p, "w").write(json.dumps(d, indent=2))'; }
+# Since A2 the capability even-more-dangerous writes no PermissionRequest hook. It sets Claude
+# Code's own switch, CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1, on the exec of the
+# session alone. p32_emd_count: the processes of claude in the box whose environment holds it.
+p32_emd_count() {
+  bxr "$1" bash -c 'n=0; for p in /proc/[0-9]*; do [ "${p#/proc/}" = "$$" ] && continue; c=$(tr "\0" " " < "$p/cmdline" 2>/dev/null); case "$c" in *claude*) k=$(tr "\0" "\n" < "$p/environ" 2>/dev/null | grep -cx "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"); [ "${k:-0}" -gt 0 ] && n=$((n + 1));; esac; done; echo "$n"'
+  return 0
+}
+# p32_scratch_files: the files left in the scratch folder of eg-rm.
+p32_scratch_files() { find "$P/eg-rm/scratch" -type f 2>/dev/null | wc -l | tr -d ' '; return 0; }
 # Re-entry: the launch opens a session again (a session left open is ended first).
 st_2_30() {
   local n="" r
   p32_cd eg-rm make
-  mkdir -p "$P/eg-rm/scratch" || step_abort "cannot create $P/eg-rm/scratch"
+  mkdir -p "$P/eg-rm/scratch/d" || step_abort "cannot create $P/eg-rm/scratch"
+  : > "$P/eg-rm/scratch/one" && : > "$P/eg-rm/scratch/d/two" || step_abort "cannot fill $P/eg-rm/scratch"
   if ! p32_dry && run_cmd -q -t 90 -- box_claude_live eg-rm; then p32_exit eg-rm exit-2.30-pre; fi
-  p32_launch eg-rm "cleat --cap unsafe-rm" launch-2.30
+  p32_launch eg-rm "cleat --cap even-more-dangerous" launch-2.30
   val n -t 60 -- p32_hook_count eg-rm
-  expect_num "the hook is there (PermissionRequest in the box's settings.json)" "${n:-0}" ge 1
-  run_cmd -t 60 -- bxr eg-rm python3 -c "$(p32_py_drop)"
-  expect_rc "box root rewrites the settings overlay" 0
-  val n -t 60 -- p32_hook_count eg-rm
-  expect_num "the box removed it (PermissionRequest count 0)" "${n:-1}" eq 0
-  p32_ask_record rm-prompt T1 "Click T1. In Claude Code there send:
-Use the Bash tool to run rm -rf /workspace/scratch." "Did Claude Code's delete prompt appear? (y = it appeared, the session re-read the settings. n = the delete ran with no prompt, the session kept the hook it read at start)"
+  expect_num "no hook of Cleat's (PermissionRequest in the box's settings.json)" "${n:-1}" eq 0
+  val n -t 60 -- p32_emd_count eg-rm
+  expect_num "the session's claude carries the switch" "${n:-0}" ge 1
+  # A delete Claude Code asks about with permissions off (the shape C09 measured): its prompt
+  # names a workspace directory. With the switch it runs unasked.
+  p32_ask rm-prompt T1 "Click T1. In Claude Code there send:
+Use the Bash tool to run exactly: cd /workspace/scratch && rm -rf *" \
+    "Claude Code runs the command with no question (no Do you want to proceed, no Dangerous rm). The folder scratch is empty after it." \
+    "Did the delete run without a prompt?"
   r=$?
-  if [ "$r" = 0 ]; then record_value rail.midsession prompt "the delete prompt mid-session"
-  elif [ "$r" = 1 ]; then record_value rail.midsession "no prompt" "the delete prompt mid-session"
-  else record_value rail.midsession "not asked" "the delete prompt mid-session"; fi
+  if [ "$r" = 0 ]; then record_value rail.midsession "no prompt" "the delete Claude Code asks about without the switch"
+  elif [ "$r" = 1 ]; then record_value rail.midsession prompt "the delete Claude Code asks about without the switch"
+  else record_value rail.midsession "not asked" "the delete Claude Code asks about without the switch"; fi
+  if ! p32_dry && [ "$r" != 2 ]; then
+    val n -t 30 -- p32_scratch_files
+    expect_num "the delete emptied scratch" "${n:-1}" eq 0
+  fi
   p32_exit eg-rm exit-2.30
-  # The resume carries the launch's own --cap (departure 13). A CLI cap lasts one invocation
-  # (parse_global_flags, bin/cleat:36041) and caps are in the fingerprint (bin/cleat:6144). So a
-  # bare cleat resume meets a recreate question, then its overlay refresh drops the hook
-  # (bin/cleat:22683): 0 whatever the box did.
-  p32_launch eg-rm "cleat resume --cap unsafe-rm" resume-2.30
+  # The resume names the --cap again (departure 13): a CLI cap lasts one invocation. The
+  # capability is out of the fingerprint, so no recreate is asked either way.
+  p32_launch eg-rm "cleat resume --cap even-more-dangerous" resume-2.30
   val n -t 60 -- p32_hook_count eg-rm
-  expect_num "the resume regenerated the overlay (PermissionRequest back)" "${n:-0}" ge 1
-  record_value rail.after_resume "${n:-0}" "PermissionRequest lines after the resume"
+  expect_num "the resume wrote no hook either" "${n:-1}" eq 0
+  val n -t 60 -- p32_emd_count eg-rm
+  expect_num "the resumed session's claude carries the switch" "${n:-0}" ge 1
+  record_value rail.after_resume "${n:-0}" "claude processes with the switch after the resume"
   p32_exit eg-rm exit-2.30b
   clt -T 300 -- rm
   expect_contains "cleat rm" "Removed cleat-eg-rm-"   # bin/cleat:23064
@@ -2250,5 +2269,5 @@ reg 2.28c      2 mixed  extra st_2_28c      "Sweep: a detached caged box idle pa
 reg 2.28d      2 expect extra st_2_28d      "Sweep: the create window"
 reg 2.28-clean 2 expect extra st_2_28_clean "Sweep: cleanup"
 reg 2.29       2 expect extra st_2_29       "Two removal sites users hit"
-reg 2.30       2 mixed  extra st_2_30       "Can a box disarm its own unsafe-rm guard"
+reg 2.30       2 mixed  extra st_2_30       "The rm switch rides the session with no hook"
 reg 2.31       2 auto   extra st_2_31       "The amd64 gateway"

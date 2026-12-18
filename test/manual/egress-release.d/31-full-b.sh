@@ -660,7 +660,7 @@ st_2_15f() {
   p31_smoke_load
   printf '[egress]\nmode = off\n' > .cleat
   on_cleanup "rm -f $(printf '%q' "$P/eg-smoke/.cleat")"
-  xshell eg-smoke --answer trust-caps=n
+  xshell eg-smoke --answer cleat-config=n
   expect_contains "the box session says the [egress] section is ignored" "! Section [egress] in .cleat is ignored (egress policy is global: cleat egress)"   # bin/cleat:5676
   cl -- egress status
   grep_lines 'Mode:'
@@ -1900,7 +1900,7 @@ st_2_22() {
   on_cleanup "p31_drop_pack npm"
   clt -T 300 -- egress allow npm
   # cleat shell, exit at once: the gate re-pins silently at rev 1.
-  xshell eg-smoke --answer trust-caps=n
+  xshell eg-smoke --answer cleat-config=n
   run_cmd -t 60 -- p31_pin_grep registry.npmjs.org "$CFG/egress-pins/global"
   expect_match "the pin names registry.npmjs.org" '^host = registry\.npmjs\.org '
   record_value step22.pin "$(head -n 1 "$OUT" 2>/dev/null)" "the pin line for registry.npmjs.org"

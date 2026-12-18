@@ -3494,3 +3494,181 @@ INBOX
   run cat "$TRASH/100-$U1/${U1}.jsonl"
   assert_output "back"
 }
+
+# ── Every converted read of a transcript, under a swap (Z3, round L) ────────
+# Each host read of a transcript (or of the custom title beside it) goes
+# through the bounded reader: it opens the file once, checks on the open
+# descriptor that it is the regular file the name holds and reads from that.
+# swap_standin puts a link to another file, or a FIFO, in place of the file
+# while the reader's tail or head runs. A read by name would then read the
+# link's target or wait on the FIFO for ever. Each pair of tests below holds
+# one read: the original's value with a link, the same within the bound with
+# a FIFO.
+_swap_two() {                            # <file> <its bytes> <the target's bytes>
+  printf '%s' "$2" > "$1"
+  printf '%s' "$3" > "$TEST_TEMP/target"
+}
+
+_TAILFLAGS_OK='{"type":"assistant","message":{"content":"fine"}}
+'
+_TAILFLAGS_LIMIT='{"type":"assistant","error":"rate_limit","isApiErrorMessage":true}
+'
+@test "transcript read under a swap: the tail flags of a handoff never read a link in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" "$_TAILFLAGS_OK" "$_TAILFLAGS_LIMIT"
+  swap_standin tail "$SDIR/$U1.jsonl" "$TEST_TEMP/target"
+  run swap_call 5 "$SDIR/$U1.jsonl" _handoff_tail_flags "$SDIR/$U1.jsonl"
+  assert_success
+  assert_output "0 0"
+}
+
+@test "transcript read under a swap: the tail flags of a handoff never wait on a FIFO in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" "$_TAILFLAGS_OK" ""
+  swap_standin tail "$SDIR/$U1.jsonl" fifo
+  run swap_call 5 "$SDIR/$U1.jsonl" _handoff_tail_flags "$SDIR/$U1.jsonl"
+  assert_success
+  assert_output "0 0"
+}
+
+@test "transcript read under a swap: the title from the tail never reads a link in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" '{"type":"custom-title","customTitle":"kept"}
+' '{"type":"custom-title","customTitle":"stolen"}
+'
+  swap_standin tail "$SDIR/$U1.jsonl" "$TEST_TEMP/target"
+  run swap_call 5 "$SDIR/$U1.jsonl" _sessions_title_for "$SDIR" "$U1"
+  assert_success
+  assert_output "kept"
+}
+
+@test "transcript read under a swap: the title from the tail never waits on a FIFO in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" '{"type":"custom-title","customTitle":"kept"}
+' ""
+  swap_standin tail "$SDIR/$U1.jsonl" fifo
+  run swap_call 5 "$SDIR/$U1.jsonl" _sessions_title_for "$SDIR" "$U1"
+  assert_success
+  assert_output "kept"
+}
+
+@test "transcript read under a swap: the custom title beside a transcript never reads a link in its place" {
+  _swap_two "$SDIR/$U1.jsonl" '{"type":"user"}
+' '{"customTitle":"stolen"}'
+  mkdir -p "$SDIR/$U1"
+  printf '%s' '{"customTitle":"kept"}' > "$SDIR/$U1/custom-title.json"
+  swap_standin head "$SDIR/$U1/custom-title.json" "$TEST_TEMP/target"
+  run swap_call 5 "$SDIR/$U1/custom-title.json" _sessions_title_for "$SDIR" "$U1"
+  assert_success
+  assert_output "kept"
+}
+
+@test "transcript read under a swap: the custom title beside a transcript never waits on a FIFO in its place" {
+  _swap_two "$SDIR/$U1.jsonl" '{"type":"user"}
+' ""
+  mkdir -p "$SDIR/$U1"
+  printf '%s' '{"customTitle":"kept"}' > "$SDIR/$U1/custom-title.json"
+  swap_standin head "$SDIR/$U1/custom-title.json" fifo
+  run swap_call 5 "$SDIR/$U1/custom-title.json" _sessions_title_for "$SDIR" "$U1"
+  assert_success
+  assert_output "kept"
+}
+
+# The title from the head: a window smaller than the transcript, its title in
+# the first record only.
+_swap_head_title() {                     # <title>
+  local i
+  printf '{"type":"summary","aiTitle":"%s"}\n' "$1"
+  for i in 1 2 3 4 5 6 7 8; do printf '{"type":"user","message":"filler line %s of the test"}\n' "$i"; done
+}
+@test "transcript read under a swap: the title from the head never reads a link in place of the transcript" {
+  _SESSIONS_TITLE_WINDOW=200
+  _swap_two "$SDIR/$U1.jsonl" "$(_swap_head_title kept)" "$(_swap_head_title stolen)"
+  swap_standin head "$SDIR/$U1.jsonl" "$TEST_TEMP/target"
+  run swap_call 5 "$SDIR/$U1.jsonl" _sessions_title_for "$SDIR" "$U1"
+  assert_success
+  assert_output "kept"
+}
+
+@test "transcript read under a swap: the title from the head never waits on a FIFO in place of the transcript" {
+  _SESSIONS_TITLE_WINDOW=200
+  _swap_two "$SDIR/$U1.jsonl" "$(_swap_head_title kept)" ""
+  swap_standin head "$SDIR/$U1.jsonl" fifo
+  run swap_call 5 "$SDIR/$U1.jsonl" _sessions_title_for "$SDIR" "$U1"
+  assert_success
+  assert_output "kept"
+}
+
+_swap_carry() {                          # <model> <input tokens>
+  printf '{"type":"assistant","role":"assistant","model":"%s","usage":{"input_tokens":%s,"cache_read_input_tokens":2,"cache_creation_input_tokens":3},"cost":{"%s[1m]":1}}\n' "$1" "$2" "$1"
+}
+@test "transcript read under a swap: the model a resume carries never comes from a link in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" "$(_swap_carry claude-kept 1)" "$(_swap_carry claude-stolen 50)"
+  swap_standin tail "$SDIR/$U1.jsonl" "$TEST_TEMP/target"
+  run swap_call 5 "$SDIR/$U1.jsonl" _resume_model_carry "$SDIR/$U1.jsonl"
+  assert_success
+  assert_output "claude-kept[1m]"
+}
+
+@test "transcript read under a swap: the model a resume carries never waits on a FIFO in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" "$(_swap_carry claude-kept 1)" ""
+  swap_standin tail "$SDIR/$U1.jsonl" fifo
+  run swap_call 5 "$SDIR/$U1.jsonl" _resume_model_carry "$SDIR/$U1.jsonl"
+  assert_success
+  assert_output "claude-kept[1m]"
+}
+
+@test "transcript read under a swap: the last usage never comes from a link in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" "$(_swap_carry claude-kept 1)" "$(_swap_carry claude-stolen 50)"
+  swap_standin tail "$SDIR/$U1.jsonl" "$TEST_TEMP/target"
+  run swap_call 5 "$SDIR/$U1.jsonl" _resume_last_usage_tokens "$SDIR/$U1.jsonl"
+  assert_success
+  assert_output "claude-kept	6"
+}
+
+@test "transcript read under a swap: the last usage never waits on a FIFO in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" "$(_swap_carry claude-kept 1)" ""
+  swap_standin tail "$SDIR/$U1.jsonl" fifo
+  run swap_call 5 "$SDIR/$U1.jsonl" _resume_last_usage_tokens "$SDIR/$U1.jsonl"
+  assert_success
+  assert_output "claude-kept	6"
+}
+
+# A rename reads the last byte to know whether the transcript ends in a line
+# break. The target ends without one: read by name it would add a blank line.
+@test "transcript read under a swap: a rename never reads the last byte of a link in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" '{"type":"user"}
+' '{"type":"user"}'
+  swap_standin tail "$SDIR/$U1.jsonl" "$TEST_TEMP/target"
+  run swap_call 5 "$SDIR/$U1.jsonl" _sessions_rename_write "$SDIR" "$U1" "renamed"
+  assert_success
+  run cat "$SDIR/$U1.jsonl"
+  assert_output "{\"type\":\"user\"}
+{\"type\":\"custom-title\",\"customTitle\":\"renamed\",\"sessionId\":\"$U1\"}"
+}
+
+@test "transcript read under a swap: a rename never waits on a FIFO in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" '{"type":"user"}
+' ""
+  swap_standin tail "$SDIR/$U1.jsonl" fifo
+  run swap_call 5 "$SDIR/$U1.jsonl" _sessions_rename_write "$SDIR" "$U1" "renamed"
+  assert_success
+  run cat "$SDIR/$U1.jsonl"
+  assert_output "{\"type\":\"user\"}
+{\"type\":\"custom-title\",\"customTitle\":\"renamed\",\"sessionId\":\"$U1\"}"
+}
+
+@test "transcript read under a swap: the last permission mode never comes from a link in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" '{"type":"permission-mode","permissionMode":"plan"}
+' '{"type":"permission-mode","permissionMode":"acceptEdits"}
+'
+  swap_standin tail "$SDIR/$U1.jsonl" "$TEST_TEMP/target"
+  run swap_call 5 "$SDIR/$U1.jsonl" _handoff_last_permission_mode "$SDIR/$U1.jsonl"
+  assert_success
+  assert_output "plan"
+}
+
+@test "transcript read under a swap: the last permission mode never waits on a FIFO in place of the transcript" {
+  _swap_two "$SDIR/$U1.jsonl" '{"type":"permission-mode","permissionMode":"plan"}
+' ""
+  swap_standin tail "$SDIR/$U1.jsonl" fifo
+  run swap_call 5 "$SDIR/$U1.jsonl" _handoff_last_permission_mode "$SDIR/$U1.jsonl"
+  assert_success
+  assert_output "plan"
+}

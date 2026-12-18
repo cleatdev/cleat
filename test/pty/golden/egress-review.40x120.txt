@@ -24,8 +24,9 @@ ended    exit 0, terminal sane
  14|    Save? [Y/n]
 --- colour
   2 3-32 bold: Save what every box may reach?
-  9 3-3 fg=214: !
- 10 3-3 fg=214: !
+  9 3-78 fg=214: ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10 3-108 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+ 11 5-42 fg=214: github-releases.githubusercontent.com.
  13 5-40 dim: No box can read or change this file.
 
 === not-saved: main screen, cursor hidden
@@ -63,8 +64,9 @@ ended    exit 0, terminal sane
  32|  ↑/↓ move  → open  ⏎ save  q cancel
 --- colour
   2 3-32 bold: Save what every box may reach?
-  9 3-3 fg=214: !
- 10 3-3 fg=214: !
+  9 3-78 fg=214: ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10 3-108 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+ 11 5-42 fg=214: github-releases.githubusercontent.com.
  13 5-40 dim: No box can read or change this file.
  15 3-3 fg=blue: ▸
  17 3-14 bold: Cleat egress
@@ -114,8 +116,9 @@ ended    exit 0, terminal sane
  24|    Save? [Y/n]
 --- colour
   2 3-32 bold: Save what every box may reach?
-  9 3-3 fg=214: !
- 10 3-3 fg=214: !
+  9 3-78 fg=214: ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10 3-108 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+ 11 5-42 fg=214: github-releases.githubusercontent.com.
  13 5-40 dim: No box can read or change this file.
  15 3-3 fg=blue: ▸
  17 3-32 bold: Save what every box may reach?
@@ -145,14 +148,15 @@ ended    exit 0, terminal sane
  21|    Allowed   5 hosts, HTTPS only. Was no control.
  22|
  23|    No box can read or change this file.
- 24|    Save? [Y/n]
+ 24|    Save? [Y/n] yes
  25|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  26|    Saved. Boxes on this machine will refuse to start until you switch engine
  27|    or run cleat egress off. Validated: Docker Desktop on macOS.
 --- colour
   2 3-32 bold: Save what every box may reach?
-  9 3-3 fg=214: !
- 10 3-3 fg=214: !
+  9 3-78 fg=214: ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10 3-108 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+ 11 5-42 fg=214: github-releases.githubusercontent.com.
  13 5-40 dim: No box can read or change this file.
  15 3-3 fg=blue: ▸
  17 3-32 bold: Save what every box may reach?

@@ -41,7 +41,7 @@ _image_inputs_hash() {
 }
 
 @test "image spec: build inputs match the recorded hash for this _IMAGE_SPEC_VERSION" {
-  local expected="9c85937c58f6d421de8c0b48472976fdd3a5c49b57119a3d7d67f288c048fbb2"
+  local expected="19ff10da6db74068a463452e34bc8e980d36b4f891f732b5a1a7f0f3cc8430e8"
   local actual
   actual="$(_image_inputs_hash "$DOCKER_DIR")"
   [[ "$actual" == "$expected" ]] || {

@@ -1255,26 +1255,30 @@ CURL
   refute_output --partial "unbound variable"
 }
 
-@test "smoke: cleat config --enable unsafe-rm persists to config file" {
+@test "smoke: cleat config --enable unsafe-rm persists the capability under its new name" {
   run cleat_bin config --enable unsafe-rm
   assert_success
-  assert_output --partial "unsafe-rm"
-  grep -q "^unsafe-rm$" "$CLEAT_CONFIG_DIR/config" || {
-    echo "unsafe-rm cap not persisted"
-    cat "$CLEAT_CONFIG_DIR/config"
-    return 1
-  }
+  assert_output --partial "even-more-dangerous enabled"
+  run cat "$CLEAT_CONFIG_DIR/config"
+  assert_output "[caps]
+even-more-dangerous"
 }
 
-@test "smoke: cleat --cap unsafe-rm is a valid capability (not rejected)" {
+@test "smoke: cleat --cap unsafe-rm and --cap even-more-dangerous are the one valid capability" {
   printf '' > "$DOCKER_MOCK_DIR/ps_output"
   printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
   printf '' > "$DOCKER_MOCK_DIR/images_output"
   mkdir -p "$TEST_TEMP/project"
-  run cleat_bin --cap unsafe-rm status "$TEST_TEMP/project"
-  assert_success
-  refute_output --partial "Unknown capability"
-  refute_output --partial "unbound variable"
+  local name
+  for name in unsafe-rm even-more-dangerous; do
+    run cleat_bin --cap "$name" status "$TEST_TEMP/project"
+    assert_success
+    refute_output --partial "Unknown capability"
+    refute_output --partial "unbound variable"
+  done
+  run cleat_bin --cap unsafe-rm-x status "$TEST_TEMP/project"
+  assert_failure
+  assert_output --partial "Unknown capability"
 }
 
 @test "smoke: cleat config --memory persists to config file" {
@@ -1308,7 +1312,11 @@ CURL
 }
 
 @test "smoke: cleat config --project --memory above the cap warns and still writes" {
-  cd "$TEST_TEMP"
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. Its edits are refused (Y12).
+  local d="$TEST_TEMP/proj-cap"
+  mkdir -p "$d"
+  cd "$d"
   run cleat_bin config --project --memory 32g
   assert_success
   refute_output --partial "unbound variable"
@@ -1328,16 +1336,23 @@ CURL
   assert_output --partial "Resources"
 }
 
-@test "smoke: cleat config --project --list shows a hostile resources value without its control bytes" {
-  # A project .cleat is repo- or box-written. Its [resources] values are drawn
-  # through echo -e, and the sanitizer's C1 loop runs here under the real
-  # binary's strict mode (bash 3.2 on the macOS legs).
+@test "smoke: cleat config --list shows a hostile resources value without its control bytes" {
+  # A project .cleat is repo- or box-written. Its list shows the approved
+  # copy, which never holds an invalid value, so none of the file's bytes.
+  # The list of a scope shows its file's values through echo -e. The
+  # sanitizer's C1 loop runs here on the global one under the real binary's
+  # strict mode (bash 3.2 on the macOS legs).
   local esc bel
   esc="$(printf '\033')"; bel="$(printf '\007')"
   mkdir -p "$TEST_TEMP/hostile-project"
   printf '[resources]\nmemory = m%s]0;PWN%s\n' "$esc" "$bel" > "$TEST_TEMP/hostile-project/.cleat"
   cd "$TEST_TEMP/hostile-project"
   run cleat_bin config --project --list
+  assert_success
+  refute_output --partial "unbound variable"
+  refute_output --partial "PWN"
+  printf '[resources]\nmemory = m%s]0;PWN%s\n' "$esc" "$bel" > "$CLEAT_CONFIG_DIR/config"
+  run cleat_bin config --list
   assert_success
   refute_output --partial "unbound variable"
   assert_output --partial "memory  m]0;PWN"
@@ -1393,6 +1408,10 @@ CURL
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
   run cleat_bin trust "$TEST_TEMP/proj"
+  assert_failure
+  assert_output --partial "Nothing was approved. Run it again with"
+  assert_output --partial "to answer yes."
+  run cleat_bin trust --yes "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Trusted"
   run cleat_bin trust --list
@@ -1403,7 +1422,7 @@ CURL
 @test "smoke: cleat trust ignores an unknown project cap and records the known ones" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\nfoo,bar\n' > "$TEST_TEMP/proj/.cleat"
-  run cleat_bin trust "$TEST_TEMP/proj"
+  run cleat_bin trust --yes "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Approved caps: git"
   assert_output --partial "Ignoring unknown capability"
@@ -1412,7 +1431,7 @@ CURL
 @test "smoke: cleat untrust removes a project's trust entry" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
-  cleat_bin trust "$TEST_TEMP/proj" >/dev/null
+  cleat_bin trust --yes "$TEST_TEMP/proj" >/dev/null
   run cleat_bin untrust "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Removed trust"
@@ -1425,36 +1444,93 @@ CURL
   assert_output --partial "No .cleat file"
 }
 
-@test "smoke: cleat trust <box> records a per-box trust row" {
+@test "smoke: cleat trust <box> approves the whole project with one dim line" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
   printf '[box.web.caps]\ndocker\n'   >> "$TEST_TEMP/proj/.cleat"
   cd "$TEST_TEMP/proj"
-  run cleat_bin trust web
+  run cleat_bin trust --yes web
   assert_success
-  assert_output --partial "[web]"
+  assert_output --partial "An approval covers the whole project now, every box of it."
   run cleat_bin trust --list
   assert_success
-  assert_output --partial "[web]"
+  assert_output --partial "$TEST_TEMP/proj"
 }
 
-@test "smoke: cleat untrust <box> removes only that box, main survives" {
+@test "smoke: cleat untrust <box> removes the approval of the project" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
   printf '[box.web.caps]\ndocker\n'   >> "$TEST_TEMP/proj/.cleat"
   cd "$TEST_TEMP/proj"
-  cleat_bin trust >/dev/null
-  cleat_bin trust web >/dev/null
+  cleat_bin trust --yes >/dev/null
   run cleat_bin untrust web
   assert_success
   assert_output --partial "Removed trust"
-  assert_output --partial "[web]"
   run cleat_bin trust --list
   assert_success
-  # main survives (path present) and only the web row is gone (no [web] tag);
-  # this fails a wrong impl that removed main and kept web.
-  assert_output --partial "$TEST_TEMP/proj"
-  refute_output --partial "[web]"
+  assert_output --partial "No trusted projects"
+}
+
+@test "smoke: cleat trust --show prints the approved copy and what waits" {
+  mkdir -p "$TEST_TEMP/proj"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
+  cleat_bin trust --yes "$TEST_TEMP/proj" >/dev/null
+  printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
+  run cleat_bin trust --show "$TEST_TEMP/proj"
+  assert_success
+  assert_output --partial "The approved .cleat of"
+  assert_output --partial "Waiting in .cleat, not applied"
+  refute_output --partial "unbound variable"
+}
+
+@test "smoke: cleat trust --revert needs --yes off a terminal and then writes the copy back" {
+  mkdir -p "$TEST_TEMP/proj"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
+  cleat_bin trust --yes "$TEST_TEMP/proj" >/dev/null
+  printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
+  run cleat_bin trust --revert "$TEST_TEMP/proj"
+  assert_failure
+  assert_output --partial "Kept .cleat as it is."
+  run cleat_bin trust --revert --yes "$TEST_TEMP/proj"
+  assert_success
+  assert_output --partial "Wrote the approved version back to .cleat"
+  run cat "$TEST_TEMP/proj/.cleat"
+  assert_output "$(printf '[caps]\ngit')"
+  refute_output --partial "unbound variable"
+}
+
+@test "smoke: cleat trust refuses an unknown option" {
+  run cleat_bin trust --frobnicate
+  assert_failure
+  assert_output --partial "Unknown trust option"
+}
+
+# Round Q: the one question of a project config, off a terminal, under the
+# real binary's strict mode. Each verb that asks says what it would have
+# asked about in one warning, asks nothing and approves nothing.
+@test "smoke: each verb that asks about a project .cleat says off a terminal what it did not apply" {
+  local verb
+  mkdir -p "$TEST_TEMP/proj"
+  printf '[caps]\ndocker\n[setup]\necho hi\n' > "$TEST_TEMP/proj/.cleat"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  unset CLEAT_TRUST_PROJECT CLEAT_TRUST_SETUP
+  cd "$TEST_TEMP/proj"
+  for verb in start resume run claude shell login setup; do
+    # cleat claude, shell, login and setup need the box running.
+    case "$verb" in
+      claude|shell|login|setup) printf 'cleat-proj-%s\n' "$(printf '%s' "$(pwd -P)" | _md5 | head -c 8)" > "$DOCKER_MOCK_DIR/ps_output" ;;
+      *) printf '' > "$DOCKER_MOCK_DIR/ps_output" ;;
+    esac
+    run cleat_bin_timeout 20 "$verb" < /dev/null
+    refute_output --partial "unbound variable"
+    refute_output --partial "Apply it"
+    run printf '%s %s' "$verb" "$(sed $'s/\033\\[[0-9;]*m//g' <<< "$output" | grep -c 'Not applied from .cleat, no terminal to ask: docker, setup')"
+    assert_output "$verb 1"
+  done
+  run cleat_bin trust --list
+  assert_output --partial "No trusted projects"
 }
 
 @test "smoke: cleat start with --trust-project auto-approves project .cleat" {
@@ -1470,7 +1546,7 @@ CURL
   run cleat_bin_timeout 5 --trust-project start
   # env cap should be respected (env vars would flow into docker run when
   # .cleat.env exists; if not, no crash either way)
-  refute_output --partial "Project .cleat skipped"
+  refute_output --partial "Not applied from .cleat"
   refute_output --partial "unbound variable"
 }
 
@@ -1561,6 +1637,80 @@ CURL
   refute_output --partial "unbound variable"
   refute_output --partial "command not found"
   refute_output --partial "syntax error"
+}
+
+# A running box whose mounts are the masks of ~/.claude and the ssh keys, as
+# every inspect of the stub answers, for the launch paths of the section.
+_section_box() {
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  SECTION_CN="$(_compute_cname "$TEST_TEMP/project")"
+  printf '%s\n' "$SECTION_CN" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$SECTION_CN" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  printf '/workspace\n/home/coder/.claude/CLAUDE.md\n/home/coder/.ssh\n' > "$DOCKER_MOCK_DIR/inspect_output"
+  SECTION_KIT="$XDG_CONFIG_HOME/cleat/run/$SECTION_CN/kit"
+}
+
+@test "smoke: each launch path writes the section for Claude and composes it under strict mode" {
+  local verb
+  for verb in start resume claude; do
+    _section_box
+    rm -rf "$SECTION_KIT"
+    run cleat_bin_timeout 30 "$verb" </dev/null
+    refute_output --partial "unbound variable"
+    refute_output --partial "syntax error"
+    run cat "$SECTION_KIT/.cleat-section"
+    assert_output --partial "named main: a Linux Docker container on the"
+    assert_output --partial "settings, and: their SSH keys (~/.ssh, read only)."
+    run grep -c "^# ── Cleat session context ──$" "$SECTION_KIT/CLAUDE.md"
+    assert_output "1"
+  done
+}
+
+@test "smoke: no verb of the host writes, makes or removes anything under .cleat.work. cleat shell writes no .gitignore" {
+  _section_box
+  local p="$TEST_TEMP/project" v
+  mkdir -p "$p/.cleat.work/main"
+  printf 'scratch\n' > "$p/.cleat.work/main/notes.txt"
+  ln -s /nonexistent-target "$p/.cleat.work/main/dangling"
+  find "$p/.cleat.work" -exec touch -h -t 202001010000 {} + 2>/dev/null || find "$p/.cleat.work" ! -type l -exec touch -t 202001010000 {} +
+  touch -t 202001010001 "$TEST_TEMP/ref"
+  for v in start resume claude shell stop rm stop-all clean prune nuke; do
+    : > "$DOCKER_CALLS"
+    run cleat_bin_timeout 30 "$v" </dev/null
+    refute_output --partial "unbound variable"
+    if [ "$v" = shell ]; then
+      run grep -c 'cleat.work' "$DOCKER_CALLS"
+      assert_output "0"
+    fi
+  done
+  run find "$p/.cleat.work" -newer "$TEST_TEMP/ref"
+  assert_output ""
+  run bash -c 'find "$1" | LC_ALL=C sort' _ "$p/.cleat.work"
+  assert_output "$p/.cleat.work
+$p/.cleat.work/main
+$p/.cleat.work/main/dangling
+$p/.cleat.work/main/notes.txt"
+}
+
+@test "smoke: cleat run writes the section from the mounts it made under strict mode" {
+  mkdir -p "$TEST_TEMP/project" "$HOME/.ssh"
+  cd "$TEST_TEMP/project"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  printf '[caps]\ngit\n' > "$XDG_CONFIG_HOME/cleat/config"
+  printf '[user]\nname = a\n' > "$HOME/.gitconfig"
+  local cn
+  cn="$(_compute_cname "$TEST_TEMP/project")"
+  run cleat_bin_timeout 30 run </dev/null
+  refute_output --partial "unbound variable"
+  refute_output --partial "syntax error"
+  run cat "$XDG_CONFIG_HOME/cleat/run/$cn/kit/.cleat-section"
+  assert_output --partial "settings, and: their git identity (~/.gitconfig, read only)."
+  run grep -c "^# ── Cleat session context ──$" "$XDG_CONFIG_HOME/cleat/run/$cn/kit/CLAUDE.md"
+  assert_output "1"
 }
 
 @test "smoke: a directory the box plants in the clip dir does not abort the session end (strict mode)" {
@@ -1727,6 +1877,28 @@ STUB
   refute_output --partial "syntax error"
   # Either the docker error surfaces, or a retry message: both OK
   [[ "$status" -ne 0 ]] || true
+}
+
+@test "smoke: cleat start off a terminal names a box made from an older image under strict mode" {
+  load "../lib/egress_fixtures"
+  mkdir -p "$TEST_TEMP/project"
+  local cname spec
+  cname="$(cli_call container_name_for "$TEST_TEMP/project")"
+  spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "$CLI")"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  # The one inspect of the launch for the box and the image's spec label.
+  mock_docker_inspect_field "$cname" "$T_CFGHASH" "legacy-hash\negress=\nspec=$(( spec - 1 ))"
+  mock_docker_inspect_field cleat '{{index .Config.Labels "sh.cleat.image-spec"}}' "$spec"
+
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 20 start < /dev/null
+  refute_output --partial "unbound variable"
+  refute_output --partial "syntax error"
+  run _plain "$output"
+  assert_line --index 0 "  ▸ $cname runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat"
+  refute_output --partial "Recreate $cname now?"
 }
 
 # ── Boxes: named per-project sandboxes (see concept/20-boxes.md) ────────────
@@ -2030,7 +2202,7 @@ EOF
   }
 }
 
-@test "smoke: a bare key in an untrusted .cleat.env warns and stays out of docker run" {
+@test "smoke: a bare key in an untrusted .cleat.env warns once and stays out of docker run" {
   unset CLEAT_TRUST_PROJECT
   mkdir -p "$TEST_TEMP/project" "$CLEAT_CONFIG_DIR"
   printf '[caps]\nenv\n' > "$CLEAT_CONFIG_DIR/config"
@@ -2043,7 +2215,8 @@ EOF
   run cleat_bin_timeout 5 start
   unset SMOKE_R154
   refute_output --partial "unbound variable"
-  assert_output --partial "Not passing the host variables"
+  assert_output --partial "Not applied from .cleat, no terminal to ask: host variables"
+  refute_output --partial "Not passing the host variables"
   run grep -q 'SMOKE_LITERAL=1' "$DOCKER_CALLS"
   assert_success
   run grep -q 'smoke-host-value' "$DOCKER_CALLS"
@@ -2054,7 +2227,7 @@ EOF
   unset CLEAT_TRUST_PROJECT
   mkdir -p "$TEST_TEMP/proj"
   printf 'SMOKE_R154_TRUST\n' > "$TEST_TEMP/proj/.cleat.env"
-  run cleat_bin trust "$TEST_TEMP/proj"
+  run cleat_bin trust --yes "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Approved host variables: SMOKE_R154_TRUST"
   refute_output --partial "unbound variable"
@@ -2670,7 +2843,7 @@ EOF
 @test "smoke: cleat setup --show previews an approved payload" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[setup]\necho hello-from-setup\n' > "$TEST_TEMP/proj/.cleat"
-  run cleat_bin trust "$TEST_TEMP/proj"
+  run cleat_bin trust --yes "$TEST_TEMP/proj"
   assert_success
   cd "$TEST_TEMP/proj"
   run cleat_bin setup --show
@@ -4167,6 +4340,121 @@ _dk_run() {                              # <PATH> <args...>
   assert_success
 }
 
+# ── cleat open ──────────────────────────────────────────────────────────────
+# The verb under strict mode. A box that does not exist is an inspect the
+# stub answers with an error while docker info answers (fixture mode).
+
+@test "smoke: cleat open with no port and no box running names the command that starts one" {
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open
+  assert_failure
+  assert_output "  ✖ No box is running for this project. Start one with: cleat"
+  run grep -c "docker exec" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "smoke: cleat open with no port lists what listens in a running box" {
+  local proj="$TEST_TEMP/proj" cname fmt cid
+  cid="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  mkdir -p "$proj" "$TEST_TEMP/pids"
+  cname="$(_smoke_resolve "$proj")"
+  cname="${cname%%$'\t'*}"
+  fmt='{{.State.Running}}|{{.Id}}|{{.State.StartedAt}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}caged{{end}}{{end}}'
+  mock_docker_inspect_field "$cname" "$fmt" "true|$cid|2026-12-08T10:00:00Z|"
+  export DOCKER_STUB_EXEC_SCRIPT="$PROJECT_ROOT/test/fixtures/open_exec" OPEN_EXEC_ID="$cid"
+  export OPEN_EXEC_PIDS="$TEST_TEMP/pids" OPEN_EXEC_PROC="$PROJECT_ROOT/test/fixtures/open_proc/wildcard"
+  cd "$proj"
+  run cleat_bin_timeout 30 open < /dev/null
+  assert_success
+  assert_output '  ▸ Listening in box "main":
+      cleat open 4000
+      cleat open 5173
+      cleat open 8000
+      cleat open 8001
+    A forward needs a session in the box: cleat resume, or cleat shell'
+}
+
+@test "smoke: cleat open 3000 with no box running names the command that starts one" {
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open 3000
+  assert_failure
+  assert_output "  ✖ No box is running for this project. Start one with: cleat"
+}
+
+@test "smoke: cleat open --box x 3000 with no such box names the command that creates it" {
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open --box x 3000
+  assert_failure
+  assert_line --index 0 '  ✖ Box "x" does not exist here.'
+  assert_line --index 1 "    Create it with: cleat start x"
+}
+
+@test "smoke: cleat open of a link says what it takes and calls no docker" {
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open https://x
+  assert_failure
+  assert_line --index 0 "  ✖ cleat open takes a port in the box, such as cleat open 3000."
+  assert_line --index 1 "    Links from the box reach your browser through the browser bridge."
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "smoke: cleat open --help prints the grammar and names egress open mode apart" {
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open --help
+  assert_success
+  assert_output --partial "cleat open --close"
+  assert_output --partial "Not egress open mode: that is cleat egress open."
+}
+
+@test "smoke: every cleat command the section for Claude names is one the binary takes" {
+  # Each command in backquotes of every render the goldens hold, its <...>
+  # parts dropped, run with --help: an unknown verb or flag refuses.
+  cd "$TEST_TEMP"
+  local g cmds="" c n=0
+  for g in "$PROJECT_ROOT"/test/fixtures/cleat_section/*.txt; do
+    [[ "${g##*/}" != approved.txt ]] || continue
+    cmds+="$(grep -o '`cleat [^`]*`' "$g" | tr -d '`')"$'\n'
+  done
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    c="$(printf '%s' "$c" | sed 's/ <[^>]*>//g')"
+    n=$((n + 1))
+    # shellcheck disable=SC2086
+    run cleat_bin_timeout 30 ${c#cleat } --help
+    assert_success
+    assert_output --partial "cleat open --box"
+  done <<< "$(printf '%s' "$cmds" | sort -u)"
+  assert_equal "$n" 4
+}
+
+@test "smoke: cleat open --list and --close --all with Docker down need no docker" {
+  cd "$TEST_TEMP"
+  DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --list
+  assert_success
+  assert_output '  ▸ No forward is open for this project.'
+  DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --close --all
+  assert_success
+  assert_output '  ▸ No forward is open for box "main".'
+  DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --list 3000
+  assert_failure
+  assert_output '  ✖ cleat open --list takes nothing more.'
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "smoke: cleat open --close 3000 with Docker down needs no docker" {
+  cd "$TEST_TEMP"
+  DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --close 3000
+  assert_success
+  assert_output '  ▸ No forward of port 3000 is open for box "main".'
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
 # ── No tool of any verb stands in the project ───────────────────────────────
 # cleat leaves the folder the command was typed in before any program starts,
 # so no host tool it starts reads files the box wrote there. Every verb runs
@@ -4362,9 +4650,19 @@ _smoke_wd_verb() {
   printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_output"
   run _smoke_wd_verb 0 fork
   assert_success
+  run _smoke_wd_verb "~to answer yes." trust
+  assert_success
+  run _smoke_wd_verb 1 trust --yes
+  assert_success
+  # After the approval: setup runs only what was approved.
   run _smoke_wd_verb 1 setup
   assert_success
-  run _smoke_wd_verb 1 trust
+  run _smoke_wd_verb 1 trust --show
+  assert_success
+  run _smoke_wd_verb 1 trust --list
+  assert_success
+  printf '[caps]\ngit\n' > "$TEST_TEMP/project/.cleat"
+  run _smoke_wd_verb "~Wrote the approved version back to .cleat" trust --revert --yes
   assert_success
   run _smoke_wd_verb 1 untrust
   assert_success
@@ -4373,6 +4671,18 @@ _smoke_wd_verb() {
   run _smoke_wd_verb 0 ps
   assert_success
   run _smoke_wd_verb 0 storage
+  assert_success
+  # cleat open in each of its forms: the forward, the listing, the list of
+  # forwards and the two closes.
+  run _smoke_wd_verb 1 open 3000
+  assert_success
+  run _smoke_wd_verb 1 open
+  assert_success
+  run _smoke_wd_verb "~No forward is open for this project." open --list
+  assert_success
+  run _smoke_wd_verb "~No forward of port 3000 is open" open --close 3000
+  assert_success
+  run _smoke_wd_verb "~No forward is open for box" open --close --all
   assert_success
   run _smoke_wd_verb 0 browser origins
   assert_success
@@ -4433,6 +4743,9 @@ kit off
 fork path
 setup
 trust
+trust --yes
+trust --show
+trust --revert --yes
 untrust
 upgrade-claude
 stop
@@ -4474,6 +4787,29 @@ VERBS
   assert_failure
 }
 
+@test "smoke: from Cleat's config folder cleat refuses and cleat rm removes its box" {
+  local x="$TEST_TEMP/xdgs" cname saved="$XDG_CONFIG_HOME"
+  mkdir -p "$x/cleat"
+  XDG_CONFIG_HOME="$x"
+  cname="$(_compute_cname "$x")"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  cd "$x"
+  run cleat_bin_timeout 20
+  assert_failure 1
+  assert_output --partial "Not starting a box here: the box would write Cleat's own config."
+  assert_output --partial "Run cleat from a project folder."
+  run grep -E '^docker (run|create|start|exec) ' "$DOCKER_CALLS"
+  assert_failure
+  run cleat_bin_timeout 20 rm
+  cd "$TEST_TEMP"
+  XDG_CONFIG_HOME="$saved"
+  assert_success
+  run grep -E "^docker rm .*$cname" "$DOCKER_CALLS"
+  assert_success
+}
+
 @test "smoke: from a folder that is gone stop still finds its box and run refuses" {
   local cname
   mkdir -p "$TEST_TEMP/gone"
@@ -4495,4 +4831,36 @@ VERBS
   assert_failure
   run grep -c '^docker run ' "$DOCKER_CALLS"
   assert_output "0"
+}
+
+@test "smoke: cleat start reaches the exec of claude with the host's --session-id under strict mode" {
+  mkdir -p "$TEST_TEMP/project"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 10 start
+  refute_output --partial "unbound variable"
+  refute_output --partial "command not found"
+  run grep -E -e '--dangerously-skip-permissions --session-id [0123456789abcdef]{8}-[0123456789abcdef]{4}-4' "$DOCKER_CALLS"
+  assert_success
+}
+
+@test "smoke: cleat resume --id zz and a bare --id end with status 1 under strict mode" {
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 10 resume --id zz
+  assert_failure 1
+  assert_output --partial "Not a session id"
+  refute_output --partial "unbound variable"
+  run cleat_bin_timeout 10 resume --id
+  assert_failure 1
+  assert_output --partial "needs a session id"
+  refute_output --partial "unbound variable"
+  run cleat_bin_timeout 10 resume --id 3f2a9c1e
+  assert_failure 1
+  assert_output --partial "No conversation of this box matches"
+  refute_output --partial "unbound variable"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
 }

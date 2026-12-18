@@ -114,8 +114,10 @@ ended    exit 0, terminal sane
  15|    Save? [Y/n]
 --- colour
   2 3-32 bold: Save what every box may reach?
-  9 3-3 fg=214: !
- 10 3-3 fg=214: !
+  9 3-78 fg=214: ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10 3-67 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com,
+ 11 5-44 fg=214: release-assets.githubusercontent.com and
+ 12 5-42 fg=214: github-releases.githubusercontent.com.
  14 5-40 dim: No box can read or change this file.
 
 === end: main screen, cursor at row 18 col 1
@@ -133,12 +135,14 @@ ended    exit 0, terminal sane
  12|    github-releases.githubusercontent.com.
  13|
  14|    No box can read or change this file.
- 15|    Save? [Y/n]
+ 15|    Save? [Y/n] yes
  16|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  17|    Applies to the next box you start.
 --- colour
   2 3-32 bold: Save what every box may reach?
-  9 3-3 fg=214: !
- 10 3-3 fg=214: !
+  9 3-78 fg=214: ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10 3-67 fg=214: ! Anyone can upload to github-raw, objects.githubusercontent.com,
+ 11 5-44 fg=214: release-assets.githubusercontent.com and
+ 12 5-42 fg=214: github-releases.githubusercontent.com.
  14 5-40 dim: No box can read or change this file.
  16 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config

@@ -43,8 +43,11 @@ case "${1:-}" in
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/cleat-golden.XXXXXXXX")"
     trap 'rm -rf "$tmp"; _drop_test_lock' EXIT
     # Only the tests that hold a golden file write one. A walk that fails or
-    # breaks a rule fails its test here too. Then nothing is replaced.
-    if ! PTY_GOLDEN_WRITE="$tmp" "$BATS" --filter 'golden frames|characters outside ASCII|key hints of every screen' "$SCREENS"; then
+    # breaks a rule fails its test here too. Then nothing is replaced. Not
+    # the tests that read the golden files of the last update (the walk
+    # with a drain before every key read, the manual test's expressions):
+    # they would hold every change of a frame against the old frames.
+    if ! PTY_GOLDEN_WRITE="$tmp" "$BATS" --filter 'draws its golden frames( in every window)?$|characters outside ASCII|key hints of every screen' "$SCREENS"; then
       echo "golden.sh: a walk failed, so test/pty/golden is as it was" >&2
       exit 1
     fi

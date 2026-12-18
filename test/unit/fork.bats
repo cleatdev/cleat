@@ -88,6 +88,7 @@ teardown() { _common_teardown; }
   echo "dep" > "$TEST_TEMP/project/node_modules/pkg/i.js"
   echo "out" > "$TEST_TEMP/project/dist/b.js"
   printf '[fork]\nexclude = node_modules\nexclude = dist\n' > "$TEST_TEMP/project/.cleat"
+  approve_cleat "$TEST_TEMP/project"
   _fork_copy_tree "$TEST_TEMP/project" "$CLEAT_FORKS_DIR/testbox"
   _fork_prune_excludes "$CLEAT_FORKS_DIR/testbox" "$TEST_TEMP/project"
   [ ! -e "$CLEAT_FORKS_DIR/testbox/node_modules" ]
@@ -99,6 +100,7 @@ teardown() { _common_teardown; }
   mkdir -p "$TEST_TEMP/victim"
   echo "important" > "$TEST_TEMP/victim/keep.txt"
   printf '[fork]\nexclude = /tmp\nexclude = ../victim\n' > "$TEST_TEMP/project/.cleat"
+  approve_cleat "$TEST_TEMP/project"
   _fork_copy_tree "$TEST_TEMP/project" "$CLEAT_FORKS_DIR/testbox"
   run _fork_prune_excludes "$CLEAT_FORKS_DIR/testbox" "$TEST_TEMP/project"
   assert_output --partial "unsafe"
@@ -286,6 +288,7 @@ teardown() { _common_teardown; }
   echo "THESIS" > "$TEST_TEMP/OUTSIDE/Documents/thesis.txt"
   ln -s "$TEST_TEMP/OUTSIDE" "$TEST_TEMP/project/docs"
   printf '[fork]\nexclude = docs/Documents\n' > "$TEST_TEMP/project/.cleat"
+  approve_cleat "$TEST_TEMP/project"
   _fork_copy_tree "$TEST_TEMP/project" "$CLEAT_FORKS_DIR/testbox"
   run _fork_prune_excludes "$CLEAT_FORKS_DIR/testbox" "$TEST_TEMP/project"
   assert_output --partial "resolves outside the fork"
@@ -774,6 +777,7 @@ SHIM
   # `.` passes the physical-parent check and rm refuses it non-zero, which
   # under strict mode aborted the run after a successful copy.
   printf '[fork]\nexclude = .\n' > "$TEST_TEMP/project/.cleat"
+  approve_cleat "$TEST_TEMP/project"
   _fork_copy_tree "$TEST_TEMP/project" "$CLEAT_FORKS_DIR/testbox"
   run _fork_prune_excludes "$CLEAT_FORKS_DIR/testbox" "$TEST_TEMP/project"
   assert_success
@@ -899,8 +903,14 @@ SHIM
   _term_size() { printf '24 80'; }
   run cmd_fork refresh main <<< ""
   assert_success
-  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  # The kit writes the default word after an Enter: up a row, back to its
+  # start and the row of the bracket again. Read as a terminal shows it, the
+  # receipt stands on a row of its own under the question.
+  run sed $'s/\033\\[[0-9;]*m//g; s/^.*\033\\[1A\r//' <<< "$output"
   local plain="$output"
+  assert_line "    Replace it? [y/N] no"
+  assert_line "  ▸ Kept."
+  plain="$(grep -v '^  ▸ Kept\.$' <<< "$plain")"
   # Where the headline is folded depends on its two paths, each one word
   # that stays whole. Both begin with TMPDIR, which is 4 characters on
   # Linux and 48 on a Mac, where each path takes a row by itself. Held
@@ -992,8 +1002,9 @@ SHIM
   assert_success
   [ -d "$CLEAT_FORKS_DIR/$CNAME/node_modules" ]
 
-  # now the user adds the exclude and refreshes
+  # now the user adds the exclude, approves it and refreshes
   printf '[fork]\nexclude = node_modules\n' > "$TEST_TEMP/project/.cleat"
+  approve_cleat "$TEST_TEMP/project"
   container_exists() { return 1; }
   run cmd_fork refresh main <<< "y"
   assert_success
@@ -1557,6 +1568,7 @@ SHIM
   mkdir -p "$TEST_TEMP/project/node_modules/pkg"
   echo dep > "$TEST_TEMP/project/node_modules/pkg/i.js"
   printf '[caps]\ngit\n[box.feat.fork]\nexclude = node_modules\n' > "$TEST_TEMP/project/.cleat"
+  approve_cleat "$TEST_TEMP/project"
   local dst="$CLEAT_FORKS_DIR/boxcopy"
   _fork_copy_tree "$TEST_TEMP/project" "$dst"
   _fork_prune_excludes "$dst" "$TEST_TEMP/project" feat

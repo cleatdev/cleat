@@ -37,8 +37,12 @@ ended    exit 0, terminal sane
  11|    No box can read or change this file.
  12|    Save? [Y/n]
 --- colour
-  4 3-3 fg=214: !
-  6 3-3 fg=214: !
+  4 3-46 fg=214: ! pypi, rust, ruby and apt-debian also reach
+  5 5-35 fg=214: other sites on the same server.
+  6 3-36 fg=214: ! Anyone can upload to github-raw,
+  7 5-34 fg=214: objects.githubusercontent.com,
+  8 5-44 fg=214: release-assets.githubusercontent.com and
+  9 5-42 fg=214: github-releases.githubusercontent.com.
  11 5-40 dim: No box can read or change this file.
 
 === not-saved: main screen, cursor at row 12 col 34
@@ -55,6 +59,8 @@ ended    exit 0, terminal sane
  11|    4  Custom
  12|  Choose 1 to 4, or q to cancel:
 --- colour
+  1 5-44 fg=214: release-assets.githubusercontent.com and
+  2 5-42 fg=214: github-releases.githubusercontent.com.
   4 5-40 dim: No box can read or change this file.
   6 3-3 fg=blue: ▸
 

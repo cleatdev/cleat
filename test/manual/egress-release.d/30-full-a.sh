@@ -1118,9 +1118,9 @@ st_2_11a() {
   printf '[setup]\nenv > /tmp/mt-setup-env\nsudo apt-get update\nsudo apt-get install -y sl\n' > .cleat
   clt -T 300 -- egress allow apt-debian
   expect_match "allow apt-debian saves the pack" '^ +pack apt-debian$'   # bin/cleat:14222
-  clt --answer trust-setup=y -t 600 -T 1200 -- run
-  expect_match "the setup prompt names the network" "▸ Project .* wants to run [0-9]+ command\\(s\\) in the box as coder \\(network limited to this box's egress policy\\)"   # bin/cleat:5354,5357
-  if [ "${DRY:-0}" != 1 ]; then expect_eq "the setup question was answered once (y)" "$(xfired trust-setup)" "1"; fi
+  clt --answer cleat-config=y -t 600 -T 1200 -- run
+  expect_match "the setup row names the network" "Setup +runs once in the box as coder, network limited to this box's egress policy"   # bin/cleat:9108
+  if [ "${DRY:-0}" != 1 ]; then expect_eq "the question of the project config was answered once (y)" "$(xfired cleat-config)" "1"; fi
   expect_not_contains "no Setup failed line" "Setup failed"
   expect_contains "Setup applied" "Setup applied"   # bin/cleat:19237
   expect_not_contains "the [setup] lines run with sudo print no sudo: unable to resolve host (F3)" "unable to resolve host"   # docker/entrypoint.sh:50 to 53
@@ -1147,7 +1147,7 @@ st_2_11b() {
     check_note "apt-debian is no longer in the policy (an earlier attempt removed it): no deny, which would deny its hosts instead"
   fi
   printf '[setup]\nsudo apt-get update\nsudo apt-get install -y cowsay\n' > .cleat
-  clt --answer trust-setup=y -t 600 -T 900 -- setup
+  clt --answer cleat-config=y -t 600 -T 900 -- setup
   expect_match "the setup fails as policy: exit code 100" 'Setup failed with exit code 100( |$)'   # bin/cleat:19239
   expect_not_match "never exit code 1 (sudo refused)" 'Setup failed with exit code 1( |$)'
   expect_not_contains "the [setup] lines run with sudo print no sudo: unable to resolve host (F3)" "unable to resolve host"   # docker/entrypoint.sh:50 to 53
@@ -1176,7 +1176,7 @@ st_2_11_repo2() {
   expect_match "allow apt-debian" '^ +pack apt-debian$'
   # docker-buildx-plugin, not docker-ce-cli: the image ships docker-ce-cli (see the header).
   printf '[setup]\nsudo apt-get update\nsudo apt-get install -y docker-buildx-plugin\n' > .cleat
-  clt --answer trust-setup=y -t 600 -T 1200 -- run
+  clt --answer cleat-config=y -t 600 -T 1200 -- run
   expect_match "the second repository fails as policy: exit code 100" 'Setup failed with exit code 100( |$)'
   expect_not_match "never exit code 1" 'Setup failed with exit code 1( |$)'
   expect_not_contains "the [setup] lines run with sudo print no sudo: unable to resolve host (F3)" "unable to resolve host"
@@ -1618,7 +1618,7 @@ st_2_13b() {
   while :; do
     t_run t1 eg-smoke "cleat egress"
     ask editor-keys T1 "Click T1 (the cleat egress editor) and use the real keys:
-1. Hold the down arrow three seconds, then release: the cursor stops at once, nothing keeps scrolling.
+1. Hold the down arrow three seconds, then release: the cursor follows the key with no lag and stops at once, nothing keeps scrolling. (On a Mac the kit drains the terminal before each key, about 12 ms a key. A held arrow must not fall behind.)
 2. Hold the up arrow back to the top: no lag per key.
 3. Press Option+Left on the list: the editor stays open.
 4. Move to [/] Find a pack, press space, type cont, press Enter. The cursor is on containers. The right arrow shows its hosts, the left arrow comes back to the list. Read the pane under the list: one tick reaches five other GitHub hosts as well.
@@ -1648,6 +1648,28 @@ Never save in this pass: never Enter on the list." "The cursor stops when you le
     [ "$r" = 5 ] || break
   done
   res="$res ctrlc:$(p30_ans_word "$r")"
+  # The drain before a key read (concept/48 3.6): on a Mac each key read waits
+  # for the terminal to read the frame first, in a child a Ctrl-C ends. A
+  # paste into a typed field reads one key at a time, so it is slow there:
+  # 200 characters took 4 to 5.5 seconds on hosted Macs.
+  while :; do
+    t_run t1 eg-smoke "cleat egress"
+    ask editor-paste T1 "Click T1. Move to [+] Add a host (the last row) and press space. Copy this line of 200 letters, then paste it into the prompt and time it with a stopwatch from the paste to the last letter:
+$(printf 'abcdefghij%.0s' $(seq 1 20))
+Then press Esc twice (back on the list, then out)." \
+      "The letters arrive one by one and all of them: the prompt shows … then the last letters, ending in ghij. On a Mac it takes some seconds (4 to 5.5 on hosted Macs). Write the seconds into the note. The last Esc prints: ▸ Cancelled." "Did every letter arrive within 10 seconds?"
+    r=$?
+    [ "$r" = 5 ] || break
+  done
+  res="$res paste:$(p30_ans_word "$r")"
+  while :; do
+    t_run t1 eg-smoke "cleat egress"
+    ask editor-ctrlc-open T1 "Click T1 and press Ctrl-C the moment the editor appears. Then press the up arrow and Enter at the prompt to open it again and press Ctrl-C the moment it appears. Ten times in all. Then type echo ok and press Enter." \
+      "Every Ctrl-C ends the editor at once: the prompt comes back under the frame. No time is the terminal left deaf (typed characters not shown, only Enter doing anything). ok prints and the cursor is visible." "Did all ten Ctrl-Cs end the editor at once?"
+    r=$?
+    [ "$r" = 5 ] || break
+  done
+  res="$res ctrlc-open:$(p30_ans_word "$r")"
   record_value c46.editor_keys "$res" "2.13 with real keys in Terminal.app"
   after=$(p30_state_sum)
   expect_eq "the real-key passes saved nothing (config and kit selections unchanged)" "$after" "$before"
@@ -1790,7 +1812,7 @@ st_2_14a() {
   xp_send "<esc>"; xp_wait c7 'Cancelled\.' 15; xp_sleep 300; xp_snap w12-esc; xp_eof 30
   clt --prog -n config-w12 -T 300 -- config
   # shellcheck disable=SC2046
-  p30_w12_check "W12 at 80" 80 '\[·\] unsafe-rm  Disarm the rm delete-safety prompt \(global/CLI only\)$' $(p30_w12_snaps w12d 10) $(p30_w12_snaps w12u 5)   # bin/cleat: _config_frame. golden: config-global.24x80 opens
+  p30_w12_check "W12 at 80" 80 '\[·\] even-more-dangerous  No prompt on risky rm or Chrome actions$' $(p30_w12_snaps w12d 10) $(p30_w12_snaps w12u 5)   # bin/cleat: _config_frame. golden: config-global.24x80 opens
   xsnap w12-esc
   p30_w12_esc_check "W12 at 80"
   after=$(p30_state_sum)
@@ -1815,9 +1837,9 @@ st_2_14a() {
   xp_send "<esc>"; xp_wait c9 'Cancelled\.' 15; xp_eof 30
   clt --prog -n config-invalid-50 -T 300 --cols 50 --xdg "$SCRATCH/mt-w12" -- config
   # shellcheck disable=SC2046
-  p30_w12_check "invalid [egress] at 50" 50 '\[·\] (Egress|unsafe-rm) .*…$' $(p30_w12_snaps n50d 9) $(p30_w12_snaps n50u 9)   # golden: config-short.19x40 opens
+  p30_w12_check "invalid [egress] at 50" 50 '\[·\] (Egress|even-more-dangerous) .*…$' $(p30_w12_snaps n50d 9) $(p30_w12_snaps n50u 9)   # golden: config-short.19x40 opens
   xsnap n50d-3
-  expect_match "at 50 the unsafe-rm row ends in …" '\[·\] unsafe-rm .*…$'   # golden: config-global.24x70 opens
+  expect_match "at 50 the even-more-dangerous row ends in …" '\[·\] even-more-dangerous .*…$'   # golden: config-short.19x40 on-memory
   xsnap n50d-1
   expect_match "at 50 the Egress row ends in …" '\[·\] Egress .*…$'   # golden: config-short.19x40 opens
   safe_rm "$SCRATCH/mt-w12"
@@ -1856,7 +1878,7 @@ st_2_14b() {
   while :; do
     t_run t1 eg-smoke "cleat config"
     ask config-w12 T1 "Click T1 (cleat config) and press the down arrow ten times, then the up arrow five times, then Esc." \
-      "One Capabilities header throughout. The frame never moves down the window. The footer ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel and the row [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only) stay whole. Esc leaves the footer where it was and prints ▸ Cancelled. below it." \
+      "One Capabilities header throughout. The frame never moves down the window. The footer ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel and the row [·] even-more-dangerous  No prompt on risky rm or Chrome actions stay whole. Esc leaves the footer where it was and prints ▸ Cancelled. below it." \
       "Did cleat config stay held to the window?"
     r=$?; [ "$r" = 5 ] || break
   done

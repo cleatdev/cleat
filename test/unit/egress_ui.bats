@@ -1977,7 +1977,7 @@ allow = registry.yarnpkg.com"
   refute_output --partial "Choose 1 to 4"
 }
 
-@test "egress picker: what was typed at the frame is dropped right before the review asks while nothing is dropped where no frame gave way" {
+@test "egress picker: what was typed at the frame is dropped right before the review asks while nothing is dropped off a terminal" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _validated
   _rows_of 30
@@ -2010,7 +2010,10 @@ allow = registry.yarnpkg.com"
   assert_output --partial "DRAINED"$'\n'"  More below: any key goes on, q goes back."
   assert_output --partial "DRAINED"$'\n'"    Turn egress control off for every new box? [y/N] "
   # The typed form asks the same questions with no frame before them: a
-  # piped answer must reach them, so nothing is dropped.
+  # piped answer must reach them, so nothing is dropped. Every question
+  # drains (P3 of round Q) and the drain does nothing off a terminal: the
+  # stand-in does the same.
+  _ui_drain() { _UI_DRAIN=0; _is_interactive || return 0; printf 'DRAINED\n'; }
   _rows_of 15 80
   rm -f "$CLEAT_GLOBAL_CONFIG"
   run _egress_picker_tui "" "" front <<< $'2\nn\nq'
@@ -5709,7 +5712,12 @@ pack = npm"
 }
 
 @test "egress pretick: an untrusted setup section suggests apt-debian and does not tick it" {
-  printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
+  # The approved copy holds a [setup] whose script changed since: declared,
+  # not trusted. A [setup] only in the file is not read at all.
+  printf '[setup]\nscript ./p.sh\n' > "$PROJECT/.cleat"
+  printf 'echo one\n' > "$PROJECT/p.sh"
+  approve_cleat "$PROJECT"
+  printf 'echo two\n' > "$PROJECT/p.sh"
   cd "$PROJECT"
   _egress_editor_load ""
   run _egress_is_ticked apt-debian
@@ -7417,6 +7425,9 @@ plain() { run _plain "$output"; }
   plain
   assert_output --partial "✖ Denied   x.example:443"
   assert_output --partial "The gateway is not serving right now (missing). This is not a policy denial."
+  # A row at four spaces, amber from its mark to its end (T15 of round T).
+  run cmd_egress why x.example
+  assert_output --partial "$(printf '    %b! The gateway is not serving right now (missing). This is not a policy denial.  %b' "$AMBER" "$BOLD")"
   _daemon_up() { return 1; }
   run cmd_egress why x.example
   assert_success
@@ -8243,11 +8254,12 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   mock_gw_admin last_shim_seen "err no answer"
   run _maybe_report_egress_relay "$CN"
   assert_output ""
-  # A gateway that is not serving is not the relay's fault.
+  # A gateway that is not serving is not the relay's fault: its own row
+  # speaks then (the next test), never the relay's lines.
   mock_gw_admin last_shim_seen "ok last_shim_seen 300"
   mock_gw_admin path_ok "ok path_ok false"
   run _maybe_report_egress_relay "$CN"
-  assert_output ""
+  refute_output --partial "Shim not listening"
   # Nor is a box that stopped, or a daemon that went away with it.
   mock_gw_admin path_ok "ok path_ok true"
   is_running() { [ "$1" != "$CN" ]; }
@@ -8257,6 +8269,78 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   is_running() { return 1; }
   run _maybe_report_egress_relay "$CN"
   assert_output ""
+}
+
+@test "egress report: a gateway stopped, missing or displaced at the end of a session prints its own row of status" {
+  report_box ""
+  # Stopped under a running box: the row of cleat egress status, word for word.
+  is_running() { [ "$1" != "$GW" ]; }
+  run _maybe_report_egress_relay "$CN"
+  assert_success
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway stopped       exited, 3 restarts, out of memory"
+  assert_line --index 1 "    The box has no egress at all right now. This is not a policy denial."
+  assert_line --index 2 "    Fix:  cleat egress restart      Report this: it should not run out of memory."
+  refute_output --partial "Shim not listening"
+  # A blank line above it, as above the relay's lines.
+  run _maybe_report_egress_relay "$CN"
+  assert_equal "${output:0:1}" $'\n'
+  # Missing: no gateway container for a box that is still there.
+  is_running() { return 0; }
+  container_exists() { [ "$1" != "$GW" ]; }
+  run _maybe_report_egress_relay "$CN"
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway missing       no gateway container for this box"
+  assert_line --index 2 "    Fix:  cleat egress restart"
+  # Displaced: the socket is another gateway's.
+  container_exists() { return 0; }
+  mock_gw_admin path_ok "ok path_ok false"
+  run _maybe_report_egress_relay "$CN"
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway displaced     socket taken by another gateway (path_ok false)"
+  assert_line --index 2 "    Fix:  cleat egress restart"
+  # The session end report leads with it.
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway displaced     socket taken by another gateway (path_ok false)"
+}
+
+@test "egress report: a healthy gateway, an orphaned one and a box gone with its gateway say nothing of the gateway" {
+  report_box ""
+  mock_gw_admin last_shim_seen "ok last_shim_seen 12"
+  run _maybe_report_egress_relay "$CN"
+  assert_success
+  assert_output ""
+  # Orphaned: the gateway runs, its box does not.
+  is_running() { [ "$1" != "$CN" ]; }
+  run _maybe_report_egress_relay "$CN"
+  assert_output ""
+  # A daemon that went away, or a box removed with its gateway: no fault of
+  # the gateway's.
+  container_exists() { return 1; }
+  is_running() { return 1; }
+  run _maybe_report_egress_relay "$CN"
+  assert_output ""
+}
+
+@test "egress report: a gateway stopped or missing with its box stopped says nothing of the gateway" {
+  report_box ""
+  # A cleat stop from another terminal: the box first, then its gateway.
+  is_running() { return 1; }
+  run _maybe_report_egress_relay "$CN"
+  assert_success
+  assert_output ""
+  # The box stopped and its gateway gone: nothing either.
+  container_exists() { [ "$1" != "$GW" ]; }
+  run _maybe_report_egress_relay "$CN"
+  assert_success
+  assert_output ""
+  # The same gateway stopped under a box that runs is named.
+  container_exists() { return 0; }
+  is_running() { [ "$1" != "$GW" ]; }
+  run _maybe_report_egress_relay "$CN"
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway stopped       exited, 3 restarts, out of memory"
 }
 
 @test "egress report: the session end report is silent with nothing to say or no mark" {
@@ -8581,4 +8665,16 @@ _eg_words() { _plain "$1" | tr -s ' \n' '  '; }
   run _plain "$out"
   assert_line "  ! A caged box will not start on this engine: a Docker engine inside a VM"
   assert_line "    (Colima, Lima, OrbStack, Rancher Desktop)"
+}
+
+# P4 of round Q: a warning whose mark was printed by hand (an amber mark,
+# then plain text) goes through warn, amber from its mark to its end. The
+# open screen, the void claim and the line of a pack that adds no host.
+@test "egress warnings: a warning is amber from its mark to its end, a bold part amber again after it" {
+  local a=$'\033[38;5;214m' r=$'\033[0m' b=$'\033[1m'
+  run _egress_open_screen 1
+  assert_line --index 0 "  ${a}! ${b}Open egress for every box, until you change it${r}${a}${r}"
+  run _egress_open_screen 0
+  assert_line --index 0 "  ${a}! ${b}Open egress, this session only${r}${a}${r}"
+  refute_output --partial "${a}!${r} "
 }

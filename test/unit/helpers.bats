@@ -186,3 +186,14 @@ teardown() { _common_teardown; }
   run _path_size "$TEST_TEMP/missing"
   assert_output "0"
 }
+
+@test "plural: a count a user reads agrees with its noun for 0, 1 and 2" {
+  run _plural 0 command commands
+  assert_output "0 commands"
+  run _plural 1 command commands
+  assert_output "1 command"
+  run _plural 2 command commands
+  assert_output "2 commands"
+  run _plural "" box boxes
+  assert_output "0 boxes"
+}

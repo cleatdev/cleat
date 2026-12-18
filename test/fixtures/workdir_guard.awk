@@ -24,6 +24,14 @@
 #      -C whose folder is neither / nor one of the folders of cleat's own
 #      install (REPO_DIR, INSTALL_DIR and the argument of a git helper that
 #      is handed one).
+#   4. a name of the work folder .cleat.work in code, a line of output
+#      included: the host never stats, reads, writes, runs or deletes
+#      anything there. The one place it may stand is the value of the
+#      constant _WORK_HEAL_SH, the script that runs inside the box (and, as
+#      everywhere, a comment or the body of a here-document, the text the
+#      box is told). The functions WORK names may name the folder itself:
+#      the refusal of a [setup] script that lies in it tests the folder by
+#      identity and reads nothing under it.
 #
 # A cd that follows a backquote is a cd like any other. In a function EXECFD
 # names an exec after the cd may only open a descriptor (exec 8<file) as a
@@ -37,6 +45,10 @@
 # with a literal folder), the body of a here-document, a line of output
 # (echo, printf, warn, info, error, success) that names a cd as text. Nor
 # a command word that follows a line break inside a pipeline.
+# Rule 4 sees the name of the work folder only as one word of a line: not a
+# name built from parts (n=".cleat"".work", or a folder and a name joined
+# later) and not a here-document handed to a shell (bash <<EOF) whose body
+# names it, since a body is never read.
 
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 
@@ -103,6 +115,8 @@ BEGIN {
   READ["_cleat_safe_path"] = 1
   READ["_hook_enter_run_dir"] = 1
   READ["_hook_physical_path"] = 1
+  # The functions that may name the work folder itself (rule 4).
+  WORK["_build_setup_payload"] = 1
   # The folders a -C may name.
   CFOLD["\"$REPO_DIR\""] = 1
   CFOLD["\"$INSTALL_DIR\""] = 1
@@ -110,7 +124,7 @@ BEGIN {
   CFOLD["/"] = 1
 }
 
-FNR == 1 { fn = ""; incd = 0; heredoc = ""; top = 0 }
+FNR == 1 { fn = ""; incd = 0; heredoc = ""; top = 0; inheal = 0 }
 
 {
   line = $0
@@ -120,7 +134,18 @@ FNR == 1 { fn = ""; incd = 0; heredoc = ""; top = 0 }
     if (t == heredoc) heredoc = ""
     next
   }
-  if (line ~ /^[ \t]*#/) next
+  if (line ~ /^[ \t]*#/ && !inheal) next
+  # 4. the work folder, outside the in-box script of _WORK_HEAL_SH. Its value
+  # runs from the line that opens it to the line that ends in its quote.
+  healline = inheal
+  if (line ~ /^_WORK_HEAL_SH='/) { healline = 1; inheal = 1; if (line ~ /^_WORK_HEAL_SH='.*'[ \t]*$/) inheal = 0 }
+  else if (inheal && line ~ /'[ \t]*$/) inheal = 0
+  if (healline) next
+  if (line ~ /\.cleat\.work/ && !(fn in WORK)) {
+    wcode = line
+    sub(/[ \t]#[^'"]*$/, "", wcode)
+    if (wcode ~ /\.cleat\.work/) flag("a name of the work folder .cleat.work")
+  }
   # A here-document starts on this line: its body is skipped.
   if (match(line, /<<-?[ \t]*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?/)) {
     tag = substr(line, RSTART, RLENGTH)

@@ -1,0 +1,32 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    image-box-ctrl-c
+about    cleat start of a box made from an older image: the blank line, the headline that names the box, the rows that say what stays and what goes, the question with its default yes, then Ctrl-C at the bracket, which ends cleat with 130 and removes nothing.
+command  cleat start
+window   24x80 (rows x columns)
+setup    a stopped box made from the image one content version older, the image on the machine current, the release news seen
+steps    at:now? [Y/n] snap:asks key:<CTRL-C> exit
+ended    exit 130, terminal sane
+
+=== asks: main screen, cursor at row 6 col 45
+  1|
+  2|  ▸ Box cleat-proj-00000000 was made from an older Cleat image
+  3|    Recreating it puts this release's image under it.
+  4|    The project, the login and the conversations stay.
+  5|    What was installed or updated in the box goes.
+  6|    Recreate cleat-proj-00000000 now? [Y/n]
+--- colour
+  2 3-3 fg=blue: ▸
+  2 9-27 bold: cleat-proj-00000000
+  6 14-32 bold: cleat-proj-00000000
+
+=== end: main screen, cursor at row 6 col 47
+  1|
+  2|  ▸ Box cleat-proj-00000000 was made from an older Cleat image
+  3|    Recreating it puts this release's image under it.
+  4|    The project, the login and the conversations stay.
+  5|    What was installed or updated in the box goes.
+  6|    Recreate cleat-proj-00000000 now? [Y/n] ^C
+--- colour
+  2 3-3 fg=blue: ▸
+  2 9-27 bold: cleat-proj-00000000
+  6 14-32 bold: cleat-proj-00000000

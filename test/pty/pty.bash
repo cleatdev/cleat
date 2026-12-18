@@ -121,7 +121,12 @@ pty_walk() {
   # walk of anything but a small program run by bash. There is no switch for
   # it and no name that lets a walk off one of its rules: every screen is
   # made of the screen kit's builders.
-  if [ "${PTY_CLI##*/}" != bash ]; then gr=(--grammar); fi
+  # A walk under NO_COLOR is held to the same grammar with no colour in it
+  # (round N of v1.7.0): a mark or a warning that has a colour has none.
+  if [ "${PTY_CLI##*/}" != bash ]; then
+    gr=(--grammar)
+    if [ -n "${NO_COLOR:-}" ]; then gr+=(--no-colour); fi
+  fi
   if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} ${fs[@]+"${fs[@]}"} ${gr[@]+"${gr[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
     cat "$TEST_TEMP/walk.rules" >&2
     return 4
@@ -164,6 +169,29 @@ pty_validated_cli() {
   chmod +x "$PTY_CLI"
   if cmp -s "$CLI" "$PTY_CLI"; then
     echo "pty_validated_cli: _EGRESS_VALIDATED_ENGINES moved in bin/cleat, so the copy is the original" >&2
+    return 1
+  fi
+}
+
+# A copy of the binary that drains the terminal before every key read as it
+# does on a Mac, into $PTY_DRAIN_CLI: the drain's tool is the stand-in
+# test/fixtures/drain_stand_in.py at $TEST_TEMP/drain, which writes a line
+# into $TEST_TEMP/drain.log for each call and does what the words of
+# $TEST_TEMP/drain.mode say. Two lines differ: the tool and the host the
+# drain alone takes for a Mac. Nothing else of the binary thinks it runs on
+# a Mac. A copy either edit did not change stops the test.
+pty_drain_cli() {                        # [<word of drain.mode>...]
+  PTY_DRAIN_CLI="$TEST_TEMP/cleat-drain"
+  cp "$PROJECT_ROOT/test/fixtures/drain_stand_in.py" "$TEST_TEMP/drain"
+  chmod +x "$TEST_TEMP/drain"
+  : > "$TEST_TEMP/drain.mode"
+  if [ "$#" -gt 0 ]; then printf '%s\n' "$@" > "$TEST_TEMP/drain.mode"; fi
+  rm -f "$TEST_TEMP/drain.log"
+  sed -e "s@^_UI_SETTLE_TOOL=\"\"\$@_UI_SETTLE_TOOL=\"$TEST_TEMP/drain\"@" \
+    -e 's@^    case "\${OSTYPE:-}" in darwin\*)@    case darwin in darwin*)@' "$CLI" > "$PTY_DRAIN_CLI"
+  chmod +x "$PTY_DRAIN_CLI"
+  if ! grep -q "^_UI_SETTLE_TOOL=\"$TEST_TEMP/drain\"\$" "$PTY_DRAIN_CLI" || ! grep -q '^    case darwin in darwin\*)' "$PTY_DRAIN_CLI"; then
+    echo "pty_drain_cli: _UI_SETTLE_TOOL or the Mac's case of _ui_settle moved in bin/cleat, so the copy does not drain" >&2
     return 1
   fi
 }
@@ -336,6 +364,17 @@ pty_seed_kit() {
   PTY_SEED_ABOUT="the kit plan-big-execute-small enabled for the box main"
 }
 
+# A project whose approved .cleat holds git while the file holds docker too,
+# a line the box wrote that nobody approved. cleat config shows what is in
+# force: git ticked, docker not, a line that names cleat trust. The
+# approval is made by cleat trust --yes of the binary the walk runs.
+pty_seed_pending() {
+  printf '[caps]\ngit\n' > "$PROJECT/.cleat"
+  ( cd / && env PATH="$MOCK_BIN:$PATH" HOME="$HOME" "$PTY_CLI" trust --yes "$PROJECT" ) || return 1
+  printf '[caps]\ngit\ndocker\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="an approved .cleat with git, docker added to the file by the box"
+}
+
 # A Docker VM of 8 GB with 4 cores, which is what Docker Desktop has out of
 # the box: the engine's own numbers, as docker info tells them. MemTotal is
 # the guest kernel's count, some hundred megabytes under the 8 GB of the
@@ -346,6 +385,131 @@ pty_seed_vm8() {
   echo 8222310400 > "$DOCKER_MOCK_DIR/info/MemTotal"
   echo 4 > "$DOCKER_MOCK_DIR/info/NCPU"
   PTY_SEED_ABOUT="a Docker VM of 8 GB with 4 cores"
+}
+
+# A stopped box of the project made from the image one content version older
+# than this checkout's, while the image on the machine is current: the check
+# of a box's own image asks to recreate it at a start. The docker stub
+# answers per container and format: the one inspect of a launch for the box
+# (its config hash of no current format, its egress line, its spec) and the
+# image's spec label. Every other inspect of either finds no answer, as it
+# would for a label the image does not carry.
+pty_seed_older_box() {
+  local cn spec
+  # The release news shown already: a first showing would hold the launch.
+  pty_seed_news_seen
+  cn="$(_pty_cname "$PROJECT")"
+  spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "${CLI:-$PROJECT_ROOT/bin/cleat}")"
+  printf '%s\n' "$cn" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  printf '%s\t%s\n' '{{index .Config.Labels "sh.cleat.config-hash"}}{{"\n"}}egress={{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}1{{end}}{{end}}{{"\n"}}spec={{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.image-spec"}}{{$v}}{{end}}{{end}}' \
+    "legacy-hash\negress=\nspec=$(( spec - 1 ))" > "$DOCKER_MOCK_DIR/inspect/$cn"
+  printf '%s\t%s\n' '{{index .Config.Labels "sh.cleat.image-spec"}}' "$spec" > "$DOCKER_MOCK_DIR/inspect/cleat"
+  PTY_SEED_ABOUT="a stopped box made from the image one content version older, the image on the machine current, the release news seen"
+}
+
+# The same box with its mounts in place: the box's settings overlay on this
+# host and the docker stub answering the box's bind sources, each of which
+# exists. A start that keeps the box then starts it as it is, with no
+# recreate for changed host paths.
+pty_seed_older_box_mounted() {
+  local cn run
+  pty_seed_older_box
+  cn="$(_pty_cname "$PROJECT")"
+  run="$(_pty_config_dir)/run/$cn/settings"
+  mkdir -p "$run"
+  printf '{}\n' > "$run/settings.json"
+  printf '%s\t%s\n' '{{range .Mounts}}{{.Source}}{{"\n"}}{{end}}' "$PROJECT\n$run/settings.json" >> "$DOCKER_MOCK_DIR/inspect/$cn"
+  printf '%s\t%s\n' '{{range .Mounts}}{{.Type}}|{{.Source}}{{"\n"}}{{end}}' "bind|$PROJECT\nbind|$run/settings.json" >> "$DOCKER_MOCK_DIR/inspect/$cn"
+  PTY_SEED_ABOUT="a stopped box made from the image one content version older with its mounts in place, the image on the machine current, the release news seen"
+}
+
+# ── The one question of a project config (round Q) ─────────────────────────
+# A project .cleat that asks for every kind the approved copy carries, the
+# env capability on in the global config so its host variable counts, the
+# release news seen. Nothing is approved.
+pty_seed_cleat_first() {
+  _pty_seed_cleat_base
+  mkdir -p "$(_pty_config_dir)"
+  printf '[caps]\nenv\n' > "$(_pty_config_dir)/config"
+  printf '[caps]\ndocker\ngit\n\n[resources]\nmemory = 8g\n\n[setup]\ncurl -sL https://example.com/install.sh | sudo bash\nnpm ci\n' > "$PROJECT/.cleat"
+  printf 'AWS_PROFILE\n' > "$PROJECT/.cleat.env"
+  PTY_SEED_ABOUT="a project .cleat with host access, a host variable, memory and setup, nothing approved, the release news seen"
+}
+
+# What every seed of the question needs: no switch that approves without a
+# person (the suite sets one for its other tests), the image on the machine
+# current so the launch builds nothing, the release news seen.
+_pty_seed_cleat_base() {
+  local spec
+  unset CLEAT_TRUST_PROJECT CLEAT_TRUST_SETUP
+  pty_seed_news_seen
+  spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "${CLI:-$PROJECT_ROOT/bin/cleat}")"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  printf '%s\t%s\n' '{{index .Config.Labels "sh.cleat.image-spec"}}' "$spec" > "$DOCKER_MOCK_DIR/inspect/cleat"
+}
+
+# Approves the project's .cleat as it is now, by the binary's own verb.
+_pty_seed_approve() {
+  ( cd / && env PATH="$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_HOST=unix:///nonexistent-cleat-test.sock \
+      "$CLI" trust --yes "$PROJECT" ) > /dev/null 2>&1
+}
+
+# An approved .cleat, then the file changed: a capability added and one
+# taken off, the memory raised, a setup command added.
+pty_seed_cleat_changed() {
+  pty_seed_cleat_first
+  printf '[caps]\ngit\n\n[resources]\nmemory = 4g\n\n[setup]\nnpm ci\n' > "$PROJECT/.cleat"
+  _pty_seed_approve || return 1
+  printf '[caps]\ndocker\n\n[resources]\nmemory = 8g\n\n[setup]\ncurl -sL https://example.com/install.sh | sudo bash\nnpm ci\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="an approved .cleat, then the file changed: docker added, git taken off, memory 4g to 8g, a setup command added, the release news seen"
+}
+
+# The .cleat of cleat_first with a no remembered for it at the default box, as
+# a launch writes it.
+pty_seed_cleat_declined() {
+  pty_seed_cleat_first
+  ( source_cli > /dev/null 2>&1
+    _cfg_snapshot "$PROJECT" || exit 1
+    _cfg_payloads "$_CFG_SNAP" "$PROJECT"
+    _cfg_decline "$PROJECT" main "$(_cfg_fingerprint "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$_CFG_PL_H" "AWS_PROFILE")"
+    _cfg_snap_drop ) || return 1
+  PTY_SEED_ABOUT="the .cleat of the first start with a no remembered for it, the release news seen"
+}
+
+# An approved .cleat that narrowed the default box to git, then the file
+# dropped that box section: the box would get docker from the bare section.
+pty_seed_cleat_dropped() {
+  _pty_seed_cleat_base
+  printf '[caps]\ndocker\n\n[box.main.caps]\ngit\n' > "$PROJECT/.cleat"
+  _pty_seed_approve || return 1
+  printf '[caps]\ndocker\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="an approved .cleat that narrowed the default box to git, then the file dropped that box section, the release news seen"
+}
+
+# A .cleat whose [setup] holds 17 commands, two more than a launch shows.
+pty_seed_cleat_long() {
+  local i=0 body=""
+  _pty_seed_cleat_base
+  while [ "$i" -lt 17 ]; do i=$((i + 1)); body+="echo step $i"$'\n'; done
+  printf '[setup]\n%s' "$body" > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="a project .cleat whose [setup] holds 17 commands, the release news seen"
+}
+
+# A .cleat with a section for the default box and one for the box api.
+pty_seed_cleat_boxes() {
+  _pty_seed_cleat_base
+  printf '[caps]\ngit\n\n[box.main.caps]\ngit\nssh\n\n[box.api.caps]\ndocker\n\n[box.api.resources]\nmemory = 4g\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="a project .cleat with sections of its own for the boxes main and api, nothing approved, the release news seen"
+}
+
+# The release news shown its three times already, so a launch has no hold.
+pty_seed_news_seen() {
+  mkdir -p "$(_pty_config_dir)/state"
+  printf '%s 3\n' "$(awk -F'"' '/^RELEASE_HIGHLIGHT_NEWS_ID=/ { v = $2 } END { print v }' "${CLI:-$PROJECT_ROOT/bin/cleat}")" > "$(_pty_config_dir)/state/last_seen_version"
+  PTY_SEED_ABOUT="the release news seen three times"
 }
 
 # ── Golden frames ───────────────────────────────────────────────────────────
@@ -450,6 +614,7 @@ pty_gold_walk() {
   fi
   if [ "$SCENE_CLI" = validated ]; then setup="${setup:+$setup. }a validated engine"; fi
   if [ "$SCENE_CLI" = demo ]; then setup="made-up projects, no file read"; fi
+  if [ "$SCENE_NO_COLOUR" = 1 ]; then setup="${setup:+$setup. }NO_COLOR=1"; fi
   if [ -n "$SCENE_SEED" ]; then
     PTY_SEED_ABOUT=""
     if ! declare -F "pty_seed_$SCENE_SEED" > /dev/null; then
@@ -461,7 +626,9 @@ pty_gold_walk() {
     setup="${setup:+$setup. }$PTY_SEED_ABOUT"
   fi
   if [ "$rc" = 0 ]; then
+    if [ "$SCENE_NO_COLOUR" = 1 ]; then export NO_COLOR=1; fi
     pty_walk "$size" "${SCENE_CMD[@]}" -- "${SCENE_STEPS[@]}" > "$stem.log" 2>&1 || rc=$?
+    unset NO_COLOR
   fi
   if [ -f "$PTY_JSON" ]; then
     line="$(_pty_cname "$PROJECT")"

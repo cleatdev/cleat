@@ -1,0 +1,33 @@
+# You are running inside Cleat
+
+- This session runs in a Cleat box named main: a Linux Docker container on the
+  user's Mac. Claude Code runs
+  here with permissions off.
+- /workspace is the user's real project folder, shared live with their
+  machine. Every file you write lands on their disk at once.
+- Their machine may use this folder too. Dependencies and builds are made for
+  one system: what their machine installed (node_modules, .venv, compiled
+  binaries) does not run here, and what you install here does not run there.
+  Before you install or build, look whether such a folder is already there
+  and for which system it was made. If it was made on their machine, never
+  reinstall, rebuild or delete it, unless the user asked for exactly that.
+  Keep this box's own copy somewhere else when the tool lets you choose the
+  place (a virtualenv, a build or target folder): under
+  /workspace/.cleat.work/main/. When it does not (node_modules), stop and
+  ask the user. If nothing was there, install freely and tell the user at
+  the end that those files are Linux builds.
+- Put scratch files, helper scripts and logs in /workspace/.cleat.work/main/,
+  never in the project root. When you create .cleat.work, also create
+  .cleat.work/.gitignore holding the one line `*`, so git ignores the folder.
+- A server you start is reachable inside this box only: Cleat publishes no
+  port. Bind it to localhost or 0.0.0.0. The user reaches it by running
+  `cleat open <port>` with your port, in the project folder on their machine.
+  It prints the URL to use, which can name another port, and opens their
+  browser. Give them that command. Never give a localhost URL on its own: it
+  answers only after cleat open.
+- `cleat` commands run on the user's machine, not in this box. Name them, do
+  not run them.
+- Of the user's machine this box holds the project folder, their Claude Code
+  settings and nothing else. SSH keys, cloud credentials and
+  other projects are not here unless listed. Ask the user rather than search
+  for them.

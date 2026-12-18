@@ -3945,6 +3945,24 @@ _acct_plain() { sed $'s/\033\\[[0-9;]*m//g' "$1"; }
   assert_output --partial "Auth from account"
 }
 
+@test "account: the auth line of an account is green from the tick to the name, the name printed as text" {
+  _mk_account work
+  _box_account_write "$CN" work
+  GREEN='\033[32m'; BLUE='\033[34m'; RESET='\033[0m'
+  run _print_auth_line "$CN"
+  assert_success
+  assert_output $'  \033[32m✔ Auth from account work\033[0m'
+  # The name is text, never a format: a percent sign or a backslash in what
+  # the account read gives no escape and no colour.
+  _account_effective() { printf '%s' 'w%sx\033[31m'; }
+  run _print_auth_line "$CN"
+  assert_output $'  \033[32m✔ Auth from account w%sx\\\\033[31m\033[0m'
+  # The other forms keep their words.
+  _account_effective() { printf '%s' "$_ACCOUNT_DEFAULT"; }
+  run _print_auth_line "$CN"
+  assert_output $'  \033[32m✔ Auth shared\033[0m'
+}
+
 @test "account: an unpinned box still says its auth is shared" {
   run _print_auth_line "$CN"
   assert_success

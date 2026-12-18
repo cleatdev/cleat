@@ -20,7 +20,7 @@ ended    exit 0, terminal sane
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
  11|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
  12|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
- 13|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+ 13|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
  14|
  15|  Resources (←/→ changes the value)
  16|    memory    default    (per-box RAM ceiling)
@@ -47,7 +47,7 @@ ended    exit 0, terminal sane
  12 6-6 dim: ·
  12 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
  13 6-6 dim: ·
- 13 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+ 13 30-68 dim: No prompt on risky rm or Chrome actions
  15 3-35 dim: Resources (←/→ changes the value)
  16 26-46 dim: (per-box RAM ceiling)
  17 26-51 dim: (core limit; all = no cap)
@@ -66,7 +66,7 @@ ended    exit 0, terminal sane
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
  11|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
  12|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
- 13|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+ 13|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
  14|
  15|  Resources (←/→ changes the value)
  16|    memory    default    (per-box RAM ceiling)
@@ -93,7 +93,7 @@ ended    exit 0, terminal sane
  12 6-6 dim: ·
  12 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
  13 6-6 dim: ·
- 13 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+ 13 30-68 dim: No prompt on risky rm or Chrome actions
  15 3-35 dim: Resources (←/→ changes the value)
  16 26-46 dim: (per-box RAM ceiling)
  17 26-51 dim: (core limit; all = no cap)
@@ -112,7 +112,7 @@ ended    exit 0, terminal sane
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
  11|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
  12|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
- 13|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+ 13|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
  14|
  15|  Resources (←/→ changes the value)
  16|    memory    default    (per-box RAM ceiling)
@@ -143,7 +143,7 @@ ended    exit 0, terminal sane
  12 6-6 dim: ·
  12 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
  13 6-6 dim: ·
- 13 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+ 13 30-68 dim: No prompt on risky rm or Chrome actions
  15 3-35 dim: Resources (←/→ changes the value)
  16 26-46 dim: (per-box RAM ceiling)
  17 26-51 dim: (core limit; all = no cap)
@@ -163,7 +163,7 @@ ended    exit 0, terminal sane
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
  11|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
  12|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
- 13|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+ 13|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
  14|
  15|  Resources (←/→ changes the value)
  16|    memory    default    (per-box RAM ceiling)
@@ -195,7 +195,7 @@ ended    exit 0, terminal sane
  12 6-6 dim: ·
  12 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
  13 6-6 dim: ·
- 13 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+ 13 30-68 dim: No prompt on risky rm or Chrome actions
  15 3-35 dim: Resources (←/→ changes the value)
  16 26-46 dim: (per-box RAM ceiling)
  17 26-51 dim: (core limit; all = no cap)

@@ -783,7 +783,7 @@ rl_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo 
 
 @test "relaunch restores the terminal before the final harvest" {
   rl_setup
-  _restore_terminal() { echo restore >> "$TEST_TEMP/order2"; }
+  _restore_terminal() { [ "${1:-}" = save ] && return 0; echo restore >> "$TEST_TEMP/order2"; }
   _account_sync_out() { echo harvest >> "$TEST_TEMP/order2"; return 0; }
   printf '143 ready\n0\n' > "$HB_PLAN"
   run exec_claude "$CN" --dangerously-skip-permissions
@@ -791,6 +791,37 @@ rl_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo 
   # The FINAL restore is the last one; the final harvest follows it.
   run bash -c 'tail -2 "$1"' _ "$TEST_TEMP/order2"
   assert_output "$(printf 'restore\nharvest')"
+}
+
+@test "relaunch hands the reopened session the modes read before the first exec, never stty sane" {
+  rl_setup
+  # A stand-in stty writes its arguments with how many execs ran before it.
+  stty() {
+    echo "$* @$(cat "$HB_EXEC_COUNT" 2>/dev/null || echo 0)" >> "$TEST_TEMP/stty"
+    if [ "${1:-}" = -g ]; then echo "500:5:bf:8a3b"; fi
+    return 0
+  }
+  _TERM_DEV="$TEST_TEMP/tty"
+  : > "$_TERM_DEV"
+  _is_tty() { return 0; }
+  _TERM_MODES=""
+  _TERM_MODES_READ=0
+  printf '143 ready\n0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run cat "$HB_EXEC_COUNT"; assert_output "2"
+  # One read, before the first exec. The reset before the reopen and the one
+  # at the end put back the modes of that read.
+  run grep -c -- "^-g " "$TEST_TEMP/stty"
+  assert_output "1"
+  run grep -- "^-g " "$TEST_TEMP/stty"
+  assert_line --index 0 "-g @0"
+  run grep -x -- "500:5:bf:8a3b @1" "$TEST_TEMP/stty"
+  assert_output "500:5:bf:8a3b @1"
+  run grep -x -- "500:5:bf:8a3b @2" "$TEST_TEMP/stty"
+  assert_output "500:5:bf:8a3b @2"
+  run grep -c "sane" "$TEST_TEMP/stty"
+  assert_output "0"
 }
 
 @test "relaunch suppresses the resume dialog on the reopen only" {
@@ -879,4 +910,750 @@ rl_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo 
     *"Session ended"*) : ;;
     *) printf 'no blank line before the session output\n' >&2; return 1 ;;
   esac
+}
+
+# ── The switch of the rm prompt (concept/42, A2) ─────────────────────────────
+# With the capability on, the exec that starts claude for a session carries
+# Claude Code's own switch, CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1.
+# Never docker run and never a settings file. A value the user gave the
+# variable himself is left exactly as he gave it.
+
+# The first line of the docker exec that started claude: the one whose
+# command is runuser ... bash -c with the clip daemon in it.
+_emd_session_line() {
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    case "$line" in
+      "docker exec -it "*"runuser -u coder -- bash -c"*) printf '%s\n' "$line"; return 0 ;;
+    esac
+  done < "$DOCKER_CALLS"
+  return 1
+}
+
+@test "even-more-dangerous: the session's exec carries the switch when the capability is on in the global config" {
+  local name
+  for name in even-more-dangerous unsafe-rm; do
+    : > "$DOCKER_CALLS"
+    printf '[caps]\n%s\n' "$name" > "$CLEAT_GLOBAL_CONFIG"
+    resolve_caps ""
+    resolve_env_args ""
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    run _emd_session_line
+    assert_success
+    assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+  done
+}
+
+@test "even-more-dangerous: the session's exec carries the switch when the capability comes from --cap" {
+  local name
+  for name in even-more-dangerous unsafe-rm; do
+    : > "$DOCKER_CALLS"
+    _CLI_CAPS=()
+    parse_global_flags --cap "$name" claude
+    resolve_caps ""
+    resolve_env_args ""
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    run _emd_session_line
+    assert_success
+    assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+  done
+}
+
+# B-41 of round H: the ports of the approved copy open after the session's
+# attached marker exists and before the hand-over to Claude Code, once: the
+# relaunch after a live account switch opens nothing again.
+@test "round H: exec_claude opens the ports of the copy after its marker and before the exec" {
+  : > "$DOCKER_CALLS"
+  _cfg_open_ports() {
+    if ls "$CLEAT_RUN_DIR/test-ctr"/.attached.* > /dev/null 2>&1; then
+      printf 'PORTS marker=yes\n' >> "$DOCKER_CALLS"
+    else
+      printf 'PORTS marker=no\n' >> "$DOCKER_CALLS"
+    fi
+    return 0
+  }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -n 'PORTS\|docker exec -it' "$DOCKER_CALLS"
+  assert_line --index 0 --regexp '^[0-9]+:PORTS marker=yes$'
+  assert_line --index 1 --regexp '^[0-9]+:.*docker exec -it'
+  run grep -c 'PORTS' "$DOCKER_CALLS"
+  assert_output "1"
+}
+
+@test "even-more-dangerous: with the capability off the session's exec carries the switch off" {
+  printf '[caps]\ngit\ndocker\n' > "$CLEAT_GLOBAL_CONFIG"
+  resolve_caps ""
+  resolve_env_args ""
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _emd_session_line
+  assert_success
+  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "
+  refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
+}
+
+# Fix 2 of round H: a box an earlier build created with env on and the switch
+# at 1 in the project's .cleat.env holds it in its frozen Config.Env. With
+# the capability off the session's exec overrides it with 0.
+@test "even-more-dangerous: off, the session's exec turns off a 1 the box was created with" {
+  mkdir -p "$TEST_TEMP/proj"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1\n' > "$TEST_TEMP/proj/.cleat.env"
+  resolve_caps "$TEST_TEMP/proj" 2>/dev/null
+  resolve_env_args "$TEST_TEMP/proj" 2>/dev/null
+  mock_docker_inspect_field test-ctr '{{range .Config.Env}}{{println .}}{{end}}' \
+    'PATH=/usr/bin\nCLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1'
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _emd_session_line
+  assert_success
+  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "
+  refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
+}
+
+@test "even-more-dangerous: the box is created without the switch in its own environment" {
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/project"
+  _CLI_CAPS=(even-more-dangerous)
+  local cname; cname="$(container_name_for "$TEST_TEMP/project")"
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run assert_docker_run_has "$cname" "--name $cname"
+  assert_success
+  run assert_docker_run_lacks "$cname" "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
+  assert_success
+}
+
+@test "even-more-dangerous: a value of the user's from --env, --env-file or the env files is left as he set it" {
+  local how
+  for how in cli file global project; do
+    : > "$DOCKER_CALLS"
+    _CLI_ENVS=() _CLI_ENV_FILES=() _CLI_CAPS=(even-more-dangerous)
+    rm -f "$CLEAT_GLOBAL_ENV" "$TEST_TEMP/proj/.cleat.env" "$TEST_TEMP/my.env"
+    mkdir -p "$TEST_TEMP/proj"
+    case "$how" in
+      cli) _CLI_ENVS=(CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0) ;;
+      file)
+        printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$TEST_TEMP/my.env"
+        _CLI_ENV_FILES=("$TEST_TEMP/my.env") ;;
+      global)
+        _CLI_CAPS=(even-more-dangerous env)
+        mkdir -p "$(dirname "$CLEAT_GLOBAL_ENV")"
+        printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$CLEAT_GLOBAL_ENV" ;;
+      project)
+        _CLI_CAPS=(even-more-dangerous env)
+        printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$TEST_TEMP/proj/.cleat.env" ;;
+    esac
+    resolve_caps "$TEST_TEMP/proj" > "$TEST_TEMP/env.err" 2>&1
+    resolve_env_args "$TEST_TEMP/proj" >> "$TEST_TEMP/env.err" 2>&1
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    run _emd_session_line
+    assert_success
+    if [[ "$how" == project ]]; then
+      # A project env file never sets the switch (fix 1 of round H): its 0 is
+      # dropped with the amber line and the capability puts 1 on the exec.
+      assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+      refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0"
+      run cat "$TEST_TEMP/env.err"
+      assert_output --partial "Not passing CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS from"
+      # Round F (F3): the words hold for a value of 0 too, which turns
+      # nothing on.
+      assert_output --partial "A project sets it only through [caps] even-more-dangerous."
+      continue
+    fi
+    assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "
+    refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
+  done
+}
+
+@test "even-more-dangerous: a value the box was created with is left as it is" {
+  _CLI_CAPS=(even-more-dangerous)
+  resolve_caps ""
+  resolve_env_args ""
+  mock_docker_inspect_field test-ctr '{{range .Config.Env}}{{println .}}{{end}}' \
+    'PATH=/usr/bin\nCLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0'
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _emd_session_line
+  assert_success
+  refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
+}
+
+# m-a of the check e2a: a launch read the box's Config.Env for the switch
+# twice (the summary and exec_claude), each with an inspect that had no
+# bound. One read now serves both, under the bound of the other probes.
+@test "even-more-dangerous: a launch reads the box's Config.Env once for the summary and the exec" {
+  mkdir -p "$TEST_TEMP/proj"
+  _CLI_CAPS=(even-more-dangerous)
+  resolve_caps "$TEST_TEMP/proj"
+  resolve_env_args "$TEST_TEMP/proj"
+  # The wait for the uid remap reads the box's HOST_UID from Config.Env on
+  # its own. It is no read of the switch, so it is out of this count.
+  _wait_for_coder_remap() { :; }
+  : > "$DOCKER_CALLS"
+  _print_summary_block "test-ctr" "$TEST_TEMP/proj" >/dev/null 2>&1
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -c '^docker inspect test-ctr --format {{range .Config.Env}}' "$DOCKER_CALLS"
+  assert_output "1"
+  run _emd_session_line
+  assert_success
+  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+}
+
+@test "even-more-dangerous: a read of the box's Config.Env that does not end is bounded and adds nothing" {
+  _CLI_CAPS=(even-more-dangerous)
+  resolve_caps ""
+  resolve_env_args ""
+  _EGRESS_PROBE_BOUND_S=1
+  # An inspect of the box's environment that never answers. An executable
+  # first on the PATH, since the bound runs docker as a program of its own:
+  # a shell function of the same name is never met there.
+  local hang="$TEST_TEMP/hangbin" real
+  real="$(command -v docker)"
+  mkdir -p "$hang"
+  cat > "$hang/docker" <<STUB
+#!/bin/bash
+case "\$*" in
+  *"{{range .Config.Env}}"*) : > "$TEST_TEMP/env-read"; exec sleep 30 ;;
+esac
+exec "$real" "\$@"
+STUB
+  chmod +x "$hang/docker"
+  PATH="$hang:$PATH"
+  local t0 t1
+  t0="$(date +%s)"
+  _emd_exec_env test-ctr
+  t1="$(date +%s)"
+  # The read was made. It was cut at the bound of one second (a margin of
+  # four for a loaded machine), never the thirty the stand-in holds.
+  run test -e "$TEST_TEMP/env-read"
+  assert_success
+  run test "$(( t1 - t0 ))" -lt 5
+  assert_success
+  run printf '%s ' "${_EMD_ENV[@]+"${_EMD_ENV[@]}"}"
+  assert_output "-e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+}
+
+# ── Round S: the id of a conversation is the host's (B-47, N1, N2) ──────────
+
+# The id the recorded exec of claude carries after --session-id, or nothing.
+s_exec_sid() {
+  local line
+  line="$(grep -e ' --session-id ' "$DOCKER_CALLS" | tail -n 1)" || line=""
+  case "$line" in *" --session-id "*) line="${line#* --session-id }"; printf '%s' "${line%% *}" ;; esac
+}
+
+@test "session id: a new conversation gets --session-id with a lower-case version 4 uuid the host made" {
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  run s_exec_sid
+  assert_output --regexp '^[0123456789abcdef]{8}-[0123456789abcdef]{4}-4[0123456789abcdef]{3}-[89ab][0123456789abcdef]{3}-[0123456789abcdef]{12}$'
+}
+
+@test "session id: four runs carry four different ids" {
+  local i ids=""
+  for i in 1 2 3 4; do
+    : > "$DOCKER_CALLS"
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    ids="${ids}$(s_exec_sid)"$'\n'
+  done
+  run bash -c 'printf "%s" "$1" | grep -c .' _ "$ids"
+  assert_output "4"
+  run bash -c 'printf "%s" "$1" | sort -u | grep -c .' _ "$ids"
+  assert_output "4"
+}
+
+@test "session id: a resume and the --continue fallback carry no --session-id" {
+  run exec_claude "test-ctr" --dangerously-skip-permissions --resume 11111111-1111-4111-8111-111111111111
+  assert_success
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  run assert_docker_exec_has "--resume 11111111-1111-4111-8111-111111111111"
+  assert_success
+  : > "$DOCKER_CALLS"
+  run exec_claude "test-ctr" --dangerously-skip-permissions --continue
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "session id: a random source that answers upper case, short or junk passes no flag and never an empty one" {
+  od() { printf ' 0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9\n'; }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  : > "$DOCKER_CALLS"
+  od() { printf ' 0a 1b 2c\n'; }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  : > "$DOCKER_CALLS"
+  od() { printf ' zz 1b 2c 3d 4e 5f 60 71 82 93 a4 b5 c6 d7 e8 f9\n'; }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  : > "$DOCKER_CALLS"
+  od() { return 1; }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  run assert_docker_exec_has "--dangerously-skip-permissions"
+  assert_success
+}
+
+@test "session id: the version and variant nibbles are set from any random bytes" {
+  od() { printf ' ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff\n'; }
+  run _session_new_id
+  assert_output "ffffffff-ffff-4fff-bfff-ffffffffffff"
+  od() { printf ' 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n'; }
+  run _session_new_id
+  assert_output "00000000-0000-4000-8000-000000000000"
+}
+
+@test "session id: a new conversation keeps its exec id, so a live switch can still reopen it" {
+  rl_setup
+  printf '0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run sed -n '1p' "$TEST_TEMP/eargv"
+  assert_output --partial "--session-id "
+  run sed -n '1p' "$TEST_TEMP/eids"
+  refute_output ""
+  run _exec_claude_argv_relaunchable --dangerously-skip-permissions --session-id 11111111-1111-4111-8111-111111111111
+  assert_success
+  run _exec_claude_argv_relaunchable --dangerously-skip-permissions --session-id ""
+  assert_failure
+  run _exec_claude_argv_relaunchable --dangerously-skip-permissions --session-id 11111111-1111-4111-8111-111111111111 --resume 11111111-1111-4111-8111-111111111111
+  assert_failure
+}
+
+@test "session id: the relaunch after a live switch is a --resume and never runs --session-id again" {
+  rl_setup
+  printf '143 ready\n0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run cat "$HB_EXEC_COUNT"; assert_output "2"
+  run sed -n '1p' "$TEST_TEMP/eargv"
+  assert_output --partial "--session-id "
+  run sed -n '2p' "$TEST_TEMP/eargv"
+  assert_output --partial "--resume $SID"
+  refute_output --partial "--session-id"
+}
+
+# ── Round S: the line at the end of a session names its conversation ───────
+# (B-48, B-49, D4 of the round). The host's id is fixed by a stand-in for the
+# random source, so the transcript the box would write can be planted.
+
+s_end_setup() {
+  load "../lib/egress_fixtures"
+  S_ID="3f2a9c1e-0000-4000-8000-000000000001"
+  _RESOLVED_PROJECT="$TEST_TEMP/proj"; _BOX=main
+  mkdir -p "$_RESOLVED_PROJECT"
+  S_DIR="$(_sessions_key_dir "$_RESOLVED_PROJECT" main)"; mkdir -p "$S_DIR"
+  _session_new_id() { printf '%s' "$S_ID"; }
+}
+s_conv() { printf '{"type":"user","message":{"role":"user"},"parentUuid":null}\n' > "$1"; }
+
+@test "session end: a clean end names the conversation with cleat resume --id" {
+  s_end_setup
+  s_conv "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e"
+}
+
+@test "session end: a session with no message, a transcript with no conversation or a link names no command" {
+  s_end_setup
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended with no conversation to resume."
+  refute_output --partial "--id"
+  printf '{"type":"custom-title","customTitle":"x"}\n' > "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended with no conversation to resume."
+  rm -f "$S_DIR/$S_ID.jsonl"
+  s_conv "$TEST_TEMP/elsewhere.jsonl"
+  ln -s "$TEST_TEMP/elsewhere.jsonl" "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended with no conversation to resume."
+  refute_output --partial "--id"
+}
+
+@test "session end: the --continue fallback keeps the bare cleat resume" {
+  s_end_setup
+  run exec_claude "test-ctr" --dangerously-skip-permissions --continue
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume"
+}
+
+@test "session end: Ctrl-C and a crash print the command too but not without a conversation" {
+  s_end_setup
+  export DOCKER_EXIT_CODE=130
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  refute_output --partial "Resume with"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ▸ Resume with: cleat resume --id 3f2a9c1e"
+  refute_output --partial "Session ended"
+  export DOCKER_EXIT_CODE=42
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ! Claude exited with code 42"
+  assert_line "  ▸ Resume with: cleat resume --id 3f2a9c1e"
+  run bash -c 'printf "%s\n" "$1" | sed -n "/Claude exited/,\$p" | grep -c "Resume with"' _ "$output"
+  assert_output "1"
+}
+
+@test "session end: a transcript sharing the first 8 characters gives the id a ninth" {
+  s_end_setup
+  s_conv "$S_DIR/$S_ID.jsonl"
+  s_conv "$S_DIR/3f2a9c1e-1111-4111-8111-111111111111.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e-0"
+}
+
+@test "session end: a box name of 20 characters puts the command on a row of its own" {
+  s_end_setup
+  _BOX="feature-checkout-v20"
+  S_DIR="$(_sessions_key_dir "$_RESOLVED_PROJECT" "$_BOX")"; mkdir -p "$S_DIR"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with:"
+  assert_line "    cleat resume feature-checkout-v20 --id 3f2a9c1e"
+  # 19 characters still fit on the one line of 78 columns.
+  _BOX="feature-checkout-v2"
+  S_DIR="$(_sessions_key_dir "$_RESOLVED_PROJECT" "$_BOX")"; mkdir -p "$S_DIR"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume feature-checkout-v2 --id 3f2a9c1e"
+}
+
+@test "session end: a T line of the live switch names the conversation that did not reopen" {
+  rl_setup
+  _session_new_id() { printf '%s' "$SID"; }
+  load "../lib/egress_fixtures"
+  is_running() { return 1; }
+  printf '143 ready\n0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ! The box stopped during the account switch."
+  assert_line "    Resume with: cleat resume --id d7b73579"
+}
+
+# ── Round S: the marker of a session names its conversation and terminal ──
+# (B-52). The exec of claude copies the marker as it stands while the
+# session runs.
+s_marker_exec_script() {
+  cat > "$TEST_TEMP/mexec.sh" <<SH
+#!/usr/bin/env bash
+case "\$*" in *clip-daemon*) : ;; *) exit 0 ;; esac
+n=\$(cat "$TEST_TEMP/mn" 2>/dev/null || echo 0); n=\$((n+1)); printf '%s' "\$n" > "$TEST_TEMP/mn"
+cat "$CLEAT_RUN_DIR"/test-ctr/.attached.* > "$TEST_TEMP/marker.\$n" 2>/dev/null
+exit 0
+SH
+  chmod +x "$TEST_TEMP/mexec.sh"
+  export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/mexec.sh"
+}
+
+@test "marker: a session's marker gains the conversation and the terminal after its first two lines" {
+  _session_new_id() { printf '3f2a9c1e-0000-4000-8000-000000000001'; }
+  _session_tty() { printf '/dev/pts/7'; }
+  s_marker_exec_script
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  run sed -n '3,4p' "$TEST_TEMP/marker.1"
+  assert_output $'sid=3f2a9c1e-0000-4000-8000-000000000001\ntty=/dev/pts/7'
+  run sed -n '1p' "$TEST_TEMP/marker.1"
+  assert_output "kind=claude exec="
+  run _handoff_marker_read "$TEST_TEMP/marker.1"
+  assert_success
+  run _marker_gen "$TEST_TEMP/marker.1"
+  assert_output "$_HELPER_GEN"
+}
+
+@test "marker: the relaunch after a live switch writes the marker again with the conversation it resumes" {
+  rl_setup
+  _session_tty() { printf '/dev/ttys004'; }
+  # The fixture copies the marker before it answers each exec of claude.
+  sed -i.bak '/^case .*clip-daemon/a\
+cat "$HB_RUN_DIR"/.attached.* >> "$HB_RUN_DIR/../markers.log" 2>/dev/null; echo --- >> "$HB_RUN_DIR/../markers.log"' "$TEST_TEMP/exec.sh"
+  printf '143 ready\n0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run grep -c "^sid=$SID$" "$HB_RUN_DIR/../markers.log"
+  assert_output "1"
+  run grep -c "^tty=/dev/ttys004$" "$HB_RUN_DIR/../markers.log"
+  assert_output "2"
+}
+
+@test "marker: the terminal is kept only as a short /dev/ path of plain characters" {
+  tty() { printf '/dev/ttys004\n'; }
+  run _session_tty
+  assert_output "/dev/ttys004"
+  tty() { printf '/dev/pts/12\n'; }
+  run _session_tty
+  assert_output "/dev/pts/12"
+  tty() { printf '/dev/tty\033]0;x\n'; }
+  run _session_tty
+  assert_output ""
+  tty() { printf '/dev/%s\n' "$(printf 'a%.0s' $(seq 1 60))"; }
+  run _session_tty
+  assert_output ""
+  tty() { printf 'not a tty\n'; return 1; }
+  run _session_tty
+  assert_output ""
+  tty() { printf '/tmp/pts/1\n'; }
+  run _session_tty
+  assert_output ""
+}
+
+# ── Round S: the end follows /clear through Cleat's own hook (N3, N4) ──────
+# The stand-in of the box writes the hook's file while the session runs, in
+# the name the exec carries, as Claude Code's hook would after a /clear.
+s_hook_plant() {                         # <what>
+  cat > "$TEST_TEMP/hexec.sh" <<SH
+#!/usr/bin/env bash
+case "\$*" in *clip-daemon*) : ;; *) exit 0 ;; esac
+n=""
+for a in "\$@"; do case "\$a" in CLEAT_SESSION_FILE=*) n="\${a##*/}" ;; esac; done
+printf '%s\n' "\$n" > "$TEST_TEMP/hook-name"
+[ -n "\$n" ] || exit 0
+f="$CLEAT_RUN_DIR/test-ctr/clip/\$n"
+case "$1" in
+  id)     printf '%s\n' "$S_CLEAR" > "\$f" ;;
+  link)   printf '%s\n' "$S_CLEAR" > "$TEST_TEMP/target"; ln -s "$TEST_TEMP/target" "\$f" ;;
+  fifo)   mkfifo "\$f" ;;
+  long)   { printf '%s\n' "$S_CLEAR"; printf 'x%.0s' \$(seq 1 200); } > "\$f" ;;
+  junk)   printf 'not-a-uuid\n' > "\$f" ;;
+  upper)  printf '%s\n' "$S_CLEAR" | tr 'abcdef' 'ABCDEF' > "\$f" ;;
+  other)  printf '%s\n' "$S_CLEAR" > "$CLEAT_RUN_DIR/test-ctr/clip/.session.1" ;;
+esac
+exit 0
+SH
+  chmod +x "$TEST_TEMP/hexec.sh"
+  export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/hexec.sh"
+}
+
+@test "session hook: the end names the conversation the hook says the terminal moved to" {
+  s_end_setup
+  S_CLEAR="172949ed-5c3d-450c-88ec-3e843a475843"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  s_conv "$S_DIR/$S_CLEAR.jsonl"
+  s_hook_plant id
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  local out="$output"
+  run _plain "$out"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 172949ed"
+  run cat "$TEST_TEMP/hook-name"
+  assert_output ".session.$$"
+  run assert_docker_exec_has "CLEAT_SESSION_FILE=/tmp/cleat-clip/.session.$$"
+  assert_success
+  # The file is gone after the end.
+  run test -e "$CLEAT_RUN_DIR/test-ctr/clip/.session.$$"
+  assert_failure
+}
+
+@test "session hook: a link, a FIFO, a long file, junk, upper case or a uuid with no transcript falls back to the host's id" {
+  s_end_setup
+  S_CLEAR="172949ed-5c3d-450c-88ec-3e843a475843"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  local what
+  for what in link fifo long junk upper; do
+    s_conv "$S_DIR/$S_CLEAR.jsonl"
+    s_hook_plant "$what"
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    assert_success
+    run _plain "$output"
+    assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e"
+    rm -rf "$CLEAT_RUN_DIR/test-ctr/clip/.session."* "$TEST_TEMP/target"
+  done
+  # A uuid of the right shape whose transcript is not there.
+  rm -f "$S_DIR/$S_CLEAR.jsonl"
+  s_hook_plant id
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e"
+}
+
+@test "session hook: two terminals of one box keep two files, a session reads only its own" {
+  s_end_setup
+  S_CLEAR="172949ed-5c3d-450c-88ec-3e843a475843"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  s_conv "$S_DIR/$S_CLEAR.jsonl"
+  s_hook_plant other
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e"
+  # Two processes of cleat name two files.
+  sed 's/^set -euo pipefail$/:/' "$PROJECT_ROOT/bin/cleat" > "$TEST_TEMP/hk-src.bash"
+  local a b
+  a="$(bash -c 'source "$1" >/dev/null 2>&1; _session_hook_file box' _ "$TEST_TEMP/hk-src.bash")"
+  b="$(bash -c 'source "$1" >/dev/null 2>&1; _session_hook_file box' _ "$TEST_TEMP/hk-src.bash")"
+  run test "$a" != "$b"
+  assert_success
+}
+
+# ── The heal of .cleat.work/.gitignore (B4, round K) ────────────────────────
+# _WORK_HEAL_SH runs inside the box before claude. Here it runs alone, with
+# /workspace replaced by a scratch folder: a .gitignore of * where the folder
+# exists and has none. Nothing is written, followed or said anywhere else.
+
+# It runs from an empty folder of the test, never from the checkout, so a heal
+# that writes by a relative name cannot leave a file in the repository.
+_heal_in() {                             # <root>
+  mkdir -p "$TEST_TEMP/healwd"
+  ( cd "$TEST_TEMP/healwd" && _portable_timeout 10 bash -c "${_WORK_HEAL_SH//\/workspace/$1}" )
+}
+
+@test "work heal: a .cleat.work with no .gitignore gets one holding * with nothing said" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work/main"
+  run _heal_in "$r"
+  assert_success
+  assert_output ""
+  run cat "$r/.cleat.work/.gitignore"
+  assert_output "*"
+}
+
+@test "work heal: no folder, nothing made" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r"
+  run _heal_in "$r"
+  assert_output ""
+  run test -e "$r/.cleat.work"
+  assert_failure
+}
+
+@test "work heal: a .gitignore of the folder keeps its bytes" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  printf 'mine\n!keep\n' > "$r/.cleat.work/.gitignore"
+  run _heal_in "$r"
+  assert_output ""
+  run cat "$r/.cleat.work/.gitignore"
+  assert_output $'mine\n!keep'
+}
+
+@test "work heal: a link named .gitignore is never written through, dangling or not" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work" "$TEST_TEMP/outside"
+  ln -s "$TEST_TEMP/outside/made" "$r/.cleat.work/.gitignore"
+  run _heal_in "$r"
+  assert_output ""
+  run test -e "$TEST_TEMP/outside/made"
+  assert_failure
+  rm -f "$r/.cleat.work/.gitignore"
+  printf 'host bytes\n' > "$TEST_TEMP/outside/file"
+  ln -s "$TEST_TEMP/outside/file" "$r/.cleat.work/.gitignore"
+  run _heal_in "$r"
+  assert_output ""
+  run cat "$TEST_TEMP/outside/file"
+  assert_output "host bytes"
+}
+
+@test "work heal: a link named .cleat.work is never written through" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r" "$TEST_TEMP/outside"
+  ln -s "$TEST_TEMP/outside" "$r/.cleat.work"
+  run _heal_in "$r"
+  assert_output ""
+  run test -e "$TEST_TEMP/outside/.gitignore"
+  assert_failure
+}
+
+# The swap a box can make while the heal runs, made to land every time. The
+# heal runs with a stand-in defined before it in the same shell: one for cd
+# (the swap lands as the heal enters the folder) and one for [ (it lands at
+# the heal's last look before its write, at the test of a name .gitignore).
+# Each swap moves the folder aside and puts a link to a folder outside in
+# its place. A heal that writes by a path through the folder's name writes
+# outside.
+_heal_swap() {                           # <root> cd|look
+  local r="$1" sw
+  mkdir -p "$TEST_TEMP/healwd" "$TEST_TEMP/outside"
+  sw="_sw() { [ -e '$TEST_TEMP/swapped' ] && return 0; : > '$TEST_TEMP/swapped'; mv '$r/.cleat.work' '$r/.cleat.work.orig'; ln -s '$TEST_TEMP/outside' '$r/.cleat.work'; }"
+  if [ "$2" = cd ]; then
+    sw="$sw
+cd() { case \"\${*}\" in *'$r/.cleat.work') _sw ;; esac; builtin cd \"\$@\"; }"
+  else
+    sw="$sw
+[() { case \"\${*}\" in *.gitignore' ]') _sw ;; esac; builtin [ \"\$@\"; }"
+  fi
+  ( cd "$TEST_TEMP/healwd" && _portable_timeout 10 bash -c "$sw
+${_WORK_HEAL_SH//\/workspace/$r}" )
+}
+
+@test "work heal: a folder swapped for a link as the heal enters it is never written through" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  run _heal_swap "$r" cd
+  assert_output ""
+  run test -e "$TEST_TEMP/swapped"
+  assert_success
+  run ls -A "$TEST_TEMP/outside"
+  assert_output ""
+  run ls -A "$TEST_TEMP/healwd"
+  assert_output ""
+}
+
+@test "work heal: a folder swapped for a link after the heal looked at it is never written through" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  run _heal_swap "$r" look
+  assert_output ""
+  run test -e "$TEST_TEMP/swapped"
+  assert_success
+  run ls -A "$TEST_TEMP/outside"
+  assert_output ""
+  # The write landed in the folder the heal stood in.
+  run cat "$r/.cleat.work.orig/.gitignore"
+  assert_output "*"
+}
+
+@test "work heal: a FIFO named .gitignore is never opened" {
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  mkfifo "$r/.cleat.work/.gitignore"
+  run _heal_in "$r"
+  assert_success
+  assert_output ""
+  run test -p "$r/.cleat.work/.gitignore"
+  assert_success
+}
+
+@test "work heal: a folder it cannot write is left as it is, with nothing said" {
+  [ "$(id -u)" != 0 ] || skip "the superuser writes into a read-only folder"
+  local r="$TEST_TEMP/ws"
+  mkdir -p "$r/.cleat.work"
+  chmod 555 "$r/.cleat.work"
+  run _heal_in "$r"
+  chmod 755 "$r/.cleat.work"
+  assert_output ""
+  run test -e "$r/.cleat.work/.gitignore"
+  assert_failure
+}
+
+@test "work heal: it rides the exec of a Claude session, before claude starts" {
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run assert_docker_exec_has 'w=/workspace/.cleat.work'
+  assert_success
+  run assert_docker_exec_has 'set -C && printf "*\n" > .gitignore ) 2>/dev/null'
+  assert_success
+  run awk '/set -C && printf/ { h = NR } /^ *claude "[$]@"$/ { c = NR } END { exit !(h && c && h < c) }' "$DOCKER_CALLS"
+  assert_success
+}
+
+@test "work heal: a box named work reads .cleat.work.env and takes a .cleat.work folder for no box file" {
+  local p="$TEST_TEMP/project"
+  mkdir -p "$p/.cleat.work/main"
+  run _warn_legacy_box_file "$p" work
+  assert_output ""
+  printf 'A=1\n' > "$p/.cleat.work.env"
+  run _project_env_file "$p" work
+  assert_output "$p/.cleat.work.env"
 }

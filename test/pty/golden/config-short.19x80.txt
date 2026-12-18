@@ -139,7 +139,7 @@ ended    exit 0, terminal sane
   6|  Capabilities (space toggles host access)                            5-7 of 7
   7|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
   8|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
-  9|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+  9|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
  10|
  11|  Resources (←/→ changes the value)
  12|  ▸ memory  ‹ default ›  (per-box RAM ceiling)
@@ -161,7 +161,7 @@ ended    exit 0, terminal sane
   8 6-6 dim: ·
   8 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
   9 6-6 dim: ·
-  9 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+  9 30-68 dim: No prompt on risky rm or Chrome actions
  11 3-35 dim: Resources (←/→ changes the value)
  12 3-3 fg=cyan: ▸
  12 15-21 bold: default
@@ -181,7 +181,7 @@ ended    exit 0, terminal sane
   6|  Capabilities (space toggles host access)                            5-7 of 7
   7|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
   8|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
-  9|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+  9|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
  10|
  11|  Resources (←/→ changes the value)
  12|    memory    default    (per-box RAM ceiling)
@@ -203,7 +203,7 @@ ended    exit 0, terminal sane
   8 6-6 dim: ·
   8 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
   9 6-6 dim: ·
-  9 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+  9 30-68 dim: No prompt on risky rm or Chrome actions
  11 3-35 dim: Resources (←/→ changes the value)
  12 26-46 dim: (per-box RAM ceiling)
  13 26-51 dim: (core limit; all = no cap)
@@ -220,7 +220,7 @@ ended    exit 0, terminal sane
   3|  Capabilities (space toggles host access)                            5-7 of 7
   4|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
   5|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
-  6|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+  6|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
   7|
   8|  Resources (←/→ changes the value)
   9|    memory    default    (per-box RAM ceiling)
@@ -241,7 +241,7 @@ ended    exit 0, terminal sane
   5 6-6 dim: ·
   5 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
   6 6-6 dim: ·
-  6 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+  6 30-68 dim: No prompt on risky rm or Chrome actions
   8 3-35 dim: Resources (←/→ changes the value)
   9 26-46 dim: (per-box RAM ceiling)
  10 26-51 dim: (core limit; all = no cap)

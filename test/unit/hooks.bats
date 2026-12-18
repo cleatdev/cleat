@@ -38,6 +38,14 @@ teardown() {
 
 # ── Hooks event mount ──────────────────────────────────────────────────
 
+# The hooks of an overlay other than Cleat's own SessionStart hook (round S),
+# which every overlay carries: "none" when it holds no other.
+_user_hooks_of() {                       # <overlay>
+  local c
+  c="$(jq -r '.hooks[0].command' <<< "$_SESSION_HOOK_ENTRY")"
+  jq -r --arg c "$c" '(.hooks // {}) | with_entries(.value |= map(select(((.hooks // [])[0].command) != $c))) | with_entries(select(.value | length > 0)) | if length == 0 then "none" else tostring end' "$1"
+}
+
 @test "run: mounts event forwarding directory when hooks enabled" {
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
@@ -301,7 +309,7 @@ EOF
   run jq -r '.permissions.allow[0]' "$overlay"
   assert_output "Bash(*)"
 
-  run jq -r '.hooks // "none"' "$overlay"
+  run _user_hooks_of "$overlay"
   assert_output "none"
 
   rm -rf "$CLEAT_RUN_DIR/${cname}/settings"
@@ -319,7 +327,7 @@ EOF
   local overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
   [[ -f "$overlay" ]] || return 1
   run cat "$overlay"
-  assert_output '{"skipDangerousModePermissionPrompt":true}'
+  assert_output "$_SETTINGS_OVERLAY_EMPTY"
 
   rm -rf "$CLEAT_RUN_DIR/${cname}/settings" "$CLEAT_RUN_DIR/${cname}/hooks"
 }
@@ -340,7 +348,7 @@ EOF
   unset -f command
   assert_success
   run cat "$CLEAT_RUN_DIR/${cname}/settings/settings.json"
-  assert_output '{"skipDangerousModePermissionPrompt":true}'
+  assert_output "$_SETTINGS_OVERLAY_EMPTY"
   rm -rf "$CLEAT_RUN_DIR/${cname}/settings" "$CLEAT_RUN_DIR/${cname}/hooks"
 }
 
@@ -1116,7 +1124,7 @@ EOF
   assert_success
 
   if command -v jq &>/dev/null; then
-    run jq -r '.hooks // "none"' "$overlay_dir/settings.json"
+    run _user_hooks_of "$overlay_dir/settings.json"
     assert_output "none"
   fi
 
@@ -3207,8 +3215,10 @@ _inode() { ls -i "$1" | awk '{ print $1 }'; }
   run cmd_run "$proj"
   assert_success
   overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
-  run jq -r '(.hooks // "none" | tostring) + " " + .model + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
-  assert_output "none opus true"
+  run _user_hooks_of "$overlay"
+  assert_output "none"
+  run jq -r '.model + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
+  assert_output "opus true"
 }
 
 @test "bypass acceptance: the refresh writes it into the overlay for every shape of the host file" {
@@ -3233,28 +3243,30 @@ _inode() { ls -i "$1" | awk '{ print $1 }'; }
   # Hooks off: stripped, the acceptance kept.
   ACTIVE_CAPS=()
   run _refresh_settings_overlays "bypass-box" "$TEST_TEMP/proj"
-  run jq -r '(.hooks // "none" | tostring) + " " + (.skipDangerousModePermissionPrompt | tostring)' "$dir/settings.json"
-  assert_output "none true"
+  run _user_hooks_of "$dir/settings.json"
+  assert_output "none"
+  run jq -r '.skipDangerousModePermissionPrompt | tostring' "$dir/settings.json"
+  assert_output "true"
 }
 
-@test "bypass acceptance: the unsafe-rm hook and the acceptance hold together on both paths" {
-  command -v jq >/dev/null 2>&1 || skip "the hook needs jq on the host"
+@test "bypass acceptance: with even-more-dangerous on the acceptance holds and no PermissionRequest hook is written on both paths" {
+  command -v jq >/dev/null 2>&1 || skip "the overlay needs jq on the host"
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/urm"
   printf '{"model":"opus"}\n' > "$HOME/.claude/settings.json"
-  _CLI_CAPS=(unsafe-rm)
+  _CLI_CAPS=(even-more-dangerous)
   local cname overlay
   cname="$(container_name_for "$TEST_TEMP/urm")"
   run cmd_run "$TEST_TEMP/urm"
   assert_success
   overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
-  run jq -r '.hooks.PermissionRequest[0].matcher + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
-  assert_output "Bash true"
-  ACTIVE_CAPS=(unsafe-rm)
+  run jq -r '(.hooks.PermissionRequest // "none") + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
+  assert_output "none true"
+  ACTIVE_CAPS=(even-more-dangerous)
   run _refresh_settings_overlays "$cname" "$TEST_TEMP/urm"
   assert_success
-  run jq -r '(.hooks.PermissionRequest | length | tostring) + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
-  assert_output "1 true"
+  run jq -r '(.hooks.PermissionRequest // "none") + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
+  assert_output "none true"
 }
 
 @test "bypass acceptance: the refresh writes the overlay in place and never the host file" {
@@ -3919,4 +3931,195 @@ _spool_box() {   # makes $CLEAT_RUN_DIR/box-a/hooks/events.jsonl holding $1 byte
   run _maybe_report_hook_drops "$CLEAT_STATE_DIR/hook-drops.log" "$off" box-a
   assert_success
   assert_output ""
+}
+
+# ── Round S: Cleat's own SessionStart hook in every global overlay ─────────
+# (N3, N4). It names the conversation a terminal moved to by /clear. It is
+# in the overlay once, with the hooks capability and without it. The user's
+# own SessionStart hooks are forwarded beside it, never lost.
+_cleat_hook_count() {                    # <overlay>
+  local c
+  c="$(jq -r '.hooks[0].command' <<< "$_SESSION_HOOK_ENTRY")"
+  jq -r --arg c "$c" '[.hooks.SessionStart[]? | select(((.hooks // [])[0].command) == $c)] | length' "$1"
+}
+
+@test "session hook: every global overlay carries Cleat's hook once, with and without the hooks capability" {
+  command -v jq >/dev/null 2>&1 || skip "the overlay is built with a JSON tool this host lacks"
+  mock_docker_images "cleat"
+  local proj cname overlay caps
+  printf '{"model":"opus","hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo mine"}]}]}}\n' > "$HOME/.claude/settings.json"
+  for caps in hooks none; do
+    if [[ "$caps" == hooks ]]; then printf '[caps]\nhooks\n' > "$CLEAT_GLOBAL_CONFIG"; else : > "$CLEAT_GLOBAL_CONFIG"; fi
+    proj="$TEST_TEMP/run-$caps"; mkdir -p "$proj"
+    cname="$(container_name_for "$proj")"
+    run cmd_run "$proj"
+    assert_success
+    overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+    run _cleat_hook_count "$overlay"
+    assert_output "1"
+    # Written again by the refresh of a later launch: still once.
+    ACTIVE_CAPS=(); [[ "$caps" == hooks ]] && ACTIVE_CAPS=(hooks)
+    run _refresh_settings_overlays "$cname" "$proj"
+    run _cleat_hook_count "$overlay"
+    assert_output "1"
+  done
+  # With the capability the user's own SessionStart hook is forwarded beside
+  # Cleat's, once: the host bridge still runs it.
+  overlay="$CLEAT_RUN_DIR/$(container_name_for "$TEST_TEMP/run-hooks")/settings/settings.json"
+  run jq -r '[.hooks.SessionStart[].hooks[0].command] | map(select(. == "cat >> /var/log/cleat/events.jsonl")) | length' "$overlay"
+  assert_output "1"
+  run jq -r '.hooks.SessionStart | length' "$overlay"
+  assert_output "2"
+  # Without it the user's hook is stripped and Cleat's stands alone.
+  overlay="$CLEAT_RUN_DIR/$(container_name_for "$TEST_TEMP/run-none")/settings/settings.json"
+  run _user_hooks_of "$overlay"
+  assert_output "none"
+  # No host file or no jq: the overlay cleat writes itself carries it too.
+  run jq -r '.hooks.SessionStart | length' <<< "$_SETTINGS_OVERLAY_EMPTY"
+  assert_output "1"
+  run _cleat_hook_count /dev/stdin <<< "$_SETTINGS_OVERLAY_EMPTY"
+  assert_output "1"
+}
+
+@test "session hook: a user's own SessionStart hook still runs on the host with the hooks capability" {
+  command -v jq >/dev/null 2>&1 || skip "the overlay is built with a JSON tool this host lacks"
+  printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"touch %s/ran"}]}]}}\n' "$TEST_TEMP" > "$HOME/.claude/settings.json"
+  ACTIVE_CAPS=(hooks)
+  run _execute_host_hooks "$(printf '{"hook_event_name":"SessionStart","session_id":"x"}')" "$HOME/.claude/settings.json"
+  local i
+  for i in $(seq 1 50); do [[ -f "$TEST_TEMP/ran" ]] && break; sleep 0.1; done
+  run test -f "$TEST_TEMP/ran"
+  assert_success
+}
+
+# The command of the hook, run as the box runs it. The path of the clip dir is
+# a folder of the test here, nothing else of it changes.
+_hook_cmd_here() {
+  local c
+  c="$(jq -r '.hooks[0].command' <<< "$_SESSION_HOOK_ENTRY")"
+  printf '%s' "${c//\/tmp\/cleat-clip/$TEST_TEMP/clip}"
+}
+
+# Runs the hook's command from an empty folder of the test, never from the
+# checkout: a hook whose guard is broken writes beside its working directory,
+# and a mutant of it once left a file in the repository after every run.
+_hook_sh() {
+  mkdir -p "$TEST_TEMP/hookwd"
+  ( cd "$TEST_TEMP/hookwd" && "$@" )
+}
+
+# What Claude Code hands its SessionStart hooks (M1-M2.md), for one event. A
+# working folder that holds the word source is part of it on purpose.
+_hook_payload() {                        # <id> <source>
+  printf '{"session_id":"%s","transcript_path":"/home/coder/.claude/projects/-workspace-source/%s.jsonl","cwd":"/workspace/source","hook_event_name":"SessionStart","source":"%s","model":"claude-test"}' "$1" "$1" "$2"
+}
+
+@test "session hook: a start leaves a file that already holds an id, a resume, a clear, a compact and a fork write over it" {
+  command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
+  local c f ev st want
+  local old="1a1a1a1a-0000-4000-8000-000000000001" new="2b2b2b2b-0000-4000-8000-000000000002"
+  mkdir -p "$TEST_TEMP/clip"
+  c="$(_hook_cmd_here)"
+  f="$TEST_TEMP/clip/.session.42"
+  for ev in startup fork resume clear compact; do
+    for st in none empty filled; do
+      rm -f "$f"
+      case "$st" in
+        empty) : > "$f" ;;
+        filled) printf '%s\n' "$old" > "$f" ;;
+      esac
+      run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "$(_hook_payload "$new" "$ev")"
+      assert_success
+      assert_output ""
+      want="$new"
+      case "$ev $st" in "startup filled") want="$old" ;; esac
+      run printf '%s %s %s' "$ev" "$st" "$(cat "$f" 2>/dev/null)"
+      assert_output "$ev $st $want"
+    done
+  done
+  # A payload that names no event is a start too.
+  printf '%s\n' "$old" > "$f"
+  run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "{\"session_id\":\"$new\"}"
+  run cat "$f"
+  assert_output "$old"
+}
+
+@test "session hook: a working folder named like the field source cannot stand in for it" {
+  command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
+  local c f w
+  local old="1a1a1a1a-0000-4000-8000-000000000001" new="2b2b2b2b-0000-4000-8000-000000000002"
+  mkdir -p "$TEST_TEMP/clip"
+  c="$(_hook_cmd_here)"
+  f="$TEST_TEMP/clip/.session.42"
+  # A claude -p the agent starts in such a folder is a start: the file keeps
+  # the session's id. The second folder holds the key before the field too.
+  for w in /workspace/asource-:-clear /workspace/SessionStart-,-source-:-resume; do
+    printf '%s\n' "$old" > "$f"
+    run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "{\"session_id\":\"$new\",\"transcript_path\":\"/x/$new.jsonl\",\"cwd\":\"$w\",\"hook_event_name\":\"SessionStart\",\"source\":\"startup\",\"model\":\"claude-test\"}"
+    assert_success
+    run cat "$f"
+    assert_output "$old"
+  done
+}
+
+# T13 of round T (side a F3 of the check of round Q): the field is found by
+# the quoted key before it, as the payload writes it. A quote inside a value
+# is written \" in JSON, so neither a working folder nor a model named like
+# the field, with its quotes or with any byte in their place, stands in for it.
+@test "session hook: a folder or a model named like the field with its quotes cannot stand in for it" {
+  command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
+  local c f w m j
+  local old="1a1a1a1a-0000-4000-8000-000000000001" new="2b2b2b2b-0000-4000-8000-000000000002"
+  local q='\"hook_event_name\":\"SessionStart\",\"source\":\"clear'
+  mkdir -p "$TEST_TEMP/clip"
+  c="$(_hook_cmd_here)"
+  f="$TEST_TEMP/clip/.session.42"
+  for w in "/workspace/$q" /workspace/x; do
+    for m in "claude-test" "$q" "SessionStart_,_source_:_clear" 'a\",\"source\":\"resume'; do
+      j="{\"session_id\":\"$new\",\"transcript_path\":\"/x/$new.jsonl\",\"cwd\":\"$w\",\"hook_event_name\":\"SessionStart\",\"source\":\"startup\",\"model\":\"$m\"}"
+      printf '%s\n' "$old" > "$f"
+      run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "$j"
+      assert_success
+      run cat "$f"
+      assert_output "$old"
+    done
+  done
+  # The real field still moves the session: a resume with the same values.
+  printf '%s\n' "$old" > "$f"
+  j="{\"session_id\":\"$new\",\"transcript_path\":\"/x/$new.jsonl\",\"cwd\":\"/workspace/$q\",\"hook_event_name\":\"SessionStart\",\"source\":\"resume\",\"model\":\"$q\"}"
+  run _hook_sh env CLEAT_SESSION_FILE="$f" sh -c "$c" <<< "$j"
+  run cat "$f"
+  assert_output "$new"
+}
+
+@test "session hook: the command writes the id it is handed into the file the variable names and prints nothing" {
+  command -v jq >/dev/null 2>&1 || skip "the entry is read with a JSON tool this host lacks"
+  local c j
+  mkdir -p "$TEST_TEMP/clip"
+  c="$(_hook_cmd_here)"
+  j='{"session_id":"172949ed-5c3d-450c-88ec-3e843a475843","transcript_path":"/x/172949ed-5c3d-450c-88ec-3e843a475843.jsonl","source":"clear"}'
+  run _hook_sh env CLEAT_SESSION_FILE="$TEST_TEMP/clip/.session.42" sh -c "$c" <<< "$j"
+  assert_success
+  assert_output ""
+  run cat "$TEST_TEMP/clip/.session.42"
+  assert_output "172949ed-5c3d-450c-88ec-3e843a475843"
+  run test -e "$TEST_TEMP/clip/.session.42.t"
+  assert_failure
+  # No variable (a claude typed in cleat shell): nothing is written.
+  rm -f "$TEST_TEMP/clip/.session.42"
+  run _hook_sh env -u CLEAT_SESSION_FILE sh -c "$c" <<< "$j"
+  assert_success
+  run test -e "$TEST_TEMP/clip/.session.42"
+  assert_failure
+  # Nor beside the folder it runs in.
+  run ls -A "$TEST_TEMP/hookwd"
+  assert_output ""
+  # A variable that names another place writes nothing there.
+  run _hook_sh env CLEAT_SESSION_FILE="$TEST_TEMP/elsewhere" sh -c "$c" <<< "$j"
+  run test -e "$TEST_TEMP/elsewhere"
+  assert_failure
+  # An id of another shape writes nothing.
+  run _hook_sh env CLEAT_SESSION_FILE="$TEST_TEMP/clip/.session.42" sh -c "$c" <<< '{"session_id":"ABC-DEF"}'
+  run test -e "$TEST_TEMP/clip/.session.42"
+  assert_failure
 }

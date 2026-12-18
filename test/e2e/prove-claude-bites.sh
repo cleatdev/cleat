@@ -30,6 +30,22 @@
 # breaks of what was strict in them before: a host no finding names, a report
 # that does not match the denial log and a relay advisory in the session's text.
 #
+# C12 to C14 hold round S: the host's id on the exec, the resume command at
+# the end, the move by /clear through Cleat's own hook, the refusal of a
+# conversation open in another terminal and the line of a session with no
+# message. Each has a break of its own.
+#
+# C18 and C19 hold round L: Cleat's hook takes the first start only, so a
+# claude -p the agent starts inside a session leaves the session's id
+# alone (its break is a hook that writes at every start). A /branch moves
+# the terminal into a new conversation and the hook follows it (its break
+# is a hook that leaves a filled file alone at a fork).
+#
+# C15 to C17 hold round K: the section for Claude in the CLAUDE.md a box
+# reads, its switch at a real launch and the heal of the work folder's
+# .gitignore from inside the box, never through a planted link. Each has a
+# break of its own.
+#
 # The cases that need a real key (C20 to C24) have no break here. They have
 # never run.
 #
@@ -64,7 +80,7 @@ CLI="$REPO/bin/cleat"
 #   a variable handed to the case script, named in the old-line field.
 breaks() {
   cat <<'BREAKS_END'
-relay-address-wrong~C01,C04,C06,C11~FAIL~(top)~_EGRESS_PROXY_URL="http://127.0.0.1:3128"~_EGRESS_PROXY_URL="http://127.0.0.1:3129"
+relay-address-wrong~C01,C04,C06,C11~FAIL~(top)~_EGRESS_SHIM_PORT=3128~_EGRESS_SHIM_PORT=3129
 telemetry-setting-dropped~C02,C07,C08~FAIL~(top)~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1" -e "DISABLE_ERROR_REPORTING=1"~_EGRESS_PAIRED_ENV=(-e "DISABLE_ERROR_REPORTING=1"
 error-reporting-setting-dropped~C08~FAIL~(top)~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1" -e "DISABLE_ERROR_REPORTING=1"~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1"
 connectors-setting-dropped~C08~FAIL~(top)~  -e "ENABLE_CLAUDEAI_MCP_SERVERS=false" -e "CLAUDE_CODE_DISABLE_ARTIFACT=1")~  -e "CLAUDE_CODE_DISABLE_ARTIFACT=1")
@@ -76,12 +92,29 @@ report-keeps-a-host-back~C07,C08~FAIL~_maybe_report_egress_denials~  [ -n "$rows
 shim-advisory-at-every-launch~C06,C07,C08,C09,C10,C11~FAIL~_egress_shim_note~  [ "$_EG_SKIP_SHIM_NOTE" = 1 ] && return 0~  _egress_shim_words; return 0
 summary-loses-its-egress-row~C06~FAIL~_egress_summary_row~    echo -e "  ${DIM}Egress:${RESET}     ${BOLD}${_word}${RESET}  ${_tone}·  ${_desc}${RESET}"~    :
 launch-never-starts-claude~C06~FAIL~cmd_start~  exec_claude "$cname" --dangerously-skip-permissions~  sleep 600
-hook-not-made-with-the-box~C09~FAIL~cmd_run~    _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~    :
-hook-not-put-back~C09~FAIL~_refresh_settings_overlays~      _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~      :
+switch-not-on-the-exec~C09~FAIL~exec_claude~  _emd_exec_env "$cname"~  :
+switch-set-to-zero~C09~FAIL~_emd_exec_env~  _EMD_ENV=(-e "${_EMD_VAR}=1")~  _EMD_ENV=(-e "${_EMD_VAR}=0")
+switch-from-project-ignored~C25~FAIL~resolve_caps~    if [[ "$_PCAPS_UNSAFE_RM" == 1 ]] && _cfg_rm_honoured "$project" "$box"; then~    if false; then
+switch-from-project-without-record~C25~FAIL~_cfg_rm_honoured~  local sec=caps~  return 0
 acceptance-not-put-back~C10~FAIL~_refresh_settings_overlays~          _rso="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }~          _rso="$(jq 'del(.hooks)' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }
 tools-list-emptied~C07~FAIL~(top)~_EGRESS_REPORT_TOOL_HOSTS='downloads.claude.ai Claude Code at start~_EGRESS_REPORT_TOOL_HOSTS=''; : '
+section-layer-dropped~C15,C17~FAIL~_generate_kit_overlay~  _cleat_section_layer "$kit_dir" >> "$kit_dir/CLAUDE.md"~  :
+section-not-written-at-create~C15~FAIL~cmd_run~  _cleat_section_launch "$cname" "$project" "$box"~  :
+section-not-composed-by-cleat-claude~C16~FAIL~cmd_claude~  _cleat_section_launch "$cname" "$project" "$box"~  :
+section-switch-ignored~C16~FAIL~_cleat_section_on~  [[ "$v" != off ]]~  true
+heal-not-on-the-exec~C16~FAIL~exec_claude~        '"$_WORK_HEAL_SH"'~        :
+heal-through-a-folder-link~C17~FAIL~(top)~  ( cd -P -- "$w" && [ "$(pwd -P)" = "$(cd -P /workspace && pwd -P)/.cleat.work" ] && [ ! -e .gitignore ] && [ ! -L .gitignore ] && set -C && printf "*\n" > .gitignore ) 2>/dev/null || :~  ( cd -P -- "$w" && [ ! -e .gitignore ] && [ ! -L .gitignore ] && set -C && printf "*\n" > .gitignore ) 2>/dev/null || :
 deny-leaves-the-packs-in~C06~SETUP~_egress_cmd_edit~        packs="$(_egress_list_without "$packs" "$a")"~        :
 gateway-never-rereads-the-policy~C06~SETUP~_egress_reload~  _egress_admin "$1" reload >/dev/null || return 1~  :
+host-id-not-passed~C12~FAIL~_session_argv_take~    [[ -z "$id" ]] || { _EC_SA+=(--session-id "$id"); _EC_SID="$id"; }~    :
+end-names-no-id~C12,C13~FAIL~_session_end_say~      success "Session ended. Resume with: ${BOLD}${cmd}${RESET}"~      success "Session ended. Resume with: ${BOLD}cleat resume${RESET}"
+hook-file-not-named~C13~FAIL~exec_claude~    _session_hook_arm~    :
+open-conversation-resumed~C12~FAIL~_session_open_tty~    [[ -n "$sid" && "$sid" == "$2" ]] || continue~    continue
+resume-ignores-the-id~C13~FAIL~cmd_resume~  [[ -z "${_RESUME_ID_UUID:-}" ]] || _sid="$_RESUME_ID_UUID"~  :
+short-id-twelve~C12,C13~FAIL~_session_short_id~  local sdir="$1" uuid="$2" n=8 f b clash~  local sdir="$1" uuid="$2" n=12 f b clash
+hook-takes-every-start~C18~FAIL~(top)~_SESSION_HOOK_ENTRY='{"hooks":[{"type":"command","command":"d=$(head -c 65536; cat >/dev/null); f=${CLEAT_SESSION_FILE:-}; case $f in /tmp/cleat-clip/.session.*) ;; *) exit 0;; esac; s=${d#*session_id??}; s=${s#?}; s=${s%%[!0123456789abcdef-]*}; [ ${#s} -gt 0 ] || exit 0; r=${d#*'"'"'\"hook_event_name\":\"SessionStart\",\"source\":\"'"'"'}; r=${r%%[!abcdefghijklmnopqrstuvwxyz]*}; case $r in clear|resume|compact|fork) ;; *) [ -s $f ] && exit 0;; esac; echo $s >$f.t 2>/dev/null && mv -f $f.t $f 2>/dev/null; exit 0"}]}'~_SESSION_HOOK_ENTRY='{"hooks":[{"type":"command","command":"d=$(head -c 65536; cat >/dev/null); f=${CLEAT_SESSION_FILE:-}; case $f in /tmp/cleat-clip/.session.*) ;; *) exit 0;; esac; s=${d#*session_id??}; s=${s#?}; s=${s%%[!0123456789abcdef-]*}; [ ${#s} -gt 0 ] || exit 0; r=${d#*'"'"'\"hook_event_name\":\"SessionStart\",\"source\":\"'"'"'}; r=${r%%[!abcdefghijklmnopqrstuvwxyz]*}; echo $s >$f.t 2>/dev/null && mv -f $f.t $f 2>/dev/null; exit 0"}]}'
+hook-skips-a-fork~C19~FAIL~(top)~_SESSION_HOOK_ENTRY='{"hooks":[{"type":"command","command":"d=$(head -c 65536; cat >/dev/null); f=${CLEAT_SESSION_FILE:-}; case $f in /tmp/cleat-clip/.session.*) ;; *) exit 0;; esac; s=${d#*session_id??}; s=${s#?}; s=${s%%[!0123456789abcdef-]*}; [ ${#s} -gt 0 ] || exit 0; r=${d#*'"'"'\"hook_event_name\":\"SessionStart\",\"source\":\"'"'"'}; r=${r%%[!abcdefghijklmnopqrstuvwxyz]*}; case $r in clear|resume|compact|fork) ;; *) [ -s $f ] && exit 0;; esac; echo $s >$f.t 2>/dev/null && mv -f $f.t $f 2>/dev/null; exit 0"}]}'~_SESSION_HOOK_ENTRY='{"hooks":[{"type":"command","command":"d=$(head -c 65536; cat >/dev/null); f=${CLEAT_SESSION_FILE:-}; case $f in /tmp/cleat-clip/.session.*) ;; *) exit 0;; esac; s=${d#*session_id??}; s=${s#?}; s=${s%%[!0123456789abcdef-]*}; [ ${#s} -gt 0 ] || exit 0; r=${d#*'"'"'\"hook_event_name\":\"SessionStart\",\"source\":\"'"'"'}; r=${r%%[!abcdefghijklmnopqrstuvwxyz]*}; case $r in clear|resume|compact) ;; *) [ -s $f ] && exit 0;; esac; echo $s >$f.t 2>/dev/null && mv -f $f.t $f 2>/dev/null; exit 0"}]}'
+no-conversation-says-resume~C14~FAIL~_session_end_say~      success "Session ended with no conversation to resume."~      success "Session ended. Resume with: ${BOLD}cleat resume${RESET}"
 deny-that-denies-nothing~C05~FAIL~(env)~CLEAT_E2E_CLAUDE_DENY~{"permissions":{"deny":[]}}
 a-screen-these-cases-do-not-know~C06~BLIND~(env)~CLEAT_E2E_CLAUDE_PROMPT~words no screen of Claude Code carries
 BREAKS_END

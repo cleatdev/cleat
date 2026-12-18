@@ -357,6 +357,21 @@ _run_of() {                              # <n> <character>
   assert_output $'\n    Press any key to go back.\r\033[K\033[1A'
 }
 
+@test "screen kit: a restore with no terminal on stdout still clears the kit's flag of its own echo off" {
+  # The echo went off with stdout a terminal. A restore called later with
+  # stdout elsewhere has no terminal to put back, but the flag must go: a
+  # flag left set makes every later read of the terminal's modes refuse.
+  _is_tty() { return 0; }
+  stty() { case "$1" in -g) echo "SAVED-STATE" ;; esac; }
+  _ui_echo_off
+  run printf '%s' "$_UI_ECHO_OFF"
+  assert_output "1"
+  _is_tty() { return 1; }
+  _ui_echo_restore
+  run printf '%s' "$_UI_ECHO_OFF"
+  assert_output "0"
+}
+
 @test "screen kit: printed lines get echo back while the region keeps the terminal's saved state for its way out" {
   # Whatever reads a key under printed lines, the way out must put back the
   # whole state the region found and not echo alone. A pause reads one key,
@@ -2231,6 +2246,231 @@ key ENTER"
   assert_output "left on QUIT"
 }
 
+# ── The drain before a key read ─────────────────────────────────────────────
+# On a Mac bash takes the terminal out of line mode as a read of one key
+# begins by a change that waits for the terminal to read what the screen
+# wrote. A Ctrl-C in that wait was ignored. The kit drains the terminal
+# itself first, in a child a Ctrl-C ends (_ui_settle, concept/48 3.6). The
+# tool is replaced here through the kit's one seam, _UI_SETTLE_TOOL, by
+# test/fixtures/drain_stand_in.py, which writes a line for each call: where
+# stdin stood, what its descriptor 1 is and the two variables of perl it got.
+# What only a Mac's terminal shows, that the real call waits for a frame
+# nobody read yet, is the last test of this part.
+
+# The stand-in in $TEST_TEMP/drain, doing what its arguments say (the words
+# of drain.mode, one a line).
+_drain_stand_in() {                      # [<step>...]
+  cp "$PROJECT_ROOT/test/fixtures/drain_stand_in.py" "$TEST_TEMP/drain"
+  chmod +x "$TEST_TEMP/drain"
+  : > "$TEST_TEMP/drain.mode"
+  if [ "$#" -gt 0 ]; then printf '%s\n' "$@" > "$TEST_TEMP/drain.mode"; fi
+  rm -f "$TEST_TEMP/drain.log"
+}
+
+# The CLI with its strict mode taken out, for a child shell to source.
+_drain_cli() {
+  sed 's/^set -euo pipefail$/:/' "$CLI" > "$TEST_TEMP/drain-cli.sh"
+}
+
+# A walk of keys through the kit's own reader and its own typed field, in a
+# child shell under a time limit, since a broken reader can wait for ever.
+# On a host whose OSTYPE is <ostype>, with the tool at <tool>, <regions>
+# times over: the region of egress opens, the keys of $TEST_TEMP/k1 are read
+# through _ui_key until it says QUIT, the keys of $TEST_TEMP/k2 are typed
+# into a field. The words of the keys and what the field took go to
+# $TEST_TEMP/words, all the screen writes (stdout and stderr) to
+# $TEST_TEMP/screen. PERL5OPT and PERL5LIB hold what a person may have set.
+_drain_walk() {                          # <ostype> <tool> [<regions>]
+  : > "$TEST_TEMP/words"
+  _drain_cli
+  PERL5OPT=-MNoSuchModule PERL5LIB=/nowhere _portable_timeout 120 bash -c '
+    source "$1"
+    OSTYPE="$2"
+    _UI_SETTLE_TOOL="$3"
+    _term_rows() { echo 24; }
+    _term_cols() { echo 80; }
+    _ui_terminal() { return 0; }
+    _drain_frame() { _ui_begin; _ui_title "A field"; _ui_keys "q cancel"; }
+    r=0
+    while [ "$r" -lt "$4" ]; do
+      r=$(( r + 1 ))
+      _ui_can_draw 40 4
+      _ui_open egress
+      n=0
+      while [ "$n" -lt 20 ]; do
+        n=$(( n + 1 ))
+        _ui_key
+        printf "%s\n" "$_UI_KEY" >> "$5/words"
+        [ "$_UI_KEY" = QUIT ] && break
+      done < "$5/k1"
+      rc=0
+      _ui_field "Name >" _drain_frame < "$5/k2" || rc=$?
+      printf "field %s [%s]\n" "$rc" "$_UI_IN" >> "$5/words"
+      _ui_close keep
+    done
+  ' _ "$TEST_TEMP/drain-cli.sh" "$1" "$2" "${3:-1}" "$TEST_TEMP" > "$TEST_TEMP/screen" 2>&1
+}
+
+# Letters, arrows in both spellings, Space, Enter, an arrow with a modifier,
+# Esc alone, then the end of input: nine reads of _ui_key, whose first bytes
+# stand at 0 1 4 5 8 9 10 16 and 17. Into the field: two letters, an arrow,
+# a paste of 50 characters and Enter, 54 reads from 0 to 55. An arrow in a
+# field is read whole and dropped.
+_drain_keys() {
+  printf 'a\e[Ax\eOD \n\e[1;5C\e' > "$TEST_TEMP/k1"
+  printf 'ab\e[D%s\n' "$(printf 'p%.0s' $(seq 1 50))" > "$TEST_TEMP/k2"
+}
+
+# Where stdin stood at each call, one line: what the stand-in logged.
+_drain_at() {
+  awk '$1 == "at" { printf "%s%s", (n++ ? " " : ""), $2 } END { print "" }' "$TEST_TEMP/drain.log"
+}
+
+@test "screen kit: on a Mac a key read drains the terminal first, once before each key of the reader and of a typed field, never inside a key's sequence" {
+  _drain_stand_in
+  _drain_keys
+  run _drain_walk darwin19 "$TEST_TEMP/drain"
+  assert_success
+  # Every key was read and named as it is with no drain.
+  run cat "$TEST_TEMP/words"
+  assert_output "OTHER
+UP
+OTHER
+LEFT
+SPACE
+ENTER
+OTHER
+ESC
+QUIT
+field 0 [ab$(printf 'p%.0s' $(seq 1 50))]"
+  # One call before each read, at the first byte of its key: none for the
+  # rest of an arrow's sequence and none after a read.
+  local want="0 1 4 5 8 9 10 16 17" i=5
+  want+=" 0 1 2"
+  while [ "$i" -le 55 ]; do want+=" $i"; i=$(( i + 1 )); done
+  run _drain_at
+  assert_output "$want"
+  run grep -c "^at " "$TEST_TEMP/drain.log"
+  assert_output 63
+  # Each call drains descriptor 1, where the screen writes. PERL5OPT and
+  # PERL5LIB are empty for it whatever the person set. Its words are the
+  # spelling measured on two Macs.
+  run grep -vc "^at [0-9]* out screen PERL5OPT \[\] PERL5LIB \[\] args -mPOSIX -e POSIX::tcdrain(1) or exit 1$" "$TEST_TEMP/drain.log"
+  assert_output 0
+  # Nothing it writes reaches the screen.
+  run grep -c "drain stand-in" "$TEST_TEMP/screen"
+  assert_output 0
+}
+
+@test "screen kit: on a host that is no Mac no key read starts the drain, nor any process for it" {
+  _drain_stand_in
+  _drain_keys
+  local os
+  for os in linux-gnu linux-musl msys cygwin freebsd14.1; do
+    run _drain_walk "$os" "$TEST_TEMP/drain"
+    assert_success
+    run tail -1 "$TEST_TEMP/words"
+    assert_output "field 0 [ab$(printf 'p%.0s' $(seq 1 50))]"
+    run test -e "$TEST_TEMP/drain.log"
+    assert_failure
+  done
+}
+
+@test "screen kit: on a Mac with no executable tool no key read starts the drain and every key is read as with none" {
+  _drain_stand_in
+  _drain_keys
+  chmod -x "$TEST_TEMP/drain"
+  run _drain_walk darwin19 "$TEST_TEMP/drain"
+  assert_success
+  run head -2 "$TEST_TEMP/words"
+  assert_output "OTHER
+UP"
+  run tail -1 "$TEST_TEMP/words"
+  assert_output "field 0 [ab$(printf 'p%.0s' $(seq 1 50))]"
+  run _drain_walk darwin19 "$TEST_TEMP/no-such-tool"
+  assert_success
+  run tail -1 "$TEST_TEMP/words"
+  assert_output "field 0 [ab$(printf 'p%.0s' $(seq 1 50))]"
+  # In this shell: the decision is made with no command and says no.
+  OSTYPE=darwin19
+  _UI_SETTLE_TOOL="$TEST_TEMP/drain"
+  _ui_settle arm
+  assert_equal "$_UI_SETTLE" 0
+  chmod +x "$TEST_TEMP/drain"
+  _ui_settle arm
+  assert_equal "$_UI_SETTLE" 1
+  run test -e "$TEST_TEMP/drain.log"
+  assert_failure
+}
+
+@test "screen kit: a drain that fails is tried once a screen and a drain a signal ended goes on before every key" {
+  _drain_keys
+  local st
+  # A status of its own, the one of perl's die, one of a command that could
+  # not run: one call for each of two regions, every key read.
+  for st in 1 2 126 255; do
+    _drain_stand_in "rc $st"
+    run _drain_walk darwin19 "$TEST_TEMP/drain" 2
+    assert_success
+    run _drain_at
+    assert_output "0 0"
+    run grep -c "^field 0 " "$TEST_TEMP/words"
+    assert_output 2
+  done
+  # Ended by a signal that is no Ctrl-C: tried again at the next key. bash
+  # writes no notice of the death (Terminated, Killed) onto the screen.
+  local sig
+  for sig in TERM KILL; do
+    _drain_stand_in "kill $sig"
+    run _drain_walk darwin19 "$TEST_TEMP/drain"
+    assert_success
+    run grep -c "^at " "$TEST_TEMP/drain.log"
+    assert_output 63
+    run tail -1 "$TEST_TEMP/words"
+    assert_output "field 0 [ab$(printf 'p%.0s' $(seq 1 50))]"
+    run grep -c -E "Terminated|Killed" "$TEST_TEMP/screen"
+    assert_output 0
+  done
+}
+
+@test "screen kit: a key read outside a region decides once whether to drain, as the hold of the release news reads its key" {
+  _drain_stand_in
+  printf 'xy' > "$TEST_TEMP/k1"
+  _drain_cli
+  run _portable_timeout 60 bash -c '
+    source "$1"
+    OSTYPE=darwin19
+    _UI_SETTLE_TOOL="$2"
+    _ui_pause "Press any key." > /dev/null < "$3/k1"
+    printf "%s %s\n" "$_UI_KEY" "$_UI_SETTLE"
+    _ui_pause "Press any key." > /dev/null < "$3/k1"
+    printf "%s %s\n" "$_UI_KEY" "$_UI_SETTLE"
+    OSTYPE=linux-gnu
+    _ui_pause "Press any key." > /dev/null < /dev/null
+    printf "%s %s\n" "$_UI_KEY" "$_UI_SETTLE"
+  ' _ "$TEST_TEMP/drain-cli.sh" "$TEST_TEMP/drain" "$TEST_TEMP"
+  assert_success
+  assert_output "OTHER 1
+OTHER 1
+QUIT 1"
+  run grep -c "^at " "$TEST_TEMP/drain.log"
+  assert_output 3
+}
+
+# No registry entry: only a Mac can fail this test. On Linux it skips, so a
+# mutant of the call could not be caught here and would read MISSED on every
+# Linux shard of the registry. The macOS legs of CI run it.
+@test "screen kit: on a Mac the real drain waits for a frame nobody has read yet and returns once it is read" {
+  case "${OSTYPE:-}" in
+    darwin*) ;;
+    *) skip "only the terminal of a Mac waits for a frame to be read before a key read" ;;
+  esac
+  _drain_cli
+  run _portable_timeout 60 python3 "$PROJECT_ROOT/test/pty/drainprobe.py" "$TEST_TEMP/drain-cli.sh"
+  assert_success
+  assert_output "drained after the read: status 0, drain on"
+}
+
 # ── Printed lines a page at a time ──────────────────────────────────────────
 
 @test "screen kit: a printed line takes as many rows as the window's width gives it, colour codes not counted" {
@@ -2352,24 +2592,29 @@ _widest_plain() {
   assert_output $'    Recreate \033[1mbox\033[0m now? \033[2m(a\\b)\033[0m [y/N] '
 }
 
-@test "screen kit: a question and a typed line drop what was typed at a screen that gave way, once. Neither drops anything where no screen did" {
+@test "screen kit: a question and a typed line drop what was typed at a screen that gave way. A question drains where no screen did too, a typed line does not" {
+  # P3 of round Q: every question drains before it is drawn (the drain
+  # itself does nothing off a terminal, so a piped answer is kept). A typed
+  # line drains only after a screen that gave way.
   _ui_drain() { echo drained >> "$TEST_TEMP/drains"; _UI_DRAIN=0; }
   : > "$TEST_TEMP/drains"
   _UI_DRAIN=0
-  _ui_ask y "Sure?" <<< "y" >/dev/null
   _ui_ask_line "New name:" <<< "x" >/dev/null
   run cat "$TEST_TEMP/drains"
   assert_output ""
-  _UI_DRAIN=1
-  _ui_ask y "Sure?" <<< "y" >/dev/null
-  assert_equal "$_UI_DRAIN" 0
   _ui_ask y "Sure?" <<< "y" >/dev/null
   run cat "$TEST_TEMP/drains"
   assert_output "drained"
   _UI_DRAIN=1
+  _ui_ask y "Sure?" <<< "y" >/dev/null
+  assert_equal "$_UI_DRAIN" 0
+  _ui_ask y "Sure?" <<< "y" >/dev/null
+  run grep -c drained "$TEST_TEMP/drains"
+  assert_output 3
+  _UI_DRAIN=1
   _ui_ask_line "New name:" <<< "x" >/dev/null
   run grep -c drained "$TEST_TEMP/drains"
-  assert_output 2
+  assert_output 4
   # The drop comes before the question is on the screen, never after it.
   _ui_drain() { echo "DRAIN"; _UI_DRAIN=0; }
   _UI_DRAIN=1
@@ -2534,8 +2779,10 @@ _widest_plain() {
   assert_line --index 0 $'  \033[0;34m▸\033[0m Your shared login is not a stored account, so there is nothing to rename or'
   assert_line --index 1 "    remove."
   run _ui_say warn "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"
-  assert_line --index 0 $'  \033[38;5;214m!\033[0m one two three four five six seven eight nine ten eleven twelve thirteen'
-  assert_line --index 1 "    fourteen fifteen sixteen"
+  # A warning is amber from its mark to its end, its folded rows too: the
+  # colour holds across the break the fold puts in.
+  assert_line --index 0 $'  \033[38;5;214m! one two three four five six seven eight nine ten eleven twelve thirteen'
+  assert_line --index 1 $'    fourteen fifteen sixteen\033[0m'
   # A line that ends in the last column but one is whole and one character
   # more folds it. The codes around its words take no column.
   local w79 w80
@@ -2570,4 +2817,62 @@ _widest_plain() {
   _person_at 8
   run _ui_say echo "one two three four five six seven eight"
   assert_line --index 0 "one two three four"
+}
+
+# Round L (B-26, QL-4): after an Enter on an empty line the kit writes the
+# default word after the bracket, so the answer stays on the screen. One
+# row up, a carriage return, the bracket's row written again, a space, the
+# word, a newline. Only for a person at a terminal on
+# stdin and stdout, never while the kit's echo is off.
+_asker_at() {                            # <columns>
+  _person_at "$1"
+  _ui_terminal() { return 0; }
+}
+
+@test "screen kit: an Enter on an empty line writes the default word after the bracket, the row written again after a move up" {
+  _asker_at 80
+  run _ui_ask y "Save?" <<< ""
+  assert_success
+  assert_output $'    Save? [Y/n] \033[1A\r    Save? [Y/n] yes'
+  run _ui_ask n "Save?" <<< ""
+  assert_failure
+  assert_output $'    Save? [y/N] \033[1A\r    Save? [y/N] no'
+  # The row is written again as it was, its colours too.
+  run _ui_ask n "Recreate ${BOLD}box${RESET} now?" <<< ""
+  assert_output $'    Recreate \033[1mbox\033[0m now? [y/N] \033[1A\r    Recreate \033[1mbox\033[0m now? [y/N] no'
+  # A colour an earlier row of a folded question left on is put back first.
+  _asker_at 60
+  run _ui_ask y "Refresh the image now? ${DIM}(downloads the prebuilt v1.5.4, or builds it locally; recreates this project's container, discarding its writable layer)${RESET}" <<< ""
+  assert_line --index 2 $'    container, discarding its writable layer)\033[0m [Y/n] \033[1A\r\033[2m    container, discarding its writable layer)\033[0m [Y/n] yes'
+}
+
+@test "screen kit: a typed answer is left as typed and nothing is written off a terminal or with the echo off" {
+  _asker_at 80
+  run _ui_ask y "Save?" <<< "y"
+  assert_output "    Save? [Y/n] "
+  run _ui_ask y "Save?" <<< "no"
+  assert_output "    Save? [Y/n] "
+  # Not a person on stdin and stdout.
+  _ui_terminal() { return 1; }
+  run _ui_ask y "Save?" <<< ""
+  assert_success
+  assert_output "    Save? [Y/n] "
+  # The kit's echo is off: the Enter was not echoed, so no row to go up.
+  _ui_terminal() { return 0; }
+  _UI_ECHO_OFF=1
+  _restore_terminal() { return 0; }
+  run _ui_ask n "Save?" <<< ""
+  assert_output "    Save? [y/N] "
+}
+
+@test "screen kit: the default word stands after the bracket on the last row of a folded question and a window too small for it gets nothing" {
+  # 40 columns: the bracket goes to a row of its own, four spaces in.
+  _asker_at 40
+  run _ui_ask n "aaaa bbbb cccc dddd eeeeee" <<< ""
+  assert_output $'    aaaa bbbb cccc dddd eeeeee\n    [y/N] \033[1A\r    [y/N] no'
+  # A window narrower than the row of the bracket and the word: nothing.
+  _asker_at 14
+  run _ui_ask y "Sure?" <<< ""
+  assert_success
+  refute_output --partial $'\033[1A'
 }

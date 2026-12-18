@@ -21,9 +21,11 @@
 #   bites        ./test/e2e/prove-bites.sh --assume-validated
 #   engine       ./test/e2e/egress-engine.sh --assume-validated
 #   owned        ./test/e2e/egress-owned.sh --assume-validated
+#   open         ./test/e2e/open-owned.sh --assume-validated
+#   openbites    ./test/e2e/prove-open-bites.sh --assume-validated
 #   lint         the shellcheck lines of the lint job, read from the workflow
-# The first two run by default. --all adds the next four. integration, engine
-# and owned need an engine made for a test and refuse without
+# The first two run by default. --all adds the next six. integration, engine,
+# owned, open and openbites need an engine made for a test and refuse without
 # /etc/cleat-e2e-owned-engine. A leg that was asked for and did not run fails
 # the run: a skip is never a pass.
 #
@@ -89,6 +91,8 @@ integration|all|1|the integration suite on the real engine
 bites|all|0|the harness against broken copies of the CLI
 engine|all|1|the engine going away under a caged session
 owned|all|1|the cases that need a daemon of their own
+open|all|1|the cases of cleat open on a daemon of their own
+openbites|all|1|the open cases against broken copies of the CLI
 '
 
 say() { printf '%s\n' "$*"; }
@@ -392,6 +396,8 @@ while [ "$i" -lt "${#IDS[@]}" ]; do
         bites) leg_script "$id" "$out" ./test/e2e/prove-bites.sh --assume-validated || rc=$? ;;
         engine) leg_script "$id" "$out" ./test/e2e/egress-engine.sh --assume-validated || rc=$? ;;
         owned) leg_script "$id" "$out" ./test/e2e/egress-owned.sh --assume-validated || rc=$? ;;
+        open) leg_script "$id" "$out" ./test/e2e/open-owned.sh --assume-validated || rc=$? ;;
+        openbites) leg_script "$id" "$out" ./test/e2e/prove-open-bites.sh --assume-validated || rc=$? ;;
       esac
       N_RUN=$((N_RUN + 1))
       if [ -n "$STOPPED" ]; then word="FAIL"; REMARK="stopped by SIG$STOPPED${REMARK:+, $REMARK}"; N_FAIL=$((N_FAIL + 1)); FAILED="$FAILED $id"

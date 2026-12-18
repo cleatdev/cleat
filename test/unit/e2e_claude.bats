@@ -133,9 +133,28 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_success
   assert_line --index 0 --partial "C01  "
   assert_output --partial "C07  a session that asks for nothing ends with no amber report: the calls of the tools are named as such and the log keeps each"
-  refute_output --partial "known gap"
+  # One known gap, C27 of round F: a hook or a wrapper the box writes.
+  assert_line --partial "C27  round F: with the rm switch off a PermissionRequest hook"
+  assert_output --partial "(known gap: F12 of round F)"
+  run bash -c 'grep -c "known gap" <<< "$1"' _ "$output"
+  assert_output "1"
+  PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/egress-claude.sh" --list
   assert_output --partial "C11  step 2.25c by script:"
+  assert_output --partial "C12  round S: a session of cleat runs under the id the host made"
+  assert_output --partial "C14  round S: a session ended before any message"
+  assert_output --partial "C15  the section for Claude in a caged box"
+  assert_output --partial "C17  a session with the switch on again"
+  assert_output --partial "C18  round L: a claude -p the agent starts in a session after /clear"
+  assert_output --partial "C19  round L: after /branch the end names the branch the terminal is in"
   assert_output --partial "C24  real key:"
+  assert_output --partial "C25  round H: even-more-dangerous from a .cleat a person approved"
+  assert_output --partial "C26  round F: with the rm switch off the env block of the project settings"
+  # 27 cases, no id twice (rounds S and K once both named theirs C12 to C14).
+  assert_line --index 26 --partial "C27  "
+  local ids
+  ids="$(printf '%s\n' "${lines[@]}" | awk '{ print $1 }' | LC_ALL=C sort | uniq -d)"
+  run printf '%s' "$ids"
+  assert_output ""
   run cat "$DOCKER_ASKED"
   assert_failure
 }
@@ -167,13 +186,24 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   TMPDIR="$TEST_TEMP/tmp" CLEAT_E2E_CLAUDE_ROOT="$TEST_TEMP/root" PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/prove-claude-bites.sh" --check
   assert_success
   assert_output --partial "breaks relay-address-wrong "
-  assert_output --partial "breaks hook-not-put-back "
+  assert_output --partial "breaks switch-not-on-the-exec             one line of exec_claude, for C09"
   assert_output --partial "breaks shim-advisory-at-every-launch "
   assert_output --partial "breaks report-names-a-host-nobody-called "
   assert_output --partial "breaks gateway-never-rereads-the-policy "
   assert_output --partial "breaks acceptance-not-put-back            one line of _refresh_settings_overlays, for C10"
   assert_output --partial "breaks tools-list-emptied                 one line of (top), for C07"
-  assert_line --index 20 "PASS: 20 breaks, each still one line of the CLI. Nothing was run."
+  assert_output --partial "breaks switch-set-to-zero                 one line of _emd_exec_env, for C09"
+  assert_output --partial "breaks host-id-not-passed                 one line of _session_argv_take, for C12"
+  assert_output --partial "breaks section-layer-dropped "
+  assert_output --partial "breaks heal-through-a-folder-link "
+  assert_output --partial "breaks section-not-written-at-create      one line of cmd_run, for C15"
+  assert_output --partial "breaks heal-through-a-folder-link         one line of (top), for C17"
+  assert_output --partial "breaks short-id-twelve                    one line of _session_short_id, for C12,C13"
+  assert_output --partial "breaks hook-takes-every-start             one line of (top), for C18"
+  assert_output --partial "breaks hook-skips-a-fork                  one line of (top), for C19"
+  assert_output --partial "breaks switch-from-project-ignored        one line of resolve_caps, for C25"
+  assert_output --partial "breaks switch-from-project-without-record one line of _cfg_rm_honoured, for C25"
+  assert_line --index 37 "PASS: 37 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure
   # --check works in a directory of its own under the temp directory and
@@ -323,7 +353,7 @@ cleat-myproject-9f8e7d6c"
 # starts with the mark itself reads as a negated command to the suite's check
 # for bare checks.
 report_of() {                            # <the report's lines>
-  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
+  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
   {
     fn_of "$E2E/egress-claude.sh" report_read
     printf '%s\n' 'S_END="$(cat "$REPORT_END")"' 'report_read' 'printf "count=[%s] hosts=[%s] more=[%s] tools=[%s] of=[%s]\n" "$R_COUNT" "$R_HOSTS" "$R_MORE" "$T_COUNT" "$T_HOSTS"'
@@ -406,7 +436,7 @@ report_of() {                            # <the report's lines>
 # The judge of that report, with the box's denial log read from a file. The
 # session ended at 10:00:30 by the box's clock.
 judge_of() {                             # <the report's lines> <the log's rows> <hosts the case asked for>
-  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
+  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
   printf '%s\n' "$2" | grep -v '^$' > "$TEST_TEMP/rows.txt" || true
   {
     printf '%s\n' 'fail() { echo "FAIL: $1"; }' 'denied_rows() { cat "$ROWS"; }'

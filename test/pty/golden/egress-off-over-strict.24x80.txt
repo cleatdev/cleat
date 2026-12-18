@@ -159,9 +159,9 @@ ended    exit 0, terminal sane
  22|  More below: any key goes on, q goes back.
 --- colour
   2 3-32 bold: Save what every box may reach?
-  7 3-3 fg=214: !
+  7 3-41 fg=214: ! Nothing is limited with the mode off.
  10 3-3 fg=214: !
- 10 5-64 bold: Turning egress control off for every new box on this machine
+ 10 5-64 fg=214 bold: Turning egress control off for every new box on this machine
  22 3-43 dim: More below: any key goes on, q goes back.
 
 === review-question: main screen, cursor at row 23 col 54
@@ -190,9 +190,9 @@ ended    exit 0, terminal sane
  23|    Turn egress control off for every new box? [y/N]
 --- colour
   2 3-32 bold: Save what every box may reach?
-  7 3-3 fg=214: !
+  7 3-41 fg=214: ! Nothing is limited with the mode off.
  10 3-3 fg=214: !
- 10 5-64 bold: Turning egress control off for every new box on this machine
+ 10 5-64 fg=214 bold: Turning egress control off for every new box on this machine
 
 === back: main screen, cursor hidden
   1|    home directory, the same read-only mounts and the same resource
@@ -200,7 +200,7 @@ ended    exit 0, terminal sane
   3|
   4|    Every box shares ~/.claude, so a box with egress off runs any MCP
   5|    server another box writes into ~/.claude/.config.json.
-  6|    Turn egress control off for every new box? [y/N]
+  6|    Turn egress control off for every new box? [y/N] no
   7|  ▸ Not changed.
   8|
   9|  Cleat egress (what every box may reach)
@@ -242,7 +242,7 @@ ended    exit 0, terminal sane
 === end: main screen, cursor at row 24 col 1
   1|    Every box shares ~/.claude, so a box with egress off runs any MCP
   2|    server another box writes into ~/.claude/.config.json.
-  3|    Turn egress control off for every new box? [y/N]
+  3|    Turn egress control off for every new box? [y/N] no
   4|  ▸ Not changed.
   5|
   6|  Cleat egress (what every box may reach)

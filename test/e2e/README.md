@@ -7,7 +7,7 @@ inside as box root, changes the policy under a running box, tampers with the gat
 host, stops, starts and removes the box, then checks that the daemon holds nothing of the run.
 
 The unit suite runs against a recording stub. `test/integration/egress.bats` runs fourteen cases
-on a real engine. This is the wider one: 80 cases, each a property a user or an attacker would
+on a real engine. This is the wider one: 81 cases, each a property a user or an attacker would
 meet, checked on the real gateway image with real sockets and real hosts.
 
 Round two put five case scripts and four tools beside it, for what those 80 cases may not do on
@@ -33,12 +33,13 @@ never measured.
 
 | Script | Ids | Cases | What it proves | Its bite script |
 |---|---|---|---|---|
-| `egress-real.sh` | E | 80 | The cage itself: its shape, the wall, every way round it, policy changes, lifecycle, tampering from the host | `prove-bites.sh`, 6 broken copies |
+| `egress-real.sh` | E | 81 | The cage itself: its shape, the wall, every way round it, policy changes, lifecycle, tampering from the host, what a box with no cage is told | `prove-bites.sh`, 9 broken copies |
 | `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
-| `egress-owned.sh` | O | 18 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 31 breaks |
-| `egress-claude.sh` | C | 16 | The real Claude Code inside the cage with nobody signed in. Five of the 16 need a real API key and have never run | `prove-claude-bites.sh`, 20 breaks |
+| `egress-owned.sh` | O | 20 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 34 breaks |
+| `egress-claude.sh` | C | 27 | The real Claude Code inside the cage with nobody signed in. Five of the 27 need a real API key and have never run | `prove-claude-bites.sh`, 37 breaks |
 | `egress-login.sh` | L | 12 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 25 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
+| `open-owned.sh` | OP | 8 | `cleat open` on a real engine: a caged box serves a page, a box stopped from outside, the engine stopped and frozen under a forward, no process left after 1000 connections, the last of two sessions, the ports of a `.cleat` at a session | `prove-open-bites.sh`, 11 breaks |
 
 Every case script answers `--list` (the ids and what each proves), `--only <ids>` and `--help`.
 Each prints one line per case, a line `  logs: <dir>` and a last line that starts `PASS:` or
@@ -68,6 +69,7 @@ reads it.
 | `egress-engine.sh`, `prove-engine-bites.sh` | It stops and kills the Docker daemon, which ends every container on it | `refused: /etc/cleat-e2e-owned-engine is missing`, exit 2, with the bottle command to use. With the file in place it still stops before each engine event when the engine holds a container that is not the box or the gateway this run made. It names the container and touches nothing of it |
 | `egress-owned.sh`, `prove-owned-bites.sh` | It turns the idle sweep on, which stops boxes and gateways across the daemon. It takes the image name `cleat` itself, because the released CLI knows no other. It creates a box with the hooks capability, which runs host commands | The same refusal, exit 2. With the file in place it stops before it creates anything on a daemon that holds one container it did not make |
 | `bsd-leg.sh` | It pulls an image under a real name (`chimeralinux/chimera`) and its last two cases start cages | The same refusal, exit 2 |
+| `open-owned.sh`, `prove-open-bites.sh` | It stops a box from outside cleat, stops the engine and freezes it, which ends or halts every container of the daemon | The same refusal, exit 2. With the file in place it stops before it creates anything on a daemon that holds one container it did not make |
 
 `ci-legs.sh` asks for the file in its integration, engine and owned legs. `lib/engine-bottle.sh`
 and `lib/engine-desktop-mac.sh`, the two drivers that take an engine away, refuse without it
@@ -95,6 +97,7 @@ daemon you already have. Everything a test does to Docker then happens inside it
 ./test/e2e/bottle.sh run e2e test/e2e/egress-claude.sh --assume-validated
 ./test/e2e/bottle.sh run e2e test/e2e/egress-login.sh --assume-validated --need-socat
 ./test/e2e/bottle.sh run e2e test/e2e/bsd-leg.sh
+./test/e2e/bottle.sh run e2e test/e2e/open-owned.sh --assume-validated
 ```
 
 `run <name> <script> [args]` makes the bottle, copies this tree in, runs a script of the tree
@@ -350,6 +353,52 @@ small terminal programs, which give the interrupt its default back. It takes
 minutes and needs no Docker. `--check` only says whether every break still finds its text and
 runs in the suite.
 
+## How a unit test reads the CLI and how the harness runs an entry
+
+These two belong to `test/unit` and `test/mutation_regressions.sh` rather than to this folder.
+They are written here because this is where the layers are described.
+
+`source_cli` (in `test/setup.bash`) copies `bin/cleat` without its strict mode to
+`$TEST_TEMP/repo/bin/cleat-source.sh` and sources it, once a test. bats runs a test under a
+DEBUG trap that copies a stack trace at every command, which more than doubled the cost of
+reading the 2.2 MB file. So `source_cli` lifts the trap while it reads the copy and puts back the one it found
+(bats' own or one the test set). Then it hands the folder of the copy to
+`bats_add_debug_exclude_path` (bats 1.5.0 and later, the tree's bats is 1.13.0), so the CLI
+functions a test calls are not traced either. On a bats without that call it reads the CLI as
+before. `test/unit/test_tree.bats` fails when the folder `source_cli` read from is not on the
+list bats leaves out, so moving the copy without moving the exclusion is seen. What a failure
+report looks like now: it names the line of the test and the command that failed, as before,
+without the frames inside the CLI. Two shapes lose more. A CLI function that calls `exit`, or
+reads an unset variable under `set -u`, leaves bats no trace of its call: the report names the
+line of the test before the call and that line's command (`test_tree.bats` pins both). The test
+still fails. A test that calls `_egress_is_pack zzz` reported
+
+```
+# (from function `_egress_in_list' in file .../repo/bin/cleat-source.sh, line 18428,
+#  from function `_egress_is_pack' in file .../repo/bin/cleat-source.sh, line 18433,
+#  in test file .../probe.bats, line 9)
+#   `_egress_is_pack zzz' failed
+```
+
+and reports now
+
+```
+# (in test file .../probe.bats, line 9)
+#   `_egress_is_pack zzz' failed
+```
+
+`bats --trace` no longer prints the commands of the CLI either. For the frames in one debugging
+run, comment out the call to `bats_add_debug_exclude_path` in `source_cli`.
+
+`run_mutation` in the harness runs bats once an entry. Its TAP output begins with the plan
+(`1..N`) before any test runs, so the count of the tests the filter selects comes from that
+line. A plan of `1..0` is NO MATCH. An output that begins with no plan (bats could not read the
+test file and said so on stderr) asks `bats --count` alone, as every entry once did before its
+run. That gives NO MATCH too. The verdicts, the totals, the shards, `MUTATION_MAX_SKIPPED`
+and the exit status are what they were. The output goes to one temp file a run
+(`cleat-mutation-tap.*` under `$TMPDIR`), which the cleanup removes on every way out but a
+`kill -9`. The tests of both are in `test/unit/test_tree.bats`.
+
 ## The Linux legs of CI before a push: ci-legs.sh
 
 `ci-legs.sh` runs on the engine host of a bottle. A bottle is a Linux host with a real engine,
@@ -396,7 +445,7 @@ its default (a command a script starts in the background begins with it ignored,
 four tests of the suite and the Ctrl-C teardown of every case script) and the suite runs with
 the owned-engine file out of sight.
 
-## egress-real.sh, the 80 cases (E)
+## egress-real.sh, the 81 cases (E)
 
 ### Run it
 
@@ -663,7 +712,7 @@ A harness that passes on a good tree says little until it has been seen to fail 
 
 It makes six broken copies of the CLI, runs `egress-real.sh --cleat <copy>` on the cases that
 should notice and checks that the run exits 1 with each of those cases failed and a clean
-teardown. It takes about two minutes. `--full` runs all 80 cases against each copy instead, which
+teardown. It takes about two minutes. `--full` runs all 81 cases against each copy instead, which
 takes about an hour and a half.
 
 | Break | What is broken | Must fail | Failed under `--full` on 2026-11-10, when there were 60 cases |
@@ -779,11 +828,12 @@ line it was made for. About twenty minutes.
 
 ## egress-owned.sh, a daemon of its own (O)
 
-Eighteen cases, about three minutes once the images are there.
+Twenty cases, about four minutes once the images are there.
 
 - **O01 to O08, a box of the last release.** The released CLI (v1.5.4, fetched by its pinned
   bytes and run unedited) makes a box from the image it pulls itself. This tree's CLI then
-  launches it unasked while no policy is saved, says it keeps its network when a policy is
+  launches it off a terminal with one line that names the box made from an older image and no
+  question while no policy is saved, says it keeps its network when a policy is
   saved, refuses it off a terminal, asks its one question over the released image and over
   this tree's image, keeps the box on a no and recreates it caged on a yes. The released CLI
   on a caged box lists the gateway as a box and recreates the box uncaged.
@@ -796,6 +846,11 @@ Eighteen cases, about three minutes once the images are there.
   on every surface, a host hook that really runs on an event the caged box wrote.
 - **O15** records what the engine reports as the source of a bind made through a symlink. It
   judges nothing.
+- **O19 and O20, the check of a box's own image.** A box of the released image under this
+  tree's image, on a terminal that answers yes: asked once, replaced by a box of this tree's
+  image, its `[setup]` run again and the Claude home of the host still seen. A caged box made
+  from an image one spec older (this tree's image with its label alone changed) comes back
+  caged with one healthy gateway.
 
 The terminal cases answer cleat's questions through `lib/ptyask.py`. The host side of these
 cases is proven on GNU tools only. They also ran once under bash 3.2.57, which proves the shell
@@ -807,12 +862,12 @@ the last release from github.com (not when this tree is a checkout that has the 
 build of this tree's image wants. A later run asks github.com and ghcr.io nothing. Every run
 asks example.com and example.org from inside its boxes.
 
-`prove-owned-bites.sh` makes 31 breaks for seventeen of the cases (O15 has none). About twelve
+`prove-owned-bites.sh` makes 34 breaks for nineteen of the cases (O15 has none). About twelve
 minutes. `--check` says whether every break still applies and needs no engine.
 
 ## egress-claude.sh, Claude Code with nobody signed in (C)
 
-Sixteen cases, eleven of which run without a key, about two minutes. It needs python3 and no
+Twenty-seven cases, twenty-two of which run without a key, about two minutes. It needs python3 and no
 login. It makes its cage through `egress-real.sh` under `~/.cleat-e2e-claude`, under the core
 pack alone: Claude Code's own five hosts, the `5 hosts, 1 pack` of the release gate. A case
 that needs one host more says which.
@@ -824,11 +879,11 @@ Three ways in:
   (C01, C02, C06).
 - **A stand-in for the model.** `lib/fakemodel.py` runs inside the box on 127.0.0.1 and answers
   turn N with step N of a script, so the real Claude Code runs its real Bash and WebFetch tools
-  in the real cage (C03, C04, C05, C08, C09, C11). It shows what happens between "the model
+  in the real cage (C03, C04, C05, C08, C09, C11 to C15, C18, C19). It shows what happens between "the model
   asked for a tool" and "the tool ran in the box". It cannot show what a model would ask for.
 - **A terminal.** `lib/ttydrive.py` runs cleat itself in a pseudo-terminal and types, so the
   session is opened and ended by cleat's own code and the report after it is cleat's own (C06
-  to C11).
+  to C14, C16 to C19).
 
 A case ends `ok`, `FAIL`, `known`, `skip` (no API key) or `blind`: Claude Code was running and
 the first words of its prompt never came. A blind case proved nothing, so the run is no PASS.
@@ -846,6 +901,27 @@ denial log. C10 holds that the second launch of a box goes straight to the promp
 a bottle on 2026-11-28, on Claude Code 2.1.332: `PASS: 11 ok, 0 failed, 0 blind`, 0 known gaps,
 5 skipped for want of a key.
 
+C12 to C14 hold round S of v1.7.0 (2026-12-14): the claude of a session cleat opens carries
+the id the host made and its transcript is named by it, the end prints `cleat resume two --id`
+with it, after `/clear` it names the conversation the terminal moved to and each pasted command
+opens its own conversation (read off the turn the stand-in is asked). A second resume of an
+open conversation is refused with the other terminal's name. A session with no message prints
+no command. C12 holds a session open in the background while it tries the second resume.
+
+C18 holds round L of v1.7.0 (2026-12-15): after a `/clear` the agent starts `claude -p` in a Bash
+turn. It inherits the variable that names the file of Cleat's hook and fires a start of its own.
+The hook takes the first start only, so the end still names the conversation the terminal is in.
+C19 holds the other side of it: a `/branch` moves the terminal into a new conversation and fires a
+start with the source fork, which the hook takes, so the end names the branch.
+
+C15 to C17 hold round K of v1.7.0 (2026-12-14): the CLAUDE.md box two reads carries the section
+for Claude (its name, `cleat open --box two <port>`, the cage) before the box notes and before
+`# Network access`. A request of `claude -p` to a second stand-in that keeps every body
+carries its words. A session of cleat with `[claude] cleat-section = off` reads no section and
+keeps the box notes. The box writes `.cleat.work/.gitignore` holding `*` in a work folder
+Claude made. With the switch on again the section is back and a `.cleat.work` planted as a link
+to a folder of the box is never written through.
+
 **C20 to C24 have never run.** `CLEAT_E2E_ANTHROPIC_API_KEY=<key> ./test/e2e/egress-claude.sh
 --only C20,C21,C22,C23,C24` would run the five cases that talk to the real model. What they
 assert is a guess until a key is given once. That the key reaches no file and no log is proven
@@ -857,7 +933,14 @@ Two directories stay under the home directory after a run and no teardown remove
 `~/.cleat-e2e-claude-bites` (the outputs of the last bite run). In a bottle they go with the
 bottle.
 
-`prove-claude-bites.sh` makes 20 breaks. About twenty minutes. `--check` needs no engine.
+C25 to C27 hold the rm switch of v1.7.0. C25: `even-more-dangerous` from a `.cleat` a person
+approved runs the five shapes of a dangerous rm unasked, under `claude -p` and in a session cleat
+opens. C26: with the switch off neither the env block of the project settings nor a CLAUDE.md nor
+a `.env` turns it on. C27 is a known gap (F12 of round F): with the switch off a
+PermissionRequest hook of the project settings or a program named claude on the box's PATH still
+answers the prompt.
+
+`prove-claude-bites.sh` makes 37 breaks. About twenty minutes. `--check` needs no engine.
 
 ## egress-login.sh, a sign-in with no account (L)
 
@@ -911,6 +994,48 @@ removes them. In a bottle they go with the bottle.
 CLI. Two put the relay of the box's answer back into the python forward (whole or for a
 redirect alone), one puts socat first again, one starts python3 without `-I` and one without
 `-S`: each must end FAIL. About twelve minutes. `--check` needs no engine.
+
+## open-owned.sh, cleat open on a daemon of its own (OP)
+
+Eight cases of `cleat open` on a real engine. A session of a box is `cleat shell` held open in a
+pseudo-terminal of the script (`lib/ptyhold.py`): Claude Code has no login in a bottle. Where a
+case is about what the next command says of a forward that ended unseen, the session is the marker
+of a live process of the script, as `test/integration/open.bats` does. The box image is
+`cleat-mtval`, the harness's name, built from this tree's `docker/` unless one with this tree's
+labels is there (`bottle.sh seed` copies one in). The copy of the CLI is pointed at it, so cleat
+never pulls or builds an image. OP01 is a caged box, so it wants `--assume-validated` in a bottle
+and fetches the gateway image from ghcr.io the first time. OP03 and OP04 take the engine away with
+`lib/engine-bottle.sh`, so they run in a bottle only.
+
+- **OP01** a caged box serves a page through `cleat open`: the body is the one written in the box
+  and the amber line says the page runs outside the cage (I-1).
+- **OP02** `docker stop` of the box from outside: the forward ends within its bound, `docker start`
+  brings none back, the next `cleat status` says `ended: the box stopped.` once (L-4, L-8).
+- **OP03** the engine stops under a live forward: the forward ends and the next command says
+  `ended: Docker went away.` (L-4).
+- **OP04** the engine frozen (`engine-bottle.sh freeze`) under a new connection: the client is
+  reset within the handshake bound, the forward is still there when the engine goes on and serves
+  again (A1-52).
+- **OP05** 1000 connections with 50 streams let go in the middle and 50 half-closing clients: no
+  docker client of the forward on the host and no in-box half in the box, counted two seconds after
+  the half-close grace ran out (R-7, A1-53). The counts at the end of the kill grace are printed too.
+- **OP06** a session ends while another runs: the forward stays. The last one ends: it closes and
+  its terminal says `Closed ... with the session.` (L-3, L-9).
+- **OP07** two ports a person approved in `.cleat` come up as a session starts, at the printed
+  addresses, a page answers on each and both go with the last session (B-41).
+- **OP08** in a caged box a port of `.cleat` comes up and serves its page. One that cannot costs
+  one amber line and no session (B-41).
+
+`prove-open-bites.sh` makes 11 breaks, one or more for each case. `--check` says whether every break
+still applies and needs no engine.
+
+Where it has run: in one bottle on Linux arm64 (Docker 29.10.0), on 2026-12-09, through
+`bottle.sh run` after `bottle.sh seed` of `cleat-mtval`. Six of six ok in 107 s on the second
+run (the first failed OP06 for a fault of the script, mended since). The bite script caught all 7
+breaks. Two of its numbers say why the bounds are there. With the handshake bound taken out the
+client of a frozen engine waited 25.8 s and got its answer only after the thaw. With the
+half-close grace at an hour 50 in-box halves were left in the box after 50 streams were let go.
+It has not run on a Mac or in CI.
 
 ## bsd-leg.sh, bash 3.2 and BSD tools without a Mac (B)
 

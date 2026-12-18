@@ -168,6 +168,8 @@ harness"
   assert_line "bites"
   assert_line "engine"
   assert_line "owned"
+  assert_line "open"
+  assert_line "openbites"
   run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --only lint --which
   assert_success
   assert_output "lint"

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# The stand-in for one `docker exec` of the relay of cleat open. The work is
+# in open_exec.py beside this file, which says what it does. exec, so the pid
+# the relay holds for its docker client is the stand-in's own.
+exec python3 -I -S "${0%/*}/open_exec.py" "$@"

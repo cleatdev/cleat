@@ -1,0 +1,24 @@
+The listening sockets of a box as the open-time exec of cleat open reads
+them: one directory a case. Each holds tcp and maybe tcp6 in the shape of
+/proc/net/tcp and /proc/net/tcp6, then expect: the ports the listing must
+show (none when empty). test/fixtures/open_exec runs the real in-box program
+over the directory named by OPEN_EXEC_PROC. Every case holds one hostile kind
+of row next to a plain listener on 127.0.0.1:5173:
+
+  nonhex     a letter that is not hex in the address or the port
+  control    an escape sequence, a NUL and a bell inside a row
+  port0      port 0000
+  portffff   port FFFF, which is 65535 and listed
+  fivehex    a port of five hex digits and one of three
+  addrlen    addresses of the wrong length in tcp and in tcp6
+  notlisten  rows in another state (01, 06, a lower case 0a)
+  dns11      Docker's DNS on 127.0.0.11 and a listener on 192.168.0.2
+  mapped     the v4-mapped loopback ::ffff:127.0.0.1 in tcp6, listed
+  wildcard   0.0.0.0, :: and ::1, listed
+  twofam     one port on 127.0.0.1, ::1 and ::, listed once
+  cage3128   3128, listed for a box without the cage only
+  many       25 listeners: 20 rows and one line of how many more
+  none       no listener at all
+
+make_big.py writes the case of 2 MiB of rows into a directory the test
+names, so the repo does not keep a file that size.

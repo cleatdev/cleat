@@ -1,0 +1,67 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    cleat-boxes
+about    A .cleat with sections of its own for two boxes: the bare rows, then each box under a dim line with its name, the default box first, the headline naming what a box section grants beyond the bare list, then n.
+command  cleat run
+window   30x80 (rows x columns)
+setup    a project .cleat with sections of its own for the boxes main and api, nothing approved, the release news seen
+steps    at:Apply it? [y/N] snap:asks key:n<ENTER> exit
+ended    exit 0, terminal sane
+
+=== asks: main screen, cursor at row 12 col 21
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat asks for more than a plain box, its boxes also get
+  4|    docker, ssh
+  5|    Host access     git
+  6|    Box main
+  7|    Host access     git, ssh
+  8|    Box api
+  9|    Host access     docker (breaks isolation)
+ 10|    Memory          4g
+ 11|    Nothing of it applies until you say yes.
+ 12|    Apply it? [y/N]
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  4 5-10 fg=214: docker
+  4 13-15 bold: ssh
+  5 5-15 dim: Host access
+  6 5-12 dim: Box main
+  7 5-15 dim: Host access
+  8 5-11 dim: Box api
+  9 5-15 dim: Host access
+  9 21-45 fg=214: docker (breaks isolation)
+ 10 5-10 dim: Memory
+
+=== end: main screen, cursor at row 16 col 1
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat asks for more than a plain box, its boxes also get
+  4|    docker, ssh
+  5|    Host access     git
+  6|    Box main
+  7|    Host access     git, ssh
+  8|    Box api
+  9|    Host access     docker (breaks isolation)
+ 10|    Memory          4g
+ 11|    Nothing of it applies until you say yes.
+ 12|    Apply it? [y/N] n
+ 13|  ▸ Not applied. The box starts without it.
+ 14|
+ 15|  ✔ Container started
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  4 5-10 fg=214: docker
+  4 13-15 bold: ssh
+  5 5-15 dim: Host access
+  6 5-12 dim: Box main
+  7 5-15 dim: Host access
+  8 5-11 dim: Box api
+  9 5-15 dim: Host access
+  9 21-45 fg=214: docker (breaks isolation)
+ 10 5-10 dim: Memory
+ 13 3-3 fg=blue: ▸
+ 15 3-21 fg=green: ✔ Container started

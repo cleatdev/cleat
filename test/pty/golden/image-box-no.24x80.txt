@@ -1,0 +1,50 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    image-box-no
+about    The same question answered n: the receipt that keeps the box and names its recreate, then the start goes on into a session that ends with the terminal as it was found. The box of the seed reports its mounts, so the start keeps it as it is.
+command  cleat start
+window   24x80 (rows x columns)
+setup    a stopped box made from the image one content version older with its mounts in place, the image on the machine current, the release news seen
+steps    at:now? [Y/n] key:n<ENTER> exit
+ended    exit 0, terminal sane
+
+=== end: main screen, cursor at row 20 col 1
+  1|
+  2|  ▸ Box cleat-proj-00000000 was made from an older Cleat image
+  3|    Recreating it puts this release's image under it.
+  4|    The project, the login and the conversations stay.
+  5|    What was installed or updated in the box goes.
+  6|    Recreate cleat-proj-00000000 now? [Y/n] n
+  7|  ▸ Kept cleat-proj-00000000. Recreate when ready: cleat rm && cleat
+  8|
+  9|  ✔ Image ready (cached)
+ 10|  ✔ Container started
+ 11|  ✔ Auth shared
+ 12|  ▸ Tip: run cleat config to enable git access, env passthrough, and more
+ 13|  ✔ Claude launched
+ 14|
+ 15|  Container:  cleat-proj-00000000
+ 16|  Project:    /tmp/cleatgold.XXXXXXXX/proj → /workspace
+ 17|  Egress:     off  ·  full network egress
+ 18|
+ 19|  ✔ Session ended with no conversation to resume.
+--- colour
+  2 3-3 fg=blue: ▸
+  2 9-27 bold: cleat-proj-00000000
+  6 14-32 bold: cleat-proj-00000000
+  7 3-3 fg=blue: ▸
+  7 10-28 bold: cleat-proj-00000000
+  7 52-68 bold: cleat rm && cleat
+  9 3-15 fg=green: ✔ Image ready
+  9 17-24 dim: (cached)
+ 10 3-21 fg=green: ✔ Container started
+ 11 3-15 fg=green: ✔ Auth shared
+ 12 3-3 fg=blue: ▸
+ 12 14-25 bold: cleat config
+ 13 3-19 fg=green: ✔ Claude launched
+ 15 3-12 dim: Container:
+ 15 15-33 fg=blue: cleat-proj-00000000
+ 16 3-10 dim: Project:
+ 16 44-44 dim: →
+ 17 3-9 dim: Egress:
+ 17 20-41 dim: ·  full network egress
+ 19 3-49 fg=green: ✔ Session ended with no conversation to resume.

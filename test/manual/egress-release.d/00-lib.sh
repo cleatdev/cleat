@@ -84,8 +84,11 @@ mt_lib_init() {
   SCRATCH="$RUN/scratch"
   CLEAT_V154="$SCRATCH/cleat-v154"
   GWIMG=""
+  # The image spec of the candidate, read from its bin/cleat: no step writes the number itself.
+  MT_SPEC=""
   if [ -f "$MT_WT/bin/cleat" ]; then
     GWIMG="$(sed -n 's/^_GATEWAY_IMAGE="\(.*\)"$/\1/p' "$MT_WT/bin/cleat")"
+    MT_SPEC="$(awk '!n && /^_IMAGE_SPEC_VERSION=[0-9]/ { v = $0; sub(/^_IMAGE_SPEC_VERSION=/, "", v); sub(/[^0-9].*$/, "", v); print v; n = 1 }' "$MT_WT/bin/cleat")"
   fi
   ENGINE_WORDS=""
   case "$MT_EXPECT_ENGINE" in
@@ -1700,8 +1703,7 @@ start-fresh	Remove container and start fresh\? \[Y/n\]	n<enter>		22816
 prune	Prune them now\?	n<enter>		24379
 docker-gate	to launch anyway	<enter>	note	24676
 news-hold	Press any key to go on\.	<space>	note	26268
-trust-caps	Trust this project('s \.cleat)?\?	n<enter>		5281 5306
-trust-setup	Run this project's setup commands\?	n<enter>		5376
+cleat-config	Apply (it|the changes)\? \[y/N\]	n<enter>		9360
 env-scaffold	Create \.cleat\.env in 	n<enter>		33745
 handoff	Hand (over|both over|all [0-9]+ over)\? \[	n<enter>		30831
 account-rm	Remove it\? \[y/N\]	n<enter>		31730
@@ -3026,10 +3028,10 @@ t_region() {
   # or, after a non-zero exit, which prints no such line, at "Claude exited with code N" (20276).
   # The egress report and the other session-end notices follow either.
   case "$which" in
-    launch) LC_ALL=C awk '{ print } /Session ended\. Resume with: cleat resume|Claude exited with code [0-9]+/ { exit }' "$src" > "$OUT" ;;
-    end) LC_ALL=C awk '/Session ended\. Resume with: cleat resume|Claude exited with code [0-9]+/ { k = 0; f = 1 } { line[++k] = $0 }
+    launch) LC_ALL=C awk '{ print } /Session ended\. Resume with:|Session ended with no conversation|Claude exited with code [0-9]+/ { exit }' "$src" > "$OUT" ;;
+    end) LC_ALL=C awk '/Session ended\. Resume with:|Session ended with no conversation|Claude exited with code [0-9]+/ { k = 0; f = 1 } { line[++k] = $0 }
            END { if (f) for (i = 1; i <= k; i++) print line[i] }' "$src" > "$OUT"
-         if [ -s "$OUT" ] && ! LC_ALL=C grep -q 'Session ended\. Resume with: cleat resume' "$OUT"; then
+         if [ -s "$OUT" ] && ! LC_ALL=C grep -q -E 'Session ended\. Resume with:|Session ended with no conversation' "$OUT"; then
            check_note "the session ended with $(LC_ALL=C grep -m 1 -o -E 'Claude exited with code [0-9]+' "$OUT"), so no Session ended line: the session-end checks read from that line"
          fi ;;
     *) fatal "t_region launch|end" ;;

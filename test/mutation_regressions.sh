@@ -64,6 +64,7 @@ START_RESUME_BATS="$REPO_ROOT/test/unit/start_resume.bats"
 IDLE_SWEEP_BATS="$REPO_ROOT/test/unit/idle_sweep.bats"
 IMAGE_REBUILD_BATS="$REPO_ROOT/test/unit/image_rebuild_check.bats"
 TRUST_BATS="$REPO_ROOT/test/unit/trust.bats"
+DOOR_BATS="$REPO_ROOT/test/unit/door.bats"
 DOCKER_COMMANDS_BATS="$REPO_ROOT/test/unit/docker_commands.bats"
 KITS_BATS="$REPO_ROOT/test/unit/kits.bats"
 AUTOSTART_BATS="$REPO_ROOT/test/unit/autostart.bats"
@@ -88,6 +89,9 @@ EGRESS_GATEWAY_BATS="$REPO_ROOT/test/unit/egress_gateway.bats"
 EGRESS_ENGINE_BATS="$REPO_ROOT/test/unit/egress_engine.bats"
 EGRESS_UI_BATS="$REPO_ROOT/test/unit/egress_ui.bats"
 UI_KIT_BATS="$REPO_ROOT/test/unit/ui_kit.bats"
+OPEN_BATS="$REPO_ROOT/test/unit/open.bats"
+OPEN_RELAY_BATS="$REPO_ROOT/test/unit/open_relay.bats"
+OPEN_PTY_BATS="$REPO_ROOT/test/unit/open_pty.bats"
 EGRESS_CATALOGUE_BATS="$REPO_ROOT/test/unit/egress_catalogue.bats"
 EGRESS_FRAGMENT_BATS="$REPO_ROOT/test/unit/egress_fragment.bats"
 EGRESS_BROKER_BATS="$REPO_ROOT/test/unit/egress_broker.bats"
@@ -112,6 +116,7 @@ HOST_FACTS="$REPO_ROOT/test/e2e/host-facts.sh"
 DESKTOP_DRIVER="$REPO_ROOT/test/e2e/lib/engine-desktop-mac.sh"
 EGRESS_REAL="$REPO_ROOT/test/e2e/egress-real.sh"
 EGRESS_ENGINE="$REPO_ROOT/test/e2e/egress-engine.sh"
+OPEN_OWNED="$REPO_ROOT/test/e2e/open-owned.sh"
 BACKUP="/tmp/cleat-regression-mutation-backup-$$"
 INSTALLER_BACKUP="/tmp/cleat-regression-mutation-installer-backup-$$"
 ENTRYPOINT_BACKUP="/tmp/cleat-regression-mutation-entrypoint-backup-$$"
@@ -130,6 +135,7 @@ HOST_FACTS_BACKUP="/tmp/cleat-regression-mutation-hostfacts-backup-$$"
 DESKTOP_DRIVER_BACKUP="/tmp/cleat-regression-mutation-desktopdriver-backup-$$"
 EGRESS_REAL_BACKUP="/tmp/cleat-regression-mutation-egressreal-backup-$$"
 EGRESS_ENGINE_BACKUP="/tmp/cleat-regression-mutation-egressengine-backup-$$"
+OPEN_OWNED_BACKUP="/tmp/cleat-regression-mutation-openowned-backup-$$"
 
 BOLD=$'\033[1m'
 RED=$'\033[0;31m'
@@ -139,7 +145,7 @@ DIM=$'\033[2m'
 RESET=$'\033[0m'
 
 # Mutual exclusion, taken BEFORE the backups and BEFORE the cleanup trap. Both
-# of those WRITE the eighteen tracked files this lock exists to protect, so a run
+# of those WRITE the nineteen tracked files this lock exists to protect, so a run
 # that is correctly refused must not have reached them.
 _CLEAT_TEST_LOCK_ROOT="$REPO_ROOT"
 # Optional sharding for CI, the same shape test.sh uses: MUTATION_SHARD_TOTAL=N
@@ -187,16 +193,19 @@ _restore_targets() {
   [[ -f "$DESKTOP_DRIVER_BACKUP" ]] && cp "$DESKTOP_DRIVER_BACKUP" "$DESKTOP_DRIVER"
   [[ -f "$EGRESS_REAL_BACKUP" ]] && cp "$EGRESS_REAL_BACKUP" "$EGRESS_REAL"
   [[ -f "$EGRESS_ENGINE_BACKUP" ]] && cp "$EGRESS_ENGINE_BACKUP" "$EGRESS_ENGINE"
+  [[ -f "$OPEN_OWNED_BACKUP" ]] && cp "$OPEN_OWNED_BACKUP" "$OPEN_OWNED"
   return 0
 }
 
 cleanup() {
   _restore_targets
+  # The output of the last entry's bats run (run_mutation), on every way out.
+  if [[ -n "${_MUT_TAP:-}" ]]; then rm -f "$_MUT_TAP"; fi
   rm -f "$BACKUP" "$INSTALLER_BACKUP" "$ENTRYPOINT_BACKUP" \
         "$OPENBRIDGE_BACKUP" "$CLIP_DAEMON_BACKUP" "$CLIP_SHIM_BACKUP" "$EGRESS_SHIM_BACKUP" "$TEST_SH_BACKUP" \
         "$INT_LIFECYCLE_BACKUP" "$SETUP_BASH_BACKUP" "$MOCK_DOCKER_BACKUP" "$EGRESS_INT_TEARDOWN_BACKUP" \
         "$EGRESS_SHIM_LIB_BACKUP" "$CHECK_SH_BACKUP" "$HOST_FACTS_BACKUP" "$DESKTOP_DRIVER_BACKUP" \
-        "$EGRESS_REAL_BACKUP" "$EGRESS_ENGINE_BACKUP"
+        "$EGRESS_REAL_BACKUP" "$EGRESS_ENGINE_BACKUP" "$OPEN_OWNED_BACKUP"
 }
 # A signal only exits, and the EXIT trap does the restoring, exactly once. A
 # trap that ran cleanup on INT or TERM without exiting sent bash back into the
@@ -224,11 +233,12 @@ cp "$HOST_FACTS" "$HOST_FACTS_BACKUP"
 cp "$DESKTOP_DRIVER" "$DESKTOP_DRIVER_BACKUP"
 cp "$EGRESS_REAL" "$EGRESS_REAL_BACKUP"
 cp "$EGRESS_ENGINE" "$EGRESS_ENGINE_BACKUP"
+cp "$OPEN_OWNED" "$OPEN_OWNED_BACKUP"
 filter="${1:-}"
 
 
 # Run a mutation: apply sed, run one regression test by filter, expect failure.
-# Target file defaults to $CLI. Pass another of the eighteen tracked targets
+# Target file defaults to $CLI. Pass another of the nineteen tracked targets
 # ($INSTALLER, $SETUP_BASH, $MOCK_DOCKER, ...) to mutate a companion file. A
 # path with no backup is refused rather than mutated, because nothing could
 # restore it. Returns 0 if mutation caught, 1 if missed, 2 if skipped.
@@ -268,6 +278,8 @@ run_mutation() {
     backup="$EGRESS_REAL_BACKUP"
   elif [[ "$target" == "$EGRESS_ENGINE" ]]; then
     backup="$EGRESS_ENGINE_BACKUP"
+  elif [[ "$target" == "$OPEN_OWNED" ]]; then
+    backup="$OPEN_OWNED_BACKUP"
   elif [[ "$target" == "$CLI" ]]; then
     backup="$BACKUP"
   else
@@ -315,17 +327,32 @@ run_mutation() {
   # A filter that matches NOTHING runs zero tests, and bats exits 0 for that, so
   # the mutation reads as MISSED when in fact it was never tested. It has
   # happened twice: a test gets renamed and its filter silently stops matching.
-  # Check the count against the PRISTINE source, before judging the mutation.
-  local _planned
-  _planned="$("$BATS" --count --filter "$test_filter" "$test_file" 2>/dev/null || echo 0)"
+  # The count is taken against the MUTATED source, as it always was. One run
+  # of bats gives it: its TAP output begins with the plan (1..N) before any
+  # test runs. Only an output that begins with no plan (bats could not read
+  # the test file and said so on stderr) asks bats for the count alone, as
+  # every entry once did before its run.
+  local _planned="" _rc=0 _first=""
+  if [[ -z "${_MUT_TAP:-}" ]]; then
+    _MUT_TAP="$(mktemp "${TMPDIR:-/tmp}/cleat-mutation-tap.XXXXXX")" || {
+      echo "${RED}✖ $name: no temp file for the output of bats, so the run stops here${RESET}" >&2
+      exit 2
+    }
+  fi
+  "$BATS" --formatter tap --filter "$test_filter" "$test_file" </dev/null >"$_MUT_TAP" 2>/dev/null || _rc=$?
+  IFS= read -r _first < "$_MUT_TAP" || true
+  case "$_first" in 1..*) _planned="${_first#1..}" ;; esac
+  if [[ -z "$_planned" ]]; then
+    _planned="$("$BATS" --count --filter "$test_filter" "$test_file" 2>/dev/null || echo 0)"
+  fi
   case "$_planned" in ''|*[!0-9]*) _planned=0 ;; esac
   if [[ "$_planned" -eq 0 ]]; then
     echo "${RED}✖ $name: NO MATCH${RESET} ${DIM}(filter '$test_filter' matches no test in ${test_file##*/})${RESET}"
     return 1
   fi
 
-  # Run only the target test; expect it to FAIL
-  if "$BATS" --filter "$test_filter" "$test_file" </dev/null >/dev/null 2>&1; then
+  # The target test ran above. It must have FAILED
+  if [[ "$_rc" -eq 0 ]]; then
     echo "${RED}✖ $name: MISSED${RESET} ${DIM}(test passed against mutated code)${RESET}"
     return 1
   else
@@ -571,7 +598,7 @@ try "v0.9.2_cli_spin_stop_line_clear" "bin/cleat spin_stop clears line before wr
 
 # v0.10.0: docker must be in KNOWN_CAPS. Remove it, guard test should fail.
 cat > "$SED_TMP" << 'SED'
-s|^KNOWN_CAPS=(git ssh env hooks gh docker unsafe-rm)$|KNOWN_CAPS=(git ssh env hooks gh unsafe-rm)|
+s|^KNOWN_CAPS=(git ssh env hooks gh docker even-more-dangerous)$|KNOWN_CAPS=(git ssh env hooks gh even-more-dangerous)|
 SED
 try "v0.10.0_docker_in_known_caps" "docker listed in KNOWN_CAPS"
 
@@ -703,41 +730,42 @@ try "vnext_docker_cap_loopback_liveness_guard" "with no host socket warns" "$CLI
 # caged agent can write it). Stop stripping it from project caps; the
 # project-ignored test should fail. Retargeted when the strip moved into
 # _project_caps_view: unsafe-rm then falls through to the known-name check and
-# applies.
+# applies. Since round C the copy never holds it either (_cfg_body drops it),
+# so the mutation keeps it in both. Since round H the copy holds it only from
+# a person: the mutation has an approval without one take it too.
 cat > "$SED_TMP" << 'SED'
 /^_project_caps_view()/,/^}$/{
-  s@_PCAPS_UNSAFE_RM=1; continue; fi@_PCAPS_UNSAFE_RM=1; fi@
+  /^      _PCAPS_UNSAFE_RM=1$/{
+    n
+    d
+  }
+}
+/^_cfg_approve()/,/^}$/{
+  s@^  case "[$]2" in \*H\*) _is_interactive && hf="[$]_CFG_SNAP" ;; esac$@  hf="$_CFG_SNAP"@
 }
 SED
-try "vnext_unsafe_rm_project_stripped" "unsafe-rm from a project" "$CLI" "$CAPABILITIES_BATS"
+try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .cleat is IGNORED" "$CLI" "$CAPABILITIES_BATS"
 
-# vnext unsafe-rm: --cap unsafe-rm must inject the PermissionRequest hook into the
-# box settings overlay. Neutralise the injection; the overlay-hook test fails.
+# m5 of the repair: the warning names the capability as the project file
+# writes it. Name it by its new name always: the file of the old name is
+# warned under a name it does not hold.
+# Since round H the line off a terminal names it, by its one name.
 cat > "$SED_TMP" << 'SED'
-s@_inject_unsafe_rm_hook "\$settings_overlay_dir/settings.json"@:@
-SED
-try "vnext_unsafe_rm_hook_injected" "writes the delete-allow hook" "$CLI" "$CAPABILITIES_BATS"
-
-
-
-
-# vnext unsafe-rm: the hook must answer ONLY when the command actually removes
-# something, so it can never blanket-approve an unrelated permission ask. Drop
-# the saw_rm gate; the removes-nothing test should fail.
-cat > "$SED_TMP" << 'SED'
-s@^if saw_rm:@if True:@
-SED
-try "vnext_unsafe_rm_requires_a_removal" "refuses when the command removes nothing" "$CLI" "$CAPABILITIES_BATS"
-
-# vnext unsafe-rm: cmd_resume rewrites settings.json from the host file, so it
-# must RE-INJECT the hook or the cap silently dies after the first resume. The
-# Retargeted (2026-11-28): the refresh makes its one call at a 6-space indent.
-cat > "$SED_TMP" << 'SED'
-/^_refresh_settings_overlays()/,/^}$/{
-  s@^      _inject_unsafe_rm_hook @      : @
+/^_cfg_box_h_kinds()/,/^}$/{
+  s@^  \[\[ "[$]a" == "[$]b" \]\] || out="even-more-dangerous"$@  [[ "$a" == "$b" ]] || out="unsafe-rm"@
 }
 SED
-try "vnext_unsafe_rm_hook_survives_resume" "SURVIVES a resume" "$CLI" "$CAPABILITIES_BATS"
+try "a2_z4_warn_name_held" "a project .cleat requesting even-more-dangerous is named off a terminal under its one name" "$CLI" "$CAPABILITIES_BATS"
+
+# vnext unsafe-rm, since A2: the capability writes no PermissionRequest hook at
+# create (Claude Code's switch rides the exec. Any such hook turns it off).
+# The three entries of the old hook (injected, requires a removal, survives a
+# resume) went with its code. Put a hook back with the capability on, as the
+# old injection did: the test of the overlay fails.
+cat > "$SED_TMP" << 'SED'
+s@^        _stripped="\$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "\${HOME}/.claude/settings.json" 2>/dev/null)" || true$@        _stripped="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || true; cap_is_active even-more-dangerous \&\& _stripped="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_stripped")"@
+SED
+try "a2_x2_no_hook_at_create" "run: --cap even-more-dangerous writes no PermissionRequest hook into the box settings overlay" "$CLI" "$CAPABILITIES_BATS"
 
 # The empty/root-HOME guard in _docker_pool_is_vm: without it an empty HOME
 # degenerates the Lima anchor to /.colima/* and reopens the over-match. Remove
@@ -787,7 +815,9 @@ try "v0.10.0_docker_cap_identity_mount" "docker cap mounts project at host path 
 # caps are applied unconditionally (the supply-chain regression guard
 # should fail).
 cat > "$SED_TMP" << 'SED'
-s|if _resolve_project_trust "\$project" "\$trust_mode"; then|if true; then|
+/^_resolve_project_config()/,/^}$/{
+  s@^  if \[\[ \$dp -eq 1 \]\] && \[\[ "\${CLEAT_TRUST_PROJECT:-}" == "1" || "\${_CLI_TRUST_PROJECT:-0}" == "1" \]\]; then$@  if [[ $dp -eq 1 ]]; then@
+}
 SED
 try "v0.10.0_trust_default_deny" "skips project .cleat caps"
 
@@ -948,11 +978,12 @@ try "upgrade_claude_commit_cmd_restore" "commits the result back over the workin
 
 # ── Claude auto-update permission fix (entrypoint.sh) ────────────────────────
 
-# The entrypoint must chown ~/.local after the UID remap, or the runtime user
-# can't write the Claude Code binary store and `claude update` fails with
-# EACCES. Delete the chown line; the entrypoint regression test must then fail.
+# The entrypoint must hand ~/.local to the host uid after the UID remap, or
+# the runtime user can't write the Claude Code binary store and `claude
+# update` fails with EACCES. Delete the walk of ~/.local (a find over four
+# lines since image spec 7): the entrypoint test must then fail.
 cat > "$SED_TMP" << 'SED'
-/chown -R "\$HOST_UID:\$HOST_GID" \/home\/coder\/\.local/d
+/^find \/home\/coder\/\.local -xdev/,/-execdir chown/d
 SED
 try "claude_update_local_chown" "chowns ~/.local" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
 
@@ -1039,7 +1070,7 @@ try "run_dir_hooks_relocated" "hooks spool source is under CLEAT_RUN_DIR" "$CLI"
 # function (last statement in main) exit 1 on a successful run with 0 orphans.
 # Revert to the `&&` form; the "exits 0 with nothing to prune" test must fail.
 cat > "$SED_TMP" << 'SED'
-s#if \[\[ \$_pruned -gt 0 \]\]; then info "Pruned \${_pruned} orphaned runtime dir(s)."; fi#[[ $_pruned -gt 0 ]] \&\& info "Pruned ${_pruned} orphaned runtime dir(s)."#
+s#if \[\[ \$_pruned -gt 0 \]\]; then info "Pruned \$(_plural "\$_pruned" "orphaned runtime dir" "orphaned runtime dirs")."; fi#[[ $_pruned -gt 0 ]] \&\& info "Pruned $(_plural "$_pruned" "orphaned runtime dir" "orphaned runtime dirs")."#
 SED
 try "run_dir_clean_exit_code" "exits 0 on a successful run with nothing to prune" "$CLI" "$RUN_DIR_BATS"
 
@@ -1112,8 +1143,12 @@ try "v0.13.0_testsh_stdin_isolation" "test runner isolates bats stdin from the t
 # line in amber, not just the `!`, so the docker-socket caution matches the
 # sandbox cap. Revert it to the marker-only form; the terminal_ux test that
 # asserts the amber code runs straight into the message must fail.
+# Re-anchored in round L, where warn itself became amber to its end and
+# warn_sandbox writes warn's bytes: the mutant resets after the mark.
 cat > "$SED_TMP" << 'SED'
-s|\${AMBER}! \$1\${RESET}|\${AMBER}!\${RESET} \$1|
+/^_warn_at() {/,/^}$/{
+  s|^  printf '%s%s! %s%s\\n' "[$]1" "[$]a" "[$]t" "[$]r"$|  printf '%s%s!%s %s\\n' "$1" "$a" "$r" "$t"|
+}
 SED
 try "v0.13.0_warn_sandbox_full_amber" "the whole line is amber, matching the sandbox cap" "$CLI" "$TERMINAL_UX_BATS"
 
@@ -1299,20 +1334,33 @@ try "v0.15.0_highlight_bounded_cap" "first 3 launches" "$CLI" "$WHATS_NEW_BATS"
 # milestone the highlight's editorial version equals VERSION, so the old
 # hardcoded-vs-${VERSION} distinction is unobservable; this instead guards that
 # the copy literally says the right version. Corrupt the version in the headline:
-# the "fresh install" test (which pins "New in v1.6.0", the copy of the egress
-# release) then fails.
+# the "fresh install" test (which pins "New in v1.7.0", the copy of the
+# release of cleat open) then fails.
 cat > "$SED_TMP" << 'SED'
-s/New in v1.6.0/New in v9.9.9/
+s/New in v1.7.0/New in v9.9.9/
 SED
 try "v0.15.0_highlight_label_frozen" "fresh install" "$CLI" "$WHATS_NEW_BATS"
 
-# The release highlight's one dim line tells what egress control does and names
-# the command. Corrupt a word of it so the "fresh install" test's assertion
-# fails, proving the line is guarded rather than only present.
+# The release highlight's dim line of egress control tells what it does and
+# names the command. Corrupt a word of it so the "fresh install" test's
+# assertion fails, proving the line is guarded rather than only present.
 cat > "$SED_TMP" << 'SED'
-/^_maybe_show_release_highlight()/,/^}$/ s/Choose the hosts a box may reach/Choose the hosts a box can reach/
+/^_maybe_show_release_highlight()/,/^}$/ s/the hosts a box may reach/the hosts a box can reach/
 SED
 try "v1.6.0_highlight_egress_dim_line" "fresh install" "$CLI" "$WHATS_NEW_BATS"
+
+# The dim line of cleat open in the news of v1.7.0 (R44). Corrupt a word.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ s/See the app a box built/See the app the box built/
+SED
+try "x1_news_open_line" "fresh install" "$CLI" "$WHATS_NEW_BATS"
+
+# The news of v1.7.0 is new news: its id moves with its copy. Leave the id
+# of v1.6.0: a user who saw that news three times sees nothing.
+cat > "$SED_TMP" << 'SED'
+s/^RELEASE_HIGHLIGHT_NEWS_ID="1.7.0"/RELEASE_HIGHLIGHT_NEWS_ID="1.6.0"/
+SED
+try "x1_news_id_not_moved" "a user who saw the news of v1.6.0 three times sees the news of v1.7.0" "$CLI" "$WHATS_NEW_BATS"
 
 # The release news is counted per piece of news (2026-12-09). Key the count by
 # the version of the CLI again: a version bump with the same news then shows it
@@ -1337,10 +1385,10 @@ s/^RELEASE_HIGHLIGHT_NEWS_ID="[^"]*"/RELEASE_HIGHLIGHT_NEWS_ID="9.9.9"/
 SED
 try "vnext_news_id_is_the_copy_number" "the id of the news is the number its first line says" "$CLI" "$WHATS_NEW_BATS"
 
-# The words of the news are the maintainer's, byte for byte as v1.6.0 printed
-# them. Add one space to the dim line: the test that holds the bytes fails.
+# The words of the news are the maintainer's, byte for byte as he gave them
+# (R44). Add one space to a dim line: the test that holds the bytes fails.
 cat > "$SED_TMP" << 'SED'
-/^_maybe_show_release_highlight()/,/^}$/ s/Off until you turn it on: /Off until you turn it on:  /
+/^_maybe_show_release_highlight()/,/^}$/ s/See the app a box built: /See the app a box built:  /
 SED
 try "vnext_news_words_byte_for_byte" "the words of the news are byte for byte" "$CLI" "$WHATS_NEW_BATS"
 
@@ -1432,9 +1480,10 @@ try "v0.15.0_fingerprint_excludes_version" "version bump alone does not trigger 
 
 # v0.15.0: caps are sorted before hashing so cap order can't drift the print.
 # Drop the cap `| sort`: (git ssh) and (ssh git) then hash differently and the
-# "stable regardless of cap order" test fails.
+# "stable regardless of cap order" test fails. Re-anchored in A2: the caps it
+# sorts are _fp_caps, the active caps less even-more-dangerous.
 cat > "$SED_TMP" << 'SED'
-s#ACTIVE_CAPS\[@\]}" | sort#ACTIVE_CAPS[@]}"#
+s#_fp_caps\[@\]}" | sort#_fp_caps[@]}"#
 SED
 try "v0.15.0_fingerprint_cap_sort" "stable regardless of cap order" "$CLI" "$CAPABILITIES_BATS"
 
@@ -1506,7 +1555,7 @@ try "v0.15.1_bind_sources_vanished_recreates" "rotated SSH-agent socket after re
 # installer can mkdir its staging dir. Drop the chown: the "chowns ~/.cache"
 # entrypoint test then no longer sees it logged and fails.
 cat > "$SED_TMP" << 'SED'
-/chown -R "\$HOST_UID:\$HOST_GID" \/home\/coder\/.cache/d
+/^find \/home\/coder\/\.cache -xdev/,/-execdir chown/d
 SED
 try "v0.15.1_entrypoint_cache_chown" "chowns ~/.cache" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
 
@@ -2115,9 +2164,11 @@ try "vnext_resources_reader_no_trailing_newline" "resources. reader keeps a fina
 # input would auto-trust: the "empty answer defaults to DENY" test then sees
 # success instead of failure and fails. Scoped to _trust_prompt only.
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}/ s#^  _ui_ask n "[$]ask"$#  _ui_ask n "$ask" || true#
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_ask n "[$]q"$@& || true@
+}
 SED
-try "vnext_trust_prompt_default_deny" "empty answer defaults to DENY" "$CLI" "$TRUST_BATS"
+try "vnext_trust_prompt_default_deny" "question: approves on an explicit yes, denies on no, Enter and the end of input" "$CLI" "$TRUST_BATS"
 
 # OOM guidance fires on exit 137 (SIGKILL, the kernel OOM-killer's signature).
 # Break the 137 arm: the "infers OOM from exit 137" test sees no guidance.
@@ -2204,10 +2255,10 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "bugfix_highlight_changelog_line" "version-anchored changelog link" "$CLI" "$WHATS_NEW_BATS"
 
-# That changelog link must deep-link to this release's section (#v1.6.0),
+# That changelog link must deep-link to this release's section (#v1.7.0),
 # not the bare page. Strip the anchor: the "version-anchored" test fails.
 cat > "$SED_TMP" << 'SED'
-s|cleat.sh/changelog#v1.6.0|cleat.sh/changelog|
+s|cleat.sh/changelog#v1.7.0|cleat.sh/changelog|
 SED
 try "bugfix_highlight_changelog_anchor" "version-anchored changelog link" "$CLI" "$WHATS_NEW_BATS"
 
@@ -4360,11 +4411,11 @@ try "vnext_setup_sanitize_strip_ctrl" "strips raw ESC, BEL, and DEL bytes" "$CLI
 # SANITIZER BACKSLASH DOUBLING: _sanitize_repo_str must double every
 # backslash so a literal `\033`-style sequence stays literal text once
 # echo -e sees it. Drop the doubling stage: the doubles-backslashes
-# assertion must fail. The doubling is a parameter expansion since v1.5.4,
-# not a sed.
+# assertion must fail. The doubling is one expression of the sed pinned to
+# C since round T, never a substitution of the shell.
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-s@"[$]{v//\\\\/\\\\\\\\}"@"$v"@
+s@^  \[\[ "[$]{3:-}" == single \]\] || s+=.*$@  :@
 }
 SED
 try "vnext_setup_sanitize_double_backslash" "doubles backslashes" "$CLI" "$PROVISION_BATS"
@@ -4396,18 +4447,18 @@ try "vnext_setup_marker_noop" "skips re-execution" "$CLI" "$PROVISION_BATS"
 # approval and exec would run anyway, so the stale-skip assertion must fail.
 cat > "$SED_TMP" << 'SED'
 /^_maybe_run_setup()/,/^}$/{
-s/\[\[ "\$hash" == "\$stored" \]\] || {/true || {/
+  s@^  _cfg_setup_approved "\$project" "\$hash" || {$@  true || {@
 }
 SED
-try "vnext_setup_toctou_guard" "rewritten after approval" "$CLI" "$PROVISION_BATS"
+try "vnext_setup_toctou_guard" "execution is gated on the approved hash" "$CLI" "$PROVISION_BATS"
 
 # CONSENT CLASS SEPARATION: _resolve_setup_trust's opt-in check must read
 # CLEAT_TRUST_SETUP, never CLEAT_TRUST_PROJECT (a separate consent class,
 # concept/16). Swap the variable: CLEAT_TRUST_PROJECT=1 alone would then
 # also auto-trust [setup], so the "never [setup]" assertion must fail.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_setup_trust()/,/^}$/{
-s/\${CLEAT_TRUST_SETUP:-}/\${CLEAT_TRUST_PROJECT:-}/
+/^_resolve_project_config()/,/^}$/{
+  s/\${CLEAT_TRUST_SETUP:-}/${CLEAT_TRUST_PROJECT:-}/
 }
 SED
 try "vnext_setup_optin_var_swap" "auto-trusts caps but never" "$CLI" "$PROVISION_BATS"
@@ -4446,17 +4497,20 @@ try "vnext_setup_exec_no_errexit" "executes the payload as coder" "$CLI" "$PROVI
 # yes. Empty, EOF and no all decline. Let every answer through as a yes: the
 # empty-answer/decline assertions must fail.
 cat > "$SED_TMP" << 'SED'
-/^_setup_trust_prompt()/,/^}$/{
-s/^  _ui_ask n "Run this project's setup commands? .*$/& || true/
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_ask n "[$]q"$@& || true@
 }
 SED
-try "vnext_setup_prompt_default_deny" "warns 'not approved' and records nothing" "$CLI" "$PROVISION_BATS"
+try "vnext_setup_prompt_default_deny" "a person's no .or Enter. says not applied" "$CLI" "$PROVISION_BATS"
 
 # TRUST ROW SHAPE: a 3-arg _trust_record call (caps-only approval) must keep
 # the legacy 3-column row byte-identical, never growing a 4th column.
 # Corrupt the 3-column printf: the exact-format regression must fail.
 cat > "$SED_TMP" << 'SED'
-s@printf '%s\\t%s\\t%s\\n' "\$project" "\$box" "\$hash"@printf '%s\\t%s\\t%s\\t-\\n' "\$project" "\$box" "\$hash"@
+/^_cfg_migrate_one()/,/^}$/{
+  s@^    if \[\[ -n "\$h4" \]\]; then$@    if true; then@
+  s@^      if \[\[ -n "\$sec" \]\] && \[\[ "\$h4" == .*$@      if [[ -n "$sec" ]]; then hashes+="$(_setup_payload_hash "$(_build_setup_payload "$p" "$b" "$_CFG_SNAP" 2>/dev/null)")"$'\\n'@
+}
 SED
 try "vnext_setup_trust_record_3col" "keep the exact 3-column format"
 
@@ -4481,11 +4535,11 @@ try "v1.2.5_setup_sanitize_cr_gap" "neutralizes a carriage return" "$CLI" "$REGR
 # shares the identical call shape, is left untouched): the col4-preservation
 # assertion must fail.
 cat > "$SED_TMP" << 'SED'
-/see the opt-in branch/,/_trust_record/{
-s/_trust_record "\$project" "\$hash" "\$box" "\$(_trust_lookup_setup "\$project" "\$box")" || true/_trust_record "\$project" "\$hash" "\$box" || true/
+/^_cfg_stage_fill()/,/^}$/{
+  s@for f in config raw setup env person; do@for f in config raw env person; do@
 }
 SED
-try "vnext_trust_interactive_col4_preserve" "interactive caps-approval" "$CLI" "$PROVISION_BATS"
+try "vnext_trust_interactive_col4_preserve" "setup store: approving class P keeps the approved setup" "$CLI" "$PROVISION_BATS"
 
 # ── Box-aware trust/untrust ──────────────────────────────────────────────────
 
@@ -4520,25 +4574,31 @@ try "vnext_trust_target_ctrl_char_guard" "project path containing a tab is refus
 # edit) must fail. Retargeted when the marker stopped requiring a .cleat, so a
 # row approved for env-file host variables alone can turn yellow too.
 cat > "$SED_TMP" << 'SED'
-s@if \[\[ -n "\$_cur" && "\$_stored" != "\$_cur" \]\]; then@if [[ -n "$_cur" \&\& "$_stored" == "$_cur" ]]; then@
+/^_trust_print_list()/,/^}$/{
+  s@^      if _cfg_pending "\$p"; then mark="\${YELLOW}●\${RESET}"; fi$@      :@
+}
 SED
-try "vnext_trust_list_box_staleness" "flips green to yellow when its" "$CLI" "$PROVISION_BATS"
+try "vnext_trust_list_box_staleness" "flips green to yellow when a box section changes" "$CLI" "$PROVISION_BATS"
 
 # PER-BOX TRUST ROW: `cleat trust <box>` must record under the named box, so
 # the row is byte-identical to what the box-start prompt writes. Pin the box to
 # main on cmd_trust's 4-col record: the byte-identity assertion must fail.
 cat > "$SED_TMP" << 'SED'
-s@_trust_record "\$project" "\$hash" "\$box" "\$setup_hash" || exit 1@_trust_record "\$project" "\$hash" main "\$setup_hash" || exit 1@
+/^_cfg_canon()/,/^}$/{
+  s@^  for b in "" \$boxes; do$@  for b in ""; do@
+}
 SED
-try "vnext_trust_box_record_box" "byte-identical row the box-start prompt" "$CLI" "$PROVISION_BATS"
+try "vnext_trust_box_record_box" "approves the whole project, the box section with it" "$CLI" "$PROVISION_BATS"
 
 # PER-BOX UNTRUST SCOPE: `cleat untrust <box>` must remove only that box's row.
 # Drop the box arg so it defaults to main: untrusting a box would then clear the
 # main row instead, so the "removes only that box's row" assertion must fail.
 cat > "$SED_TMP" << 'SED'
-s@_trust_remove "\$project" "\$box"@_trust_remove "\$project"@
+/^cmd_untrust()/,/^}$/{
+  s@^      rm -rf "\$_CFG_D" 2>/dev/null || true$@      :@
+}
 SED
-try "vnext_untrust_box_scope" "removes only that box" "$CLI" "$PROVISION_BATS"
+try "vnext_untrust_box_scope" "removes the approval of the whole project" "$CLI" "$PROVISION_BATS"
 
 # DOCKER-CONFIG GATE (concept/21): the single place Cleat deliberately blocks the
 # launch. Five load-bearing behaviors, each mutation-proved.
@@ -5288,11 +5348,11 @@ try "hook_concurrency_bound" "concurrency is bounded so a spool flood" "$CLI" "$
 # the empty-array guard (a decision on env-file host variables alone has no
 # caps to pass, and bash 3.2 under set -u calls an empty "${a[@]}" unbound).
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s#^    if _trust_prompt "[$]project" [$]{req_caps\[@\]+"[$]{req_caps\[@\]}"}; then$#    if _trust_prompt "$project" ${req_caps[@]+"${req_caps[@]}"}; then hash="$(_hash_cleat_caps "$caps_file" "$box")"#
+/^_cfg_approve()/,/^}$/{
+  s@^  \[\[ -n "\$_CFG_SNAP" && -f "\$_CFG_SNAP" \]\] || return 1$@  _cfg_snapshot "$1" || return 1@
 }
 SED
-try "trust_hash_before_prompt" "recorded hash is the one the user was shown" "$CLI" "$TRUST_BATS"
+try "trust_hash_before_prompt" "question: a file swapped between the question and the yes approves what was shown" "$CLI" "$TRUST_BATS"
 
 # KIT COMMANDS SYMLINK: -L dereferences at every depth, materializing real host
 # secret bytes inside the cage.
@@ -5323,13 +5383,13 @@ try "config_write_atomic" "replaced by rename, never truncated in place" "$CLI" 
 cat > "$SED_TMP" << 'SED'
 s@    _box_has_attached_session "$name" && continue@    :@
 SED
-try "sweep_respects_attached_shell" "attached box survives a real sweep pass" "$CLI" "$REPO_ROOT/test/unit/idle_sweep.bats"
+try "sweep_respects_attached_shell" "attached box survives a real sweep pass" "$CLI" "$IDLE_SWEEP_BATS"
 
 # STALE ATTACH MARKER: a marker from a killed session must not pin the box.
 cat > "$SED_TMP" << 'SED'
 s@      rm -f "$m" 2>/dev/null || true@      :@
 SED
-try "sweep_stale_marker_cleaned" "marker from a dead session does not pin" "$CLI" "$REPO_ROOT/test/unit/idle_sweep.bats"
+try "sweep_stale_marker_cleaned" "marker from a dead session does not pin" "$CLI" "$IDLE_SWEEP_BATS"
 
 # PERSISTED CLAUDE.JSON HEAL: the host file had a corruption guard, the project
 # copy had none, so a truncated one broke the box on every later start. Since
@@ -5344,9 +5404,12 @@ try "claude_json_persisted_heal" "corrupt PERSISTED project copy is backed up" "
 # TRUST PATH ESCAPES: awk -v processes escapes in the VALUE, so a path with a
 # backslash never matched its own trust record.
 cat > "$SED_TMP" << 'SED'
-s@  CLEAT_AWK_P="$project" CLEAT_AWK_B="$box" awk -F'\\t' '@  awk -F'\\t' -v p="$project" -v b="$box" '@
+/^_cfg_migrate_one()/,/^}$/{
+  s@  rows="\$(CLEAT_AWK_P="\$p" awk -F'\\t' '@  rows="$(awk -F'\\t' -v p="$p" '@
+  s@    BEGIN { p = ENVIRON\["CLEAT_AWK_P"\] }@    BEGIN { }@
+}
 SED
-try "trust_path_backslash" "path containing a backslash escape still matches" "$CLI" "$TRUST_BATS"
+try "trust_path_backslash" "upgrade: a project path with a backslash escape still matches its row" "$CLI" "$TRUST_BATS"
 
 # SETUP SCRIPT TAB: a tab after the directive fell through and was executed as
 # a shell command instead of being read as a script.
@@ -5379,7 +5442,7 @@ try "status_box_positional" "box positional is a BOX, not a phantom project" "$C
 
 # CONFIG BOM: an editor's BOM voided the first section in silence.
 cat > "$SED_TMP" << 'SED'
-s@    line="${line#$'\\xef\\xbb\\xbf'}"   # UTF-8 BOM, silently voided the first section@    :@
+s@    case "$line" in $'\\xef\\xbb\\xbf'\*) line="${line#$'\\xef\\xbb\\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section@    :@
 SED
 try "config_bom_strip" "UTF-8 BOM does not void the first section" "$CLI" "$CONFIG_BATS"
 
@@ -5393,7 +5456,7 @@ try "fork_excludes_box_aware" "excludes come from its own" "$CLI" "$FORK_BATS"
 # WRITER BOM HYGIENE: the readers strip a BOM, the writers did not, so a BOM'd
 # .cleat still duplicated its section on write and left a "disabled" cap active.
 cat > "$SED_TMP" << 'SED'
-s@      line="${line#$'\\xef\\xbb\\xbf'}"   # UTF-8 BOM, same hygiene as the readers@      :@
+s@      case "$line" in $'\\xef\\xbb\\xbf'\*) line="${line#$'\\xef\\xbb\\xbf'}" ;; esac   # UTF-8 BOM, same hygiene as the readers@      :@
 SED
 try "writer_bom_strip" "BOM.d file is replaced, not duplicated" "$CLI" "$CONFIG_BATS"
 
@@ -5431,7 +5494,7 @@ try "pbs_hash_requires_box" "caps hash refuses to guess a box" "$CLI" "$PBS_BATS
 # MATERIALIZE: without it, enabling one cap on an inheriting box leaves the box
 # with ONLY that cap, the same silent strip the per-box files caused.
 cat > "$SED_TMP" << 'SED'
-s@    done < <(_read_caps_from_file "$config_file" "$_box_scope")@    done < <(_read_caps_from_file "$config_file" "")@
+s@    done < <(_read_caps_from_file "${_CONFIG_RD:-$config_file}" "$_box_scope")@    done < <(_read_caps_from_file "${_CONFIG_RD:-$config_file}" "")@
 SED
 try "pbs_editor_materializes" "adds to ITS set, not the project" "$CLI" "$PBS_BATS"
 
@@ -5454,8 +5517,9 @@ cat > "$SED_TMP" << 'SED'
 s@    config_file="${project}/.cleat"\n    _warn_legacy_box_file@    config_file="${project}/.cleat.$box"\n    _warn_legacy_box_file@
 SED
 cat > "$SED_TMP" << 'SED'
-/^    _warn_legacy_box_file "\$project" "\$box"$/{x;s@^@@;x;}
-s@^    config_file="\${project}/.cleat"$@    config_file="${project}/.cleat.${box:-main}"@
+/if \[\[ -n "\$box" && "\$box" != "main" \]\]; then/,/_warn_legacy_box_file "\$project" "\$box"/{
+  s@^    config_file="\$(_project_proposal_file "\$project")"$@    config_file="${project}/.cleat.${box:-main}"@
+}
 SED
 try "pbs_editor_one_file" "writes a section, never a new file" "$CLI" "$PBS_BATS"
 
@@ -5469,7 +5533,7 @@ try "pbs_legacy_announced" "leftover .cleat..box. is announced" "$CLI" "$PBS_BAT
 # WARNER KNOWS THE KINDS: accept any box.*.* and a typo'd kind is silently
 # accepted forever, which is a box running the wrong configuration.
 cat > "$SED_TMP" << 'SED'
-s@              caps|resources|setup|fork)@              caps|resources|setup|fork|capss)@
+s@              caps|resources|setup|fork|ports)@              caps|resources|setup|fork|ports|capss)@
 SED
 try "pbs_warner_kind" "typo.d box name or kind still warns" "$CLI" "$PBS_BATS"
 
@@ -5483,13 +5547,13 @@ try "pbs_warner_global" "refused in the GLOBAL config" "$CLI" "$PBS_BATS"
 # PICKER SCOPING: the direct flags scoped and the interactive picker did not, so
 # a box edit made through the TUI granted the capability to EVERY box.
 cat > "$SED_TMP" << 'SED'
-s#  _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" #  _write_caps_to_file "$config_file" #
+s#_config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" #_write_caps_to_file "$config_file" #
 SED
 try "pbs_picker_scoped" "picker scopes a box.s save" "$CLI" "$PBS_BATS"
 
 # PICKER RESOURCES: same, for the resources half.
 cat > "$SED_TMP" << 'SED'
-s@  _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$mem_w" "$cpu_w"@  _write_resources_to_file "$config_file" "$mem_w" "$cpu_w"@
+s@_WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" @_write_resources_to_file "$config_file" @
 SED
 try "pbs_picker_resources_scoped" "picker scopes resources too" "$CLI" "$PBS_BATS"
 
@@ -5539,14 +5603,16 @@ try "pbs_picker_loads_scoped" "picker loads a box.s OWN declared resources" "$CL
 # TRUST SUBJECT: with one file per project the box name is the only thing
 # separating two consent decisions, so a bare "Project .cleat" is ambiguous.
 cat > "$SED_TMP" << 'SED'
-s@    printf '.cleat \[box.%s.%s\]' "$box" "$kind"@    printf '.cleat'@
+/^_cfg_frame_row()/,/^}$/{
+  s@^    _cfg_row_note "Box [$]_CFG_FRAME_GROUP"$@    :@
+}
 SED
-try "pbs_trust_names_section" "prompt names the box and the section" "$CLI" "$PBS_BATS"
+try "pbs_trust_names_section" "the question names each box above the rows of its own section" "$CLI" "$PBS_BATS"
 
 # PROJECT EDIT NO-OP: editing [caps] while main declares its own changes nothing
 # for main, and a bare success reads as if it did.
 cat > "$SED_TMP" << 'SED'
-s@    if _cleat_section_present "$file" "box.main.caps"; then@    if false; then@
+s@    if _cleat_section_present "${_CFG_MAIN_FROM:-$rd}" "box.main.caps"; then@    if false; then@
 SED
 try "pbs_project_edit_warns" "warns when main declares its own" "$CLI" "$PBS_BATS"
 
@@ -6739,7 +6805,7 @@ try "vnext_sessions_plain_col_clamp" "an absurd age cannot push the id and the t
 # host memory.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_title_for()/,/^}$/{
-  s/head -c "\$_SESSIONS_TITLE_WINDOW" "\${sdir}\/\${uuid}\/custom-title.json"/cat "${sdir}\/${uuid}\/custom-title.json"/
+  s/_read_unlinked_bounded "\${sdir}\/\${uuid}\/custom-title.json" "\$_SESSIONS_TITLE_WINDOW"/cat "${sdir}\/${uuid}\/custom-title.json"/
 }
 SED
 try "vnext_sessions_sidecar_window" "sidecar title is read through the same window" "$CLI" "$SESSIONS_BATS"
@@ -6748,6 +6814,7 @@ try "vnext_sessions_sidecar_window" "sidecar title is read through the same wind
 cat > "$SED_TMP" << 'SED'
 /^_sessions_title_for()/,/^}$/{
   s/ \&\& \[\[ ! -L "\${sdir}\/\${uuid}\/custom-title.json" \]\]//
+  s/_read_unlinked_bounded "\${sdir}/_read_bounded "${sdir}/
 }
 SED
 try "vnext_sessions_sidecar_symlink" "symlinked sidecar title file is refused" "$CLI" "$SESSIONS_BATS"
@@ -10726,6 +10793,7 @@ SED
 try "vnext_browser_section_known_global" "a browser section in the global config" "$CLI" "$PROVISION_BATS"
 
 # And in a project .cleat it says where origins go, not merely "unknown".
+# Round H read it, v1.7.0 ignores it again with the words of v1.6.1 (R39).
 cat > "$SED_TMP" << 'SED'
 /^_warn_unknown_cleat_sections()/,/^}$/{
   s@^          browser)$@          __nobrowser__)@
@@ -11991,29 +12059,33 @@ SED
 try "v150_auth_line_effective_account" "pinned box without the account mount says its auth is shared" "$CLI" "$ACCOUNTS_BATS"
 
 # v1.5.0: `cleat config --project --enable unsafe-rm` is refused, never reported
-# as enabled for a cap resolve_caps strips.
+# as enabled for a cap resolve_caps strips. Since round H it is written and
+# waits for a person off a terminal: the mutant approves it there.
 cat > "$SED_TMP" << 'SED'
-/^cmd_config()/,/^}$/{
-  s@^    if \[\[ "[$]action" == "enable" && "[$]cap_name" == "unsafe-rm" && "[$]scope" == "project" \]\]; then$@    if false; then@
+/^_cfg_edit_end()/,/^}$/{
+  s@^          if \[\[ [$]person -eq 0 \]\]; then _CFG_EDIT_H_WAIT=1; continue; fi$@          :@
 }
 SED
-try "v150_config_project_unsafe_rm_refused" "unsafe-rm is refused for a project or a box" "$CLI" "$CONFIG_BATS"
+try "v150_config_project_unsafe_rm_refused" "config --enable: even-more-dangerous for a project is written to the file and waits for a person" "$CLI" "$CONFIG_BATS"
 
-# v1.5.0: generate never stamps unsafe-rm into a project .cleat.
+# v1.5.0: generate never stamps unsafe-rm into a project .cleat. Round H
+# stamped it, round F (F5) leaves it out again.
 cat > "$SED_TMP" << 'SED'
 /^_config_generate_project()/,/^}$/{
-  s@case "[$]_gc" in unsafe-rm) ;; [*]) caps+=("[$]_gc") ;; esac@caps+=("$_gc")@
+  s@case "[$]_gc" in even-more-dangerous) ;; [*]) caps+=("[$]_gc") ;; esac@caps+=("$_gc")@
 }
 SED
-try "v150_config_generate_drops_unsafe_rm" "unsafe-rm is never stamped into a project" "$CLI" "$CONFIG_BATS"
+try "v150_config_generate_drops_unsafe_rm" "generate confirm: even-more-dangerous is never stamped into a project .cleat" "$CLI" "$CONFIG_BATS"
 
-# v1.5.0: a project-scope editor save drops unsafe-rm.
+# v1.5.0: a project-scope editor save drops unsafe-rm. Since round H it is
+# saved to the file as any capability and its copy waits for a person: the
+# mutant drops it from a project's save again.
 cat > "$SED_TMP" << 'SED'
 /^_config_editor_save()/,/^}$/{
-  s@^    if \[\[ "[$]cap" == unsafe-rm && "[$]scope" == project \]\]; then$@    if false; then@
+  s@^    case ",[$][{]toggled[}]," in [*],"[$]cap",[*]) final_caps+=("[$]cap") ;; esac$@    case ",${toggled}," in *,"$cap",*) [[ "$cap" == even-more-dangerous \&\& "$scope" == project ]] || final_caps+=("$cap") ;; esac@
 }
 SED
-try "v150_config_editor_save_drops_unsafe_rm" "project-scope save drops unsafe-rm" "$CLI" "$CONFIG_BATS"
+try "v150_config_editor_save_drops_unsafe_rm" "a project-scope save writes even-more-dangerous" "$CLI" "$CONFIG_BATS"
 
 # v1.5.0: the resume live-session probe is bounded on a host with no timeout(1).
 cat > "$SED_TMP" << 'SED'
@@ -12032,12 +12104,15 @@ SED
 try "v150_browser_allow_persists_env_host" "persists a host that is only in the env var" "$CLI" "$BROWSER_BRIDGE_BATS"
 
 # v1.5.0: the project unsafe-rm warning prints once per file per run.
+# Since round C the warning sits under the one snapshot the resolver takes per
+# process and project, so the mutation takes out that once as well.
+# Since round H the line off a terminal names it, once per launch.
 cat > "$SED_TMP" << 'SED'
-/^resolve_caps()/,/^}$/{
-  s@^          [*]"|[$]caps_file|"[*]) ;;$@          *"|$caps_file|NEVER"*) ;;@
+/^_resolve_project_config()/,/^}$/{
+  s@^  if \[\[ "[$]_CFG_DONE" == "[$]project|prompt" || "[$]_CFG_DONE" == "[$]project|[$]mode" \]\]; then$@  if false; then@
 }
 SED
-try "v150_project_unsafe_rm_warn_once" "project unsafe-rm warning prints once per launch" "$CLI" "$CAPABILITIES_BATS"
+try "v150_project_unsafe_rm_warn_once" "the line of even-more-dangerous off a terminal prints once per launch" "$CLI" "$CAPABILITIES_BATS"
 
 # v1.5.0: the reopen line escapes the stored account name before echo -e.
 cat > "$SED_TMP" << 'SED'
@@ -12594,7 +12669,7 @@ try "v154_spool_report_split" "a claimed spool reports the discarded bytes at se
 # a link the box planted after the pre-filter.
 cat > "$SED_TMP" << 'SED'
 /^_hook_spool_cap()/,/^}$/{
-  s#mv -f "[$]spool" "[$]claimed" 2>/dev/null || return 1#: > "$spool"#
+  s#mv -f "[$]spool" "[$]claimed" 2>/dev/null || { _HOOK_CLAIM_HELD=""; return 1; }#: > "$spool"#
 }
 SED
 try "v154_spool_claim_by_rename" "the spool cap never writes through a link planted at the spool" \
@@ -12669,7 +12744,10 @@ cat > "$SED_TMP" << 'SED'
   s@^  { _text="[$](_read_bounded "[$]file" "[$]_BOX_FILE_READ_MAX")"; } 2>/dev/null$@  _text="$(cat "$file")"@
 }
 SED
-try "v154_boxread_fingerprint_reader" "does not hang the launch fingerprint"
+# Since round C the fingerprint reads the approved copy, which no box writes.
+# The reader itself still reads the file for cleat config --memory and --cpus:
+# its FIFO gate is held by the test of every reader.
+try "v154_boxread_fingerprint_reader" "no .cleat reader opens a FIFO"
 
 cat > "$SED_TMP" << 'SED'
 /^_cleat_section_present()/,/^}$/{
@@ -12735,19 +12813,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v154_boxread_tail_timed" "hook spool swapped for a FIFO before the window read"
 
-# The [setup] script is read bounded and refused past 1 MiB. `cat` blocks on a
-# FIFO swapped in after the checks, and without the size check the script is
-# cut at the read bound instead of refused.
+# The [setup] script is read bounded and refused past the door. `cat` blocks
+# on a FIFO swapped in after the checks. Without the door the script is cut
+# at the read bound instead of refused. Since round T2 the script is read
+# through one host-only copy (_config_snapshot): the first mutant reads the
+# live name in its place, the second takes the refusal of the door out.
 cat > "$SED_TMP" << 'SED'
 /^_build_setup_payload()/,/^}$/{
-  s@^        _read_bounded "[$]full" "[$]_BOX_FILE_READ_MAX"$@        cat "$full"@
+  s@^        snap="[$](_config_snapshot "[$]full" script)" || rc=[$]?$@        snap="$full"@
 }
 SED
 try "v154_boxread_setup_script" "setup script swapped for a FIFO after its checks"
 
 cat > "$SED_TMP" << 'SED'
 /^_build_setup_payload()/,/^}$/{
-  s@-gt "[$]_BOX_FILE_READ_MAX" \]; then@-lt 0 ]; then@
+  s@^        if \[\[ [$]rc -eq 3 \]\]; then$@        if false; then@
 }
 SED
 try "v154_boxread_setup_size_cap" "setup script over 1 MiB is refused"
@@ -12901,8 +12981,8 @@ try "vnext_capped_images_nolink" "image rate cap report never follows a link or 
 # The check hashes a fresh read again: the box puts back the trusted file for
 # the check while the view it rewrote is applied.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s@_is_project_trusted "[$]project" "[$]hash"@_is_project_trusted "$project"@
+/^resolve_caps()/,/^}$/{
+  /^    _project_caps_view "\$(_project_caps_file "\$project")" "\$box"$/d
 }
 SED
 try "v154_caps_apply_same_read" "caps apply from the same read the trust check hashed"
@@ -12910,53 +12990,53 @@ try "v154_caps_apply_same_read" "caps apply from the same read the trust check h
 # The session cache holds a bare approval again: a .cleat rewritten between
 # cmd_start's resolve_caps and the recreate's rides the first answer.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s@"approved:[$]hash") return 0 ;;@approved:*) return 0 ;;@
+/^_resolve_project_config()/,/^}$/{
+  s@^    _cfg_setup_state "\$project" "\$box"$@    _cfg_snapshot "$project"; _cfg_payloads "$_CFG_SNAP" "$project"; _cfg_approve "$project" P; &@
 }
 SED
 try "v154_caps_session_cache_hash_bound" "in-process approval does not carry over"
 
 # The prompt lists the view but records the hash of a second read.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s@^  local hash="[$]_PCAPS_HASH"$@  local hash; hash="$(_hash_cleat_caps "$caps_file" "$box")"@
+/^_cfg_approve()/,/^}$/{
+  s@^  \[\[ -n "\$_CFG_SNAP" && -f "\$_CFG_SNAP" \]\] || return 1$@  _cfg_snapshot "$1" || return 1@
 }
 SED
 try "v154_caps_prompt_records_shown" "trust prompt records the caps it showed"
 
 # cleat trust prints "Approved caps" from a read after the one it recorded.
 cat > "$SED_TMP" << 'SED'
-/^cmd_trust()/,/^}$/{
-  s@Approved caps: [$](_sanitize_repo_str "[$]approved_caps")@Approved caps: $(_read_caps_from_file "$caps_file" "$box" | _canonical_caps)@
+/^_trust_approve()/,/^}$/{
+  s@caps="\$(_cfg_sec "\$(_project_caps_file "\$project")" caps | _canonical_caps)" || caps=""@caps="$(_read_caps_from_file "$(_project_proposal_file "$project")" | _canonical_caps)" || caps=""@
 }
 SED
 try "v154_cmd_trust_prints_recorded" "cleat trust prints the caps it records"
 
-# Unknown names are hashed again, so the inert line `docker,git` hashes the
-# same as the two real caps and its approval stands for them.
-cat > "$SED_TMP" << 'SED'
-/^_project_caps_view()/,/^}$/{
-  s@if _cap_is_known "[$]c"; then@if true; then@
-}
-SED
-try "v154_caps_unknown_names_dropped" "approved inert cap line cannot later stand"
+# v154_caps_unknown_names_dropped is retired (round C): the inert line
+# `docker,git` stood for the two caps only through the trust hash, which
+# joined names with commas. An approval is now the canonical text of the
+# copy, compared as text. A line `docker,git` is never the two lines
+# docker and git, whatever the view keeps. Its test in regressions.bats still
+# holds that the inert line approves nothing real.
 
 # The snapshot copy loses its byte cap, so a link to /dev/zero swapped in after
-# the -f check fills the host temp directory.
+# the -f check fills the host temp directory. Since round T2 a project file
+# is held by the door and the bound of 256 KiB is the global config's alone,
+# which the test reads too.
 cat > "$SED_TMP" << 'SED'
-/^_project_caps_view()/,/^}$/{
-  s@_read_bounded "[$]file" "[$]_PCAPS_READ_MAX" 2>/dev/null >@cat -- "$file" 2>/dev/null >@
+/^_config_snapshot()/,/^}$/{
+  s@^  elif \[\[ "\$sz" -gt "\$_CONFIG_FILE_MAX_BYTES" \]\]; then$@  elif [[ "$sz" -gt 999999999 ]]; then@
 }
 SED
-try "v154_caps_snapshot_bounded" "reads at most 256 KiB" "$CLI" "$TRUST_BATS"
+try "v154_caps_snapshot_bounded" "a .cleat over 256 KiB is refused whole and nothing of it applies" "$CLI" "$TRUST_BATS"
 
 # The snapshot is left in the temp directory after every launch.
 cat > "$SED_TMP" << 'SED'
-/^_project_caps_view()/,/^}$/{
-  s@^  rm -f "[$]snap"$@  :@
+/^_cfg_snap_drop()/,/^}$/{
+  s@^  if \[\[ -n "\$_CFG_SNAP" \]\]; then rm -f "\$_CFG_SNAP" 2>/dev/null || true; fi$@  :@
 }
 SED
-try "v154_caps_snapshot_cleanup" "the caps snapshot leaves no temp file behind" "$CLI" "$TRUST_BATS"
+try "v154_caps_snapshot_cleanup" "the snapshot leaves no file behind" "$CLI" "$TRUST_BATS"
 
 # The ignored-cap warning prints a box-written name at full length.
 cat > "$SED_TMP" << 'SED'
@@ -12974,7 +13054,7 @@ try "v154_caps_unknown_warning_bounded" "warning names at most three names" "$CL
 # A bare name resolves whether or not the decision approved it.
 cat > "$SED_TMP" << 'SED'
 /^_project_env_lines()/,/^}$/{
-  s@^    \[\[ "[$]_PENV_APPROVED" == 1 \]\] || continue$@    :@
+  s@^  kept="[$](_cfg_nl_minus "[$]_PENV" "[$](_cfg_nl_minus "[$]_PENV_BARE" "[$]_PENV_OKN")")"$@  kept="$_PENV"@
 }
 SED
 try "v154_env_bare_names_gated" "a project env file cannot copy a host variable into an untrusted box"
@@ -12986,7 +13066,9 @@ cat > "$SED_TMP" << 'SED'
   s@printf 'caps:%s\\nenv:%s' "[$]caps" "[$]names"@printf 'caps:%s\\nenv:' "$caps"@
 }
 SED
-try "v154_env_names_in_trust_hash" "a new host variable in the project env file needs fresh approval"
+# Since round C the hash is read by the upgrade alone: a row v1.6.0 wrote over
+# caps and names matches only a hash over both.
+try "v154_env_names_in_trust_hash" "upgrade: host variables v1.6.0 approved carry with their names" "$CLI" "$TRUST_BATS"
 
 # Every project hashes the combined form, names or not, so a v1.5.3 caps-only
 # approval no longer matches and nobody's trust survives the upgrade.
@@ -13029,43 +13111,46 @@ try "v154_fd_check_lstat" "the descriptor check lists the path without following
 
 # The values come from a fresh read at apply time that rides the decision taken
 # on the earlier one.
+# Since round C a host variable passes by its membership in the names
+# approved, which are the names of the read the question showed. Approve the
+# names of a fresh read after the question instead.
 cat > "$SED_TMP" << 'SED'
-/^_project_env_current()/,/^}$/{
-  s@^  \[\[ "[$]_PENV_OF" == "[$]file|[$]box" \]\] || _project_env_view "[$]file" "[$]box"$@  local _a="$_PENV_APPROVED"; _project_env_view "$file" "$box"; _PENV_APPROVED="$_a"@
+/^_resolve_project_config()/,/^}$/{
+  s@^            _cfg_approve "[$]project" PSH "[$]envb" "[$]names" || arc=[$]?$@            _project_env_view "$envf" "$box"; names="$(printf '%s\\n' "$_PENV_BARE" | _canonical_caps)"; _cfg_approve "$project" PSH "$envb" "$names" || arc=$?@
 }
 SED
 try "v154_env_apply_same_read" "host variables apply from the same read the trust prompt showed"
 
 # The prompt shows the caps alone while the hash still covers the names.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s@^    local _TRUST_PROMPT_VARS="[$]_PENV_BARE"$@    local _TRUST_PROMPT_VARS=""@
+/^_cfg_frame_rows()/,/^}$/{
+  s@^          \[\[ -n "[$]names" \]\] && _cfg_frame_row "Host variables"@          false \&\& _cfg_frame_row "Host variables"@
 }
 SED
-try "v154_env_names_in_prompt" "env-file host variables change the hash and appear in the prompt" "$CLI" "$TRUST_BATS"
+try "v154_env_names_in_prompt" "env-file host variables appear in the question of class P" "$CLI" "$TRUST_BATS"
 
 # An approval never reaches the env view, so approved names stay unresolved.
 cat > "$SED_TMP" << 'SED'
-/^resolve_caps()/,/^}$/{
-  s@^        _PENV_APPROVED=1$@        :@
+/^_cfg_approve()/,/^}$/{
+  s@^  case "\$2" in \*P\*) if \[\[ -n "\${3:-}" \]\]; then ( umask 077 \&\& printf '%s\\t%s\\n' "\$3" "\${4:-}" > "\$st/env.set" ) 2>/dev/null || true; fi ;; esac$@  :@
 }
 SED
-try "v154_env_approval_applies" "approves env-file host variables and records them" "$CLI" "$TRUST_BATS"
+try "v154_env_approval_applies" "approves env-file host variables and keeps them" "$CLI" "$TRUST_BATS"
 
 # cleat trust records the caps hash alone, so the approval it prints never
 # matches the next launch.
 cat > "$SED_TMP" << 'SED'
-/^cmd_trust()/,/^}$/{
-  s@^  \[\[ -z "[$]_PENV_BARE" \]\] || hash=.*$@  :@
+/^_trust_approve()/,/^}$/{
+  s@_cfg_approve "\$project" "\$how" "\$envb" "\$names"@_cfg_approve "$project" "$how"@
 }
 SED
-try "v154_cmd_trust_records_env_names" "cleat trust approves the host variables an env file asks for" "$CLI" "$TRUST_BATS"
+try "v154_cmd_trust_records_env_names" "cleat trust --yes approves the host variables an env file asks for" "$CLI" "$TRUST_BATS"
 
 # The names are asked about even when no source can turn the env cap on, so a
 # project nobody reads the env file of prompts anyway.
 cat > "$SED_TMP" << 'SED'
-/^resolve_caps()/,/^}$/{
-  s@^    local _env_asks=0 _c$@    local _env_asks=1 _c@
+/^_resolve_project_config()/,/^}$/{
+  s@^  if _cfg_env_gate "\$box" "\$_CFG_SNAP" "\$copy"; then$@  if true; then@
 }
 SED
 try "v154_env_asked_only_with_env_cap" "asked about only when the env cap can be on" "$CLI" "$TRUST_BATS"
@@ -13097,8 +13182,8 @@ try "v154_env_snapshot_cleanup" "env snapshot leaves no temp file behind" "$CLI"
 # cleat trust --list compares the caps hash alone, so a row approved for
 # env-file host variables never turns yellow when a name is added.
 cat > "$SED_TMP" << 'SED'
-/^cmd_trust()/,/^}$/{
-  s@_cur="[$](_project_trust_hash "[$]p" "[$]b")"@_cur="$(_hash_cleat_caps "$(_project_caps_file "$p")" "$b")"@
+/^_cfg_pending()/,/^}$/{
+  s@^    if \[\[ -n "\$_PENV_BARE" && "\$_PENV_APPROVED" != 1 \]\]; then rc=0; fi$@    :@
 }
 SED
 try "v154_trust_list_env_rows" "turns yellow when a name is added" "$CLI" "$TRUST_BATS"
@@ -13181,11 +13266,12 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v154_c3_global_link_followed" "a global config kept as a dotfiles link" "$CLI" "$CONFIG_BATS"
 
-# No bound: a .cleat of any size is copied into the config dir.
+# No bound: a global config of any size is read. The door refuses a project's
+# .cleat at 64 KB first, so the bound is held by the global config's test.
 cat > "$SED_TMP" << 'SED'
 s@^_CONFIG_FILE_MAX_BYTES=262144$@_CONFIG_FILE_MAX_BYTES=99999999@
 SED
-try "v154_c3_size_bound" "an oversized" "$CLI" "$CONFIG_BATS"
+try "v154_c3_size_bound" "a .cleat over 256 KiB is refused whole" "$CLI" "$TRUST_BATS"
 
 # A read refused because the name changed around its open comes back empty, and
 # the edit is then written over it, dropping every other section.
@@ -13207,7 +13293,7 @@ try "v154_c3_confdir_named" "cannot hold the stage" "$CLI" "$CONFIG_BATS"
 # A refused edit still printed its success line in a caller without errexit.
 cat > "$SED_TMP" << 'SED'
 /^cmd_config()/,/^}$/{
-  s#^      _config_write_caps_scoped "[$]config_file" "[$]_sec_caps" "[$]_box_scope" "[$]{current_caps\[@\]}" || exit 1$#      _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}"#
+  s#^      _CFG_MAIN_FROM="[$]_ncopy" _config_write_caps_scoped "[$]config_file" "[$]_sec_caps" "[$]_box_scope" "[$]{current_caps\[@\]}" || exit 1$#      _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}"#
 }
 SED
 try "v154_c3_enable_stops" "a refused edit exits 1" "$CLI" "$CONFIG_BATS"
@@ -13245,6 +13331,8 @@ cat > "$SED_TMP" << 'SED'
 /^_config_editor_save()/,/^}$/{
   s# "[$]{final_caps\[@\]+"[$]{final_caps\[@\]}"}" || return 1$# "${final_caps[@]+"${final_caps[@]}"}"#
   s@ "[$]config_file" "[$]mem_w" "[$]cpu_w" || return 1$@ "$config_file" "$mem_w" "$cpu_w"@
+  s# "[$]{_enew\[@\]+"[$]{_enew\[@\]}"}" || return 1$# "${_enew[@]+"${_enew[@]}"}"#
+  s@ "[$]config_file" "[$]_fm" "[$]_fc" || return 1$@ "$config_file" "$_fm" "$_fc"@
 }
 SED
 try "v154_c3_editor_save_stops" "a refused project save or generate" "$CLI" "$CONFIG_BATS"
@@ -13814,16 +13902,18 @@ SED
 try "v154_render_nobind_sanitized" "a forged callback-port line in the proxy log"
 
 # An invalid [resources] value, project and global, both keys.
+# The project's value is warned about from the snapshot of the proposal
+# (round C): the readers take the approved copy, which holds no invalid value.
 cat > "$SED_TMP" << 'SED'
-/^resolve_box_memory()/,/^}$/{
-  s@'[$](_sanitize_repo_str "[$]v")' in project config@'$v' in project config@
+/^_warn_invalid_project_resources()/,/^}$/{
+  s@warn "Ignoring invalid memory '[$](_sanitize_repo_str "[$]v")' in project config@warn "Ignoring invalid memory '$v' in project config@
 }
 SED
 try "v154_render_resources_memory_project" "an invalid resources value from a project"
 
 cat > "$SED_TMP" << 'SED'
-/^resolve_box_cpus()/,/^}$/{
-  s@'[$](_sanitize_repo_str "[$]v")' in project config@'$v' in project config@
+/^_warn_invalid_project_resources()/,/^}$/{
+  s@warn "Ignoring invalid cpus '[$](_sanitize_repo_str "[$]v")' in project config@warn "Ignoring invalid cpus '$v' in project config@
 }
 SED
 try "v154_render_resources_cpus_project" "an invalid resources value from a project"
@@ -13935,21 +14025,19 @@ try "v154_render_sessions_c1_placeholder" "a C1 control spelled in UTF-8"
 
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-  /for p in "[$]{_C1_UTF8\[@\]}"/d
+  s@then s+=[$]'\\n'"[$]_SAN_SED_C1"; else@then :; else@
 }
 SED
 try "v154_render_repo_c1_stripped" "a C1 control spelled in UTF-8"
 
 cat > "$SED_TMP" << 'SED'
-/^_sanitize_repo_str()/,/^}$/{
-  s@v=[$]{v//"[$]p"/?}@v=${v//"$p"/}@
-}
+s@^_SAN_SED_C1="s/"[$]'\\302'"\[[$]_SAN_C1_BYTES\]/?/g"$@_SAN_SED_C1="s/"$'\\302'"[$_SAN_C1_BYTES]//g"@
 SED
 try "v154_render_repo_c1_placeholder" "a C1 control spelled in UTF-8"
 
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-  s@tr -d '\\000-\\010\\013-\\037\\177\\200-\\237')"$@tr -d '\\000-\\010\\013-\\037\\177')"@
+  s@else s+=[$]'\\n'"[$]_SAN_SED_RAW"; fi$@else :; fi@
 }
 SED
 try "v154_render_repo_raw_c1_outside_utf8" "a C1 control spelled in UTF-8"
@@ -13957,15 +14045,17 @@ try "v154_render_repo_raw_c1_outside_utf8" "a C1 control spelled in UTF-8"
 # A UTF-8 locale keeps the continuation bytes of an em dash.
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-  s@tr -d '\\000-\\010\\013-\\037\\177')"$@tr -d '\\000-\\010\\013-\\037\\177\\200-\\237')"@
+  s@then s+=[$]'\\n'"[$]_SAN_SED_C1"; else@then s+=$'\\n'"$_SAN_SED_RAW"; else@
 }
 SED
 try "v154_render_repo_keeps_utf8" "a setup preview line with a typographic character"
 
-# No sed: BSD sed refuses a non-ASCII byte and the report aborts under set -e.
+# No sed out of the C locale: BSD sed refuses a non-ASCII byte under a UTF-8
+# one and the report aborts under set -e.
 cat > "$SED_TMP" << 'SED'
 /^_sanitize_repo_str()/,/^}$/{
-  s@^  printf '%s' "[$]{v//\\\\/\\\\\\\\}"$@  printf '%s' "$v" | sed 's/\\\\/\\\\\\\\/g'@
+  s@ | LC_ALL=C sed "[$]s")"$@ | sed "$s")"@
+  s@ | LC_ALL=C sed "[$]s" | LC_ALL=C awk @ | sed "$s" | LC_ALL=C awk @
 }
 SED
 try "v154_render_repo_no_sed" "a post-session browser report survives a non-ASCII URL"
@@ -14469,7 +14559,7 @@ try "vnext_egress_never_vanish" "an empty egress header is still emitted once mo
 # is kept as text beside a second, appended block.
 cat > "$SED_TMP" << 'SED'
 /^_write_egress_to_file()/,/^}$/{
-  s@^      _h="[$]{_h#"[$]{_h%%.*@      :@
+  s@^      case "[$]_h" in \[\[:space:\]\]\*|\*\[\[:space:\]\]) _trim_ws "[$]_h";@      case "$_h" in *[[:space:]]) _trim_ws "$_h" tail;@
 }
 SED
 try "vnext_egress_writer_indented_header" "an indented egress header is replaced not duplicated" "$CLI" "$EGRESS_CONFIG_BATS"
@@ -14938,7 +15028,7 @@ SED
 try "vnext_egress_refuse_before_drift_prompt" "the drift prompt removed a caged box before the capability refusal"
 
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   /^  _egress_refuse_before_recreate "[$]cname" || exit 1$/d
 }
 SED
@@ -15001,7 +15091,7 @@ try "vnext_egress_refuse_before_run_teardown" "cleat run removed a stopped caged
 # the caps of the project it is handed. Without that the interlocks read none.
 cat > "$SED_TMP" << 'SED'
 /^_egress_refuse_before_recreate()/,/^}$/{
-  /^  if \[ -n "[$]{2:-}" \]; then resolve_caps "[$]2"; fi$/d
+  /^  if \[ -n "[$]{2:-}" \]; then resolve_caps "[$]2" "[$]{3:-prompt}"; fi$/d
 }
 SED
 try "vnext_egress_refuse_before_run_caps" "cleat run removed a stopped caged box before the capability refusal"
@@ -15010,7 +15100,7 @@ try "vnext_egress_refuse_before_run_caps" "cleat run removed a stopped caged box
 # policy is live.
 cat > "$SED_TMP" << 'SED'
 /^_egress_refuse_before_recreate()/,/^}$/{
-  /^  if \[ -n "[$]{2:-}" \]; then resolve_caps "[$]2"; fi$/d
+  /^  if \[ -n "[$]{2:-}" \]; then resolve_caps "[$]2" "[$]{3:-prompt}"; fi$/d
   /^  local _ws$/a\
   if [ -n "${2:-}" ]; then resolve_caps "$2"; fi
 }
@@ -15242,7 +15332,7 @@ try "vnext_egress_root_workspace" "a workspace of / passed the containment check
 # A policy file is followed through its links before the containment test.
 cat > "$SED_TMP" << 'SED'
 /^_egress_policy_containable()/,/^}$/{
-  s@^      "\$rsrc"/\*)@      x-never/*)@
+  s@^        "\$rsrc"/\*)@        x-never/*)@
 }
 SED
 try "vnext_egress_policy_file_links" "a policy file linked into the workspace passed the containment check" "$CLI"
@@ -16737,7 +16827,7 @@ try "vnext_egress_fragment_hosts_resolved" "the fragment host list is generated 
 
 # A box that predates its policy keeps the text true of the network it has.
 cat > "$SED_TMP" << 'SED'
-/^_egress_fragment_resolution()/,/^}$/{
+/^_egress_fragment_keep()/,/^}$/{
   s|if container_exists "\$1"; then|if false; then|
 }
 SED
@@ -16745,15 +16835,15 @@ try "vnext_egress_fragment_label_required" "a box that predates its policy is no
 
 # No fragment unless enforcement is live.
 cat > "$SED_TMP" << 'SED'
-/^_egress_fragment_resolution()/,/^}$/{
-  s@\[ "\$_EGRESS_ENFORCING" = 1 \] || return 1@:@
+/^_egress_fragment_keep()/,/^}$/{
+  s@\[ "\$_EGRESS_ENFORCING" = 1 \] || return 0@:@
 }
 SED
 try "vnext_egress_fragment_enforcing_only" "keep the shipped text byte for byte" "$CLI" "$EGRESS_FRAGMENT_BATS"
 
 # An off policy is no policy: only strict and open get the fragment.
 cat > "$SED_TMP" << 'SED'
-/^_egress_fragment_resolution()/,/^}$/{
+/^_egress_fragment_keep()/,/^}$/{
   s@^    \[ "\$_EG_MODE" = strict \] || \[ "\$_EG_MODE" = open \] || exit 1$@    [ "$_EG_MODE" = strict ] || [ "$_EG_MODE" = open ] || [ "$_EG_MODE" = off ] || exit 1@
 }
 SED
@@ -16823,10 +16913,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_fragment_refresh_exists" "the refresh skips a box with no overlay mounts" "$CLI" "$EGRESS_FRAGMENT_BATS"
 
-# cleat claude never regenerated the overlay, so it must now.
+# cleat claude never regenerated the overlay, so it must now. Since round K it
+# composes at every launch, after its gate (_cleat_section_launch).
 cat > "$SED_TMP" << 'SED'
 /^cmd_claude()/,/^}$/{
-  s|then _egress_fragment_refresh "\$cname"; fi|then :; fi|
+  s|^  _cleat_section_launch "\$cname" "\$project" "\$box"$|  :|
 }
 SED
 try "vnext_egress_fragment_cmd_claude" "cleat claude rewrites the overlay after its gate" "$CLI" "$EGRESS_FRAGMENT_BATS"
@@ -16841,8 +16932,8 @@ try "vnext_egress_fragment_restart_refresh" "told the policy its new gateway enf
 
 # The setup prompt names the network the policy gives.
 cat > "$SED_TMP" << 'SED'
-/^_setup_trust_prompt()/,/^}$/{
-  s|\*) _net="network limited to this box's egress policy" ;;|*) : ;;|
+/^_cfg_setup_net()/,/^}$/{
+  s|\*) net="network limited to this box's egress policy" ;;|*) : ;;|
 }
 SED
 try "vnext_egress_fragment_setup_prompt" "the setup prompt names the network the policy gives" "$CLI" "$EGRESS_FRAGMENT_BATS"
@@ -17322,7 +17413,7 @@ try "vnext_egress_help_verbs" "cleat egress --help prints the verbs" "$CLI" "$SM
 
 # bash 3.2: no case inside a $( ) that spans lines.
 cat > "$SED_TMP" << 'SED'
-/^_egress_fragment_resolution()/,/^}$/{
+/^_egress_fragment_keep()/,/^}$/{
   s@^    \[ "\$_EG_MODE" = strict \] || \[ "\$_EG_MODE" = open \] || exit 1$@    case "$_EG_MODE" in strict|open) ;; *) exit 1 ;; esac@
 }
 SED
@@ -17556,7 +17647,7 @@ SED
 try "vnext_egress_gateway_before_drift_teardown" "gateway image that could not be pulled was refused after the recreate"
 
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   /^      if \[ "[$]_EG_BEFORE_CAGED" = 1 \]; then _egress_gateway_image_ensure || exit 1; fi$/d
 }
 SED
@@ -17572,7 +17663,7 @@ try "vnext_egress_gateway_before_teardown" "a recreate that cannot pull the gate
 # The refresh prompts are what fix an old image, so they keep the check that
 # knows no image and offer the refresh.
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   s@^  _egress_refuse_before_recreate "[$]cname" || exit 1$@  _egress_refuse_before_teardown "$cname" || exit 1@
 }
 SED
@@ -17596,7 +17687,7 @@ try "vnext_egress_fork_heal_refuses_first" "the fork heal removed the box before
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_prekit_offer()/,/^}$/{
-  /^    _BOX="[$]box" _egress_refuse_before_teardown "[$]cname" "[$]_kp" || exit 1$/d
+  /^    _BOX="[$]box" _egress_refuse_before_teardown "[$]cname" "[$]_kp" readonly || exit 1$/d
 }
 SED
 try "vnext_egress_kit_rebuild_refuses_first" "the kit rebuild removed a box the next launch refused to create"
@@ -17734,8 +17825,8 @@ SED
 try "vnext_egress_origin_c_locale" "the origin reader survives a byte a UTF-8 tr would refuse" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_setup_trust_prompt()/,/^}$/{
-  s@ && _egress_setup_will_cage "\$_pcn" "\${_res%%\$'\\n'\*}"@@
+/^_cfg_setup_net()/,/^}$/{
+  s@ && _egress_setup_will_cage "\$pcn" "\${res%%\$'\\n'\*}"@@
 }
 SED
 try "vnext_egress_setup_prompt_will_cage" "network only where the box will be caged" "$CLI" "$EGRESS_FRAGMENT_BATS"
@@ -18095,7 +18186,7 @@ try "vnext_egress_plain_reasons" "a refused host names the rule in words" "$CLI"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_cap_refusal()/,/^}$/{
-  s@^      if _cleat_section_present "\$project/.cleat" "box.\${box}.caps"; then$@      if [ "$box" != main ] \&\& _cleat_section_present "$project/.cleat" "box.${box}.caps"; then@
+  s@^      if _cleat_section_present "\$(_project_caps_file "\$project")" "box.\${box}.caps"; then$@      if [ "$box" != main ] \&\& _cleat_section_present "$(_project_caps_file "$project")" "box.${box}.caps"; then@
 }
 SED
 try "vnext_egress_box_main_section" "the editor never opens when a save would be refused" "$CLI" "$EGRESS_UI_BATS"
@@ -18640,22 +18731,42 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_config_draw_cpus_no_fork" "the config editor ran the non-ASCII mapping on every keypress"
 
-# At 80 columns the cut hid the last words of two rows. One says unsafe-rm is
-# global or CLI only. The other names the verb that explains an [egress] section
-# that does not resolve. Each text goes back to its longer copy in turn.
+# At 80 columns the cut hid the last words of two rows. One says what the rm
+# capability turns off (even-more-dangerous since A2). The other names the verb
+# that explains an [egress] section that does not resolve. Each text goes back
+# to a longer copy in turn.
 cat > "$SED_TMP" << 'SED'
 /^_cap_description()/,/^}$/{
-  s@^    unsafe-rm) echo "Disarm the rm delete-safety prompt (global/CLI only)" ;;$@    unsafe-rm) echo "Run rm without the delete-safety prompt (global/CLI only, disarms a guard)" ;;@
+  s@^    even-more-dangerous) echo "No prompt on risky rm or Chrome actions" ;;$@    even-more-dangerous) echo "No prompt for risky rm commands or for Claude in Chrome actions" ;;@
 }
 SED
-try "vnext_config_row_width_unsafe_rm_copy" "at 80 columns the unsafe-rm row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
+try "vnext_config_row_width_unsafe_rm_copy" "at 80 columns the even-more-dangerous row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_config_row_state()/,/^}$/{
   s@^    [*]) printf 'x|invalid  [[]egress[]] does not resolve.  cleat egress status' ;;$@    *) printf 'x|invalid  the [egress] section does not resolve.  cleat egress status' ;;@
 }
 SED
-try "vnext_config_row_width_egress_copy" "at 80 columns the unsafe-rm row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
+try "vnext_config_row_width_egress_copy" "at 80 columns the even-more-dangerous row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
+
+# Z3 of the repair: the name column of cleat config keeps the width it had
+# before the rename (the guard counted by its old name), so every row but the
+# guard's is drawn as before. The guard's longer name lays itself out. Count
+# the guard by its own name: every row moves ten columns and the rows cut at
+# 80. Give the guard the column: its name is cut to nine.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  /^    \[\[ "[$]cap" != even-more-dangerous \]\] || _cn=unsafe-rm$/d
+}
+SED
+try "a2_z3_column_by_old_name" "at 80 columns the even-more-dangerous row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  /^    \[ "[$]{#_CFG_CAP\[i\]}" -le "[$]namew" \] || namew=0$/d
+}
+SED
+try "a2_z3_guard_lays_out" "at 80 columns the even-more-dangerous row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_key()/,/^}$/{
@@ -18787,9 +18898,9 @@ SED
 try "vnext_egress_note_boxes_only_regr" "the refusing boxes note listed a container that is not a box"
 
 # The entrypoint hands ~/.npm to the host uid, or npm's cache is EACCES on
-# every host whose uid is not 1000. Drop the chown: the npm test must fail.
+# every host whose uid is not 1000. Drop its walk: the npm test must fail.
 cat > "$SED_TMP" << 'SED'
-/chown -R "\$HOST_UID:\$HOST_GID" \/home\/coder\/.npm/d
+/^find \/home\/coder\/\.npm -xdev/,/-execdir chown/d
 SED
 try "vnext_entrypoint_npm_chown" "so npm can write its cache" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
 
@@ -21091,7 +21202,7 @@ try "vnext_ui_nothing_to_save_before_frame_goes" "a save closes the region first
 # test is gone: it would be this sed and this test a second time.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_ui_drain_before_save_question" "a key typed before the save question is on the screen does not answer it"
@@ -21113,6 +21224,9 @@ try "vnext_ui_drain_before_pause_ui" "a frame gives way to printed lines erased"
 cat > "$SED_TMP" << 'SED'
 /^_ui_page()/,/^}$/{
   /^      _UI_DRAIN=1$/d
+}
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_ui_drain_after_pause" "a key typed before the pause of a long review is on the screen does not page on"
@@ -22936,12 +23050,15 @@ cat > "$SED_TMP" << 'SED'
 /^_config_picker_tui()/,/^}$/{
   s@^  _UI_DRAIN=1$@  _UI_DRAIN=0@
 }
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
 SED
 try "vnext_config_question_drain_set" "Enter twice in cleat config answered the question its save asks"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  /^  if \[ "[$]_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_config_question_drains" "Enter twice in cleat config answered the question its save asks"
@@ -23086,7 +23203,7 @@ try "vnext_config_frame_egress_row" "global scope outside a project has the Egre
 # before: the columns of ruling R3 turned back.
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  s@^    _ui_row [$](( i == _CFG_CUR )) "[$]mark" "[$]{_CFG_CAP\[i\]}" "[$]_CFG_NAMEW" @    _ui_row $(( i == _CFG_CUR )) "$mark" "${_CFG_CAP[i]}" 0 @
+  s@^    _ui_row [$](( i == _CFG_CUR )) "[$]mark" "[$]{_CFG_CAP\[i\]}" "[$]namew" @    _ui_row $(( i == _CFG_CUR )) "$mark" "${_CFG_CAP[i]}" 0 @
 }
 SED
 try "vnext_config_frame_one_description_column" "project scope is 18 lines with its ticks and values" "$CLI" "$CONFIG_BATS"
@@ -23216,7 +23333,7 @@ try "vnext_config_key_forks" "a key writes one frame and forks nothing" "$CLI" "
 
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  s@ "[$]_CFG_NAMEW" "[$]{_CFG_DESC\[i\]}"$@ "$_CFG_NAMEW" "$(_cap_description "${_CFG_CAP[i]}")"@
+  s@ "[$]namew" "[$]{_CFG_DESC\[i\]}"$@ "$namew" "$(_cap_description "${_CFG_CAP[i]}")"@
 }
 SED
 try "vnext_config_frame_forks" "a key writes one frame and forks nothing" "$CLI" "$CONFIG_BATS"
@@ -23433,21 +23550,21 @@ try "vnext_config_handover_keeps_last_row" "a window made too small hands the cp
 # project's sections, which grants it to every box.
 cat > "$SED_TMP" << 'SED'
 /^_config_load()/,/^}$/{
-  s@^  caps="[$](_read_caps_from_file "[$]config_file" "[$]_box_scope" || true)"$@  caps="$(_read_caps_from_file "$config_file" "" || true)"@
+  s@^  caps="[$](_read_caps_from_file "[$]view" "[$]_box_scope" || true)"$@  caps="$(_read_caps_from_file "$view" "" || true)"@
 }
 SED
 try "vnext_config_box_load_caps" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_load()/,/^}$/{
-  s@^  pair="[$](_config_load_resource "[$]config_file" memory default "[$]mem_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$config_file" memory default "$mem_ring" "")"@
+  s@^  pair="[$](_config_load_resource "[$]view" memory default "[$]mem_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$view" memory default "$mem_ring" "")"@
 }
 SED
 try "vnext_config_box_load_memory" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_load()/,/^}$/{
-  s@^  pair="[$](_config_load_resource "[$]config_file" cpus all "[$]cpu_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$config_file" cpus all "$cpu_ring" "")"@
+  s@^  pair="[$](_config_load_resource "[$]view" cpus all "[$]cpu_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$view" cpus all "$cpu_ring" "")"@
 }
 SED
 try "vnext_config_box_load_cpus" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
@@ -24133,6 +24250,9 @@ try "vnext_kit_prekit_asked" "TUI enter on a kit of a box made before kits ends 
 cat > "$SED_TMP" << 'SED'
 /^_kit_picker_tui()/,/^}$/{
   /^      _UI_DRAIN=1$/d
+}
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_kit_prekit_drain" "TUI enter on a kit of a box made before kits ends the screen with the offer" "$CLI" "$KITS_BATS"
@@ -26249,21 +26369,21 @@ try "vnext_config_short_keys_fork" "a key forks nothing where the window cuts th
 # edit into the project's sections, which grants it to every box.
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_text()/,/^}$/{
-  s@^    _caps="[$](_read_caps_from_file "[$]config_file" "[$]_box_scope" || true)"$@    _caps="$(_read_caps_from_file "$config_file" "" || true)"@
+  s@^    _caps="[$](_read_caps_from_file "[$]_view" "[$]_box_scope" || true)"$@    _caps="$(_read_caps_from_file "$_view" "" || true)"@
 }
 SED
 try "vnext_config_box_text_caps" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_text()/,/^}$/{
-  s@^    _pair="[$](_config_load_resource "[$]config_file" memory default "" "[$]_box_scope")"; mem=@    _pair="$(_config_load_resource "$config_file" memory default "" "")"; mem=@
+  s@^    _pair="[$](_config_load_resource "[$]_view" memory default "" "[$]_box_scope")"; mem=@    _pair="$(_config_load_resource "$_view" memory default "" "")"; mem=@
 }
 SED
 try "vnext_config_box_text_memory" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_text()/,/^}$/{
-  s@^    _pair="[$](_config_load_resource "[$]config_file" cpus all "" "[$]_box_scope")"; cpus=@    _pair="$(_config_load_resource "$config_file" cpus all "" "")"; cpus=@
+  s@^    _pair="[$](_config_load_resource "[$]_view" cpus all "" "[$]_box_scope")"; cpus=@    _pair="$(_config_load_resource "$_view" cpus all "" "")"; cpus=@
 }
 SED
 try "vnext_config_box_text_cpus" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
@@ -26303,7 +26423,7 @@ try "vnext_ask_yes_any_capitals_keg" "Enter alone at the keg prompt runs nothing
 # An empty line is the default the bracket names: never a yes of its own.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^    "") if \[ "[$]{1:-n}" = y \]; then return 0; fi ;;$@    "") return 0 ;;@
+  s@^    "") if \[ "[$]{1:-n}" = y \]; then _ui_ask_said yes "[$]shown"; return 0; fi$@    "") if true; then _ui_ask_said yes "$shown"; return 0; fi@
 }
 SED
 try "vnext_ask_empty_line_default_no" "one rule for yes in every question" "$CLI" "$UI_KIT_BATS"
@@ -26312,7 +26432,7 @@ try "vnext_ask_empty_line_default_no_ux" "a real Enter .empty line. is the defau
 # And never a no where the default is yes.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^    "") if \[ "[$]{1:-n}" = y \]; then return 0; fi ;;$@    "") ;;@
+  s@^    "") if \[ "[$]{1:-n}" = y \]; then _ui_ask_said yes "[$]shown"; return 0; fi$@    "") if false; then _ui_ask_said yes "$shown"; return 0; fi@
 }
 SED
 try "vnext_ask_empty_line_default_yes" "a real Enter .empty line. is the default the bracket names" "$CLI" "$TERMINAL_UX_BATS"
@@ -26327,7 +26447,7 @@ try "vnext_ask_bracket_of_yes" "a question is four spaces, its words, the bracke
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  local d="\[y/N\]" a="" q$@  local d="[Y/n]" a="" q@
+  s@^  local d="\[y/N\]" a="" q shown$@  local d="[Y/n]" a="" q shown@
 }
 SED
 try "vnext_ask_bracket_of_no" "a question is four spaces, its words, the bracket of its default" "$CLI" "$UI_KIT_BATS"
@@ -26343,7 +26463,7 @@ try "vnext_ask_indent" "it is indented under the headline text" "$CLI" "$TERMINA
 # One space after the bracket, where the answer is typed.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  printf '%s ' "[$]_UI_T"$@  printf '%s' "$_UI_T"@
+  s@^  printf '%s ' "[$]shown"$@  printf '%s' "$shown"@
 }
 SED
 try "vnext_ask_space_after_bracket" "a question is four spaces, its words, the bracket of its default" "$CLI" "$UI_KIT_BATS"
@@ -26378,7 +26498,7 @@ try "vnext_ask_fold_room_is_four" "the fold of a question keeps room on its last
 # reach as far as any printed line.
 cat > "$SED_TMP" << 'SED'
 /^_ui_refold()/,/^}$/{
-  s@^    if \[ -z "[$]rest" \]; then keep="[$]{2:-0}"; fi$@    keep="${2:-0}"@
+  s@^    if \[ "[$]li" -eq "[$]ln" \]; then keep="[$]{2:-0}"; fi$@    keep="${2:-0}"@
 }
 SED
 try "vnext_refold_room_last_line_alone" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
@@ -26386,7 +26506,7 @@ try "vnext_refold_room_last_line_alone" "the fold of a question keeps room on it
 # The room stands behind the last word. No other word is counted wider.
 cat > "$SED_TMP" << 'SED'
 /^_ui_refold()/,/^}$/{
-  s@^      if \[ "[$]word" = "[$]t" \]; then last="[$]keep"; fi$@      last="$keep"@
+  s@^      if \[ "[$]wi" -eq "[$]wn" \]; then last="[$]keep"; fi$@      last="$keep"@
 }
 SED
 try "vnext_refold_room_last_word_alone" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
@@ -26419,7 +26539,7 @@ try "vnext_ask_half_line" "EOF / redirected stdin yields decline" "$CLI" "$TERMI
 # question and before a typed line.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+  /^  _ui_drain$/d
 }
 SED
 try "vnext_ask_drains" "a question and a typed line drop what was typed at a screen that gave way" "$CLI" "$UI_KIT_BATS"
@@ -26633,6 +26753,9 @@ cat > "$SED_TMP" << 'SED'
 /^_kit_picker_tui()/,/^}$/{
   /^      _UI_DRAIN=1$/d
 }
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
 SED
 try "vnext_kit_prekit_drain_walked" "a y typed before the rebuild question of cleat kit was on the screen answered it"
 
@@ -26663,18 +26786,18 @@ SED
 try "vnext_ask_default_install_group" "Enter alone installs nothing and adds nobody to a group" "$CLI" "$AUTOSTART_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  s@_ui_ask n "[$]ask"@_ui_ask y "$ask"@
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_ask n "[$]q"$@  _ui_ask y "$q"@
 }
 SED
-try "vnext_ask_default_trust" "empty answer defaults to DENY" "$CLI" "$TRUST_BATS"
+try "vnext_ask_default_trust" "question: approves on an explicit yes, denies on no, Enter and the end of input" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_setup_trust_prompt()/,/^}$/{
-  s@_ui_ask n "Run this project@_ui_ask y "Run this project@
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_ask n "[$]q"$@  _ui_ask y "$q"@
 }
 SED
-try "vnext_ask_default_setup" "warns 'not approved' and records nothing" "$CLI" "$PROVISION_BATS"
+try "vnext_ask_default_setup" "a person's no .or Enter. says not applied" "$CLI" "$PROVISION_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_resolve_config_drift()/,/^}$/{
@@ -26691,7 +26814,7 @@ SED
 try "vnext_ask_default_drift" "with egress off the drift advisory is byte-identical" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   s@_ui_ask y "Refresh the image now@_ui_ask n "Refresh the image now@
 }
 SED
@@ -27293,32 +27416,32 @@ SED
 try "vnext_install_engine_line_folded" "the lines above its question and its typed line are folded" "$CLI" "$AUTOSTART_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  /^    if \[\[ [$]is_reprompt -eq 1 \]\]; then$/,/^    fi$/s@^      _ui_say info \(.* requests host access: \)@      info \1@
+/^_cfg_ask()/,/^}$/{
+  s@^  _ui_refold "[$](info "[$]head")"$@  _UI_T="$(info "$head")"@
 }
 SED
-try "vnext_trust_headline_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+try "vnext_trust_headline_folded" "question: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  s@^      _ui_say info \(.* changed since you trusted it: it now grants \)@      info \1@
+/^_cfg_row()/,/^}$/{
+  s@^  _ui_refold "\$(echo -e "    \${DIM}\${pad}\${RESET}\$2")"$@  _UI_T="$(echo -e "    ${DIM}${pad}${RESET}$2")"@
 }
 SED
-try "vnext_trust_changed_headline_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+try "vnext_trust_changed_headline_folded" "question: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  /^    if \[\[ -n "[$]_list" \]\]; then$/,/^    fi$/s@^      _ui_say info \(.* requests host access: \)@      info \1@
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^  room=[$](( cols - 21 ))$@  room=9999@
 }
 SED
-try "vnext_trust_vars_caps_line_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+try "vnext_trust_vars_caps_line_folded" "setup_trust_prompt: the headline and the payload are folded for a person at a window of 80 columns" "$CLI" "$PROVISION_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  s@^    _ui_say info \(.* asks for host variables: \)@    info \1@
+/^_cfg_row()/,/^}$/{
+  s@^  local pad _UI_SAY_HANG="[$][{]3:-20[}]" v w word cols=@  local pad _UI_SAY_HANG="" v w word cols=@
 }
 SED
-try "vnext_trust_vars_line_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+try "vnext_trust_vars_line_folded" "question: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_resolve_config_drift()/,/^}$/{
@@ -27335,7 +27458,7 @@ SED
 try "vnext_drift_relay_line_folded" "the line about an image older than the relay is folded above its question" "$CLI" "$EGRESS_REQUIRE_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   s@^  _ui_say info "Cleat image is out of date@  info "Cleat image is out of date@
 }
 SED
@@ -27803,7 +27926,7 @@ try "f34_bypass_refresh_old_box" "a box made before it gets the key at its next 
 # The refresh where the host has no file at all writes nothing.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || _rso_wrote=0$@      :@
+  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || true$@      :@
 }
 SED
 try "f34_bypass_refresh_no_host_file" "the refresh writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
@@ -27811,7 +27934,7 @@ try "f34_bypass_refresh_no_host_file" "the refresh writes it into the overlay fo
 # The refresh where the host file is empty writes nothing.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^        _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || _rso_wrote=0$@        :@
+  s@^        _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || true$@        :@
 }
 SED
 try "rr_bypass_refresh_empty_host" "the refresh writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
@@ -27835,7 +27958,7 @@ try "rs_refresh_jq_failed_warns" "a host file that is no valid JSON leaves the o
 # The refresh with no host file reads the overlay back again, as released.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || _rso_wrote=0$@      _o="$(jq '.skipDangerousModePermissionPrompt = true' "$settings_overlay_dir/settings.json")" \&\& _settings_overlay_write "$settings_overlay_dir/settings.json" "$_o" "$cname"@
+  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || true$@      _o="$(jq '.skipDangerousModePermissionPrompt = true' "$settings_overlay_dir/settings.json")" \&\& _settings_overlay_write "$settings_overlay_dir/settings.json" "$_o" "$cname"@
 }
 SED
 try "rr_bypass_no_host_never_read" "set the size of what cleat held"
@@ -27848,7 +27971,7 @@ cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
   s@[.]skipDangerousModePermissionPrompt = true@.skipDangerousModePermissionPrompt = false@
 }
-s@^_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":true}'$@_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":false}'@
+s@^_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":true,@_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":false,@
 SED
 try "f34_bypass_false" "the Bypass Permissions warning again because the refresh"
 
@@ -29067,6 +29190,62 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v1.6.0_setup_docker_sock_heal" "a setup payload under the docker cap ran before coder had the socket" "$CLI" "$REGRESSIONS"
 
+# v1.6.0: the entrypoint gave coder the Docker socket's group last, after its
+# chown -R of ~/.local had copied the whole Claude Code binary into the box's
+# layer. Move the call back below the fixups: the regression test must fail.
+cat > "$SED_TMP" << 'SED'
+/^_ep_sock_group$/d
+/^if \[ \$# -eq 0 \]; then$/i\
+_ep_sock_group
+SED
+try "v1.6.0_ep_sock_group_after_fixups" "the entrypoint gave coder the socket's group after copying" "$ENTRYPOINT" "$REGRESSIONS"
+
+# The group needs the remap written first: the block compares the socket's
+# group with coder's primary group. Call it above the remap.
+cat > "$SED_TMP" << 'SED'
+/^_ep_sock_group$/d
+/^CURRENT_UID=\$(id -u coder)$/i\
+_ep_sock_group
+SED
+try "v1.6.0_ep_sock_group_before_remap" "the socket's group comes right after the remap" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# The walk of ~/.local never touches a file under share/claude/versions: a
+# chown copies the whole binary into the box's layer. Drop that clause.
+cat > "$SED_TMP" << 'SED'
+/-type f -path '\/home\/coder\/\.local\/share\/claude\/versions/d
+SED
+try "v1.6.0_ep_versions_untouched" "the binary never" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# The walk of ~/.local skips what the box user already owns, so a box of the
+# image's own uid copies nothing up. Drop its owner clause.
+cat > "$SED_TMP" << 'SED'
+/^  \\( ! -uid/d
+SED
+try "v1.6.0_ep_owner_skip_local" "own ids nothing under" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# The same owner skip for ~/.cache and ~/.npm.
+cat > "$SED_TMP" << 'SED'
+s@^\(find /home/coder/\.cache -xdev\) .*$@\1 \\@
+s@^\(find /home/coder/\.npm -xdev\) .*$@\1 \\@
+SED
+try "v1.6.0_ep_owner_skip_cache_npm" "own ids nothing under" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# A link is chowned itself, never what it names: -h on every walk.
+cat > "$SED_TMP" << 'SED'
+s@-execdir chown -h @-execdir chown @
+SED
+try "v1.6.0_ep_chown_h" "the binary never" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# The stale clipboard files go before the remap, or a cleanup after it races
+# the clip-daemon a session starts once the remap is visible. Move it back
+# to the end.
+cat > "$SED_TMP" << 'SED'
+/^rm -rf \/tmp\/cleat-run-/d
+/^if \[ \$# -eq 0 \]; then$/i\
+rm -rf /tmp/cleat-run-* /tmp/clip.sock /tmp/clip-daemon.pid /tmp/clip-handler 2>/dev/null || true
+SED
+try "v1.6.0_ep_clip_cleanup_first" "clipboard files are cleared before the remap" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
 # vNEXT: Docker Desktop's own hint after a docker command on a terminal stood
 # where cleat wrote the line after cleat login. Deleting the export brings the
 # hint back for every docker call.
@@ -29259,6 +29438,890 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_kit_copy_one_name" "the description and README.md name the same worker model" "$CLI" "$KITS_BATS"
 
+# ── cleat open, round 1a: the relay ─────────────────────────────────────────
+# The in-box half (_OPEN_BOX_PY) and the data plane (_OPEN_RELAY_PY) are
+# python held in bash constants, so each entry anchors on a line of the one
+# program it breaks. Their tests run the programs for real on the loopback
+# against test/fixtures/open_exec (A1-17 to A1-29, K1, K2, K5, K7 b, K8, K14).
+
+# R-4: the in-box half connects before it reads one byte of its stdin.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^srv = None$/srv = os.read(0, 1) and None/
+}
+SED
+try "open_inbox_connect_before_read" "an 8 KiB POST in one write reaches a server on 127.0.0.1 only whole" "$CLI" "$OPEN_BATS"
+
+# R-4: the in-box half tries ::1 when 127.0.0.1 refuses.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/, (socket.AF_INET6, "::1")//
+}
+SED
+try "open_inbox_tries_v6" "an 8 KiB POST in one write reaches a server on ::1 only whole" "$CLI" "$OPEN_BATS"
+
+# K2, A1-53 (round 4): the in-box half ends at the end of its stdin, after
+# the half-close grace. With the deadline gone only its alarm ends it, with a
+# status that is not 0.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^            if GRACE == 0:$/            if GRACE < 0:/
+  s/^            until = time.monotonic() + GRACE$/            until = None/
+}
+SED
+try "open_inbox_ends_at_eof" "the in-box half says C, reads on for the half-close grace" "$CLI" "$OPEN_BATS"
+
+# K2: the in-box half takes a canonical port only.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/ or a\[0\] == "0":$/:/
+}
+SED
+try "open_inbox_usage" "the in-box half refuses an argument that is not a canonical port" "$CLI" "$OPEN_BATS"
+
+# K2: the in-box half says R when neither loopback answered.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^    say(b"R")$/    say(b"C")/
+}
+SED
+try "open_inbox_refused_byte" "the in-box half says R and exits with its refused code" "$CLI" "$OPEN_BATS"
+
+# 4.1.2, A1-20: the relay binds 127.0.0.1, never a wildcard.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/s4.bind(("127.0.0.1", port))/s4.bind(("0.0.0.0", port))/
+}
+SED
+try "open_bind_v4_loopback" "the relay listens on 127.0.0.1 and ::1 of one port and nothing else" "$CLI" "$OPEN_BATS"
+
+# 4.1.2, A1-20: the relay binds ::1, never a wildcard.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/s6.bind(("::1", port))/s6.bind(("::", port))/
+}
+SED
+try "open_bind_v6_loopback" "the relay listens on 127.0.0.1 and ::1 of one port and nothing else" "$CLI" "$OPEN_BATS"
+
+# R-2: the relay serves more than one connection.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if len(CONNS) >= CAP:$/        if STATS["accepted"] >= 1 or len(CONNS) >= CAP:/
+}
+SED
+try "open_relay_multi_conn" "a second and a tenth connection and six at once each get their own body" "$CLI" "$OPEN_BATS"
+
+# A1-23: exactly one exec per connection.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^            p = spawn()$/            p = spawn() if spawn() else None/
+}
+SED
+try "open_one_exec_per_conn" "a second and a tenth connection and six at once each get their own body" "$CLI" "$OPEN_BATS"
+
+# A1-23, L-8: the exec names the container by its id.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/"-u", "coder", CID,/"-u", "coder", "cleat-box",/
+}
+SED
+try "open_exec_by_id" "a second and a tenth connection and six at once each get their own body" "$CLI" "$OPEN_BATS"
+
+# R-10: the exec runs as coder, never as root.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/"exec", "-i", "-u", "coder", CID,/"exec", "-i", CID,/
+}
+SED
+try "open_exec_as_coder" "a second and a tenth connection and six at once each get their own body" "$CLI" "$OPEN_BATS"
+
+# R-3, A1-27: no timer ends a connection that sits idle.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        self.closed_at = None$/        self.closed_at = time.monotonic()/
+}
+SED
+try "open_no_idle_timeout" "a connection held idle past every timer still carries bytes" "$CLI" "$OPEN_BATS"
+
+# R-6, A1-26: the cap of open connections.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if len(CONNS) >= CAP:$/        if False:/
+}
+SED
+try "open_cap_enforced" "past the cap a connection is reset at once and a freed slot serves again" "$CLI" "$OPEN_BATS"
+
+# K7 b: the token bucket on new execs.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if TOKENS\[0\] < 1:$/        if False:/
+}
+SED
+try "open_bucket_enforced" "past the token bucket a connection is reset at accept and served again" "$CLI" "$OPEN_BATS"
+
+# A1-27: a docker client that runs on after its stdin closed is killed.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/now - k.closed_at >= GRACE:$/now - k.closed_at >= GRACE * 1000:/
+}
+SED
+try "open_kill_grace" "a docker client that runs on after its stdin closed is killed after the kill grace" "$CLI" "$OPEN_BATS"
+
+# A1-28: every ended child is reaped within a turn of the loop.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^            k.rc = k.p.poll()$/            k.rc = None/
+}
+SED
+try "open_reap_each_turn" "200 connections leave no stand-in and no in-box half behind" "$CLI" "$OPEN_BATS"
+
+# H-1, A1-20: a port held on ::1 is busy, only a ::1 that cannot exist is not.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /s6.bind(("::1", port))/,/return s4, None/s/if e.errno in NO_V6:/if True:/
+}
+SED
+try "open_port_busy_v6" "a port held on ::1 only is passed over, by a listener and by a bare bind" "$CLI" "$OPEN_BATS"
+
+# H-2, C-2: an explicit host port that is held is an error, never a remap.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if FIRST == LAST:$/        if False:/
+}
+SED
+try "open_explicit_busy_is_error" "an explicit host port that is held answers busy and binds nothing" "$CLI" "$OPEN_BATS"
+
+# F-2: no byte of traffic in the log.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^                k.up += d$/                k.up += d if log(str(d)) is None else d/
+}
+SED
+try "open_log_no_bytes" "no byte of traffic reaches a file the relay wrote" "$CLI" "$OPEN_BATS"
+
+# K1, F1 of the hostile read: a connection the box refused resets that
+# connection and nothing more.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def finish(k):$/,/^def done(k):$/s/STATS\["reset"\] += 1/begin_end()/
+}
+SED
+try "open_refused_keeps_forward" "a box port nothing listens on resets the client fast and the same relay serves" "$CLI" "$OPEN_BATS"
+
+# R-5, A1-25: no FIN goes to the client before the exit code says whether
+# the end is a reset. Found while the round was built: the client read an
+# end of file where the reset was meant.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if not k.down and k.got_out:$/        if not k.down:/
+}
+SED
+try "open_reset_before_fin" "a box port nothing listens on resets the client fast and the same relay serves" "$CLI" "$OPEN_BATS"
+
+# K5: every pipe of an exec is non-blocking, so a box that stops reading
+# stalls its own connection only.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /os.set_blocking(self.ifd, False)/d
+}
+SED
+try "open_writes_nonblocking" "an in-box half that stops reading stalls only its own connection" "$CLI" "$OPEN_BATS"
+
+# A1-19: the end of the lifeline ends the relay.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def main():$/,/^try:$/s/^                    begin_end()$/                    pass/
+}
+SED
+try "open_lifeline_ends_relay" "the end of the lifeline ends an idle relay" "$CLI" "$OPEN_BATS"
+
+# A1-19: at the end of the lifeline both listeners close at once.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def begin_end():$/,/^def leave/s/^        s.close()$/        pass/
+}
+SED
+try "open_lifeline_closes_listeners" "an in-box half that stops reading stalls only its own connection" "$CLI" "$OPEN_BATS"
+
+# A1-19, B2 c of round 1b: a read takes no more than the room left of the
+# 64 KiB of its direction.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^            d = k.c.recv(min(CHUNK, BUF - len(k.up)))$/            d = k.c.recv(CHUNK)/
+}
+SED
+try "open_buffer_bound_up" "the data plane holds at most 64 KiB per direction" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        d = os.read(k.ofd, min(CHUNK, BUF - len(k.down)))$/        d = os.read(k.ofd, CHUNK)/
+}
+SED
+try "open_buffer_bound_down" "the data plane holds at most 64 KiB per direction" "$CLI" "$OPEN_BATS"
+
+# A1-19, B2 b of round 1b: the end of the lifeline closes the stdin of every
+# exec, so no docker client waits for the kill grace.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def begin_end():$/,/^def leave/s/^        close_in(k)$/        pass/
+}
+SED
+try "open_lifeline_closes_every_exec" "the end of the lifeline closes the stdin of every exec" "$CLI" "$OPEN_BATS"
+
+# K5, B2 d of round 1b: the KILL of a data plane waits the kill grace plus
+# the slack, past the data plane's own end.
+cat > "$SED_TMP" << 'SED'
+s/^_OPEN_KILL_SLACK_SECS=[$]((_OPEN_END_SLACK_SECS + 2))$/_OPEN_KILL_SLACK_SECS=0/
+SED
+try "open_kill_slack" "gives its data plane the kill grace plus the slack" "$CLI" "$OPEN_BATS"
+
+# L-3: a reused pid is never killed.
+cat > "$SED_TMP" << 'SED'
+/^_open_kill_if_ours()/,/^}$/{
+  s/^    \*"[$]2"\*) kill -9/    *) kill -9/
+}
+SED
+try "open_kill_only_ours" "never kills a pid that no longer runs its data plane" "$CLI" "$OPEN_BATS"
+
+# A1-28: the relay keeps no descriptor it inherited.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^os.closerange(3, 1024)$/pass/
+}
+SED
+try "open_fd_hygiene" "the relay does not keep a descriptor it inherited" "$CLI" "$OPEN_BATS"
+
+# A1-18: a port of the relay with a leading zero is refused before a bind.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^    if len(a) < 1 or len(a) > 6 or a\[0\] == "0":$/    if len(a) < 1 or len(a) > 6:/
+}
+SED
+try "open_relay_args_canonical" "each malformed argument of the relay is refused before anything is bound" "$CLI" "$OPEN_BATS"
+
+# A1-18: the docker client of the relay is an absolute path of an executable.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^if not path_ok(DOCKER) or not os.path.isfile(DOCKER) or not os.access(DOCKER, os.X_OK):$/if False:/
+}
+SED
+try "open_relay_docker_absolute" "each malformed argument of the relay is refused before anything is bound" "$CLI" "$OPEN_BATS"
+
+# A1-21: a box port under 1024 gets host ports from 8080.
+cat > "$SED_TMP" << 'SED'
+/^_open_candidates()/,/^}$/{
+  /-ge 1024 \] || first=/d
+}
+SED
+try "open_candidates_range" "_open_candidates gives the range of A1-21" "$CLI" "$OPEN_BATS"
+
+# A1-17, R-9: on a Mac the stub python3 runs only when the Command Line Tools
+# hold a real one, so cleat never raises their install dialog.
+cat > "$SED_TMP" << 'SED'
+/^_open_host_python()/,/^}$/{
+  s/^  if \[ "[$]p" -ef "[$]_OPEN_MAC_STUB_PYTHON" \] && _is_macos; then$/  if false; then/
+}
+SED
+try "open_mac_python_stub" "_open_host_python never runs the stub python3 of a Mac without the Command Line Tools" "$CLI" "$OPEN_BATS"
+
+# B2 a of round 1b: the stub is known by identity, not by the text of its path.
+cat > "$SED_TMP" << 'SED'
+/^_open_host_python()/,/^}$/{
+  s/^  if \[ "[$]p" -ef "[$]_OPEN_MAC_STUB_PYTHON" \] && _is_macos; then$/  if [ "$p" = "$_OPEN_MAC_STUB_PYTHON" ] \&\& _is_macos; then/
+}
+SED
+try "open_mac_python_stub_identity" "_open_host_python knows the stub python3 of a Mac by what it is" "$CLI" "$OPEN_BATS"
+
+# ── cleat open, round 1b: the verb and the lifetime ─────────────────────────
+# cmd_open runs sourced in open.bats against the docker stub and open_exec.
+# The supervisor it starts is the real bin/cleat (the mutated one here) run
+# with its hidden verb.
+
+# C-3: a bare number is a port, never a box.
+cat > "$SED_TMP" << 'SED'
+/^cmd_open()/,/^}$/{
+  s/^        spec="[$]a" ;;$/        if [ "$box_set" = 0 ]; then box="$a"; box_set=1; else spec="$a"; fi ;;/
+}
+SED
+try "open_bare_number_is_port" "a bare number is a port and a box comes only with --box" "$CLI" "$OPEN_BATS"
+
+# C-6: a port with a leading zero is refused.
+cat > "$SED_TMP" << 'SED'
+/^_open_port_ok()/,/^}$/{
+  s/^  case "[$]1" in '' | \*\[!0123456789\]\* | 0\*) return 1 ;; esac$/  case "$1" in '' | *[!0123456789]*) return 1 ;; esac/
+}
+SED
+try "open_port_leading_zero" "every refused form says its one line and calls no docker" "$CLI" "$OPEN_BATS"
+
+# C-7: a link gets a line of its own.
+cat > "$SED_TMP" << 'SED'
+/^cmd_open()/,/^}$/{
+  s/^    \*:\/\/\*)$/    *:\/\/never*)/
+}
+SED
+try "open_refuses_url" "every refused form says its one line and calls no docker" "$CLI" "$OPEN_BATS"
+
+# 4.1.6: one port per command.
+cat > "$SED_TMP" << 'SED'
+/^cmd_open()/,/^}$/{
+  s/^        \[ -z "[$]spec" \] || _open_refuse "cleat open takes one port. Run it once for each port."$/        :/
+}
+SED
+try "open_one_port" "every refused form says its one line and calls no docker" "$CLI" "$OPEN_BATS"
+
+# P-2, P-3: the URL names the port the data plane bound.
+cat > "$SED_TMP" << 'SED'
+/^_open_show()/,/^}$/{
+  s/^  url="http:\/\/localhost:[$]hp"$/  url="http:\/\/localhost:$bport"/
+}
+SED
+try "open_url_names_bound_port" "the lines of a new forward, at a terminal and off one" "$CLI" "$OPEN_BATS"
+
+# F-1: the state of a forward is host-only.
+cat > "$SED_TMP" << 'SED'
+/^_open_target()/,/^}$/{
+  s/^  _OPEN_FW="[$]_OPEN_RUN\/forwards"$/  _OPEN_FW="$_OPEN_RUN\/clip"/
+}
+SED
+try "open_state_host_only" "a forward writes nothing under a directory mounted into the box" "$CLI" "$OPEN_BATS"
+
+# A1-32, K5: the loop closes the lifeline before it waits for the data plane.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^  exec > \/dev\/null$/  :/
+}
+SED
+try "open_lifeline_closed_first" "the tick ends a forward on its stop flag" "$CLI" "$OPEN_BATS"
+
+# A1-34: the tick reads its stop flag.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^      if \[ -f "[$]b.stop" \]; then$/      if false; then/
+}
+SED
+try "open_tick_stop_flag" "the tick ends a forward on its stop flag" "$CLI" "$OPEN_BATS"
+
+# A1-34: the tick ends a forward whose state is gone.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^      if \[ "[$]seen" != "[$]nonce" \]; then reason=state-gone; break; fi$/d
+}
+SED
+try "open_tick_state_gone" "the tick ends a forward whose state is gone" "$CLI" "$OPEN_BATS"
+
+# A1-34: the tick ends a forward whose data plane is gone.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^      if ! kill -0 "[$]rpid" 2>\/dev\/null; then reason=relay-died; break; fi$/d
+}
+SED
+try "open_tick_relay_gone" "the tick ends a forward whose data plane was killed" "$CLI" "$OPEN_BATS"
+
+# A1-34, L-3: the tick ends a forward with the last session of its box.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^      if ! _box_has_attached_session "[$]cname" > \/dev\/null 2>&1; then reason=session-ended; break; fi$/d
+}
+SED
+try "open_tick_session" "the tick ends a forward when the last session of its box ends" "$CLI" "$OPEN_BATS"
+
+# K4: the tick watches its supervisor.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^      if ! kill -0 [$][$] 2>\/dev\/null; then reason=supervisor-gone; break; fi$/d
+}
+SED
+try "open_tick_supervisor_gone" "a kill -9 of the supervisor ends the forward within a tick" "$CLI" "$OPEN_BATS"
+
+# A1-35, L-8: another start time of the box ends the forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_backstop()/,/^}$/{
+  s/^      if \[ "[$]out" != "true|[$]2" \]; then printf 'box-stopped'; fi$/      if [ "${out%%|*}" != "true" ]; then printf 'box-stopped'; fi/
+}
+SED
+try "open_backstop_started_at" "the backstop reads a stopped box, another start" "$CLI" "$OPEN_BATS"
+
+# K9: a bound that fired ends nothing.
+cat > "$SED_TMP" << 'SED'
+/^_open_backstop()/,/^}$/{
+  s/^    124 | 142) return 0 ;;$/    124 | 142) printf 'box-stopped'; return 0 ;;/
+}
+SED
+try "open_backstop_bound_no_end" "the backstop reads a stopped box, another start" "$CLI" "$OPEN_BATS"
+
+# A1-35: Docker that answers nothing is an engine gone.
+cat > "$SED_TMP" << 'SED'
+/^_open_backstop()/,/^}$/{
+  s/^    \*) printf 'engine-gone' ;;$/    *) printf 'box-removed' ;;/
+}
+SED
+try "open_backstop_engine_gone" "the backstop reads a stopped box, another start" "$CLI" "$OPEN_BATS"
+
+# L-6: a live forward is reused.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^      live | unknown)$/      live_never)/
+}
+SED
+try "open_reuse_live_forward" "a second open of a live forward reuses it" "$CLI" "$OPEN_BATS"
+
+# A1-39, C-2: an explicit other host port against a live forward is refused.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^        if \[ -n "[$]hport" \] && \[ "[$]hport" != "[$]hp" \]; then$/        if false; then/
+}
+SED
+try "open_explicit_against_live" "a second open of a live forward reuses it" "$CLI" "$OPEN_BATS"
+
+# D5: never a browser off a terminal.
+cat > "$SED_TMP" << 'SED'
+s/^_open_at_terminal() { \[\[ -t 0 \]\] && \[\[ -t 1 \]\]; }$/_open_at_terminal() { true; }/
+SED
+try "open_no_browser_off_tty" "the browser opens at a terminal without being waited for" "$CLI" "$OPEN_BATS"
+
+# K6: the opener is never waited for.
+cat > "$SED_TMP" << 'SED'
+/^_open_browser()/,/^}$/{
+  s/^  ( "[$]opener" "[$]1" < \/dev\/null > \/dev\/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- & )$/  "$opener" "$1" < \/dev\/null > \/dev\/null 2>\&1 3>\&- 4>\&- 5>\&- 6>\&- 7>\&- 8>\&- 9>\&-/
+}
+SED
+try "open_opener_detached" "the browser opens at a terminal without being waited for" "$CLI" "$OPEN_BATS"
+
+# D2, K18: the caged line.
+cat > "$SED_TMP" << 'SED'
+/^_open_show()/,/^}$/{
+  s/^    _open_say warn_sandbox .*$/    :/
+}
+SED
+try "open_caged_line" "a caged box gets the amber line on every forward" "$CLI" "$OPEN_BATS"
+
+# K10: the ready timeout stops the supervisor before the lock goes.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^    printf 'timeout\\n' > "[$]_OPEN_WAIT_FLAG" 2>\/dev\/null || true$/    :/
+}
+SED
+try "open_ready_timeout_stops" "a forward that does not come up in time is told to stop" "$CLI" "$OPEN_BATS"
+
+# Ctrl-C while the command waits stops the supervisor.
+cat > "$SED_TMP" << 'SED'
+/^_open_interrupted()/,/^}$/{
+  s/^  if \[ -n "[$]_OPEN_WAIT_FLAG" \]; then printf 'interrupted\\n' > "[$]_OPEN_WAIT_FLAG" 2>\/dev\/null || true; fi$/  :/
+}
+SED
+try "open_interrupt_stops" "Ctrl-C while the command waits tells the supervisor to stop" "$CLI" "$OPEN_BATS"
+
+# K7 a: at most 8 live forwards on this machine.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  if \[ "[$]_OPEN_LIVE_N" -ge "[$]_OPEN_MAX_FORWARDS" \]; then$/  if [ "$_OPEN_LIVE_N" -gt 99 ]; then/
+}
+SED
+try "open_max_forwards" "a ninth live forward on this machine is refused" "$CLI" "$OPEN_BATS"
+
+# K3: the open-time exec proves the box's python3.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  if ! _open_probe "[$]_OPEN_I_ID" "[$]{_OPEN_PROBE_AT:-[$]_OPEN_FW\/.probe.[$][$]}" "[$]bport"; then$/  if false; then/
+}
+SED
+try "open_probe_box_python" "a box without a usable /usr/bin/python3 is refused" "$CLI" "$OPEN_BATS"
+
+# K11: old files of a nonce no state names are removed.
+cat > "$SED_TMP" << 'SED'
+/^_open_sweep_stale()/,/^}$/{
+  s/then rm -f "[$]f" 2>\/dev\/null || true; fi$/then :; fi/
+}
+SED
+try "open_sweep_stale_files" "a reader that holds the lock removes old files of a nonce" "$CLI" "$OPEN_BATS"
+
+# A1-38, L-3: a pid that runs another program is a dead forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_fwd_state()/,/^}$/{
+  s/^    \*) _OPEN_F_STATE=dead ;;$/    *) _OPEN_F_STATE=live ;;/
+}
+SED
+try "open_state_dead_by_argv" "the state reader tells live, dead, a reused pid" "$CLI" "$OPEN_BATS"
+
+# A1-22, H-4: one lock per box, so two opens make one forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  _open_lock_box "[$]box"$/  true/
+}
+SED
+try "open_lock_one_forward" "two opens of one box port at once make one forward" "$CLI" "$OPEN_BATS"
+
+# A1-40: --close ends a forward by its stop flag.
+cat > "$SED_TMP" << 'SED'
+/^_open_close()/,/^}$/{
+  s/^      printf 'closed\\n' > "[$]_OPEN_FW\/[$]nonce.stop" 2>\/dev\/null || true$/      :/
+}
+SED
+try "open_close_by_flag" "close ends a forward with Docker down and calls no docker" "$CLI" "$OPEN_BATS"
+
+# L-3, D1, A1-42: in a real terminal, the end of the last cleat shell ends
+# the forward beside it and says so. Since round 2 the shell closes it
+# itself, so the break takes that close out (the tick would end it too,
+# without the line).
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell()/,/^}$/{
+  /^  _open_session_end_begin "[$]cname" "[$][$]"$/d
+}
+SED
+try "open_pty_session_end" "the last session of the box ends, its terminal says the forward closed" "$CLI" "$OPEN_PTY_BATS"
+
+# L1 of round 3: a close takes the lock of the box before it looks, so it
+# never says no forward is open while an open is in flight.
+cat > "$SED_TMP" << 'SED'
+/^_open_close()/,/^}$/{
+  s/^  if \[ -L "[$]_OPEN_FW" \] || \[ ! -d "[$]_OPEN_FW" \]; then$/  if [ -L "$_OPEN_FW" ] || [ ! -d "$_OPEN_FW" ] || { [ ! -e "$f" ] \&\& [ ! -L "$f" ]; }; then/
+}
+SED
+try "open_close_waits_lock" "a close beside an open in flight waits for its lock" "$CLI" "$OPEN_BATS"
+
+# L2 of round 3: the cap of 8 is the host's. The lock of the host is held
+# from the count until the forward's state exists.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  _open_lock_host || rc=[$]?$/  : || rc=$?/
+}
+SED
+try "open_host_lock_cap" "eight opens of eight boxes at once against a cap of 3" "$CLI" "$OPEN_BATS"
+
+# L3 of round 3: the answer of the open-time exec is judged as bytes with a
+# bound before any of it is read into the shell.
+cat > "$SED_TMP" << 'SED'
+/^_open_probe()/,/^}$/{
+  s/^    && _open_bytes_only "[$]2\.out" 'okend0123456789ABCDEF \\n'; then$/    ; then/
+}
+SED
+try "open_probe_bytes" "the answer of the open-time exec is read with a bound and as bytes" "$CLI" "$OPEN_BATS"
+
+# L4 of round 3: a refused argument shows each control byte as ?.
+cat > "$SED_TMP" << 'SED'
+/^_open_echo_arg()/,/^}$/{
+  s/^  v="[$](printf '%s' "[$]{1:0:16}" | LC_ALL=C tr '\\000-\\037\\177-\\377' '?')"$/  _sanitize_repo_str "${1:0:16}"; return 0/
+}
+SED
+try "open_refusal_control_bytes" "a refusal shows each control byte of the argument" "$CLI" "$OPEN_BATS"
+
+# L5 of round 3: a lock path that is not a lock of cleat says the state
+# cannot be kept, never "Try again in a moment".
+cat > "$SED_TMP" << 'SED'
+/^_open_lock_box()/,/^}$/{
+  s/^    \*) _open_refuse "cleat open cannot keep its state for box \\"[$]1\\" on this machine\." ;;$/    *) _open_refuse "Another cleat open of box \\"$1\\" is running. Try again in a moment." ;;/
+}
+SED
+try "open_lock_not_a_lock" "a lock path that is a file or a link says the state cannot be kept" "$CLI" "$OPEN_BATS"
+
+# L8 of round 3: the data plane takes its end slack by argument, so it has
+# no slack of its own that could drift from the one the closers wait.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^END_SLACK = num(ARGV\[12\], 1, 60)$/END_SLACK = 1/
+}
+SED
+try "open_end_slack_by_argument" "the data plane ends by the end slack it is given" "$CLI" "$OPEN_BATS"
+
+# L8 of round 3: a closer gives the data plane of a forward found dead its
+# time to end by itself before any KILL.
+cat > "$SED_TMP" << 'SED'
+/^_open_discard()/,/^}$/{
+  s/^  if \[ -n "[$]4" \] && \[ -n "[$]3" \]; then _open_reap_relay "[$]4" "[$]3"; fi$/  if [ -n "$4" ] \&\& [ -n "$3" ]; then _open_kill_if_ours "$4" "--id $3 "; fi/
+}
+SED
+try "open_discard_waits_relay" "a closer gives a data plane that ends by itself its time" "$CLI" "$OPEN_BATS"
+
+# L8 of round 3: the KILL slack is worked out from the end slack in code.
+cat > "$SED_TMP" << 'SED'
+s/^_OPEN_END_SLACK_SECS=1$/_OPEN_END_SLACK_SECS=5/
+s/^_OPEN_KILL_SLACK_SECS=[$]((_OPEN_END_SLACK_SECS + 2))$/_OPEN_KILL_SLACK_SECS=3/
+SED
+try "open_derived_kill_slack" "a closer gives a data plane that ends by itself its time" "$CLI" "$OPEN_BATS"
+
+# L10 of round 3: a pid of another user is never a live forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_fwd_state()/,/^}$/{
+  /^    \*) _OPEN_F_STATE=dead; return 0 ;;$/d
+}
+SED
+try "open_state_other_user" "a state whose pid belongs to another user reads dead" "$CLI" "$OPEN_BATS"
+
+# L10 of round 3: where /proc is missing the owner comes from ps -o uid.
+cat > "$SED_TMP" << 'SED'
+/^_open_pid_uid()/,/^}$/{
+  s/ps -o uid= -p/ps -o pid= -p/
+}
+SED
+try "open_pid_owner_by_ps" "the owner of a pid is read from /proc and from ps alike" "$CLI" "$OPEN_BATS"
+
+# U1 of round 4: the owner of a pid is read whole, never line by line. A
+# line read that stops at Uid: leaves the rest of its buffer to the next
+# read of the shell when the process ends under it.
+cat > "$SED_TMP" << 'SED'
+/^_open_pid_uid()/,/^}$/{
+  s#^    { IFS= read -r -d '' t < "[$]_OPEN_PROC/[$]1/status"; } 2>/dev/null || true$#    while IFS= read -r line; do case "$line" in Uid:*) t="$IFS$line"; break ;; esac; done < "$_OPEN_PROC/$1/status" 2>/dev/null || true#
+}
+SED
+try "open_owner_read_whole" "the owner of a pid that ends while it is read leaves nothing" "$CLI" "$OPEN_BATS"
+
+# U1 of round 4: a lock let go between the look for the directory and the
+# look for its owner is not a lock of another user. The break is the check
+# of round 2: two tests and a refusal at the first look. The block of the
+# second look (M2 of check s4a) stays and is never entered.
+cat > "$SED_TMP" << 'SED'
+/^_open_lock_take()/,/^}$/{
+  s/^    if \[ -d "[$]lock" \] && \[ ! -O "[$]lock" \] && \[ -e "[$]lock" \] && \[ ! -O "[$]lock" \]; then$/    if [ -d "$lock" ] \&\& [ ! -O "$lock" ]; then return 2; fi\
+    if false; then/
+}
+SED
+try "open_lock_release_not_foreign" "a lock let go while it is looked at is never taken" "$CLI" "$OPEN_BATS"
+
+# U2 a of round 4 (F2 of the check of round 2): the lines of the forwards
+# that closed with the last session come after the session's own end lines.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  /^  _open_session_end_finish$/d
+  s/^  # The egress report first among the session-end reports (9.5): a denied$/  _open_session_end_finish/
+}
+SED
+try "open_session_end_after_own_lines" "the last session that ends closes the forwards after its own end lines" "$CLI" "$OPEN_BATS"
+
+# U2 b of round 4 (F3 of the check of round 2): no tombstone where a stop
+# flag stands, none for a forward that was never up.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^      if \[ "[$]up" = 1 \] && \[ ! -f "[$]b.stop" \] && /      if [ "$up" = 1 ] \&\& /
+}
+SED
+try "open_tomb_not_after_stop_flag" "no tombstone where the last session's stop flag came after" "$CLI" "$OPEN_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^      if \[ "[$]up" = 1 \] && \[ ! -f "[$]b.stop" \] && /      if [ ! -f "$b.stop" ] \&\& /
+}
+SED
+try "open_tomb_only_when_up" "no tombstone for a forward whose session went before it was up" "$CLI" "$OPEN_BATS"
+
+# U2 c of round 4 (F4 of the check of round 2): a tombstone that names a key
+# twice prints nothing.
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  /^    \[ "[$]twice" = 0 \] || continue$/d
+}
+SED
+try "open_tomb_key_twice" "each reason of a tombstone has its line and a tombstone of any other shape" "$CLI" "$OPEN_BATS"
+
+# U2 d of round 4 (F5 of the check of round 2): a closer ends the control
+# loop too.
+cat > "$SED_TMP" << 'SED'
+/^_open_discard()/,/^}$/{
+  /^  if \[ -n "[$]3" \]; then _open_kill_loop "[$]1" "[$]3"; fi$/d
+}
+SED
+try "open_close_ends_loop" "a closer ends the control loop of a forward" "$CLI" "$OPEN_BATS"
+
+# M1 of check s4a: the close bound stands above the kill grace of the data
+# plane. The break puts it back below, where a closer ends the data plane
+# before it ended by itself after its kill grace (its log then says term).
+cat > "$SED_TMP" << 'SED'
+s/^_OPEN_CLOSE_SECS=[$]((_OPEN_KILL_GRACE_SECS + _OPEN_KILL_SLACK_SECS + 1))$/_OPEN_CLOSE_SECS=8/
+SED
+try "open_close_above_kill_grace" "a closer that keeps the box running leaves no docker client" "$CLI" "$OPEN_BATS"
+
+# M3 of check s4a round 1: a closer past its bound ends the data plane by
+# TERM, which kills its docker clients, before any KILL. The first break
+# KILLs it at once as before. The second takes the answer to TERM out of the
+# data plane, so it ends at the KILL with its clients still running.
+cat > "$SED_TMP" << 'SED'
+/^_open_close_finish()/,/^}$/{
+  s/^    _open_end_relay "[$]rpid" "[$]nonce"$/    _open_kill_if_ours "$rpid" "--id $nonce "/
+}
+SED
+try "open_close_term_relay" "a closer past its bound while the control loop has not seen the stop flag" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s/^            leave("term", RC_END)$/            pass/
+SED
+try "open_relay_term_leaves" "a closer past its bound while the control loop has not seen the stop flag" "$CLI" "$OPEN_BATS"
+
+# U2 e of round 4 (F7 of the check of round 2): with Docker down the
+# forwards of a named box show in cleat status.
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  /^    _status_box_row "[$]_b" "[$]_n"$/d
+}
+SED
+try "open_status_named_box_rows" "with Docker down cleat status shows the forwards of a named box" "$CLI" "$OPEN_BATS"
+
+# U2 f of round 4 (F8 of the check of round 2): cleat stop and rm take the
+# lock of the box while they close its forwards, never past the close bound.
+cat > "$SED_TMP" << 'SED'
+/^_open_close_boxes()/,/^}$/{
+  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& false; then/
+}
+SED
+try "open_stop_takes_box_lock" "cleat stop beside an open in flight waits for the lock of the box" "$CLI" "$OPEN_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_open_close_boxes()/,/^}$/{
+  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& _open_lock_take "$d\/.lock" 6; then/
+}
+SED
+try "open_stop_lock_bounded" "cleat stop and rm with no lock to be had go on as before" "$CLI" "$OPEN_BATS"
+
+# U3 of round 4 (A1-52): the handshake bound resets a connection whose exec
+# gave no sign. It is the only timer of such a connection and never ends one
+# that answered.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if k.rc is None and not k.answered and now - k.born >= HANDSHAKE:$/        if False:/
+}
+SED
+try "open_handshake_timer_out" "a connection whose exec never answers is reset within the handshake bound" "$CLI" "$OPEN_RELAY_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if k.rc is None and not k.answered and now - k.born >= HANDSHAKE:$/        if k.rc is None and now - k.born >= HANDSHAKE:/
+}
+SED
+try "open_handshake_after_answer" "past the handshake bound" "$CLI" "$OPEN_RELAY_BATS"
+
+# U4 of round 4 (A1-53): the in-box half reads on after the end of its
+# stdin, for the half-close grace and no longer, under an engine that
+# swallows its output.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^            if GRACE == 0:$/            if GRACE >= 0:/
+}
+SED
+try "open_halfclose_reads_on" "a client that half-closes and then reads gets the whole answer" "$CLI" "$OPEN_RELAY_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^            until = time.monotonic() + GRACE$/            until = None/
+  /^            signal.alarm(GRACE + 1)$/d
+}
+SED
+try "open_halfclose_bounded" "under an engine that swallows output and 20 half-closing clients leave nothing" "$CLI" "$OPEN_RELAY_BATS"
+
+# L11 of round 3: an idle forward asks the backstop once each interval.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^    next=[$]((last + _OPEN_INSPECT_EVERY_SECS))$/    next=$((last + 1))/
+  s/^        next=[$]((_OPEN_NOW + _OPEN_INSPECT_EVERY_SECS))$/        next=$((_OPEN_NOW + 1))/
+}
+SED
+try "open_idle_inspect_cadence" "over 12 s an idle forward costs one inspect each interval" "$CLI" "$OPEN_BATS"
+
+# L12 of round 3: the supervisor runs from / (K15). The spawn's move only:
+# the binary stands in / by itself since the working-directory round, so the
+# cd / of _open_supervisor is kept with a comment and no test can see it go
+# (U2 g of round 4).
+cat > "$SED_TMP" << 'SED'
+/^_open_spawn()/,/^}$/{
+  /^    cd \/ || exit 1$/d
+}
+SED
+try "open_supervisor_from_root" "the supervisor runs from / and holds no descriptor 3 to 9" "$CLI" "$OPEN_BATS"
+
+# L12 of round 3: the supervisor holds no descriptor 3 to 9 of the command.
+cat > "$SED_TMP" << 'SED'
+/^_open_spawn()/,/^}$/{
+  /^    exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-$/d
+}
+SED
+try "open_supervisor_fds_closed" "the supervisor runs from / and holds no descriptor 3 to 9" "$CLI" "$OPEN_BATS"
+
+# L12 of round 3, A1-30: with no DOCKER_HOST the context is pinned.
+cat > "$SED_TMP" << 'SED'
+/^_open_spawn()/,/^}$/{
+  /^    if \[ -n "[$]ctx" \]; then export DOCKER_CONTEXT="[$]ctx"; fi$/d
+}
+SED
+try "open_supervisor_context_pinned" "with no DOCKER_HOST the supervisor keeps the docker context" "$CLI" "$OPEN_BATS"
+
+# L13 of round 3: Ctrl-C while cleat open waits exits 130.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  trap '_open_interrupted 130' INT$/  trap '_open_interrupted 1' INT/
+}
+SED
+try "open_interrupt_exit_130" "Ctrl-C while the command waits tells the supervisor to stop" "$CLI" "$OPEN_BATS"
+
+# N2 of round 3, the listing. A row of another state than LISTEN is no
+# listener (D-14).
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_PROBE_PY='/,/^sys\.stdout\.write/{
+  s/^        if len(w) < 4 or w\[3\] != b"0A":$/        if len(w) < 4:/
+}
+SED
+try "open_listing_state_listen" "the listing prints only the integers it parsed from each hostile fixture" "$CLI" "$OPEN_BATS"
+
+# N2: 3128 is the egress relay of a caged box and never listed for it (O-3).
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  /^    if \[ "[$]p" = "[$]_EGRESS_SHIM_PORT" \] && \[ "[$]_OPEN_I_CAGED" = caged \]; then continue; fi$/d
+}
+SED
+try "open_listing_hides_cleat_port" "3128 is never listed for a caged box" "$CLI" "$OPEN_BATS"
+
+# N2: a port is 1 to 65535.
+cat > "$SED_TMP" << 'SED'
+/^_open_listen_parse()/,/^}$/{
+  s/^    \[ "[$]p" -ge 1 \] && \[ "[$]p" -le 65535 \] || continue$/    [ "$p" -le 65535 ] || continue/
+}
+SED
+try "open_listing_port_range" "the listing prints only the integers it parsed from each hostile fixture" "$CLI" "$OPEN_BATS"
+
+# N2: only the five addresses a forward reaches count (D-14).
+cat > "$SED_TMP" << 'SED'
+/^_open_listen_parse()/,/^}$/{
+  s/^      \*) continue ;;$/      *) ;;/
+}
+SED
+try "open_listing_loopback_only" "the listing prints only the integers it parsed from each hostile fixture" "$CLI" "$OPEN_BATS"
+
+# N2: at most 20 commands, then how many more.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  s/^      \[ "[$]shown" -lt "[$]_OPEN_LIST_MAX" \] || break$/      :/
+}
+SED
+try "open_listing_cap" "the listing shows 20 commands and then how many more" "$CLI" "$OPEN_BATS"
+
+# N2, O-6, concept/48: the question of the one listener defaults to yes.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  s/^    if _ui_ask y "[$]q"; then$/    if _ui_ask n "$q"; then/
+}
+SED
+try "open_ask_default_yes" "one listener at a terminal is asked about with default yes" "$CLI" "$OPEN_BATS"
+
+# N1 e, A1-51: a forward of a port nothing listens on says so.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^        _open_say warn "Nothing listens on port .*$/        :/
+}
+SED
+try "open_nothing_listens_line" "a forward of a port nothing listens on yet comes up and says so" "$CLI" "$OPEN_BATS"
+
+# F1, concept/41 rule 6: an answer of more rows than the program sends is
+# refused as it is read.
+cat > "$SED_TMP" << 'SED'
+/^_open_listen_parse()/,/^}$/{
+  /^    if \[ "[$]n" -gt [$]((_OPEN_PROBE_ROWS + 2)) \]; then return 1; fi$/d
+}
+SED
+try "open_listing_row_bound" "an answer of more rows than the program sends is refused at once" "$CLI" "$OPEN_BATS"
+
+# F10, concept/48: what was typed while the box was asked is no answer.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  /^    _UI_DRAIN=1$/d
+}
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "open_ask_drains_first" "what was typed while the box was asked is dropped before the question" "$CLI" "$OPEN_BATS"
+
 # vNEXT: a screen whose window got too small handed over to its plain form
 # without a word. The line taken out, or said where the terminal is the
 # reason, fails the tests that hold it.
@@ -29442,7 +30505,7 @@ try "hf_home_identity" "a box was made of the home folder or of a folder that ho
 # whose name begins with the home folder's name is refused.
 cat > "$SED_TMP" << 'SED'
 /^_refuse_project_folder()/,/^}$/{
-  s|^        if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|        if [[ "$HOME" == "$dir"* ]]; then held=1; break 2; fi|
+  s|^          if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|          if [[ "$HOME" == "$dir"* ]]; then held=1; break 2; fi|
 }
 SED
 try "hf_holds_prefix" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
@@ -29451,7 +30514,7 @@ try "hf_holds_prefix" "a box was made of the home folder or of a folder that hol
 # path: a holder written with a doubled leading slash is let through.
 cat > "$SED_TMP" << 'SED'
 /^_refuse_project_folder()/,/^}$/{
-  s|^        if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|        if [[ "$hp" == "$(CDPATH='' cd -P -- "$dir" 2>/dev/null \&\& pwd -P)" ]]; then held=1; break 2; fi|
+  s|^          if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|          if [[ "$hp" == "$(CDPATH='' cd -P -- "$dir" 2>/dev/null \&\& pwd -P)" ]]; then held=1; break 2; fi|
 }
 SED
 try "hf_holds_text" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
@@ -29748,7 +30811,7 @@ SED
 try "wd_helper_gen_watcher_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
-s|printf 'kind=claude exec=%s\\ngen=%s\\n' "\$_ec_id" "\$_HELPER_GEN"|printf 'kind=claude exec=%s\\n' "$_ec_id"|
+s|printf 'kind=claude exec=%s\\ngen=%s\\n' "\$2" "\$_HELPER_GEN"|printf 'kind=claude exec=%s\\n' "$2"|
 SED
 try "wd_helper_gen_attached_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
 
@@ -29921,6 +30984,229 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_smoke_gone_folder" "from a folder that is gone stop still finds its box and run refuses" "$CLI" "$SMOKE_BATS"
 
+# ── cleat open, round 2 ─────────────────────────────────────────────────────
+# T1 (a): a byte over 127 of a refused argument is ? in every locale.
+cat > "$SED_TMP" << 'SED'
+/^_open_echo_arg()/,/^}$/{
+  s/\\177-\\377/\\177/
+}
+SED
+try "open_refusal_high_bytes" "a refusal shows each control byte of the argument" "$CLI" "$OPEN_BATS"
+
+# T1 (b): the end of input at the question puts the list on a row of its own.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  /_UI_ASK_EOF/d
+}
+SED
+try "open_ask_eof_newline" "no, the end of input or no terminal at the question each list" "$CLI" "$OPEN_BATS"
+
+# T1 (c): Ctrl-C while the box is asked exits 130 with the locks let go.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  /^  trap '_open_interrupted 130' INT$/d
+  /^  trap '_open_interrupted 1' TERM HUP$/d
+}
+SED
+try "open_probe_interrupt_130" "Ctrl-C while the box is asked exits 130" "$CLI" "$OPEN_BATS"
+
+# T1 (d): a relay pid that no longer carries the nonce is not waited for.
+cat > "$SED_TMP" << 'SED'
+/^_open_reap_relay()/,/^}$/{
+  s/^      \*) return 0 ;;$/      *) ;;/
+}
+SED
+try "open_reap_not_ours_fast" "a closer does not wait for a relay pid that now runs another program" "$CLI" "$OPEN_BATS"
+
+# T1 (e): one port on two addresses is listed once.
+cat > "$SED_TMP" << 'SED'
+/^_open_listen_parse()/,/^}$/{
+  s/sort -n -u/sort -n/
+}
+SED
+try "open_listing_one_port_once" "the listing prints only the integers it parsed from each hostile fixture" "$CLI" "$OPEN_BATS"
+
+# T1 (e): the question is asked for exactly one listener.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  s/if \[ "[$]nl" = 1 \] && /if [ "$nl" -ge 1 ] \&\& /
+}
+SED
+try "open_ask_only_one" "two listeners at a terminal with a session are listed and nothing is asked" "$CLI" "$OPEN_BATS"
+
+# T1 (f): the sweep of old files reads a state quietly.
+cat > "$SED_TMP" << 'SED'
+/^_open_sweep_stale()/,/^}$/{
+  s/^    } 2>\/dev\/null || true$/    } || true/
+}
+SED
+try "open_sweep_stale_quiet" "the sweep of old files says nothing when a state cannot be read" "$CLI" "$OPEN_BATS"
+
+# T2 (A1-41, L-5): every command that ends a box ends its forwards first.
+cat > "$SED_TMP" << 'SED'
+/^cmd_stop()/,/^}$/{
+  /^  _open_close_boxes stop "[$]cname"$/d
+}
+SED
+try "open_stop_ends_forward" "cleat stop ends the forwards of its box" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_rm()/,/^}$/{
+  /^  _open_close_boxes rm "[$]cname"$/d
+}
+SED
+try "open_rm_ends_forward" "cleat rm ends the forwards of its box" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_stop_all()/,/^}$/{
+  /^  _open_close_boxes stop-all --every$/d
+}
+SED
+try "open_stop_all_ends_forward" "cleat stop-all ends every forward of this machine" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_clean()/,/^}$/{
+  /^    _open_close_boxes stop-all --every$/d
+}
+SED
+try "open_clean_ends_forward" "cleat clean ends every forward" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_nuke()/,/^}$/{
+  /^  _open_close_boxes nuke --every$/d
+}
+SED
+try "open_nuke_ends_forward" "cleat nuke ends every forward" "$CLI" "$OPEN_BATS"
+
+# T2 (K13): a closer waits for all its forwards together, once: the break
+# is the wait of two forwards one after the other.
+cat > "$SED_TMP" << 'SED'
+/^_open_close_finish()/,/^}$/{
+  s/^  max=[$]((_OPEN_CLOSE_SECS \* 10))$/  max=$((_OPEN_CLOSE_SECS * 20))/
+}
+SED
+try "open_close_together" "a stop with forwards that never answer their flags waits the close bound once" "$CLI" "$OPEN_BATS"
+
+# T3 (A1-42, K13, L-3, L-9): the last session closes the forwards.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  /^  _open_session_end_begin "[$]cname" "[$][$]"$/d
+}
+SED
+try "open_session_end_closes" "the last session that ends closes the forwards after its own end lines" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell()/,/^}$/{
+  /^  _open_session_end_begin "[$]cname" "[$][$]"$/d
+}
+SED
+try "open_shell_end_closes" "the end of a cleat shell writes the stop flags before its account harvest" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_session_end_begin()/,/^}$/{
+  /^  _box_has_attached_session "[$]1" "[$]2" && return 0$/d
+}
+SED
+try "open_session_end_spares_other" "a session that ends while another runs in the box leaves the forward up" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_has_attached_session()/,/^}$/{
+  /^    if \[ "[$]pid" = "[$]{2:-}" \]; then continue; fi$/d
+}
+SED
+try "open_session_end_own_marker" "the last session that ends closes the forwards after its own end lines" "$CLI" "$OPEN_BATS"
+
+# T8, K17: the hangup of the terminal that typed cleat open does not reach
+# the forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_supervisor()/,/^}$/{
+  s/^  trap '' HUP INT$/  trap '' INT/
+}
+SED
+try "open_pty_hangup_lives" "the terminal that typed cleat open hangs up, the forward lives on" "$CLI" "$OPEN_PTY_BATS"
+
+# T4 (A1-43, P-5, L-4): an end nobody printed is told once.
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  /^    _open_tomb_line "[$]r" "[$]hp" "[$]bx"$/d
+}
+SED
+try "open_tombstone_printed" "the last session killed leaves a tombstone that the next command tells once" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^        _open_tombstone "[$]dir" "[$]bport" "[$]hp" "[$]box" "[$]reason"$/d
+}
+SED
+try "open_tombstone_written" "the last session killed leaves a tombstone that the next command tells once" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  /^    _open_port_ok "[$]hp" 1024 || continue$/d
+}
+SED
+try "open_tombstone_fields" "each reason of a tombstone has its line and a tombstone of any other shape" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  s/^      && _open_bytes_only "[$]c" .*; then$/      ; then/
+}
+SED
+try "open_tombstone_bytes" "each reason of a tombstone has its line and a tombstone of any other shape" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  /^      _open_tombstone "[$]d" "[$]_OPEN_F_BPORT" "[$]_OPEN_F_HOST" "[$]_OPEN_F_BOX" relay-died$/d
+}
+SED
+try "open_reader_dead_tombstone" "a reader that finds a state dead cleans it and leaves the tombstone" "$CLI" "$OPEN_BATS"
+
+# T5 (A1-44, L-7): the idle sweep spares a box with a live forward.
+cat > "$SED_TMP" << 'SED'
+/^_sweep_idle_boxes()/,/^}$/{
+  /^    _box_has_live_forward "[$]name" && continue$/d
+}
+SED
+try "open_forward_exempts_sweep" "a box with a live forward of cleat open is never stopped" "$CLI" "$IDLE_SWEEP_BATS"
+
+# T5: a state that reads dead does not spare the box.
+cat > "$SED_TMP" << 'SED'
+/^_box_has_live_forward()/,/^}$/{
+  s/^    case "[$]_OPEN_F_STATE" in live | unknown) return 0 ;; esac$/    case "$_OPEN_F_STATE" in live | unknown | dead) return 0 ;; esac/
+}
+SED
+try "open_dead_forward_sweepable" "a box whose forward reads dead is stopped" "$CLI" "$IDLE_SWEEP_BATS"
+
+# T6 (A1-47, L-10, I-4, O-7): --list, --close --all and the rows of status.
+cat > "$SED_TMP" << 'SED'
+/^_open_list_project()/,/^}$/{
+  /^      rows="[$]rows[$]b [$]bp [$]hp"/d
+}
+SED
+try "open_list_shows_forwards" "list shows the live forwards of every box of the project" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_close_all()/,/^}$/{
+  /^  _open_close_begin closed "[$]_OPEN_FW"$/d
+}
+SED
+try "open_close_all_ends" "close --all ends every forward of the box named" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  /^    _open_status_rows "[$]_cn"$/d
+}
+SED
+try "open_status_rows" "cleat status shows one dim row a live forward under its box" "$CLI" "$OPEN_BATS"
+
+# T7: a line that names a box is folded to the window at a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_open_tomb_line()/,/^}$/{
+  s/^    relay-died) _open_say warn /    relay-died) warn /
+}
+SED
+try "open_words_fold" "every new line of round 2 fits 78 columns" "$CLI" "$OPEN_BATS"
+
 # Every sandbox of the engine cases counts the release news of the CLI under
 # test as seen, so no launch at a terminal stands at the hold of its first
 # showing. Take the count out of the sandbox egress-real.sh makes again at its
@@ -29937,6 +31223,4275 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "f1_e2e_engine_news_seen" "engine cases: every sandbox counts the release news of the CLI under test as seen" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_bottle.bats"
+
+# M0 of A2: the walks of open_pty.bats and the sandbox of open-owned.sh count
+# the release news of the CLI under test as seen, so no `cleat shell` at a
+# terminal stands at the hold of its first showing. Take the write out of the
+# helper of the walks, then the count out of the top level of the open cases.
+cat > "$SED_TMP" << 'SED'
+/^pty_news_seen()/,/^}$/{
+  /^  mkdir -p "\$dir" && printf /d
+}
+SED
+try "a2_m0_open_pty_news_seen" "open pty: the setup of the walks counts the release news of the CLI under test as seen" "$SETUP_BASH" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+cat > "$SED_TMP" << 'SED'
+/^seed_news_seen "/d
+SED
+try "a2_m0_open_owned_news_seen" "open cases: the sandbox counts the release news of the CLI under test as seen" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+# X1 of A2: with the capability on, the exec that starts claude for a session
+# carries Claude Code's switch of the rm prompt. Off, nothing of it. A value
+# the user gave the variable (an env file, --env, the box's own environment)
+# is left as he gave it. The box is never created with it.
+cat > "$SED_TMP" << 'SED'
+/^  _emd_exec_env "\$cname"$/d
+SED
+try "a2_x1_exec_carries_switch" "even-more-dangerous: the session's exec carries the switch when the capability is on in the global config" "$CLI" "$EXEC_CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s/^  if ! cap_is_active even-more-dangerous; then$/  if false; then/
+}
+SED
+try "a2_x1_off_carries_nothing" "even-more-dangerous: with the capability off the session's exec carries the switch off" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Fix 2 of round H: with the capability off the session's exec carries the
+# switch at 0, which overrides a 1 an earlier build froze into the box from a
+# project env file. The break drops the override.
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  /^    \[\[ "[$]have" == 1 \]\] || _EMD_ENV=(-e "[$]{_EMD_VAR}=0")$/d
+}
+SED
+try "h_f2_off_overrides_frozen_one" "even-more-dangerous: off, the session's exec turns off a 1 the box was created with" "$CLI" "$EXEC_CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s/^    case "\$a" in "\$_EMD_VAR"=\*) v="\${a#\*=}"; have=1 ;; esac$/    case "$a" in "$_EMD_VAR"=*) : ;; esac/
+}
+SED
+try "a2_x1_user_value_kept" "even-more-dangerous: a value of the user's from --env, --env-file or the env files is left as he set it" "$CLI" "$EXEC_CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  /^        have=1 ;;$/d
+}
+SED
+try "a2_x1_box_value_kept" "even-more-dangerous: a value the box was created with is left as it is" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# m8 of the repair: the guard row of the launch summary is red only when the
+# exec carries the value 1. A value of the user's other than 1 is kept and the
+# row says so in amber. Each break leaves a red row over a kept 0.
+cat > "$SED_TMP" << 'SED'
+/^_print_caps()/,/^}$/{
+  s@^    if \[\[ "[$]_EMD_OWN" == 1 \]\]; then$@    if false; then@
+}
+SED
+try "a2_z4_red_only_on_one" "even-more-dangerous: the guard row is red only when the exec carries the value 1" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s@^    \[\[ "[$]v" == 1 \]\] || _EMD_OWN=1$@    :@
+}
+SED
+try "a2_z4_own_value_read" "even-more-dangerous: the guard row is red only when the exec carries the value 1" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  /^  _emd_exec_env "[$]cname"$/d
+}
+SED
+try "a2_z4_summary_reads_exec" "even-more-dangerous: the guard row is red only when the exec carries the value 1" "$CLI" "$CAPABILITIES_BATS"
+
+# The summary reads the pair in a local of its own, so a session whose
+# exec_claude did not read it carries nothing (the e2e bite
+# switch-not-on-the-exec drops that read).
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  /^  local _EMD_ENV=()$/d
+}
+SED
+try "a2_z4_summary_pair_local" "even-more-dangerous: the summary leaves the pair of the exec to exec_claude" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s@"[$]_EMD_VAR"=\*) v="[$]{a#\*=}"; have=1 ;;@"$_EMD_VAR"=*) [[ "$have" == 1 ]] || v="${a#*=}"; have=1 ;;@
+}
+SED
+try "a2_z4_last_value_wins" "even-more-dangerous: the guard row is red only when the exec carries the value 1" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s/^    --label "sh.cleat.config-hash=\$config_hash"$/    --label "sh.cleat.config-hash=$config_hash" -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1/
+SED
+try "a2_x1_never_on_docker_run" "even-more-dangerous: the box is created without the switch in its own environment" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# X2 of A2: a box an older Cleat started with the unsafe-rm hook gets an
+# overlay without it at its next session, with the capability on and with no
+# recreate. Put the hook back on the refresh with the capability on, as the
+# old re-injection did: the resume test and the start regression fail.
+# The mutant asks for the capability by the name the active list holds
+# (even-more-dangerous). Asked by its old name it put nothing back and read
+# MISSED in e1a, since the old name is read as the new one.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || true$@          cap_is_active even-more-dangerous \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || true@
+}
+SED
+try "a2_x2_old_hook_gone_at_resume" "resume: a box an older Cleat started with the unsafe-rm hook loses it at its next session, the capability on" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || true$@          cap_is_active even-more-dangerous \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || true@
+}
+SED
+try "a2_x2_old_hook_gone_at_start" "regression v1.5.0: plain cleat drops the old unsafe-rm hook when the cap is active too" "$CLI" "$REGRESSIONS"
+
+# X3 of A2: the capability is even-more-dangerous. Its old name unsafe-rm is
+# read wherever a capability name is read and means the new one. A config
+# Cleat writes holds the new name only. A section that names both holds one.
+cat > "$SED_TMP" << 'SED'
+/^_cap_canon()/,/^}$/{
+  s@^    unsafe-rm) _CAP_C=even-more-dangerous ;;$@    unsafe-rm) _CAP_C=unsafe-rm ;;@
+}
+SED
+try "a2_x3_old_name_read_as_new" "even-more-dangerous: a write of the global config renames the old name" "$CLI" "$CONFIG_BATS"
+
+# Z2 of the repair: a write renames the old name and changes nothing else that
+# the writer kept before A2. Write one more line where the old name is read:
+# both tests of a write see the rest differ from the same file without it.
+cat > "$SED_TMP" << 'SED'
+/^_read_caps_from_file()/,/^}$/{
+  s@^      echo "[$]_CAP_C"$@      echo "$_CAP_C"; [[ "$line" != unsafe-rm ]] || echo gh@
+}
+SED
+try "a2_z2_rest_as_without" "even-more-dangerous: a write of .* renames the old name and leaves the rest as a file without it" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_read_caps_from_file()/,/^}$/{
+  s@^        [$]emd_seen && continue$@        :@
+}
+SED
+try "a2_x3_both_names_one_cap" "even-more-dangerous: a file that names both is one capability" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^parse_global_flags()/,/^}$/{
+  s@^        _CLI_CAPS+=("[$]_CAP_C")$@        _CLI_CAPS+=("$2")@
+}
+SED
+try "a2_x3_cap_flag_old_name" "resolve_caps: even-more-dangerous from --cap is active under either name" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /^    cap_name="[$]_CAP_C"$/d
+}
+SED
+try "a2_x3_enable_old_name" "even-more-dangerous: --enable of the old name writes the new name once" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  /^        input="[$]_CAP_C"$/d
+}
+SED
+try "a2_x3_typed_old_name" "even-more-dangerous: the typed form flips the capability by its old name" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^KNOWN_CAPS=(git ssh env hooks gh docker even-more-dangerous)$@KNOWN_CAPS=(git ssh env hooks gh docker unsafe-rm)@
+SED
+try "a2_x3_known_name" "even-more-dangerous is a known capability and unsafe-rm is not a second one" "$CLI" "$CAPABILITIES_BATS"
+
+# X4 of A2: the default is off. Turn the capability on for every launch with
+# no config and no --cap: the test of the default fails.
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  s@^  ACTIVE_CAPS=()$@  ACTIVE_CAPS=(even-more-dangerous)@
+}
+SED
+try "a2_x4_default_off" "even-more-dangerous: off by default, with no config and no --cap" "$CLI" "$CAPABILITIES_BATS"
+
+# X5 of A2: where the switch cannot work the launch says so in one line, and
+# never falls back to a hook of Cleat's. (a) A PermissionRequest hook of the
+# user's reaches the box: from the host settings with the hooks capability,
+# or from the project's own settings files. (b) The image's Claude Code is
+# older than the switch, read where the update offer reads it. Neither line
+# with the capability off. Both fit 78 columns.
+# Z1 of the repair: the line is decided from what the box is given. The host
+# half is read from the overlay of the global settings, a project file from
+# the overlay mounted over it, else from the project's file as it is. Whether
+# an overlay is mounted comes from the box's mounts, never from a file of the
+# run dir. a2_x5_hook_forwarded_commands_only went with the program it broke:
+# what the box is given holds the commands a forward kept, so one program
+# counts a hook of any type everywhere (a2_z1_any_hook_type).
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^  if _emd_json_has_hook "[$](_read_unlinked_bounded "[$]dir/settings.json" "[$]_PROJECT_SETTINGS_MAX_BYTES")"; then$@  if false; then@
+}
+SED
+try "a2_x5_hook_from_host_settings" "even-more-dangerous: a PermissionRequest hook of the host settings is named with the hooks capability" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_project_file_has_hook()/,/^}$/{
+  s@^  _project_settings_snapshot "[$]1" "[$]2" "[$]snap" || return 1$@  return 1@
+}
+SED
+try "a2_x5_hook_from_project_settings" "even-more-dangerous: a project settings file that appeared after the create is named in the line" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_json_has_hook()/,/^}$/{
+  s@\[[.]hooks\[\][?]\] | length@[.hooks[]? | select(.type == "command")] | length@
+}
+SED
+try "a2_z1_any_hook_type" "even-more-dangerous: a project settings file that appeared after the create is named in the line" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^    if _egress_in_list "/workspace/[.]claude/[$]f" "[$]_EMD_DESTS"; then$@    if false; then@
+}
+SED
+try "a2_z1_overlay_when_mounted" "even-more-dangerous: a project settings file whose hooks the create stripped gives no line" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^    if _egress_in_list "/workspace/[.]claude/[$]f" "[$]_EMD_DESTS"; then$@    if [[ -f "$dir/project-$f" ]]; then@
+}
+SED
+try "a2_z1_mount_not_run_dir_file" "even-more-dangerous: a project file that appeared after the create is read as it is though the refresh" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^  if _emd_json_has_hook "[$](_read_unlinked_bounded "[$]dir/settings.json" @  if _emd_json_has_hook "$(_read_unlinked_bounded "${HOME}/.claude/settings.json" @
+}
+SED
+try "a2_z1_host_from_overlay" "even-more-dangerous: a box whose settings still hold the old hook of Cleat is named" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_run()/,/^}$/{
+  /^  _BOX_MOUNTS_OF="[$]cname"$/d
+}
+SED
+try "a2_z1_create_dests" "even-more-dangerous: a project settings file whose hooks the create stripped gives no line" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_note_missing_kit_masks()/,/^}$/{
+  s@^  if \[\[ "[$]_BOX_MOUNTS_OF" != "[$]cname" \]\]; then$@  if false; then@
+}
+SED
+try "a2_z1_start_dests_kept" "even-more-dangerous: for a box that exists the mounts are those the start read" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_line()/,/^}$/{
+  s@ [.]claude/%s@ %s@
+}
+SED
+try "a2_z1_line_where" "even-more-dangerous: a project settings file that appeared after the create is named in the line" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  s@^  if cap_is_active even-more-dangerous && _emd_hook_reaches_box "[$]cname" "[$]project"; then$@  if _emd_hook_reaches_box "$cname" "$project"; then@
+}
+SED
+try "a2_x5_hook_line_capability_off" "even-more-dangerous: no line about a hook with the capability off" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_claude_update()/,/^}$/{
+  s@^    warn "[$]_EMD_OLD_CLAUDE_LINE"$@    :@
+}
+SED
+try "a2_x5_old_claude_line" "startup check: even-more-dangerous on and a Claude Code older than its switch says so in one line" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_claude_update()/,/^}$/{
+  s@ && cap_is_active even-more-dangerous && @ \&\& @
+}
+SED
+try "a2_x5_old_claude_capability_off" "startup check: no word of even-more-dangerous when it is off" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_claude_update()/,/^}$/{
+  s@^  if \[\[ [$]_upd -eq 0 \]\] && @  if @
+}
+SED
+try "a2_x5_old_claude_after_update" "startup check: no word of even-more-dangerous when it is off, the update is taken" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_EMD_MIN_CLAUDE="2.1.311"$@_EMD_MIN_CLAUDE="2.1.310"@
+SED
+try "a2_x5_old_claude_version" "startup check: even-more-dangerous on and a Claude Code older than its switch says so in one line" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_EMD_HOOK_HEAD="Prompt still on: PermissionRequest hook in"$@_EMD_HOOK_HEAD="Prompt still on in this box: a PermissionRequest hook in"@
+SED
+try "a2_x5_lines_width" "the two lines of where the switch cannot work fit 78 columns as printed" "$CLI" "$CAPABILITIES_BATS"
+
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_project_file_has_hook()/,/^}$/{
+  s@^  _project_settings_snapshot "[$]1" "[$]2" "[$]snap" || return 1$@  cp "$1/.claude/$2" "$snap" 2>/dev/null || return 1@
+}
+SED
+try "a2_x5_hook_project_link" "a project settings file that is a link is not followed for the hook line" "$CLI" "$CAPABILITIES_BATS"
+
+# Fix 1 of the repair: with the docker capability Claude Code starts in the
+# workspace at its host path, where no overlay covers the project settings.
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^    if \[\[ -n "[$]ws" \]\] && _egress_in_list "[$]ws" "[$]_EMD_DESTS" &&$@    if false \&\& _egress_in_list "$ws" "$_EMD_DESTS" \&\&@
+}
+SED
+try "a2_g1_docker_host_path" "even-more-dangerous: with the docker capability a project settings file present at create is named" "$CLI" "$CAPABILITIES_BATS"
+
+# X6 of A2: the rm capability is out of the config fingerprint, so turning it
+# on or off never asks for a recreate. A box an older Cleat made with it on
+# stored a hash holding the old name, compared once more with that name
+# added. The format version does not move.
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s@^    \[\[ "[$]_fp_c" == even-more-dangerous \]\] || _fp_caps+=("[$]_fp_c")$@    _fp_caps+=("$_fp_c")@
+}
+SED
+try "a2_x6_out_of_fingerprint" "regression v1.6.0: turning the rm capability on for a box that exists offers to recreate it" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  /^  _FP_OLD_RM_NAME=1$/d
+}
+SED
+try "a2_x6_old_box_not_asked" "regression v1.6.0: neither turning the rm capability off nor a box an older Cleat made with it on asks for a recreate" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s@_fp_caps+=(unsafe-rm)@_fp_caps+=(even-more-dangerous)@
+}
+SED
+try "a2_x6_old_name_in_old_hash" "regression v1.6.0: neither turning the rm capability off nor a box an older Cleat made with it on asks for a recreate" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_CONFIG_FP_VERSION=2$@_CONFIG_FP_VERSION=3@
+SED
+try "a2_x6_format_not_bumped" "regression v1.6.0: neither turning the rm capability off nor a box an older Cleat made with it on asks for a recreate" "$CLI" "$REGRESSIONS"
+
+# X7 of A2: the words a user reads say what runs without a prompt and do not
+# hide that the switch reaches past rm. The red line of the launch summary
+# and the description of the row of cleat config and of --list.
+cat > "$SED_TMP" << 'SED'
+/^_print_caps()/,/^}$/{
+  s@ [$]{DIM}([$](_cap_description even-more-dangerous))[$]{RESET}"$@ ${DIM}(disables the delete-safety prompt)${RESET}"@
+}
+SED
+try "a2_x7_summary_words" "_print_caps: guard cap always shows its disable note, even alone" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cap_description()/,/^}$/{
+  s@"No prompt on risky rm or Chrome actions"@"Disarm the rm delete-safety prompt"@
+}
+SED
+try "a2_x7_row_words" "_cap_description: even-more-dangerous says what runs without a prompt" "$CLI" "$CAPABILITIES_BATS"
+
+# The drain before a key read (_ui_settle), the cure of the Ctrl-C a Mac
+# ignored while the frame was not read yet. Each break against the kit's
+# tests in ui_kit.bats, with the tool replaced through _UI_SETTLE_TOOL. What
+# only a Mac can fail (the real perl waits for a frame left unread) has no
+# entry: on Linux it skips, so a mutant of it would read MISSED.
+cat > "$SED_TMP" << 'SED'
+/^_ui_key()/,/^}$/{
+  /^  _ui_settle$/d
+}
+SED
+try "cc_settle_key" "on a Mac a key read drains the terminal first" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_field()/,/^}$/{
+  /^    _ui_settle$/d
+}
+SED
+try "cc_settle_field" "on a Mac a key read drains the terminal first" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_settle()/,/^}$/{
+  s@^    case "\${OSTYPE:-}" in darwin\*)@    case "${OSTYPE:-}" in *)@
+}
+SED
+try "cc_settle_mac_only" "on a host that is no Mac no key read starts the drain" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_key()/,/^}$/{
+  /^  _ui_settle$/d
+  s@^  if ! IFS= read -rsn1 k 2>/dev/null; then _UI_KEY=QUIT; return 0; fi$@&\
+  _ui_settle@
+}
+SED
+try "cc_settle_after_read" "on a Mac a key read drains the terminal first" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_settle()/,/^}$/{
+  /then _UI_SETTLE=0; fi$/d
+}
+SED
+try "cc_settle_failure_stops" "a drain that fails is tried once a screen" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_settle()/,/^}$/{
+  s@^  { PERL5OPT= PERL5LIB= "\$t" @  { "$t" @
+}
+SED
+try "cc_settle_perl_env" "on a Mac a key read drains the terminal first" "$CLI" "$UI_KIT_BATS"
+
+# Z5 (a) of the repair of A2: a drain killed by a signal other than INT writes
+# no notice of bash onto the screen. The redirection back on the command
+# alone: bash's own notice reaches the screen.
+cat > "$SED_TMP" << 'SED'
+/^_ui_settle()/,/^}$/{
+  s@^  { PERL5OPT= PERL5LIB= "[$]t" -mPOSIX -e 'POSIX::tcdrain(1) or exit 1'; } 2>/dev/null || rc=[$]?$@  PERL5OPT= PERL5LIB= "$t" -mPOSIX -e 'POSIX::tcdrain(1) or exit 1' 2>/dev/null || rc=$?@
+}
+SED
+try "a2_z5_drain_notice_quiet" "a drain that fails is tried once a screen and a drain a signal ended" "$CLI" "$UI_KIT_BATS"
+
+# A drain of its own before the hold of the release news, outside the kit:
+# the guard names a start of perl that is neither the kit's drain nor the
+# bound of a command.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_hold_release_news()/,/^}$/{
+  s@^  _ui_echo_off$@&\
+  /usr/bin/perl -mPOSIX -e 'POSIX::tcdrain(1)' 2>/dev/null || true@
+}
+SED
+try "cc_perl_guard" "perl is started by the kit's drain before a key read" "$CLI" "$REGRESSIONS"
+
+# ── Round C of v1.7.0: the approved copy of a project config ───────────────
+
+# The store's containment judged by the text of a path, never by identity:
+# another spelling of the workspace (a link, other capitals) passes.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_containable()/,/^}$/{
+  s@if \[\[ -n "\$s" && -e "\$s" && "\$a" -ef "\$s" \]\]; then@if [[ -n "$s" \&\& "$a" == "$s" ]]; then@
+}
+SED
+try "c_containment_by_text" "approved copy: the store is contained when the config folder is inside the workspace, judged by identity" "$CLI" "$TRUST_BATS"
+
+# The containment check dropped.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_containable()/,/^}$/{
+  s@^  if \[\[ "\$_CFG_CONT_OF" == "\$1" \]\]; then return "\$_CFG_CONT_RC"; fi$@  return 0@
+}
+SED
+try "c_containment_dropped" "approved copy: the approved folder reached through a link into the workspace is contained" "$CLI" "$TRUST_BATS"
+
+# The identity of the project folder not compared (J2).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\] || return 1$@  [[ -n "$cur" ]] || return 1@
+}
+SED
+try "c_identity_not_compared" "approved copy: another folder at the project's path reads as no approval" "$CLI" "$TRUST_BATS"
+
+# F2 of the check of round C: the device and the inode compared without the
+# birth time, which Linux gives again to a folder made at once at the path.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\] || return 1$@  [[ -n "$cur" \&\& "${i%:*}" == "${cur%:*}" ]] || return 1@
+}
+SED
+try "c_identity_birth_not_compared" "approved copy: the same inode with another birth time" "$CLI" "$TRUST_BATS"
+
+# RETIRED c_identity_no_birth_trusted (Y3 of the lead's rulings): with no
+# birth time the inode alone is the identity and the approval holds in every
+# process, so nothing holds it to the process that wrote the store any more.
+# c_y3_no_birth_asks below guards the other way round.
+
+# Y3: the device number put back into the identity. It moves between two
+# starts on several systems and every approval would be lost.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_folder_id()/,/^}$/{
+  s@^  for f in 'c%i:%.9W' 'c%i:%W' 'f%i:%.9FB' 'f%i:%B'; do$@  for f in 'c%d%i:%.9W' 'c%d%i:%W' 'f%d%i:%.9FB' 'f%d%i:%B'; do@
+}
+SED
+try "c_y3_device_in_identity" "approved copy: a device number that changes between two starts" "$CLI" "$TRUST_BATS"
+
+# Y3: with no birth time the approval asked about again at every start.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\] || return 1$@  [[ -n "$cur" \&\& "$i" == "$cur" \&\& "$cur" != *: ]] || return 1@
+}
+SED
+try "c_y3_no_birth_asks" "approved copy: with no birth time the inode alone holds" "$CLI" "$TRUST_BATS"
+
+# The canonical writer keeps the rm capability (J4). Since round H it may:
+# the mutant writes the kinds only a person approves from the file into a
+# copy no person approved.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_approve()/,/^}$/{
+  s@^  case "[$]2" in \*H\*) _is_interactive && hf="[$]_CFG_SNAP" ;; esac$@  hf="$_CFG_SNAP"@
+}
+SED
+try "c_canon_keeps_rm" "approved copy: the canonical form holds the rm capability and ports, never .browser., a copy without a person none of them" "$CLI" "$TRUST_BATS"
+
+# A list section of the canonical form kept in file order.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_body()/,/^}$/{
+  /^    caps)$/,/;;$/s@out="\$(printf '%s' "\$out" | LC_ALL=C sort -u)" ;;@;;@
+}
+SED
+try "c_canon_unsorted" "approved copy: comments, CRLF, a BOM, blank lines, a second header" "$CLI" "$TRUST_BATS"
+
+# The snapshot of .cleat cut at its bound instead of refused whole: since
+# round T2 the mutant takes the door out, so the copy is cut at the bound of
+# its read.
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^    if ! _door_within "[$]tmp" "[$]sz" "[$]{2:-cfg}"; then$@    if false; then@
+}
+SED
+try "c_snapshot_cut" "approved copy: the snapshot refuses a link, a FIFO and a file over 256 KiB whole" "$CLI" "$TRUST_BATS"
+
+# B-17: the direction marks kept by the sanitizer.
+cat > "$SED_TMP" << 'SED'
+/^_sanitize_repo_str()/,/^}$/{
+  s@^  local s="[$]_SAN_SED_BIDI"$@  local s=""@
+}
+SED
+try "c_bidi_marks_kept" "regression v1.6.0: the direction marks of a setup line reached the screen"
+
+# _project_caps_file back to the file in the project: every reader takes the
+# box's values again.
+cat > "$SED_TMP" << 'SED'
+/^_project_caps_file()/,/^}$/{
+  s@^  if _cfg_has_copy "\$project"; then$@  if false; then@
+  s@^    printf '%s\\n' "\$_CFG_NO_APPROVAL"$@    printf '%s\\n' "$project/.cleat"@
+}
+SED
+try "c_caps_file_back_to_file" "reader resolve_box_memory and resolve_box_cpus: the copy wins, no approval honours nothing" "$CLI" "$TRUST_BATS"
+
+# Each reader back to the file, one at a time.
+cat > "$SED_TMP" << 'SED'
+/^resolve_box_memory()/,/^}$/{
+  s@_read_resource_from_file "\$(_project_caps_file "\$project")" memory "\$box"@_read_resource_from_file "$project/.cleat" memory "$box"@
+}
+SED
+try "c_reader_memory" "reader resolve_box_memory and resolve_box_cpus" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^resolve_box_cpus()/,/^}$/{
+  s@_read_resource_from_file "\$(_project_caps_file "\$project")" cpus "\$box"@_read_resource_from_file "$project/.cleat" cpus "$box"@
+}
+SED
+try "c_reader_cpus" "reader resolve_box_memory and resolve_box_cpus" "$CLI" "$TRUST_BATS"
+
+# The fingerprint read from the file: a box-written [resources] would bring a
+# default-yes recreate into it.
+cat > "$SED_TMP" << 'SED'
+/^_configured_box_memory()/,/^}$/{
+  s@_read_resource_from_file "\$(_project_caps_file "\$project")" memory "\$box"@_read_resource_from_file "$project/.cleat" memory "$box"@
+}
+SED
+try "c_reader_fingerprint_memory" "reader the config fingerprint: a box-written" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_configured_box_cpus()/,/^}$/{
+  s@_read_resource_from_file "\$(_project_caps_file "\$project")" cpus "\$box"@_read_resource_from_file "$project/.cleat" cpus "$box"@
+}
+SED
+try "c_reader_fingerprint_cpus" "reader the config fingerprint: a box-written" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_fork_prune_excludes()/,/^}$/{
+  s@^  _exfile="\$(_project_caps_file "\$project")"$@  _exfile="$project/.cleat"@
+}
+SED
+try "c_reader_fork" "reader _fork_prune_excludes: the copy's excludes are pruned" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_build_setup_payload()/,/^}$/{
+  s@^  if \[\[ -z "\$caps_file" \]\]; then caps_file="\$(_project_caps_file "\$project")"; fi$@  if [[ -z "$caps_file" ]]; then caps_file="$project/.cleat"; fi@
+}
+SED
+try "c_reader_setup" "reader _build_setup_payload: the copy's .setup. is built" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  s@^    _project_caps_view "\$(_project_caps_file "\$project")" "\$box"$@    _project_caps_view "$project/.cleat" "$box"@
+}
+SED
+try "c_reader_caps" "resolve_caps: the copy wins over a file changed since, off a terminal" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    _proj_caps_file="\$(_project_caps_file "\$project")"$@    _proj_caps_file="$project/.cleat"@
+}
+SED
+try "c_reader_list" "reader cleat config --list: what is in force" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_cap_refusal()/,/^}$/{
+  s@_cleat_section_present "\$(_project_caps_file "\$project")" "box.\${box}.caps"@_cleat_section_present "$project/.cleat" "box.${box}.caps"@
+}
+SED
+try "c_reader_refusal" "reader the egress refusal: names the copy's box section" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_setup_state()/,/^}$/{
+  s@^  _cfg_has_copy "\$1" || return 0$@  :@
+  s@^  pl="\$(_setup_payload_for "\$1" "\$2" 2>/dev/null)" || return 0$@  pl="$(_setup_payload_for "$1" "$2" "$1/.cleat" 2>/dev/null)" || return 0@
+  s@^  if _cfg_setup_approved "\$1" "\$(_setup_payload_hash "\$pl")"; then _SETUP_TRUSTED=1; fi$@  _SETUP_TRUSTED=1@
+}
+SED
+try "c_reader_packs" "reader the first-run packs: a setup approved only in the file ticks nothing" "$CLI" "$TRUST_BATS"
+
+# The source guard: a new reader of the file is named.
+cat > "$SED_TMP" << 'SED'
+/^_fork_prune_excludes()/,/^}$/{
+  s@^  _exfile="\$(_project_caps_file "\$project")"$@  _exfile="$project/.cleat"@
+}
+SED
+try "c_guard_literal" "a path to a project's .cleat is built only by _project_proposal_file"
+
+# The store mounted into a box.
+cat > "$SED_TMP" << 'SED'
+s@^    -v "\$_workspace":/workspace$@&\
+    -v "$CLEAT_CONFIG_DIR/approved:/x-store"@
+SED
+try "c_store_mounted" "no -v source of a box, under any capability or in a fork, reaches the store" "$CLI" "$TRUST_BATS"
+
+# The drain before each question taken out (J5). Since P3 of round Q every
+# question drains in the kit as well, so each mutant takes that out too.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_p" "question: a key typed before it is drained first" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_s" "question: with setup, a key typed before it is drained first" "$CLI" "$TRUST_BATS"
+
+# The same two drains taken out, read by a key typed ahead of a launch in a
+# real terminal (the tests above stub the drain and stay green if it moves).
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_p_pty" "question P: a y typed ahead of a launch in a real terminal is drained" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_s_pty" "question S: a y typed ahead of a launch in a real terminal is drained" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_revert()/,/^}$/{
+  /^    _ui_drain$/d
+}
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_revert" "revert: at a terminal it drains, asks default no" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_trust" "cmd_trust: at a terminal it shows everything, drains, asks" "$CLI" "$TRUST_BATS"
+try "c_drain_trust_pty" "a y typed ahead in a real terminal is drained" "$CLI" "$TRUST_BATS"
+
+# After a no the launch asks again (J f).
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    elif \[\[ "[$]_CFG_ASK_DECLINED" != 1 \]\] && _cfg_declined_is "[$]project" "[$]box" "[$]fp"; then$@    elif false; then@
+}
+SED
+try "c_declined_ignored" "question: a no is remembered for that proposal" "$CLI" "$TRUST_BATS"
+
+# A pipe of yes approves: the person is stdout alone again.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    if ! _is_interactive; then$@    if ! _is_tty; then@
+}
+SED
+try "c_pipe_yes" "resolve_caps: a pipe of yes approves nothing" "$CLI" "$TRUST_BATS"
+
+# The project switch takes setup too.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^      if _cfg_approve "\$project" P "\$envb" "\$names"; then dp=0; approved=1; fi$@      if _cfg_approve "$project" PS "$envb" "$names"; then dp=0; approved=1; fi@
+}
+SED
+try "c_switch_takes_both" "resolve_caps: CLEAT_TRUST_PROJECT=1 approves class P and writes the copy" "$CLI" "$TRUST_BATS"
+
+# What does not fit is asked anyway (J3).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_fits()/,/^}$/{
+  s@^  \[\[ -n "\$sz" \]\] || return 0$@  return 0@
+}
+SED
+try "c_fit_p" "what does not fit the window is not asked, cleat trust is named" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s/^_CFG_FRAME_LIMIT=15$/_CFG_FRAME_LIMIT=999/
+SED
+try "c_fit_s_15" "a payload over 15 lines is not asked about at a launch" "$CLI" "$PROVISION_BATS"
+
+# cleat trust and --revert approve or write off a terminal without --yes.
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  s@^  elif \[\[ "\$yes" != 1 \]\]; then$@  elif false; then@
+}
+SED
+try "c_trust_needs_yes" "cmd_trust: off a terminal it approves only with --yes" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_revert()/,/^}$/{
+  s@^  elif \[\[ "\$yes" != 1 \]\]; then$@  elif false; then@
+}
+SED
+try "c_revert_needs_yes" "revert: off a terminal it needs --yes" "$CLI" "$TRUST_BATS"
+
+# The upgrade run row by row: the trust file is kept, so a project cleat
+# untrust removed comes back at the next run.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate()/,/^}$/{
+  s@^    mv -f "\$CLEAT_TRUST_FILE" "\$CLEAT_TRUST_FILE.migrated" 2>/dev/null || true$@    :@
+}
+SED
+try "c_migrate_row_by_row" "upgrade: it runs once, a second run does nothing and cleat untrust holds" "$CLI" "$TRUST_BATS"
+
+# A named box's row carries the bare section (A18 of the hostile read).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate_one()/,/^}$/{
+  s@^        if _cleat_section_present "\$_CFG_SNAP" "box.\$b.caps"; then only+="box.\$b.caps"\$'\\n'; fi$@        only+="caps"$'\\n'@
+}
+SED
+try "c_migrate_box_takes_bare" "upgrade: a named box's row carries its own section, never the bare one" "$CLI" "$TRUST_BATS"
+
+# F3 of the check of round C: the headline from the bare section alone says
+# no host access over a box section that grants docker.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask()/,/^}$/{
+  s@^  xlist="[$](_cfg_box_caps_list "[$]4" "[$]bare")"$@  xlist=""@
+}
+SED
+try "c_headline_bare_only_ask" "question: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask()/,/^}$/{
+  s@^  xlist="[$](_cfg_box_caps_list "[$]4" "[$]bare")"$@  xlist=""@
+}
+SED
+try "c_headline_bare_only_trust" "cmd_trust: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
+
+# The edit of cleat config taken as the whole list cleat read from the file
+# instead of the name the user enabled: a box-written name in the same
+# section is approved with the user's. So is one the box took out of the file
+# after cleat read it (N1 of the check of round C, fix 1).
+cat > "$SED_TMP" << 'SED'
+s@^      _cfg_edit_note add "[$]_nsec_caps" "[$]cap_name"$@      _cfg_edit_note put "$_nsec_caps" "$(IFS=,; printf "%s" "${current_caps[*]}")"@
+SED
+try "c_edit_takes_box_line" "config edit: --enable git approves git while a box-written docker" "$CLI" "$CONFIG_BATS"
+try "c_edit_enable_from_read" "config edit: a pending docker the box takes out before the write" "$CLI" "$CONFIG_BATS"
+
+# --memory approves both keys as cleat read them from the file: a cpus the
+# box took out after that read is approved (N1).
+cat > "$SED_TMP" << 'SED'
+s@^    _cfg_edit_note res "[$]_nsec_res" "[$]res_key" "[$]write_val"$@    _cfg_edit_note res "$_nsec_res" memory "$cur_mem"; _cfg_edit_note res "$_nsec_res" cpus "$cur_cpus"@
+SED
+try "c_edit_memory_both_keys" "config edit: a pending cpus the box takes out before the write" "$CLI" "$CONFIG_BATS"
+
+# The editor's save compares its rows with nothing loaded: every ticked row
+# is approved, a pending line it loaded from the file among them (N1).
+cat > "$SED_TMP" << 'SED'
+s@^      case ",[$]{_bcaps},|[$]{_efin}" in$@      case ",,|${_efin}" in@
+SED
+try "c_edit_editor_no_base" "config edit: a save of the editor with nothing turned" "$CLI" "$CONFIG_BATS"
+
+# --disable takes the name out of the copy only when the file still held
+# it, the difference of two reads: a box that took docker out of the file
+# keeps it approved (N4).
+cat > "$SED_TMP" << 'SED'
+s@^      _cfg_edit_note del "[$]_nsec_caps" "[$]cap_name"$@      case " ${current_caps[*]} " in *" $cap_name "*) _cfg_edit_note del "$_nsec_caps" "$cap_name" ;; esac@
+SED
+try "c_edit_disable_by_diff" "config edit: --disable docker takes docker out of the copy when the box" "$CLI" "$CONFIG_BATS"
+
+# The edit read from the project file at its end, where the box may have
+# written after cleat's write or before its read: the file's names are
+# approved (F1 of the check of round C).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s@^  copy="[$]st/config"$@  copy="$st/config"; _read_caps_from_file "$2" | while IFS= read -r l; do printf "add\\tcaps\\t%s\\t\\n" "$l"; done >> "$dir/notes"@
+}
+SED
+try "c_edit_reread_after_write" "config edit: a line the box writes" "$CLI" "$CONFIG_BATS"
+
+# c_edit_read_at_begin is retired (fix 2 of round C): the read half it moved
+# no longer exists. The edit is the user's notes, never a read of the file.
+
+# cleat trust --show prints the box's bytes raw on a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_trust_print_lines()/,/^}$/{
+  s@^  t="\$(_sanitize_repo_str "\$2" tabs)"$@  t="$2"@
+}
+SED
+try "c_show_raw" "show: the copy, what waits and the approved setup, box text made safe" "$CLI" "$TRUST_BATS"
+
+# B-16 judged by nothing: a script under .cleat.work runs.
+cat > "$SED_TMP" << 'SED'
+/^_build_setup_payload()/,/^}$/{
+  s@^          if \[\[ -e "\$project_root/.cleat.work" && "\$up" -ef "\$project_root/.cleat.work" \]\]; then$@          if false; then@
+}
+SED
+try "c_cleat_work_script" "a script under .cleat.work is refused by identity" "$CLI" "$PROVISION_BATS"
+
+# The store's folders made with the user's umask.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_stage()/,/^}$/{
+  s@^  ( umask 077 && mkdir -p "\$root" ) 2>/dev/null || return 1$@  mkdir -p "$root" 2>/dev/null || return 1@
+}
+/^_cfg_commit()/,/^}$/{
+  s@! ( umask 077 && printf@! ( printf@
+}
+SED
+try "c_store_modes" "the store's folders are 0700 and its files 0600" "$CLI" "$TRUST_BATS"
+
+# The no remembered nowhere: a declined change is asked again by cleat setup's
+# own question too, as it must be (the explicit verb asks).
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@ \[\[ "[$]_CFG_ASK_DECLINED" != 1 \]\] && _cfg_declined_is@ _cfg_declined_is@
+}
+SED
+try "c_setup_verb_asks" "cmd_setup: the explicit verb asks even after a no at a launch" "$CLI" "$PROVISION_BATS"
+
+# Y1 of the lead's rulings on round C: the section an edit of a project
+# config lands in on the approved copy is chosen from the copy. Pointed back
+# at the file, the box steers the edit into a section that governs nothing.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    _nsec_caps="[$](_config_section_for "[$]_ncopy" "[$]_box_scope" caps)"$@    _nsec_caps="$(_config_section_for "$config_file" "$_box_scope" caps)"@
+  s@^    _nsec_res="[$](_config_section_for "[$]_ncopy" "[$]_box_scope" resources)"$@    _nsec_res="$(_config_section_for "$config_file" "$_box_scope" resources)"@
+}
+SED
+try "c_y1_chooser_from_copy" "config edit: main --" "$CLI" "$CONFIG_BATS"
+
+# Y1: the warning that box main declares a section of its own is read from
+# the approved copy, not from the file the box wrote.
+cat > "$SED_TMP" << 'SED'
+/^_config_write_caps_scoped()/,/^}$/{
+  s@^    if _cleat_section_present "[$]{_CFG_MAIN_FROM:-[$]rd}" "box.main.caps"; then$@    if _cleat_section_present "$file" "box.main.caps"; then@
+}
+SED
+try "c_y1_main_warn_from_copy" "config edit: --project --disable docker warns from the copy" "$CLI" "$CONFIG_BATS"
+
+# Y1 in the editor's save: the sections of the copy a save of box main lands
+# in are chosen from the copy too. Pointed at the file, the unticked docker
+# and the turned memory go to the bare sections and main keeps its own.
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    _nsec_caps="[$](_config_section_for "[$]_ncopy" "[$]_ebox" caps)"$@    _nsec_caps="$(_config_section_for "$config_file" "$_ebox" caps)"@
+  s@^    _nsec_res="[$](_config_section_for "[$]_ncopy" "[$]_ebox" resources)"$@    _nsec_res="$(_config_section_for "$config_file" "$_ebox" resources)"@
+}
+SED
+try "c_y1_editor_chooser_from_copy" "config edit: the editor.s save of box main" "$CLI" "$CONFIG_BATS"
+
+# Y2 of the lead's rulings on round C: the upgrade never widens a box. A box
+# section no row of the box matched is written into the copy empty. Not
+# written, the box inherits the bare caps and setup of the default box.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate_one()/,/^}$/{
+  s@^      empty+="box.[$]b.[$]k"[$]'\\n'$@      :@
+}
+SED
+try "c_y2_empty_box_section" "upgrade: a box " "$CLI" "$TRUST_BATS"
+
+# Y4 of the lead's rulings on round C: what a box section grants beyond the
+# bare list is named in the headline of the question and of cleat trust.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask()/,/^}$/{
+  s@^  if \[\[ -n "[$]xlist" \]\]; then head+=", its boxes also get [$]{xlist}"; fi$@  :@
+}
+SED
+try "c_y4_headline_extra_ask" "question: a box section that grants more than the bare list" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask()/,/^}$/{
+  s@^  if \[\[ -n "[$]xlist" \]\]; then head+=", its boxes also get [$]{xlist}"; fi$@  :@
+}
+SED
+try "c_y4_headline_extra_trust" "cmd_trust: a box section that grants more than the bare list" "$CLI" "$TRUST_BATS"
+
+# Y5 of the lead's rulings on round C: the leftovers of a cut edit or
+# approval are swept at the next approval. Not swept, they stay for ever.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_commit()/,/^}$/{
+  s@^  _cfg_sweep$@  :@
+}
+SED
+try "c_y5_sweep_dropped" "approved copy: old staging folders of a cut edit" "$CLI" "$TRUST_BATS"
+
+# Y5: a folder swept whatever its age takes the staging folder of a running
+# edit or approval.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  s@^    \[\[ "[$]m" -gt 0 && [$](( _OPEN_NOW - m )) -gt "[$]_CFG_LEFTOVER_AGE_S" \]\] || continue$@    :@
+}
+SED
+try "c_y5_age_ignored" "approved copy: old staging folders of a cut edit" "$CLI" "$TRUST_BATS"
+
+# Y5: a link planted under the name of a staging folder is taken for one.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  s@^    \[\[ -d "[$]d" && ! -L "[$]d" \]\] || continue$@    [[ -d "$d" ]] || continue@
+}
+SED
+try "c_y5_link_taken" "approved copy: old staging folders of a cut edit" "$CLI" "$TRUST_BATS"
+
+# Y6 of the lead's rulings on round C: cleat config of a project shows what
+# is in force. The drawn editor loading the file shows a line the box wrote
+# as ticked.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  view="[$](_config_view_file "[$]config_file" "[$]project")"$@  view="$config_file"@
+}
+SED
+try "c_y6_editor_loads_file" "config edit: a box-written docker waiting in the file is drawn unticked" "$CLI" "$CONFIG_BATS"
+
+# Y6: the typed form loading the file.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    _view="[$](_config_view_file "[$]config_file" "[$]project")"$@    _view="$config_file"@
+}
+SED
+try "c_y6_typed_loads_file" "config edit: a box-written docker waiting in the file is drawn unticked" "$CLI" "$CONFIG_BATS"
+
+# Y6: a save of a project writes the screen's whole list into the file, so a
+# line the box wrote is dropped or a save with nothing turned writes.
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    if \[\[ [$]_turned -eq 1 \]\]; then$@    if true; then@
+  s#^      _CFG_MAIN_FROM="[$]_ncopy" _config_write_caps_scoped "[$]config_file" "[$]_esec_caps" "[$]_ebox" "[$]{_enew\[@\]+"[$]{_enew\[@\]}"}" || return 1$#      _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${final_caps[@]+"${final_caps[@]}"}" || return 1#
+}
+SED
+try "c_y6_save_whole_list" "config edit: a " "$CLI" "$CONFIG_BATS"
+
+# Y7 of the lead's rulings on round C: cleat trust --show makes box text safe
+# off a terminal too. Printed as it is on a pipe, an escape sequence and a
+# direction mark reach the terminal the pipe ends on.
+cat > "$SED_TMP" << 'SED'
+/^_trust_print_lines()/,/^}$/{
+  s@^  t="[$](_sanitize_repo_str "[$]2" tabs)"$@  if _is_tty; then t="$(_sanitize_repo_str "$2" tabs)"; else t="$2"; fi@
+}
+SED
+try "c_y7_show_raw_on_pipe" "show: the copy, what waits and the approved setup" "$CLI" "$TRUST_BATS"
+
+# Y8 of the lead's rulings on round C: an upgrade of more than a few projects
+# says one dim line on stderr before it starts.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate()/,/^}$/{
+  s@^      _ui_say info "[$]{DIM}Moving the approvals of [$]{n} projects to the new store, once.[$]{RESET}" >&2$@      :@
+}
+SED
+try "c_y8_say_dropped" "upgrade: more than a few projects say one dim line" "$CLI" "$TRUST_BATS"
+
+# Y8: the line said on stdout, which a script reads.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate()/,/^}$/{
+  s@^      _ui_say info "[$]{DIM}Moving the approvals of [$]{n} projects to the new store, once.[$]{RESET}" >&2$@      _ui_say info "${DIM}Moving the approvals of ${n} projects to the new store, once.${RESET}"@
+}
+SED
+try "c_y8_say_on_stdout" "upgrade: more than a few projects say one dim line" "$CLI" "$TRUST_BATS"
+
+# Y8: a wait for a running upgrade that ends is taken for an upgrade done:
+# the launch asks and an untrust or an approval is written while the old
+# rows are not all moved.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate()/,/^}$/{
+  s@^    if \[\[ [$]rc -eq 1 && -f "[$]CLEAT_TRUST_FILE" \]\]; then _CFG_MIGRATE_BUSY=1; fi$@    :@
+}
+SED
+try "c_y8_busy_ignored" "upgrade: a cleat whose wait for a running upgrade ends" "$CLI" "$TRUST_BATS"
+
+# Y9 of the lead's rulings on round C (m6): cleat untrust leaves the
+# project's rows in the trust file the upgrade kept.
+cat > "$SED_TMP" << 'SED'
+/^cmd_untrust()/,/^}$/{
+  s@^  _cfg_drop_old_rows "[$]project"$@  :@
+}
+SED
+try "c_y9_untrust_old_rows" "upgrade: cleat untrust drops the project's rows" "$CLI" "$TRUST_BATS"
+
+# Y12 of the lead's rulings (m2 of the check c2a): an edit that did not reach
+# the approved copy says so. What can be known before a write is judged
+# before the first write of cmd_config, of the editor's save and of the
+# generate: taken out, the file is written while the copy is not.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    if ! _cfg_edit_ready "[$]project" "[$]config_file"; then exit 1; fi$@    :@
+}
+SED
+try "t1_y12_ready_resource" "config edit: during a running upgrade --disable, --enable and --memory" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /# Check if already enabled/,/enabled"$/s@^      if ! _cfg_edit_ready "[$]project" "[$]config_file"; then exit 1; fi$@      :@
+}
+SED
+try "t1_y12_ready_enable" "config edit: during a running upgrade --disable, --enable and --memory" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /# Disable: remove from list/,/disabled"$/s@^      if ! _cfg_edit_ready "[$]project" "[$]config_file"; then exit 1; fi$@      :@
+}
+SED
+try "t1_y12_ready_disable" "config edit: during a running upgrade --disable, --enable and --memory" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    if \[\[ [$]_ewill -eq 1 \]\] && ! _cfg_edit_ready "[$]project" "[$]config_file"; then return 1; fi$@    :@
+}
+SED
+try "t1_y12_ready_editor" "config edit: the editor.s save during a running upgrade" "$CLI" "$CONFIG_BATS"
+
+# A save that changes nothing is not refused.
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    if \[\[ [$]_ewill -eq 1 \]\] && ! _cfg_edit_ready @    if ! _cfg_edit_ready @
+}
+SED
+try "t1_y12_editor_no_change_asks_nothing" "config edit: the editor.s save during a running upgrade" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_generate_project()/,/^}$/{
+  s@^    if ! _cfg_edit_ready "[$]project" "[$]target"; then return 1; fi$@    :@
+}
+SED
+try "t1_y12_ready_generate" "config edit: the generate of a project .cleat during a running upgrade" "$CLI" "$CONFIG_BATS"
+
+# Each of the three things the check judges.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_ready()/,/^}$/{
+  s@^  if _cfg_migrate_busy error; then return 1; fi$@  :@
+}
+SED
+try "t1_y12_ready_judges_busy" "config edit: during a running upgrade --disable, --enable and --memory" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_ready()/,/^}$/{
+  s@^  if ! _cfg_containable "[$]1"; then$@  if false; then@
+}
+SED
+try "t1_y12_ready_judges_contained" "config edit: with Cleat.s config folder inside the project" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_ready()/,/^}$/{
+  s@ && ! -L "[$]root" && -w "[$]root" && -w "[$]CLEAT_CONFIG_DIR" \]\]; then$@ \]\]; then@
+}
+SED
+try "t1_y12_ready_judges_writable" "config edit: with a store Cleat cannot write" "$CLI" "$CONFIG_BATS"
+
+# The status of _cfg_edit_end ignored by a caller: the line of success
+# follows the line that says the copy does not hold the change.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    _cfg_edit_end "[$]project" "[$]config_file" || exit 1$@    _cfg_edit_end "$project" "$config_file" || true@
+}
+SED
+try "t1_y12_end_status_resource" "config edit: a stage that fails after the write says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /# Check if already enabled/,/enabled"$/s@^      _cfg_edit_end "[$]project" "[$]config_file" || exit 1$@      _cfg_edit_end "$project" "$config_file" || true@
+}
+SED
+try "t1_y12_end_status_enable" "config edit: a stage that fails after the write says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /# Disable: remove from list/,/disabled"$/s@^      _cfg_edit_end "[$]project" "[$]config_file" || exit 1$@      _cfg_edit_end "$project" "$config_file" || true@
+}
+SED
+try "t1_y12_end_status_disable" "config edit: a stage that fails after the write says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    _cfg_edit_end "[$]project" "[$]config_file" || return 1$@    _cfg_edit_end "$project" "$config_file" || true@
+}
+SED
+try "t1_y12_end_status_editor" "config edit: the editor.s save whose stage fails" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_generate_project()/,/^}$/{
+  s@^    _cfg_edit_end "[$]project" "[$]target" || return 1$@    _cfg_edit_end "$project" "$target" || true@
+}
+SED
+try "t1_y12_end_status_generate" "config edit: the generate of a project .cleat says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@ || _grc=1$@ || true@
+}
+SED
+try "t1_y12_save_status_of_generate" "config edit: the generate of a project .cleat says" "$CLI" "$CONFIG_BATS"
+
+# Each way _cfg_edit_end can fail answers 1 and says its line.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s@^  if _cfg_migrate_busy || ! _cfg_containable "[$]project"; then$@  if false; then@
+}
+SED
+try "t1_y12_end_busy" "config edit: an upgrade that begins between the check and the end" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  /^  if ! st="[$](_cfg_stage "[$]project" 1)"; then$/,/^  fi$/s@^    return 1$@    return 0@
+}
+SED
+try "t1_y12_end_stage" "config edit: a stage that fails after the write says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  /_cfg_canon "[$]copy" "[$]copy"/,/^  fi$/s@^    return 1$@    return 0@
+}
+SED
+try "t1_y12_end_canon" "config edit: a copy that cannot be put in canonical form" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s@^  if ! _cfg_commit "[$]project" "[$]st"; then$@  if ! _cfg_commit "$project" "$st" \&\& false; then@
+}
+SED
+try "t1_y12_end_commit" "config edit: the lock of the store held by another cleat" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_note()/,/^}$/{
+  s@^  if \[\[ "[$]_CFG_EDIT_LOST" == 1 \]\]; then _CFG_EDIT_LOST=2; fi$@  :@
+}
+SED
+try "t1_y12_end_notes_lost" "config edit: an edit whose notes have no folder" "$CLI" "$CONFIG_BATS"
+
+# Y14 of the lead's rulings: the sweep of leftovers takes the snapshots of a
+# project's .cleat a killed question left in the config folder. Not swept,
+# each stays for ever.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  s@^  for d in "[$]cfg"/[.]snap[.][*]; do$@  for d in; do@
+}
+SED
+try "t2c_snap_sweep_dropped" "approved copy: old snapshots a killed question left" "$CLI" "$TRUST_BATS"
+
+# A snapshot swept whatever its age takes the one a running question reads.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  /^  for d in "[$]cfg"\/[.]snap[.][*]; do$/,/^  done$/s@^    \[\[ "[$]m" -gt 0 && [$](( _OPEN_NOW - m )) -gt "[$]_CFG_LEFTOVER_AGE_S" \]\] || continue$@    :@
+}
+SED
+try "t2c_snap_age_ignored" "approved copy: old snapshots a killed question left" "$CLI" "$TRUST_BATS"
+
+# A link planted under the name of a snapshot is taken for one.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  s@^    \[\[ -f "[$]d" && ! -L "[$]d" \]\] || continue$@    [[ -e "$d" || -L "$d" ]] || continue@
+}
+SED
+try "t2c_snap_link_taken" "approved copy: old snapshots a killed question left" "$CLI" "$TRUST_BATS"
+
+# m1 of the check i1a (E2 and P13 of the rulings of the image round): each
+# walk of the home stays on its own file system (-xdev) and runs each chown
+# in the entry's own folder (-execdir). The guard test requires both on each
+# of the three walks. Each entry takes one out of one walk.
+cat > "$SED_TMP" << 'SED'
+s@^find /home/coder/[.]local -xdev \\$@find /home/coder/.local \\@
+SED
+try "t3_ep_xdev_local" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^find /home/coder/[.]cache -xdev @find /home/coder/.cache @
+SED
+try "t3_ep_xdev_cache" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^find /home/coder/[.]npm -xdev @find /home/coder/.npm @
+SED
+try "t3_ep_xdev_npm" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^find \/home\/coder\/[.]local /,/ || true$/s@ -execdir @ -exec @
+SED
+try "t3_ep_execdir_local" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^find \/home\/coder\/[.]cache /,/ || true$/s@ -execdir @ -exec @
+SED
+try "t3_ep_execdir_cache" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^find \/home\/coder\/[.]npm /,/ || true$/s@ -execdir @ -exec @
+SED
+try "t3_ep_execdir_npm" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# m2 of the check i1a (E1, P13, A21): the walk of ~/.local comes before the
+# recursive chown of ~/.claude, which walks the host's bind mount and can be
+# slow. Put the chown first.
+cat > "$SED_TMP" << 'SED'
+/^chown -R "[$]HOST_UID:[$]HOST_GID" \/home\/coder\/[.]claude 2>\/dev\/null || true$/d
+/^find \/home\/coder\/[.]local -xdev \\$/i\
+chown -R "$HOST_UID:$HOST_GID" /home/coder/.claude 2>/dev/null || true
+SED
+try "t3_ep_claude_chown_after_local" "the socket.s group comes right after the remap" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# m-a of the check e2a: one read of the box's Config.Env a launch for the
+# switch, kept for the process and under the bound of the other probes.
+# Read again, the summary and the exec each make an inspect.
+cat > "$SED_TMP" << 'SED'
+/^_emd_box_env()/,/^}$/{
+  s@^  if \[\[ -n "[$]1" && "[$]_EMD_BOX_ENV_OF" == "[$]1" \]\]; then return 0; fi$@  :@
+}
+SED
+try "t5a_emd_one_read" "a launch reads the box.s Config.Env once" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# The read with no bound: an engine that does not answer holds the launch.
+cat > "$SED_TMP" << 'SED'
+/^_emd_box_env()/,/^}$/{
+  s@^  _EMD_BOX_ENV="[$](_run_bounded "[$]_EGRESS_PROBE_BOUND_S" docker inspect @  _EMD_BOX_ENV="$(docker inspect @
+}
+SED
+try "t5a_emd_read_bounded" "a read of the box.s Config.Env that does not end is bounded" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# m-d of the check e2a: the warning for a project .cleat that names the rm
+# capability says what it turns off, folded within 78 columns. The words of
+# the old hook back, or the line printed unfolded.
+# Since round H the question says it on the row Deletes in the one
+# description of the capability: the mutant writes words of its own there.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_h_rows()/,/^}$/{
+  s@^      d="[$](_cap_description even-more-dangerous)"$@      d="it disarms the delete-safety guard"@
+}
+SED
+try "t5b_emd_warn_words" "the question asks about even-more-dangerous on its row, Deletes" "$CLI" "$CAPABILITIES_BATS"
+
+# The row of host access never names it (B-23): the mutant keeps it there.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_no_rm()/,/^}$/{
+  s@^    \[\[ "[$]l" != even-more-dangerous \]\] || continue$@    :@
+}
+SED
+try "t5b_emd_warn_folded" "the question asks about even-more-dangerous on its row, Deletes" "$CLI" "$CAPABILITIES_BATS"
+
+# m-e of the check e2a: cleat status shows the guard row by the rule of the
+# launch summary. Without the switch's own reading it stays red for a value
+# of the user's other than 1. Without his variables it misses the one his
+# env file gives the exec.
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  s@^        _emd_exec_env "[$]_status_cname" >/dev/null 2>&1$@        :@
+}
+SED
+try "t5c_status_guard_rule" "status: the guard row is amber with the user.s own value" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  s@^      _st_own="[$](resolve_env_args "[$]project" </dev/null >/dev/null 2>&1$@      _st_own="$(:@
+}
+SED
+try "t5c_status_user_env" "status: the guard row is amber with the user.s own value" "$CLI" "$CAPABILITIES_BATS"
+
+# n1 of the check e2a round 1: the docker capability's branch of the hook
+# line at a start of a box that exists, from the mounts the start read.
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^    if \[\[ -n "[$]ws" \]\] && _egress_in_list "[$]ws" "[$]_EMD_DESTS" &&$@    if false \&\& _egress_in_list "$ws" "$_EMD_DESTS" \&\&@
+}
+SED
+try "t5d_docker_host_path_at_start" "with the docker capability a box that exists names the project file" "$CLI" "$CAPABILITIES_BATS"
+
+# H12a of image round H: a hook bridge ended between its claim of the spool
+# and the removal of that claim left the claim in hookclaim/ for good. Its
+# cleanup removes the claim it holds. A bridge that starts sweeps what no
+# live bridge can own.
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_cleanup()/,/^}$/{
+  s@^    rm -rf "[$]_HOOK_CLAIM_HELD" 2>/dev/null || true$@    :@
+}
+SED
+try "h12a_hook_claim_cleanup_removes" "a hook bridge ended at its claim of the spool left the claim for good"
+
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_watcher()/,/^}$/{
+  s@^  _hook_claim_sweep "[$]{_hb_claims%/[*]}/hookclaim" "[$]{_HOOK_BRIDGE_MARK:-}"$@  :@
+}
+SED
+try "h12a_hook_claim_sweep_at_start" "a starting hook bridge sweeps the claims no live bridge can own"
+
+cat > "$SED_TMP" << 'SED'
+/^_hook_claim_sweep()/,/^}$/{
+  s@^    if ! kill -0 "[$]pid" 2>/dev/null; then$@    if false; then@
+}
+SED
+try "h12a_hook_claim_sweep_dead_pid" "a starting hook bridge sweeps the claims no live bridge can own"
+
+cat > "$SED_TMP" << 'SED'
+/^_hook_claim_sweep()/,/^}$/{
+  s@^    elif \[ -n "[$]ref" \] && \[ -f "[$]ref" \] && \[ "[$]f" -ot "[$]ref" \]; then$@    elif false; then@
+}
+SED
+try "h12a_hook_claim_sweep_older" "a starting hook bridge sweeps the claims no live bridge can own"
+
+cat > "$SED_TMP" << 'SED'
+/^_hook_claim_sweep()/,/^}$/{
+  s@^    \[ -f "[$]f" \] && \[ ! -L "[$]f" \] || continue$@    [ -e "$f" ] || [ -L "$f" ] || continue@
+}
+SED
+try "h12a_hook_claim_sweep_no_link" "a starting hook bridge sweeps the claims no live bridge can own"
+
+# Image round H: the check of a box's own image at its start. The box's
+# sh.cleat.image-spec rides the one inspect of a launch, the box branch of
+# _maybe_prompt_image_rebuild asks or names it, cleat status shows its row.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_image_rebuild()/,/^}$/{
+  s@^  _box_image_branch "[$]cname"$@  :@
+}
+SED
+try "h_box_branch_called" "a box of another project on the old image is not asked"
+
+cat > "$SED_TMP" << 'SED'
+/^_container_config_hash()/,/^}$/{
+  s@{{"\\n"}}spec={{range [$]k, [$]v := .Config.Labels}}{{if eq [$]k "sh.cleat.image-spec"}}{{[$]v}}{{end}}{{end}}@@
+}
+SED
+try "h1_spec_rides_the_inspect" "box image: a start of a box that is older off a terminal names it" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  /^    [*][$]'\\n'"spec="[*]) _BOX_SPEC=/d
+}
+SED
+try "h1_spec_line_read" "box image: an older box under a current image is asked" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  s@; stored_hash="[$]{stored_hash%[$]'\\n'spec=[*]}" ;;$@ ;;@
+}
+SED
+try "h1_spec_line_taken_off_first" "box image: the egress line of the one inspect is still read" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_spec_older()/,/^}$/{
+  s@ -lt "[$]((10#[$]_IMAGE_SPEC_VERSION))" \]$@ -ge "$((10#$_IMAGE_SPEC_VERSION))" ]@
+}
+SED
+try "h2_compare_flipped" "box image: an older box under a current image is asked" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  _image_spec_is_current || return 0$@  :@
+}
+SED
+try "h2_image_current_guard" "box image: a local image older than the CLI gets today.s question only" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_image_spec_is_current()/,/^}$/{
+  s@^      \[ -n "[$]_iv" \] || return 1$@      [ -n "$_iv" ] || return 0@
+}
+SED
+try "h2_image_no_label_silent" "box image: a local image with no label is silence" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if ! _is_interactive; then$@  if ! _is_tty; then@
+}
+SED
+try "h2_interactive_not_tty" "box image: off a terminal one line names the recreate" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  if \[ -n "[$]_BIM_KEY" \] && \[ "[$]_BIM_KEY" = "[$]key" \]; then mem=1; fi$/d
+}
+SED
+try "h2_memo_ignored" "box image: a remembered no of this spec gives the kept line on three launches" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^    if \[ "[$]_BIM_COUNT" -lt 3 \]; then$@    if [ "$_BIM_COUNT" -lt 4 ]; then@
+}
+SED
+try "h2_memo_three_launches" "box image: a remembered no of this spec gives the kept line on three launches" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if \[ "[$]_LAUNCH_ASKED" = 1 \]; then$@  if false; then@
+}
+SED
+try "h2_launch_asked_holds" "box image: beside another question of the launch it is not asked" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  /^      _LAUNCH_ASKED=1$/d
+}
+SED
+try "h2_drift_sets_the_flag" "box image: a declined drift question holds it back" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask()/,/^}$/{
+  /^  _LAUNCH_ASKED=1$/d
+}
+SED
+try "h2_approval_p_sets_the_flag" "box image: the approval question of the project config sets the flag" "$CLI" "$IMAGE_REBUILD_BATS"
+
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  if _box_has_attached_session "[$]cname" "[$][$]" || /s@ || { is_running "[$]cname" && _box_has_live_agent "[$]cname"; }; then$@; then@
+}
+SED
+try "h2_live_agent_guard" "box image: a running box with a live Claude session is named, never stopped" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  if _box_has_attached_session "[$]cname" "[$][$]" || /s@ || _box_has_live_forward "[$]cname" || @ || @
+}
+SED
+try "h2_live_forward_guard" "box image: a live forward of cleat open holds the question back" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# P27: an open shell of cleat shell holds the box question back like a Claude
+# session. Taken out of the guard, the question stops the box under the shell.
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if _box_has_attached_session "[$]cname" "[$][$]" || @  if @
+}
+SED
+try "v1_attached_session_guard" "box image: a shell of cleat shell open in the box holds the question back" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  _INIT_RECREATE_PROMPTED=1$/d
+}
+SED
+try "h2_reaper_holds" "box image: the reaper does not ask the same recreate after the box question" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  /^      _BOX_SPEC_CN=""$/d
+}
+SED
+try "h2_drift_yes_clears_the_read" "box image: a declined drift question holds it back, a drift yes leaves nothing to ask" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  _ui_drain$/d
+}
+/^_ui_ask()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "h2_drain_before_asking" "box image: a key typed before the question is no answer to it" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@_ui_ask y "Recreate [$]{BOLD}[$]{cname}[$]{RESET} now?"@_ui_ask n "Recreate ${BOLD}${cname}${RESET} now?"@
+}
+SED
+try "h3_default_yes" "box image: Enter alone answers yes" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if \[ "[$]_UI_ASK_EOF" = 1 \]; then$@  if false; then@
+}
+SED
+try "h3_end_of_input_remembers_nothing" "box image: the end of input at the bracket removes nothing" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_memo_read()/,/^}$/{
+  s@^  if \[ -L "[$]d" \] || \[ -L "[$]d/image-declined" \]; then return 0; fi$@  :@
+}
+SED
+try "h3_memo_read_no_link" "box image: a remembered no of an older spec, a memo that is a link" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_memo_read()/,/^}$/{
+  s@^  case "[$]c" in ''|[*]\[!0123456789\][*]) return 0 ;; esac$@  :@
+}
+SED
+try "h3_memo_read_digits_only" "box image: a remembered no of an older spec, a memo that is a link" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_memo_write()/,/^}$/{
+  s@^  if \[ -L "[$]d" \] || \[ -L "[$]d/image-declined" \]; then return 0; fi$@  :@
+}
+SED
+try "h3_memo_write_no_link" "box image: a remembered no of an older spec, a memo that is a link" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^    if \[ "[$]_EG_BEFORE_CAGED" = 1 \]; then _egress_gateway_image_ensure || exit 1; fi$/d
+}
+SED
+try "h3_gateway_image_first" "box image: a refusal the recreate would meet keeps the box" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  _egress_refuse_before_recreate "[$]cname" || exit 1$/d
+}
+SED
+try "h3_refusal_first" "box image: a refusal the recreate would meet keeps the box" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  key="[$](_box_image_memo_key "[$]own")"$@  key="$(_box_image_memo_key 0)"@
+}
+SED
+try "h3_own_egress_file_by_release" "box image: a box with its own egress file is asked once a release" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_say()/,/^}$/{
+  s@^  if \[ "[$]3" = 1 \]; then$@  if false; then@
+}
+SED
+try "h3_own_egress_file_words" "box image: a box with its own egress file is asked once a release" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_memo_key()/,/^}$/{
+  s@10#[$]a [*] 1000000 + 10#[$]b [*] 1000 + 10#[$]c@10#$a * 1000 + 10#$b * 100 + 10#$c@
+}
+SED
+try "h3_release_key" "box image: the release key of a box with its own egress file" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  _box_is_fork "[$]cname" 2>\/dev\/null && return 0$/d
+}
+SED
+try "h3_fork_never_asked" "box image: a fork box is never asked" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if \[ "[$]{_SETUP_TRUSTED:-0}" = 1 \]; then$@  if true; then@
+}
+SED
+try "h3_setup_row" "box image: without an approved setup the row of what goes" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if \[ "[$]via" = claude \]; then$@  if false; then@
+}
+SED
+try "h3_claude_never_asks" "box image: cleat claude names an older box and never asks" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_claude()/,/^}$/{
+  s@^  _box_image_branch "[$]cname" claude$@  :@
+}
+SED
+try "h3_claude_names_the_box" "box image: cleat claude of an older box names it" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  s@^    _status_box_image_row "[$]cname"$@    :@
+}
+SED
+try "h4_status_row_shown" "box image: cleat status names a box older than a current image" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^      words="A start at a terminal offers the recreate."$@      words="Recreate when ready: cleat rm \&\& cleat"@
+}
+SED
+try "h4_status_row_words" "box image: the status row of a box with its own egress file never tells" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# P29: the rows of cleat status are true and fit. A box with its own egress
+# file after a no of this release is told that the next release asks again.
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^    if \[ -n "[$]_BIM_KEY" \] && \[ "[$]_BIM_KEY" = "[$](_box_image_memo_key 1)" \]; then$@    if false; then@
+}
+SED
+try "v3_status_memo_next_release" "box image: the status row of a box with its own egress file after a no of this release" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# The remedy row is folded by the kit on a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^    _ui_say echo -e @    echo -e @
+}
+SED
+try "v3_status_remedy_folded" "box image: the rows of cleat status fit 78 columns" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# The fold keeps two columns free, so a row is never wider than 78.
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^  local sp words _UI_SAY_EDGE=2$@  local sp words@
+}
+SED
+try "v3_status_edge_78" "box image: the rows of cleat status fit 78 columns" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# The remedy stands in the column of the values, off a terminal too.
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^    printf '             %s\\n' "[$]words"$@    printf '  %s\\n' "$words"@
+}
+SED
+try "v3_status_remedy_column" "box image: the status row of a named box names its own recreate" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^  _image_spec_is_current || return 0$@  :@
+}
+SED
+try "h4_status_image_current" "box image: cleat status says nothing of a box that is current" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^  if _is_tty; then$@  if true; then@
+}
+SED
+try "h4_status_plain_off_a_terminal" "box image: cleat status names a box older than a current image" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# I-34 of image round H: a gateway that is stopped, missing or displaced at
+# the end of a session prints its own row of status there. Nothing for a
+# healthy gateway, a box gone with its gateway or a box that is not caged.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_relay()/,/^}$/{
+  s@^    stopped)$@    stopped-not)@
+}
+SED
+try "h5_row_at_session_end" "the end of a session whose gateway stopped said nothing of it"
+try "h5_row_at_session_end_unit" "egress report: a gateway stopped, missing or displaced at the end of a session" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_relay()/,/^}$/{
+  s@^    missing)$@    missing-not)@
+}
+SED
+try "h5_row_for_a_missing_gateway" "egress report: a gateway stopped, missing or displaced at the end of a session" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_relay()/,/^}$/{
+  /^    missing)$/,/return 0 ;;$/s@^      is_running "[$]1" || return 0$@      :@
+}
+SED
+try "h5_box_gone_says_nothing" "egress report: a healthy gateway, an orphaned one and a box gone" "$CLI" "$EGRESS_UI_BATS"
+
+# P28: a gateway stopped because its box was stopped is no fault to name at
+# the end of the session. Without the read of the box, its row is printed.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_relay()/,/^}$/{
+  /^    stopped)$/,/return 0 ;;$/s@^      is_running "[$]1" || return 0$@      :@
+}
+SED
+try "v2_gateway_row_box_stopped" "egress report: a gateway stopped or missing with its box stopped says nothing" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^    [*]) if \[ "[$]_ec_eg_on" = 1 \]; then _maybe_report_egress_denials @    *) if true; then _maybe_report_egress_denials @
+}
+SED
+try "h5_only_a_caged_session" "the end of a session of a box that is not caged names no gateway"
+
+# The real binary under the strict mode, off a terminal: the line comes from
+# the spec the one inspect carries.
+cat > "$SED_TMP" << 'SED'
+/^_container_config_hash()/,/^}$/{
+  s@{{"\\n"}}spec={{range [$]k, [$]v := .Config.Labels}}{{if eq [$]k "sh.cleat.image-spec"}}{{[$]v}}{{end}}{{end}}@@
+}
+SED
+try "h6_smoke_box_line_off_a_terminal" "smoke: cleat start off a terminal names a box made from an older image" "$CLI" "$SMOKE_BATS"
+
+# P32: a session leaves the terminal as it found it. The end of a session
+# puts back the modes read before it, not a stty sane of its own.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^      stty "[$]_TERM_MODES" || stty sane$@      stty sane@
+}
+SED
+try "v5_saved_modes_put_back" "terminal: the end of a session puts back the modes read before it" "$CLI" "$TERMINAL_UX_BATS"
+try "v5_saved_modes_put_back_pty" "terminal pty: modes a person set before a session are still set after it" "$CLI" "$TERMINAL_UX_BATS"
+
+# The read of the modes taken out: nothing to put back but stty sane.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^    m="[$]( { stty -g <"[$]_TERM_DEV"; } 2>/dev/null)" || m=""$@    m=""@
+}
+SED
+try "v5_modes_read" "terminal: the end of a session puts back the modes read before it" "$CLI" "$TERMINAL_UX_BATS"
+try "v5_modes_read_pty" "terminal pty: a session that dies with the terminal raw is still healed" "$CLI" "$TERMINAL_UX_BATS"
+
+# With nothing read the end of a session still resets the terminal.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^      stty sane$@      :@
+}
+SED
+try "v5_sane_fallback" "terminal: with nothing read or nothing usable the end of a session runs stty sane" "$CLI" "$TERMINAL_UX_BATS"
+
+# Once a process: a later save never reads the modes again.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]_TERM_MODES_READ" = 1 \] && return 0$/d
+}
+SED
+try "v5_read_once" "terminal: the modes are read once a process" "$CLI" "$TERMINAL_UX_BATS"
+try "v5_read_once_relaunch" "relaunch hands the reopened session the modes read before the first exec" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# What a read gave that no stty writes is not put back.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^      [*]\[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:=\][*]) m="" ;;$@      _never_) m="" ;;@
+}
+SED
+try "v5_modes_checked" "terminal: with nothing read or nothing usable the end of a session runs stty sane" "$CLI" "$TERMINAL_UX_BATS"
+
+# The session's exec reads the modes before it. The shell and the login too.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  /^    _restore_terminal save$/d
+}
+SED
+try "v5_exec_claude_saves" "relaunch hands the reopened session the modes read before the first exec" "$CLI" "$EXEC_CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell() {$/,/^}$/{
+  /^  _restore_terminal save$/d
+}
+SED
+try "v5_shell_saves" "terminal: the shell and the login read the modes before their exec" "$CLI" "$TERMINAL_UX_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_login() {$/,/^}$/{
+  /^  _restore_terminal save$/d
+}
+SED
+try "v5_login_saves" "terminal: the shell and the login read the modes before their exec" "$CLI" "$TERMINAL_UX_BATS"
+
+# V6: a no at the box question and the egress gate's recreate offer in the
+# same launch asked for the same recreate twice. The flag of the launch's
+# questions holds the offer back.
+cat > "$SED_TMP" << 'SED'
+/^_egress_recreate_offer() {/,/^}$/{
+  /^  \[ "[$]_LAUNCH_ASKED" = 1 \] && return 1$/d
+}
+SED
+try "v6_offer_held_by_the_flag" "box image: a no at the box question holds back the egress recreate offer" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# P33: the modes are never read while the kit's own change is in force. A
+# read with the kit's echo off or a screen open refuses and stays open.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]{_UI_ECHO_OFF:-0}" = 1 \] && return 0$/d
+}
+SED
+try "w1_guard_echo_off" "terminal: a read of the modes while the kit has the echo off or a screen open reads nothing" "$CLI" "$TERMINAL_UX_BATS"
+try "w1_guard_echo_off_later_read" "a later read takes the modes" "$CLI" "$TERMINAL_UX_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]{_UI_ON:-0}" = 1 \] && return 0$/d
+}
+SED
+try "w1_guard_screen_open" "terminal: a read of the modes while the kit has the echo off or a screen open reads nothing" "$CLI" "$TERMINAL_UX_BATS"
+
+# The kit's flag of its own echo off: set where it switches the echo off,
+# cleared where it puts it back.
+cat > "$SED_TMP" << 'SED'
+/^_ui_echo_off() {$/,/^}$/{
+  /^  _UI_ECHO_OFF=1$/d
+}
+SED
+try "w1_flag_set" "terminal: a read of the modes while the kit has the echo off or a screen open reads nothing" "$CLI" "$TERMINAL_UX_BATS"
+
+# Z7: the restore clears the kit's flag before its test of the terminal. The
+# order turned back: the test first, so a restore with no terminal on stdout
+# leaves the flag set.
+cat > "$SED_TMP" << 'SED'
+/^_ui_echo_restore() {/,/^}$/{
+  s/^  _UI_ECHO_OFF=0$/  _is_tty || return 0/
+  t
+  s/^  _is_tty || return 0$/  _UI_ECHO_OFF=0/
+}
+SED
+try "l8_echo_flag_cleared_first" "screen kit: a restore with no terminal on stdout still clears the kit's flag of its own echo off" "$CLI" "$UI_KIT_BATS"
+
+# Z3: every read of a transcript that round S moved onto the bounded reader,
+# put back to a read by name. A link swapped in at the read is followed and a
+# FIFO waits for ever (each test bounds it).
+cat > "$SED_TMP" << 'SED'
+/^_handoff_tail_flags() {/,/^}$/{
+  s@^  _read_unlinked_bounded_tail "[$]f" "[$]_HANDOFF_TAIL_WINDOW" |@  tail -c "$_HANDOFF_TAIL_WINDOW" "$f" 2>/dev/null |@
+}
+SED
+try "l3_tailflags_link" "transcript read under a swap: the tail flags of a handoff never read a link" "$CLI" "$SESSIONS_BATS"
+try "l3_tailflags_fifo" "transcript read under a swap: the tail flags of a handoff never wait on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_sessions_title_for() {/,/^}$/{
+  s@tail_blob="[$](_read_unlinked_bounded_tail "[$]f" "[$]_SESSIONS_TITLE_WINDOW")"@tail_blob="$(tail -c "$_SESSIONS_TITLE_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_title_tail_link" "transcript read under a swap: the title from the tail never reads a link" "$CLI" "$SESSIONS_BATS"
+try "l3_title_tail_fifo" "transcript read under a swap: the title from the tail never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_sessions_title_for() {/,/^}$/{
+  s@_read_unlinked_bounded "[$]{sdir}/[$]{uuid}/custom-title.json" "[$]_SESSIONS_TITLE_WINDOW"@head -c "$_SESSIONS_TITLE_WINDOW" "${sdir}/${uuid}/custom-title.json" 2>/dev/null@
+}
+SED
+try "l3_title_sidecar_link" "transcript read under a swap: the custom title beside a transcript never reads a link" "$CLI" "$SESSIONS_BATS"
+try "l3_title_sidecar_fifo" "transcript read under a swap: the custom title beside a transcript never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_sessions_title_for() {/,/^}$/{
+  s@head_blob="[$](_read_unlinked_bounded "[$]f" "[$]_SESSIONS_TITLE_WINDOW")"@head_blob="$(head -c "$_SESSIONS_TITLE_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_title_head_link" "transcript read under a swap: the title from the head never reads a link" "$CLI" "$SESSIONS_BATS"
+try "l3_title_head_fifo" "transcript read under a swap: the title from the head never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_resume_model_carry() {/,/^}$/{
+  s@blob="[$](_read_unlinked_bounded_tail "[$]f" "[$]_RESUME_CARRY_WINDOW")"@blob="$(tail -c "$_RESUME_CARRY_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_model_carry_link" "transcript read under a swap: the model a resume carries never comes from a link" "$CLI" "$SESSIONS_BATS"
+try "l3_model_carry_fifo" "transcript read under a swap: the model a resume carries never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_resume_last_usage_tokens() {/,/^}$/{
+  s@blob="[$](_read_unlinked_bounded_tail "[$]f" "[$]_RESUME_CARRY_WINDOW")"@blob="$(tail -c "$_RESUME_CARRY_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_usage_link" "transcript read under a swap: the last usage never comes from a link" "$CLI" "$SESSIONS_BATS"
+try "l3_usage_fifo" "transcript read under a swap: the last usage never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_sessions_rename_write() {/,/^}$/{
+  s@last="[$](_read_unlinked_bounded_tail "[$]f" 1)"@last="$(tail -c 1 "$f" 2>/dev/null || true)"@
+}
+SED
+try "l3_rename_last_link" "transcript read under a swap: a rename never reads the last byte of a link" "$CLI" "$SESSIONS_BATS"
+try "l3_rename_last_fifo" "transcript read under a swap: a rename never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_handoff_last_permission_mode() {/,/^}$/{
+  s@^  _read_unlinked_bounded_tail "[$]f" 1048576 |@  tail -c 1048576 "$f" 2>/dev/null |@
+}
+SED
+try "l3_permission_mode_link" "transcript read under a swap: the last permission mode never comes from a link" "$CLI" "$SESSIONS_BATS"
+try "l3_permission_mode_fifo" "transcript read under a swap: the last permission mode never waits on a FIFO" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_echo_restore() {/,/^}$/{
+  /^  _UI_ECHO_OFF=0$/d
+}
+SED
+try "w1_flag_cleared" "a later read takes the modes" "$CLI" "$TERMINAL_UX_BATS"
+
+# The break of the check: the save before the hold of the news deleted. With
+# the guard the walk still ends with the modes it found. With the guard out
+# too the drain under the hold took the echo off and the end put it back.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]{_UI_ECHO_OFF:-0}" = 1 \] && return 0$/d
+  /^    \[ "[$]{_UI_ON:-0}" = 1 \] && return 0$/d
+}
+/^_maybe_hold_release_news() {$/,/^}$/{
+  /^  _restore_terminal save$/d
+}
+SED
+try "w1_hold_save_and_guard" "terminal pty: modes a person set survive the hold of the release news and a session" "$CLI" "$TERMINAL_UX_BATS"
+
+# The same for the save in _ui_open: a read under the open screen took the
+# echo off once the guard was out too.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]{_UI_ECHO_OFF:-0}" = 1 \] && return 0$/d
+  /^    \[ "[$]{_UI_ON:-0}" = 1 \] && return 0$/d
+}
+/^_ui_open() {/,/^}$/{
+  /^  _restore_terminal save$/d
+}
+SED
+try "w1_open_save_and_guard" "terminal: a screen whose questions read the modes under it leaves a terminal that echoes" "$CLI" "$TERMINAL_UX_BATS"
+
+# P35: the walk of cleat shell in open_pty.bats runs cleat itself, with no
+# bash around it that put the pty's modes back, so it holds the put back of
+# the shell too.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^      stty "[$]_TERM_MODES" || stty sane$@      stty sane@
+}
+SED
+try "w3_open_pty_shell_modes" "the last session of the box ends, its terminal says the forward closed" "$CLI" "$OPEN_PTY_BATS"
+
+# J6 (round S): the picker of cleat resume reads a transcript through the
+# bounded reader. The break reads it by name again, so a FIFO swapped in hangs.
+cat > "$SED_TMP" << 'SED'
+/^_session_has_conversation() {$/,/^}$/{
+  s@head_blob="[$](_read_unlinked_bounded "[$]f" "[$]_RESUME_WINDOW")"@head_blob="$(head -c "$_RESUME_WINDOW" "$f" 2>/dev/null || true)"@
+  s@tail_blob="[$](_read_unlinked_bounded_tail "[$]f" "[$]_RESUME_WINDOW")"@tail_blob="$(tail -c "$_RESUME_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "s6_resume_pick_reads_unlinked" "regression v1.6.1: a FIFO or a link swapped in for a transcript neither hangs nor steers the resume pick"
+
+# B-47 (round S): every new conversation gets the host's id.
+cat > "$SED_TMP" << 'SED'
+/^_session_argv_take() {$/,/^}$/{
+  /^    \[\[ -z "[$]id" \]\] || { _EC_SA+=(--session-id "[$]id")/d
+}
+SED
+try "s1_session_id_added" "session id: a new conversation gets --session-id with a lower-case version 4 uuid the host made" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-47: what fails the host's shape check is never passed.
+cat > "$SED_TMP" << 'SED'
+/^_session_new_id() {$/,/^}$/{
+  /^  _sessions_is_uuid "[$]id" || return 0$/d
+}
+SED
+try "s1_session_id_shape" "session id: a random source that answers upper case, short or junk passes no flag" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N2: the flag is dropped whole, never passed with an empty value.
+cat > "$SED_TMP" << 'SED'
+/^_session_argv_take() {$/,/^}$/{
+  s/^    \[\[ -z "[$]id" \]\] || { _EC_SA+=/    { _EC_SA+=/
+}
+SED
+try "s1_session_id_never_empty" "session id: a random source that answers upper case, short or junk passes no flag" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N2: no argv carries --session-id beside --resume or --continue.
+cat > "$SED_TMP" << 'SED'
+/^_session_argv_take() {$/,/^}$/{
+  s/^  if \[\[ [$]# -eq 1 && "[$]1" == "--dangerously-skip-permissions" \]\]; then$/  if [[ "$1" == "--dangerously-skip-permissions" ]]; then/
+}
+SED
+try "s1_session_id_not_with_resume" "session id: a resume and the --continue fallback carry no --session-id" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-47: the relaunchable shapes take the new conversation, or it loses its
+# exec id and with it the live account switch.
+cat > "$SED_TMP" << 'SED'
+/^_exec_claude_argv_relaunchable() {$/,/^}$/{
+  s/^      \[\[ [$]# -eq 2 && "[$]2" =~ [$]re_uuid \]\] || return 1$/      return 1/
+}
+SED
+try "s1_relaunchable_session_id" "session id: a new conversation keeps its exec id" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N2: the relaunch after a switch resumes, never runs --session-id again.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  s/^    _EC_ARGS=(--dangerously-skip-permissions --resume "[$]_ec_sid")$/    _EC_ARGS=("${_EC_SA[@]}")/
+}
+SED
+try "s1_relaunch_is_resume" "session id: the relaunch after a live switch is a --resume" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-49 (round S): the hint names only a regular, unlinked transcript. Every
+# layer that refuses a link is broken at once: the test, the containment and
+# the reader.
+cat > "$SED_TMP" << 'SED'
+/^_session_resume_cmd() {/,/^}$/{
+  /^  \[\[ -f "[$]f" && ! -L "[$]f" \]\] || return 0$/d
+  /^  _sessions_path_under_key "[$]f" "[$]sdir" || return 0$/d
+}
+/^_session_has_conversation() {$/,/^}$/{
+  s/_read_unlinked_bounded "[$]f"/_read_bounded "$f"/
+  s/_read_unlinked_bounded_tail "[$]f" "[$]_RESUME_WINDOW"/_read_bounded "$f" "$_RESUME_WINDOW"/
+}
+SED
+try "s3_hint_regular_file" "session end: a session with no message, a transcript with no conversation or a link names no command" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-49: a session with no conversation prints no command that finds nothing.
+cat > "$SED_TMP" << 'SED'
+/^_session_resume_cmd() {/,/^}$/{
+  /^  _session_has_conversation "[$]f" || return 0$/d
+}
+SED
+try "s3_hint_needs_conversation" "session end: a session with no message, a transcript with no conversation or a link names no command" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-48: the id grows past 8 characters only when another transcript shares them.
+cat > "$SED_TMP" << 'SED'
+/^_session_short_id() {/,/^}$/{
+  s/^    \[ "[$]clash" = 1 \] || break$/    break/
+}
+SED
+try "s3_hint_always_8" "session end: a transcript sharing the first 8 characters gives the id a ninth" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-48: past 78 columns the command takes a row of its own.
+cat > "$SED_TMP" << 'SED'
+/^_session_end_say() {/,/^}$/{
+  s/-le 78 \]\]; then$/-le 99 ]]; then/
+}
+SED
+try "s3_hint_own_row" "session end: a box name of 20 characters puts the command on a row of its own" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# The maintainer's decision 7: Ctrl-C and a crash print the command too.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  s/^        _session_end_say cut$/        :/
+}
+SED
+try "s3_hint_after_cut" "session end: Ctrl-C and a crash print the command too" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-49: the four T rows of the live switch name the conversation.
+cat > "$SED_TMP" << 'SED'
+/^_handoff_say() {$/,/^}$/{
+  s/^      _handoff_resume_row "[$]{1:-}"$/      echo -e "    ${DIM}Resume with: ${BOLD}cleat resume${RESET}"/
+}
+SED
+try "s3_hint_t_rows" "session end: a T line of the live switch names the conversation that did not reopen" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-50 (round S): a bare word stays a box, only the flag names an id.
+cat > "$SED_TMP" << 'SED'
+/^_resume_take_id() {$/,/^}$/{
+  s/^      \*) _RESUME_ARGS+=("[$]1"); shift ;;$/      *) v="$1"; n=$(( n + 1 )); shift ;;/
+}
+SED
+try "s4_positional_is_a_box" "resume --id: a bare word names a box and only the flag names an id" "$CLI" "$START_RESUME_BATS"
+
+# B-50: --id is taken before the update offer, Docker and the sweep.
+cat > "$SED_TMP" << 'SED'
+/^main() {$/,/^}$/{
+  /^  case "[$]cmd" in resume|r) _resume_take_id "[$]@" || exit 1; set -- /d
+}
+SED
+try "s4_parse_before_preflight" "resume --id: a second --id, an empty one and a wrong shape end with 1 before the update offer" "$CLI" "$START_RESUME_BATS"
+
+# B-50: the sweep gets the arguments with --id taken out.
+cat > "$SED_TMP" << 'SED'
+/^main() {$/,/^}$/{
+  s/^  case "[$]cmd" in resume|r) _resume_take_id "[$]@" || exit 1; set -- .*$/  case "$cmd" in resume|r) _resume_take_id "$@" || exit 1 ;; esac/
+}
+SED
+try "s4_sweep_stripped_args" "resume --id: the flag stands before or after the box or as --id= while the sweep gets the box alone" "$CLI" "$START_RESUME_BATS"
+
+# B-51: the id is resolved in the named box's key dir only.
+cat > "$SED_TMP" << 'SED'
+/^_resume_id_resolve() {$/,/^}$/{
+  s/_sessions_key_dir "[$]project" "[$]{_BOX:-main}"/_sessions_key_dir "$project" main/
+}
+SED
+try "s4_resolve_named_box" "resume --id: the flag stands before or after the box or as --id= while the sweep gets the box alone" "$CLI" "$START_RESUME_BATS"
+
+# B-51: cmd_resume resumes the uuid the id resolved to, not the newest.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {$/,/^}$/{
+  /^  \[\[ -z "[$]{_RESUME_ID_UUID:-}" \]\] || _sid="[$]_RESUME_ID_UUID"$/d
+}
+SED
+try "s4_resume_that_uuid" "resume --id: cmd_resume resumes exactly the conversation the id names" "$CLI" "$START_RESUME_BATS"
+
+# D7: a conversation with no conversation record is refused before Docker.
+cat > "$SED_TMP" << 'SED'
+/^_resume_id_resolve() {$/,/^}$/{
+  s/^  if ! _session_has_conversation "[$]sdir\/[$]uuid.jsonl"; then$/  if false; then/
+}
+SED
+try "s4_resolve_needs_conversation" "resume --id: each refusal of the resolve is said with no docker call" "$CLI" "$START_RESUME_BATS"
+
+# B-52 (round S): a live marker of the conversation refuses cleat resume --id.
+cat > "$SED_TMP" << 'SED'
+/^_resume_id_resolve() {$/,/^}$/{
+  s/^  if tty="[$](_session_open_tty .*$/  if false; then/
+}
+SED
+try "s5_marker_check" "resume --id: a live marker of that conversation refuses before Docker and names its terminal" "$CLI" "$START_RESUME_BATS"
+
+# N2: a recorded pid must be alive to count, a kill leaves the file behind.
+cat > "$SED_TMP" << 'SED'
+/^_session_open_tty() {/,/^}$/{
+  /^    kill -0 "[$]pid" 2>\/dev\/null || continue$/d
+}
+SED
+try "s5_marker_pid_alive" "resume --id: a marker with no terminal refuses with the box, a dead one or another conversation refuses nothing" "$CLI" "$START_RESUME_BATS"
+
+# B-52: the marker names the conversation and the terminal.
+cat > "$SED_TMP" << 'SED'
+/^_session_marker_write() {/,/^}$/{
+  s/^       printf 'sid=%s\\ntty=%s\\n' .*; } > "[$]tmp" 2>\/dev\/null; then$/       :; } > "$tmp" 2>\/dev\/null; then/
+}
+SED
+try "s5_marker_has_sid_tty" "marker: a session's marker gains the conversation and the terminal" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-52: the marker is written again on a relaunch.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  s/^    _EC_SID="[$]_ec_sid"; _session_marker_write "[$]_ec_marker" "[$]_ec_id"$/    _EC_SID="$_ec_sid"/
+}
+SED
+try "s5_marker_relaunch" "marker: the relaunch after a live switch writes the marker again" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-52: the live sessions the box reports are the second check.
+cat > "$SED_TMP" << 'SED'
+/^_resume_id_refuse_live() {/,/^}$/{
+  s/^    \*[$]'\\n'"[$]_RESUME_ID_UUID"[$]'\\n'\*) /    __never__) /
+}
+SED
+try "s5_probe_check" "resume --id: the live sessions the box reports refuse" "$CLI" "$START_RESUME_BATS"
+
+# B-52: the terminal is a checked /dev/ path.
+cat > "$SED_TMP" << 'SED'
+/^_session_tty() {/,/^}$/{
+  /^  case "[$]{t#\/dev\/}" in /d
+}
+SED
+try "s5_tty_shape" "marker: the terminal is kept only as a short /dev/ path of plain characters" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N4 (round S): the overlay cmd_run makes carries Cleat's own hook.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {$/,/^}$/{
+  /^        \[\[ -z "[$]_forwarded" \]\] || _forwarded="[$](_session_hook_json "[$]_forwarded")"$/d
+  /^        \[\[ -z "[$]_stripped" \]\] || _stripped="[$](_session_hook_json "[$]_stripped")"$/d
+}
+SED
+try "s2_hook_added_create" "session hook: every global overlay carries Cleat's hook once" "$CLI" "$HOOKS_BATS"
+
+# N4: the refresh of a later launch writes it again.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays() {$/,/^}$/{
+  /^        \[\[ -z "[$]_rso" \]\] || _rso="[$](_session_hook_json "[$]_rso")"$/d
+}
+SED
+try "s2_hook_added_refresh" "session hook: every global overlay carries Cleat's hook once" "$CLI" "$HOOKS_BATS"
+
+# N4: the user's own SessionStart hooks stay beside Cleat's.
+cat > "$SED_TMP" << 'SED'
+/^_session_hook_json() {/,/^}$/{
+  s/((.hooks.SessionStart \/\/ \[\]) + \[[$]h\])/[$h]/
+}
+SED
+try "s2_hook_keeps_users" "session hook: every global overlay carries Cleat's hook once" "$CLI" "$HOOKS_BATS"
+
+# N4: Cleat's hook is no PermissionRequest hook, so the rm switch stays on.
+cat > "$SED_TMP" << 'SED'
+/^_session_hook_json() {/,/^}$/{
+  s/[.]hooks[.]SessionStart = /.hooks.PermissionRequest = /
+}
+SED
+try "s2_hook_not_permission_request" "even-more-dangerous: Cleat's own SessionStart hook in the overlay gives no line of a hook" "$CLI" "$CAPABILITIES_BATS"
+
+# N4: the hook writes only into the clip dir's session file.
+cat > "$SED_TMP" << 'SED'
+s/case [$]f in \/tmp\/cleat-clip\/[.]session[.][*]) ;; [*]) exit 0;; esac; //
+SED
+try "s2_hook_cmd_place" "session hook: the command writes the id it is handed into the file the variable names" "$CLI" "$HOOKS_BATS"
+
+# Z1: the hook takes the first start only. The mutant writes at every event.
+cat > "$SED_TMP" << 'SED'
+s/ case [$]r in clear|resume|compact|fork) ;; [*]) \[ -s [$]f \] \&\& exit 0;; esac;//
+SED
+try "l1_hook_always_writes" "session hook: a start leaves a file that already holds an id" "$CLI" "$HOOKS_BATS"
+
+# F5 of the check of round L: /branch moves the terminal into a new
+# conversation with the source fork. The mutant leaves a filled file alone
+# at a fork, so the end names the conversation the terminal left.
+cat > "$SED_TMP" << 'SED'
+s/ case [$]r in clear|resume|compact|fork) ;;/ case $r in clear|resume|compact) ;;/
+SED
+try "l1f_hook_fork_writes" "session hook: a start leaves a file that already holds an id" "$CLI" "$HOOKS_BATS"
+
+# N4: the exec names the session's file.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  /^    _session_hook_arm$/d
+}
+SED
+try "s2_hook_arm_env" "session hook: the end names the conversation the hook says the terminal moved to" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N4: what the hook wrote is believed only for a uuid with a transcript.
+cat > "$SED_TMP" << 'SED'
+/^_session_end_settle() {/,/^}$/{
+  s/^  \[\[ -n "[$](_session_resume_cmd .*$/  [[ -n "$v" ]] || return 0/
+}
+SED
+try "s2_settle_checked" "session hook: a link, a FIFO, a long file, junk, upper case or a uuid with no transcript falls back" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# J6, N4: the hook's file is read through the reader that refuses a link.
+cat > "$SED_TMP" << 'SED'
+/^_session_end_settle() {/,/^}$/{
+  s/_read_unlinked_bounded "[$]f" 128/_read_bounded "$f" 128/
+}
+SED
+try "s2_settle_unlinked" "session hook: a link, a FIFO, a long file, junk, upper case or a uuid with no transcript falls back" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# The end of a session follows /clear: the settle runs before the endings.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  /^  _session_end_settle$/d
+}
+SED
+try "s2_settle_runs" "session hook: the end names the conversation the hook says the terminal moved to" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-52 with N4: another terminal's move by /clear counts as open.
+cat > "$SED_TMP" << 'SED'
+/^_session_open_tty() {/,/^}$/{
+  s/^    hsid="[$](_read_unlinked_bounded .*$/    hsid=""/
+}
+SED
+try "s2_live_hook_file" "resume --id: a conversation another live terminal moved to by /clear is refused" "$CLI" "$START_RESUME_BATS"
+
+# Z2: the hook file of a live session stands for it once it names a
+# conversation of the box. First the readers that ignore it, then the ones
+# that believe it without the transcript.
+cat > "$SED_TMP" << 'SED'
+/^_session_open_tty() {/,/^}$/{
+  s/^    if _sessions_is_uuid "[$]hsid" .*; then$/    if false; then/
+}
+SED
+try "l2_marker_ignores_hook_file" "resume --id: after a /clear the conversation a live terminal left goes on" "$CLI" "$START_RESUME_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_session_open_tty() {/,/^}$/{
+  s/^    if _sessions_is_uuid "[$]hsid" .*; then$/    if _sessions_is_uuid "$hsid"; then/
+}
+SED
+try "l2_marker_believes_without_transcript" "resume --id: a hook file that is a link, a FIFO, too long, of another shape or names no transcript" "$CLI" "$START_RESUME_BATS"
+
+# Z4: the second refusal of --id comes before the box is touched and before
+# anything of a session is said. The mutant drops it from there.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {$/,/^}$/{
+  s/^    _resume_id_refuse_live "[$]cname" "[$]_id_live" "[$]project" "[$]box" || exit 1$/    :/
+}
+SED
+try "l4_refusal_before_announce" "resume --id: the second refusal comes before the box is touched or anything of a session is said" "$CLI" "$START_RESUME_BATS"
+
+# Y16: one resolution of the cage a launch. The mutant takes it again at
+# every call.
+cat > "$SED_TMP" << 'SED'
+/^_egress_fragment_keep() {/,/^}$/{
+  /^  if \[ "[$]_EGRESS_FRAG_LAUNCH" = 1 \] && /d
+}
+SED
+try "l7_cage_answer_kept" "section: a caged launch makes no docker call more with the section on than off, on each path" "$CLI" "$KITS_BATS"
+
+# The create forgets the answer: the label it reads is made there.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  _EGRESS_FRAG_OF=""$/d
+}
+SED
+try "l7_create_forgets" "section: the create of a caged box takes the cage answer again after the box exists" "$CLI" "$KITS_BATS"
+
+# B-55: the auth line of an account is green from the tick to the name, the
+# name printed as text. First the white words and blue name of before, then
+# the name handed to printf as a format.
+cat > "$SED_TMP" << 'SED'
+/^_print_auth_line() {/,/^}$/{
+  s@^    printf '  %b✔ Auth from account %s%b\\n' "[$]GREEN" "[$](_sessions_safe_str "[$]acct")" "[$]RESET"$@    printf '  %b✔%b Auth from account %b%s%b\\n' "$GREEN" "$RESET" "$BLUE" "$acct" "$RESET"@
+}
+SED
+try "l9_auth_line_green" "account: the auth line of an account is green from the tick to the name" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_print_auth_line() {/,/^}$/{
+  s@^    printf '  %b✔ Auth from account %s%b\\n' "[$]GREEN" "[$](_sessions_safe_str "[$]acct")" "[$]RESET"$@    printf "  %b✔ Auth from account $acct%b\\n" "$GREEN" "$RESET"@
+}
+SED
+try "l9_auth_name_as_text" "account: the auth line of an account is green from the tick to the name" "$CLI" "$ACCOUNTS_BATS"
+
+# B-57: a count a user reads agrees with its noun. The mutant always takes
+# the noun of many.
+cat > "$SED_TMP" << 'SED'
+/^_plural() {/,/^}$/{
+  s/^  if \[ "[$]{1:-}" = 1 \]; then/  if false; then/
+}
+SED
+try "l11_plural_helper" "plural: a count a user reads agrees with its noun for 0, 1 and 2" "$CLI" "$REPO_ROOT/test/unit/helpers.bats"
+try "l11_plural_setup_run" "maybe_run_setup: a successful run writes the marker and prints" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
+try "l11_plural_setup_approved" "cmd_trust: a setup-only file is approved and prints no caps line" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
+try "l11_plural_trust_terminal" "question: the count of the payload lines a launch does not show agrees with its noun" "$CLI" "$REPO_ROOT/test/unit/trust.bats"
+try "l11_plural_pruned" "clean: reports how many orphaned dirs were pruned" "$CLI" "$REPO_ROOT/test/unit/run_dir.bats"
+
+# The noun of many is used past one: a mutant that takes the noun of one.
+cat > "$SED_TMP" << 'SED'
+/^_plural() {/,/^}$/{
+  s/^  if \[ "[$]{1:-}" = 1 \]; then/  if true; then/
+}
+SED
+try "l11_plural_many" "maybe_run_setup: two commands are counted as two commands" "$CLI" "$REPO_ROOT/test/unit/provision.bats"
+
+# B-56: a warning is amber from its mark to its end. A reset inside its text
+# turns amber on again. The mutant drops that.
+cat > "$SED_TMP" << 'SED'
+/^_warn_at() {/,/^}$/{
+  s|^    t="[$]{t//"[$]r"/[$]rep}"$|    :|
+}
+SED
+try "l10_warn_amber_after_reset" "warn: the mark and the whole text are amber, a reset inside the text turns amber on again" "$CLI" "$TERMINAL_UX_BATS"
+
+# warn_sandbox writes the bytes of warn.
+cat > "$SED_TMP" << 'SED'
+s|^warn_sandbox() { warn "[$]1"; }$|warn_sandbox() { echo -e "  ${AMBER}! $1${RESET}"; }|
+SED
+try "l10_warn_sandbox_same_bytes" "warn: warn_sandbox writes the same bytes as warn" "$CLI" "$TERMINAL_UX_BATS"
+
+# Text of the box made safe cannot switch a colour: only a reset the colours
+# of this file make is matched, after the escapes were made bytes. The
+# mutant matches the text form of a reset before they are.
+cat > "$SED_TMP" << 'SED'
+/^_warn_at() {/,/^}$/{
+  s@^  \[\[ -z "[$]{2:-}" \]\] || printf -v t '%b' "[$]2"$@  t="${2//$RESET/$RESET$AMBER}"; printf -v t '%b' "$t"@
+}
+SED
+try "l10_warn_box_text_safe" "warn: text of the box made safe cannot switch the colour of a warning" "$CLI" "$TERMINAL_UX_BATS"
+
+# B-26: after an Enter on an empty line the kit writes the default word after
+# the bracket. First no word, then a word off a terminal, with the echo off,
+# in a window too small or without the colour an earlier row left on.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask() {/,/^}$/{
+  s/^        _ui_ask_said no "[$]shown" ;;$/        : ;;/
+}
+SED
+try "l12_ask_word_written" "screen kit: an Enter on an empty line writes the default word after the bracket" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_said() {/,/^}$/{
+  s/^  _ui_terminal || return 0$/  :/
+}
+SED
+try "l12_ask_word_terminal_only" "screen kit: a typed answer is left as typed and nothing is written off a terminal or with the echo off" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_said() {/,/^}$/{
+  /^  \[ "[$]{_UI_ECHO_OFF:-0}" = 1 \] && return 0$/d
+}
+SED
+try "l12_ask_word_echo_off" "screen kit: a typed answer is left as typed and nothing is written off a terminal or with the echo off" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_said() {/,/^}$/{
+  s/^  \[ [$](( _UI_T + 1 + [$]{#1} )) -lt "[$]cols" \] || return 0$/  :/
+}
+SED
+try "l12_ask_word_fits" "screen kit: the default word stands after the bracket on the last row of a folded question" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_said() {/,/^}$/{
+  s/^  printf '\\033\[1A\\r%s%s %s\\n' "[$]st" "[$]last" "[$]1"$/  printf '\\033[1A\\r%s %s\\n' "$last" "$1"/
+}
+SED
+try "l12_ask_word_colour_kept" "screen kit: an Enter on an empty line writes the default word after the bracket" "$CLI" "$UI_KIT_BATS"
+
+# ── Round K: the section for Claude (concept/34, the fourth layer) ──────────
+# The words are the maintainer's: a word changed in the heredoc fails.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_text() {$/,/^}$/{
+  s@^  machine. Every file you write lands on their disk at once.$@  machine. Every file you write lands on their disk.@
+}
+SED
+try "k1_heredoc_approved_words" "section: the heredoc is the approved block, byte for byte" "$CLI" "$KITS_BATS"
+
+# The box other than main is told the --box form of cleat open.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_claude_md() {/,/^}$/{
+  /^  \[\[ "[$]box" == main \]\] || r_open=/d
+}
+SED
+try "k2_open_box_form" "section: each combination renders as its golden" "$CLI" "$KITS_BATS"
+
+# A bullet a filled-in part made wider is folded again.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_bullet() {/,/^}$/{
+  s@^    \[\[ [$]{#l} -le 78 \]\] || wide=1$@    :@
+}
+SED
+try "k2_fold_wide_bullet" "section: no line of a render is wider than 78 columns" "$CLI" "$KITS_BATS"
+
+# A span in backquotes is one word of the fold.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_bullet() {/,/^}$/{
+  s@^    if \[\[ [$]tick -eq 1 && @    if false \&\& [[ $tick -eq 1 \&\& @
+}
+SED
+try "k2_fold_keeps_command" "section: no line of a render is wider than 78 columns" "$CLI" "$KITS_BATS"
+
+# The verb the section names: cleat open takes --box.
+cat > "$SED_TMP" << 'SED'
+/^cmd_open() {/,/^}$/{
+  s@^      --box)$@      --boxx)@
+}
+SED
+try "k2_named_verbs_exist" "smoke: every cleat command the section for Claude names is one the binary takes" "$CLI" "$SMOKE_BATS"
+
+# The layer right after the user's bytes, before the box notes.
+cat > "$SED_TMP" << 'SED'
+/^_generate_kit_overlay() {/,/^}$/{
+  /^  _cleat_section_layer "[$]kit_dir" >> "[$]kit_dir\/CLAUDE.md"$/d
+  s@^  # agents/: the user's own agents, as-is.$@  _cleat_section_layer "$kit_dir" >> "$kit_dir/CLAUDE.md"@
+}
+SED
+try "k1_layer_order" "section: the layers stand in order" "$CLI" "$KITS_BATS"
+
+# The host's own CLAUDE.md is only read.
+cat > "$SED_TMP" << 'SED'
+/^_generate_kit_overlay() {/,/^}$/{
+  s@^  _cleat_section_layer "[$]kit_dir" >> "[$]kit_dir/CLAUDE.md"$@  _cleat_section_layer "$kit_dir" >> "${HOME}/.claude/CLAUDE.md"@
+}
+SED
+try "k1_host_file_untouched" "section: the layer follows the user's bytes and the host's own CLAUDE.md is left as it was" "$CLI" "$KITS_BATS"
+
+# The switch off drops the layer: the compose is the base's.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_on() {/,/^}$/{
+  s@^  \[\[ "[$]v" != off \]\]$@  true@
+}
+SED
+try "k4_switch_off_base" "section: switched off, the compose is byte for byte what the base composed" "$CLI" "$KITS_BATS"
+
+# Any other value keeps the layer and says so once.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_switch_warn() {/,/^}$/{
+  s@^  case "[$]v" in ''|on|off) return 0 ;; esac$@  case "$v" in *) return 0 ;; esac@
+}
+SED
+try "k4_switch_bad_value_says" "section: on, empty or a missing switch keeps the layer" "$CLI" "$KITS_BATS"
+
+# The switch is read from the global config only.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_on() {/,/^}$/{
+  s@_read_section_from_file "[$]CLEAT_GLOBAL_CONFIG" claude cleat-section@_read_section_from_file "$PWD/.cleat" claude cleat-section@
+}
+SED
+try "k4_project_cannot_switch" "section: a project .cleat cannot switch the section off" "$CLI" "$KITS_BATS"
+
+# [claude] in a project file gets its own line.
+cat > "$SED_TMP" << 'SED'
+/^_warn_unknown_cleat_sections() {/,/^}$/{
+  s@^          claude)$@          claude-never)@
+}
+SED
+try "k4_project_claude_line" "warn_unknown_sections: \[claude\] in a project .cleat gets a line of its own" "$CLI" "$PROVISION_BATS"
+
+# [claude] in the global config is a section of its own, never unknown.
+cat > "$SED_TMP" << 'SED'
+/^_warn_unknown_cleat_sections() {/,/^}$/{
+  s@^          caps|resources|kits|fork|claude) continue ;;$@          caps|resources|kits|fork) continue ;;@
+}
+SED
+try "k4_global_claude_silent" "warn_unknown_sections: \[claude\] in the global config is silent" "$CLI" "$PROVISION_BATS"
+
+# The approved copy never carries [claude].
+cat > "$SED_TMP" << 'SED'
+/^_cfg_body() {/,/^}$/{
+  s@^    fork)$@    claude) out="cleat-section = off" ;;\n    fork)@
+}
+/^_cfg_canon() {/,/^}$/{
+  s@^    for k in caps resources setup fork ports; do$@    for k in caps resources setup fork ports claude; do@
+}
+SED
+try "k4_copy_drops_claude" "approved copy: a \[claude\] section of a project file stays out of the copy" "$CLI" "$TRUST_BATS"
+
+# The facts of the four mount capabilities are the box's mounts.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_holds() {/,/^}$/{
+  s@_egress_in_list /home/coder/[.]ssh "[$]d"@cap_is_active ssh@
+}
+SED
+try "k3_mounts_not_caps" "section: the facts come from the box's mounts, never from the caps of this launch" "$CLI" "$KITS_BATS"
+
+# docker with a remote engine: the workspace at its host path.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_has_docker() {/,/^}$/{
+  s@^  \[\[ -n "[$]2" \]\] && _egress_in_list "[$]2" "[$]1"$@  false@
+}
+SED
+try "k3_docker_workspace_mount" "section: docker from its socket or from the workspace at its host path" "$CLI" "$KITS_BATS"
+
+# env from the variables of this launch.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_holds() {/,/^}$/{
+  /environment variables they set for this project/d
+}
+SED
+try "k3_env_from_launch" "section: docker from its socket or from the workspace at its host path" "$CLI" "$KITS_BATS"
+
+# A fork box from its marker.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_write() {/,/^}$/{
+  s@^  if _box_is_fork "[$]cname"; then@  if false; then@
+}
+SED
+try "k3_fork_marker" "section: a fork box is told of its copy" "$CLI" "$KITS_BATS"
+
+# Caged from the predicate that adds Network access.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_write() {/,/^}$/{
+  s@^  if _egress_fragment_resolution "[$]cname" >/dev/null 2>&1; then caged=1; fi$@  :@
+}
+SED
+try "k3_caged_resolution" "section: the host system, the box name and the cage come from what the box is" "$CLI" "$KITS_BATS"
+
+# The host system from the helpers of the tree.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_write() {/,/^}$/{
+  s@^  if _is_macos; then host=Mac$@  if false; then host=Mac@
+}
+SED
+try "k3_host_system" "section: the host system, the box name and the cage come from what the box is" "$CLI" "$KITS_BATS"
+
+# Mounts that cannot be read leave no section behind.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_write() {/,/^}$/{
+  s@^    rm -f "[$]f" 2>/dev/null || true$@    :@
+}
+SED
+try "k3_unread_mounts_no_section" "section: mounts that cannot be read store no section" "$CLI" "$KITS_BATS"
+
+# A compose takes the stored text, it never renders its own.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_layer() {/,/^}$/{
+  s@^  cat "[$]f" 2>/dev/null || true$@  _cleat_section_claude_md main "Linux machine" 0 0 "" 0@
+}
+SED
+try "k1_stored_text_reused" "section: a compose takes the stored text as it is" "$CLI" "$KITS_BATS"
+
+# A stored text that is a link adds no layer.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_layer() {/,/^}$/{
+  s@^  \[\[ -f "[$]f" && ! -L "[$]f" \]\] || return 0$@  [[ -f "$f" ]] || return 0@
+}
+SED
+try "k1_stored_link_refused" "section: a stored text that is a link or over 8 KiB adds no layer" "$CLI" "$KITS_BATS"
+
+# Each launch path writes the section of this launch and composes it.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  /^    _cleat_section_write "[$]cname" "[$]project" "[$]box"$/d
+}
+SED
+try "k1_launch_start_writes" "smoke: each launch path writes the section for Claude and composes it under strict mode" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {/,/^}$/{
+  /^    _cleat_section_write "[$]cname" "[$]project" "[$]box"$/d
+}
+SED
+try "k1_launch_resume_writes" "smoke: each launch path writes the section for Claude and composes it under strict mode" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_claude() {/,/^}$/{
+  s@^  _cleat_section_launch "[$]cname" "[$]project" "[$]box"$@  :@
+}
+SED
+try "k1_launch_claude_composes" "smoke: each launch path writes the section for Claude and composes it under strict mode" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s@^  _cleat_section_launch "[$]cname" "[$]project" "[$]box"$@  :@
+}
+SED
+try "k1_launch_run_composes" "smoke: cleat run writes the section from the mounts it made under strict mode" "$CLI" "$SMOKE_BATS"
+
+# At create the ssh agent is a mount of ssh_args, not of mount_args.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^  for _ma in "[$]{mount_args\[@\]}" "[$]{ssh_args\[@\]+"[$]{ssh_args\[@\]}"}"; do$|  for _ma in "${mount_args[@]}"; do|
+}
+SED
+try "k3_run_agent_mount" "ssh cap: SSH agent forwarding when SSH_AUTH_SOCK is a socket" "$CLI" "$CAPABILITIES_BATS"
+
+# The writer reads the mounts the check of the kit mask read: no inspect.
+cat > "$SED_TMP" << 'SED'
+/^_container_has_kit_mounts() {/,/^}$/{
+  /^  _BOX_MOUNTS_OF="[$]1"$/d
+}
+SED
+try "k3_kit_mounts_kept" "section: a launch writes it from the mounts its check of the kit mask read" "$CLI" "$KITS_BATS"
+
+# ── Round L: a project folder that is or holds Cleat's config folder ──────
+# The maintainer's decision 10. First the refusal dropped, then a test by
+# text in place of identity, then a config folder not made yet let through.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder() {/,/^}$/{
+  s/^    elif _cfg_dir_held_by "[$]dir"; then$/    elif false; then/
+}
+SED
+try "l13_cfg_refused_direct" "regression vNEXT: a box could be made of Cleat's config folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+try "l13_cfg_refused_verbs" "regression vNEXT: every launch verb is refused in the config folder" "$CLI" "$REGRESSIONS"
+try "l13_cfg_refused_smoke" "smoke: from Cleat's config folder cleat refuses and cleat rm removes its box" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_dir_held_by() {/,/^}$/{
+  s/^      if \[\[ -e "[$]a" && "[$]a" -ef "[$]1" \]\]; then return 0; fi$/      if [[ "$a" == "$1" ]]; then return 0; fi/
+}
+SED
+try "l13_cfg_by_text" "regression vNEXT: the config folder is matched by identity on a disk that ignores case" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_dir_held_by() {/,/^}$/{
+  s/^  for start in "[$]CLEAT_CONFIG_DIR" "[$]phys"; do$/  for start in "$(CDPATH='' cd -P -- "$CLEAT_CONFIG_DIR" 2>\/dev\/null \&\& pwd -P)"; do/
+}
+SED
+try "l13_cfg_missing_let_through" "regression vNEXT: a box could be made of Cleat's config folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# ── Round K: the work folder .cleat.work/ (B4), re-anchored in round L ─────
+# The heal writes * into a .gitignore the folder lacks.
+cat > "$SED_TMP" << 'SED'
+s@ && printf "\*\\n" > .gitignore ) 2>/dev/null || :$@ \&\& printf "" > .gitignore ) 2>/dev/null || :@
+SED
+try "k5_heal_writes_star" "work heal: a .cleat.work with no .gitignore gets one holding" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# A .gitignore the folder has keeps its bytes (noclobber and the test of it).
+cat > "$SED_TMP" << 'SED'
+s@ && \[ ! -e .gitignore \] && \[ ! -L .gitignore \] && set -C && @ \&\& @
+SED
+try "k5_heal_keeps_bytes" "work heal: a .gitignore of the folder keeps its bytes" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Never through a link named .gitignore.
+cat > "$SED_TMP" << 'SED'
+s@ && \[ ! -e .gitignore \] && \[ ! -L .gitignore \] && set -C && @ \&\& @
+SED
+try "k5_heal_no_gitignore_link" "work heal: a link named .gitignore is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Never through a link named .cleat.work: the folder entered is the work
+# folder of the workspace, by its physical path.
+cat > "$SED_TMP" << 'SED'
+s@ && \[ "[$](pwd -P)" = "[$](cd -P /workspace && pwd -P)/.cleat.work" \]@@
+SED
+try "k5_heal_no_folder_link" "work heal: a link named .cleat.work is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Y15: a link swapped in as the heal enters the folder leads it nowhere.
+cat > "$SED_TMP" << 'SED'
+s@ && \[ "[$](pwd -P)" = "[$](cd -P /workspace && pwd -P)/.cleat.work" \]@@
+SED
+try "l6_heal_enter_swap" "work heal: a folder swapped for a link as the heal enters it is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Y15: the heal of round K, a write by the folder's name after its look.
+cat > "$SED_TMP" << 'SED'
+s@^  ( cd -P -- .*$@  [ ! -e "$w/.gitignore" ] \&\& [ ! -L "$w/.gitignore" ] \&\& ( set -C; printf "*\\n" > "$w/.gitignore" ) 2>/dev/null@
+SED
+try "l6_heal_by_path" "work heal: a folder swapped for a link after the heal looked at it is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# A FIFO named .gitignore is never opened.
+cat > "$SED_TMP" << 'SED'
+s@ && \[ ! -e .gitignore \] && \[ ! -L .gitignore \] && set -C && @ \&\& set -C \&\& @
+SED
+try "k5_heal_no_fifo" "work heal: a FIFO named .gitignore is never opened" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Only where the folder exists: nothing is made.
+cat > "$SED_TMP" << 'SED'
+s@^if \[ -d "[$]w" \]; then$@mkdir -p "$w"; if [ -d "$w" ]; then@
+SED
+try "k5_heal_makes_nothing" "work heal: no folder, nothing made" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Silent when it fails.
+cat > "$SED_TMP" << 'SED'
+s@ > .gitignore ) 2>/dev/null || :$@ > .gitignore ) || :@
+SED
+try "k5_heal_silent" "work heal: a folder it cannot write is left as it is, with nothing said" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# It rides the exec of every Claude session, before claude starts.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {/,/^}$/{
+  /^        '"[$]_WORK_HEAL_SH"'$/d
+}
+SED
+try "k5_heal_on_exec" "work heal: it rides the exec of a Claude session, before claude starts" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# The host never writes under .cleat.work: a heal of the host's own fails.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  s@^    _cleat_section_write "[$]cname" "[$]project" "[$]box"$@    _cleat_section_write "$cname" "$project" "$box"; [ -d "$project/.cleat.work" ] \&\& printf '*\\n' > "$project/.cleat.work/.gitignore"@
+}
+SED
+try "k5_host_never_writes" "smoke: no verb of the host writes, makes or removes anything under .cleat.work" "$CLI" "$SMOKE_BATS"
+
+# cleat shell gets no heal.
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell() {/,/^}$/{
+  s@^    runuser -u coder -- bash || shell_rc=[$]?$@    runuser -u coder -- bash -c "$_WORK_HEAL_SH; exec bash" || shell_rc=$?@
+}
+SED
+try "k5_shell_no_heal" "smoke: no verb of the host writes, makes or removes anything under .cleat.work" "$CLI" "$SMOKE_BATS"
+
+# The source guard names a host line that names the folder: a read of it put
+# into cmd_start fails the guard's run over the binary.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  s@^    _cleat_section_write "[$]cname" "[$]project" "[$]box"$@    _cleat_section_write "$cname" "$project" "$box"; ls "$project/.cleat.work" >/dev/null 2>\&1 || true@
+}
+SED
+try "k5_guard_names_work_folder" "no cd and no read of the working folder outside the shapes that keep cleat in" "$CLI" "$REGRESSIONS"
+
+# P1 of round Q: the hook reads the field source anchored on the key before
+# it, the last such text. The mutant reads the first text shaped like it, so
+# a working folder named like the field stands in for it.
+cat > "$SED_TMP" << 'SED'
+s@r=[$]{d#[*]'"'"'\\"hook_event_name\\":\\"SessionStart\\",\\"source\\":\\"'"'"'};@r=${d#*?source?:?};@
+SED
+try "q_p1_hook_source_anchored" "session hook: a working folder named like the field source cannot stand in for it" "$CLI" "$HOOKS_BATS"
+
+
+# P2 of round Q: a config folder not made yet behind a link. The mutant
+# walks the physical path only where the config folder exists, as round L
+# did, so the folder it would be made in through the link is let through.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_dir_held_by() {/,/^}$/{
+  s/^    \[\[ -n "[$]phys" \]\] && phys="[$]{phys%\/}[$]rest"$/    [[ -n "$rest" ]] \&\& phys=""/
+}
+SED
+try "q_p2_cfg_missing_behind_link" "regression vNEXT: a config folder not made yet behind a link is found where it would be made" "$CLI" "$REGRESSIONS"
+
+# P2 of round Q: the mutant returns for an empty HOME before the config test.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder() {/,/^}$/{
+  s/^    if \[\[ -n "[$]{HOME-}" \]\]; then$/    [[ -n "${HOME-}" ]] || return 0; if true; then/
+}
+SED
+try "q_p2_cfg_empty_home" "regression vNEXT: an empty HOME still refuses a folder that holds the config folder" "$CLI" "$REGRESSIONS"
+
+
+# P5 of round Q: the egress gate judges the config folder and every policy
+# file against the folders every box mounts read-write, not the workspace
+# alone. The first mutant drops those folders, the second judges the config
+# folder against the workspace alone, as round L did.
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_containable()/,/^}$/{
+  s@^  if \[ -n "[$]h" \]; then srcs+=("[$]h/.claude" "[$]h/.config/gh"); fi$@  :@
+}
+SED
+try "q_p5_gate_home_sources" "regression vNEXT: the egress gate judged the config folder against the workspace alone" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_containable()/,/^}$/{
+  s@^  _egress_config_is_containable "[$]{srcs.*|| return 1$@  _egress_config_is_containable "$2" || return 1@
+}
+SED
+try "q_p5_gate_config_folder_ws_only" "regression vNEXT: the egress gate judged the config folder against the workspace alone" "$CLI" "$REGRESSIONS"
+
+
+# P3 of round Q: every question drains what was typed before it is drawn,
+# not only one after a screen that gave way. The mutant drains only when a
+# screen marked it, as before.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s/^  _ui_drain$/  if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi/
+}
+SED
+try "q_p3_every_question_drains" "egress pty: every question drains what was typed before it is drawn, also with no screen before it" "$CLI" "$EGRESS_PTY_BATS"
+
+
+# P4 of round Q: a warning printed with its mark by hand (an amber mark,
+# then plain text). The mutant puts the hand form back for the open screen.
+cat > "$SED_TMP" << 'SED'
+/^_egress_open_screen()/,/^}$/{
+  s/^    warn "[$]{BOLD}Open egress for every box, until you change it[$]{RESET}"$/    echo -e "  ${AMBER}!${RESET} ${BOLD}Open egress for every box, until you change it${RESET}"/
+}
+SED
+try "q_p4_warn_amber_to_end" "egress warnings: a warning is amber from its mark to its end" "$CLI" "$EGRESS_UI_BATS"
+
+
+# ── Round Q: the one question (B-19 to B-28) ─────────────────────────────────
+# Y13: a launch compares what the copy gives the box being started with what
+# the proposal would give it. The mutant compares the whole file, so the
+# default box is asked and warned about another box's section.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    if \[\[ -n "[$]full" && -n "[$]ceff" \]\]; then$@    if false; then@
+}
+SED
+try "q_y13_whole_file" "upgrade: a start of a box is told only what changes for that box" "$CLI" "$TRUST_BATS"
+try "q_y13_whole_file_named" "question: a change of a named box's section asks only at that box's start" "$CLI" "$TRUST_BATS"
+
+# What is shown is what is applied: the frame is drawn from the one snapshot.
+# The mutant draws it from the file in the project, read again.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^        _cfg_canon_put "[$]cs" > "[$]pf" 2>/dev/null || true$@        _cfg_canon "$project/.cleat" "$project/.cleat" > "$pf" 2>/dev/null || true@
+}
+SED
+try "q_frame_from_snapshot" "question: the frame and the copy take the one snapshot" "$CLI" "$TRUST_BATS"
+
+# B-21: the memo holds the fingerprint of the proposal declined. The mutant
+# remembers any no for any proposal, so a changed file is not asked again.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_declined_is()/,/^}$/{
+  s@^    \[\[ "[$]m" != "[$]want" \]\] || return 0$@    return 0@
+}
+SED
+try "q_memo_any_proposal" "question: a no is remembered for that proposal, a change of the file asks again" "$CLI" "$TRUST_BATS"
+
+# B-21: a yes of cleat trust clears the memo. The mutant keeps it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_stage_fill()/,/^}$/{
+  s@^  if \[\[ "[$]{3:-0}" == 1 && -f "[$]_CFG_D/declined" && ! -L "[$]_CFG_D/declined" \]\]; then@  if [[ -f "$_CFG_D/declined" ]]; then@
+}
+SED
+try "q_trust_yes_clears_memo" "question: a no is remembered for that proposal, a change of the file asks again" "$CLI" "$TRUST_BATS"
+
+
+# B-28: the summary names the project switch at every launch while it is set.
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  s@^    echo -e "  [$]{DIM}Config:[$]{RESET}     [$]{AMBER}.cleat approved by CLEAT_TRUST_PROJECT=1[$]{RESET}"$@    :@
+}
+SED
+try "q_b28_config_row" "_print_summary_block: the project switch is named in an amber row under Caps" "$CLI" "$CAPABILITIES_BATS"
+
+# B-24: off a terminal one warning names what this start would have asked
+# about. The mutant says it for the whole file, never naming the kinds.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^      w="[$](_cfg_box_kinds "[$]vp" "[$]vc" "[$]ev" "[$]bs" "[$]hw")"$@      w=""@
+}
+SED
+try "q_b24_off_terminal_kinds" "smoke: each verb that asks about a project .cleat says off a terminal what it did not apply" "$CLI" "$SMOKE_BATS"
+
+
+# Q5: a setup command of the file is made safe before it is printed. The
+# mutant prints it as the file writes it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_payload()/,/^}$/{
+  s@^  pl="[$](_sanitize_repo_str "[$]pl" tabs single)"$@  :@
+}
+SED
+try "q_q5_command_made_safe" "question: escapes, controls and direction marks of the file reach no terminal" "$CLI" "$TRUST_BATS"
+
+# Round Q fix 1 (F5, F13): a box section the file drops shows what the box
+# gets from the bare sections of the proposal. The mutant shows the rows of
+# a dropped section as before, without what the box inherits.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^      if \[\[ "[$]how" == changed && -n "[$]b" && "[$]v" == __none__ && "[$]w" != __none__ \]\]; then$@      if false; then@
+}
+SED
+try "qf1_dropped_box_inherits" "question: a box section the file drops shows what the box gets from the bare sections" "$CLI" "$TRUST_BATS"
+try "qf1_dropped_main_names_docker" "question: a dropped section of the default box names the docker it would get" "$CLI" "$TRUST_BATS"
+
+# Round Q fix 1 (F1 of side a, F2 of side b): where the resolver of a launch
+# spoke of the host variables, the env view says nothing more of them. The
+# mutant lets the warning of round C follow the line off a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_env_view()/,/^}$/{
+  s@^  case "[$]_CFG_ENV_SAID" in .*@  :@
+}
+SED
+try "qf1_env_said_off_terminal" "trust: an off-terminal start whose only change is a host variable prints two lines" "$CLI" "$TRUST_BATS"
+try "qf1_env_said_declined" "trust: declining skips host variables and keeps KEY=VALUE lines" "$CLI" "$TRUST_BATS"
+
+# Round Q fix 2 (R5): only .cleat.env, the file cleat trust with no box asks
+# about, silences the env view's warning. The mutant silences it for a box's
+# own env file too, so a declined box is never told cleat trust <box>.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^  \[\[ "[$]envf" != "[$]project/[.]cleat[.]env" \]\] || said=@  said=@
+}
+SED
+try "qf2_env_said_box_file" "trust: a no to a box's own env file still names the command that asks about it" "$CLI" "$TRUST_BATS"
+
+# Round Q fix 1 (side b F1): a tab of the file is a space in every value of
+# the frame and of cleat trust --show. Each mutant lets the tab through.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_list()/,/^}$/{
+  s@_sanitize_repo_str "[$]{part%, }" tabs)"@_sanitize_repo_str "${part%, }")"@
+}
+SED
+try "qf1_tab_in_list" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_payload()/,/^}$/{
+  s@^  pl="[$](_sanitize_repo_str "[$]pl" tabs single)"$@  pl="$(_sanitize_repo_str "$pl" "" single)"@
+}
+SED
+try "qf1_tab_in_command" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_trust_print_lines()/,/^}$/{
+  s@^  t="[$](_sanitize_repo_str "[$]2" tabs)"$@  t="$(_sanitize_repo_str "$2")"@
+}
+SED
+try "qf1_tab_in_show" "show: a tab of the file reaches no terminal" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@_sanitize_repo_str "[$]l" tabs) changed"@_sanitize_repo_str "$l") changed"@
+}
+SED
+try "qf1_tab_in_script_path" "question: a tab in the path of a setup script whose bytes changed reaches no terminal" "$CLI" "$TRUST_BATS"
+
+# Round Q fix 1 (side b F1): a setup command is folded by the columns it
+# takes and a launch counts the rows of the frame the same way. The mutants
+# count characters.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_fit_prefix()/,/^}$/{
+  s@^    _ui_width "[$]piece"$@    _UI_T=${#piece}@
+  s@^      _ui_width "[$]{t:[$]k:1}"$@      _UI_T=1@
+}
+SED
+try "qf1_fold_by_width" "question: a tab or a wide character of the file moves no row of the frame" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_fits()/,/^}$/{
+  s@^      _ui_width "[$]_UI_T"$@      _UI_T=${#_UI_T}@
+  s@^        _ui_width "[$]b"$@        _UI_T=${#b}@
+}
+SED
+try "qf1_fits_by_width" "question: the rows of a launch are counted by the columns they take" "$CLI" "$TRUST_BATS"
+
+# Round Q fix 1 (side b F7): cleat trust --show prints the frame of cleat
+# trust in full, so every line the amber row of a launch counts is there.
+# The mutant prints only the copy and the file as before.
+cat > "$SED_TMP" << 'SED'
+/^_trust_show()/,/^}$/{
+  s@^        _cfg_ask "[$]project" show .*@        :@
+}
+SED
+try "qf1_show_prints_frame" "show: every payload line a launch does not show is in cleat trust --show" "$CLI" "$TRUST_BATS"
+
+# Round T, T1 (R4 of the check of round Q): the fold of a setup command is
+# one walk over blocks of a few rows. The mutant folds from the whole rest
+# and measures it at every row, as round Q did: the square of the length.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^  _cfg_blocks "[$]t" "[$]look"$@  _CFG_BLK=("$t")@
+  s@^    if \[\[ [$]{#rest} -le [$]room \]\]; then$@    if :; then@
+}
+SED
+try "t_t1_fold_linear" "question: a long setup line is folded in one walk and nothing of it is cut" "$CLI" "$TRUST_BATS"
+
+# Round T, T1: what reads the canonical file for the frame and puts the
+# frame together is linear in a long line. The mutant puts back a strip by
+# a pattern that finds nothing, which costs bash the square of the line.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_boxes_of()/,/^}$/{
+  s@^    case "[$]line" in [*][$]'\\r') line="[$]{line%[$]'\\r'}" ;; esac$@    line="${line%$'\\r'}"@
+}
+SED
+try "t_t1_frame_boxes_linear" "question: a long setup line is folded in one walk and nothing of it is cut" "$CLI" "$TRUST_BATS"
+
+# Round T, T1: a launch builds no more rows than its window has. The mutant
+# sets no bound, so a launch folds the whole of a long line.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^      case "[$]_CFG_FRAME_COLS" in ""|.*@      : ;;@
+}
+SED
+try "t_t1_launch_rows_bounded" "question: a launch stops building rows at the height of the window" "$CLI" "$TRUST_BATS"
+
+# Round T, T2 (R1 of the check of round Q): a row of a folded command is at
+# most the room, never the room and one column more.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^      _cfg_fit_prefix "[$]p" "[$]room"$@      _cfg_fit_prefix "$p" "$(( room + 1 ))"@
+}
+SED
+try "t_t2_row_inside_room" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
+
+# Round T, T5 (side b F3): a label of 16 characters stood against its value.
+# The mutant brings the long label back, in the table and in the frame.
+cat > "$SED_TMP" << 'SED'
+s@^Excludes gone"$@Excludes removed"@
+s@_cfg_frame_row "Excludes gone" @_cfg_frame_row "Excludes removed" @
+SED
+try "t_t5_label_apart" "question: every label of the frame stands apart from its value" "$CLI" "$TRUST_BATS"
+
+# Round T, T7 (side b F5): the receipts fold inside the window. The mutant
+# prints them unfolded, as round Q did.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_receipt()/,/^}$/{
+  s@^  _ui_say info "[$]1"$@  info "$1"@
+}
+SED
+try "t_t7_receipt_folds" "question: the receipts fold under their words in a narrow window" "$CLI" "$TRUST_BATS"
+
+# Round T, T3 (R2): a key a dropped box section did not name was the copy's
+# bare value. The mutant takes the default instead and names a change of
+# memory that is not made.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^            if \[\[ "[$]inh" == 1 && -z "[$]cv" \]\]; then$@            if false; then@
+}
+SED
+try "t_t3_inherited_key_from_copy" "question: an inherited resource row names only a change that is made" "$CLI" "$TRUST_BATS"
+
+# Round T, T4 (R3): a dropped box section that changes nothing says so under
+# the box. The mutant never says it (anchored on the number alone, since the
+# condition spans three lines).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^    if \[\[ [$]dropped -eq 1 @    if [[ $dropped -eq 9 @
+}
+SED
+try "t_t4_dropped_same_said" "question: a dropped box section that changes nothing says so under the box" "$CLI" "$TRUST_BATS"
+
+# Round T, T6 (side b F4): changed host variables show what is added and
+# what is gone. The mutant shows the whole new list as added.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^          a="[$](_cfg_nl_minus "[$](printf '%s\\n' "[$]names" .*@          a="$(printf '%s\\n' "$names" | tr ',' '\\n')"@
+}
+SED
+try "t_t6_variables_added_gone" "question: changed host variables show what is added and what is gone" "$CLI" "$TRUST_BATS"
+
+# Round T, T9 (side b F8, side a F7): no box starts in cleat setup, so its no
+# on a project first seen says what cleat trust says. The mutant prints the
+# receipt of a launch.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^            elif \[\[ "[$]_CFG_ASK_DECLINED" == 1 \]\]; then$@            elif false; then@
+}
+SED
+try "t_t9_setup_no_receipt" "cmd_setup: a no on a project first seen says nothing was approved, no box starts" "$CLI" "$PROVISION_BATS"
+
+# Round T, T10 (side b F9, side a F8): a yes the store cannot keep is answered
+# by one error line. The mutant says nothing after the yes, as round Q did.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^              error "Could not write the approval under .*@              :@
+}
+SED
+try "t_t10_yes_not_kept_said" "question: a yes the store cannot keep says so in one line" "$CLI" "$TRUST_BATS"
+
+# Round T, T11 (side a F2): the memo holds one fingerprint a box. The first
+# mutant keeps no line of another box, so a no at one box takes the place of
+# a no at another, as in round Q. The second keeps no bound. The third writes
+# the box's name itself, so a name with a newline breaks the lines.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_memo_merge()/,/^}$/{
+  s@^      _cfg_memo_line_ok "[$]l" || continue$@      continue@
+}
+SED
+try "t_t11_memo_a_box" "question: a no is remembered for each box apart" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_memo_merge()/,/^}$/{
+  s@^  while \[\[ [$]kept -ge [$]_CFG_DECLINED_MAX \]\]; do$@  while false; do@
+}
+SED
+try "t_t11_memo_bounded" "question: the memo of declined proposals is bounded and keeps its lines" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_key()/,/^}$/{
+  s@^  printf '%s' "[$]1" | _md5 | awk '{ print [$]1 }'$@  printf '%s' "$1"@
+}
+SED
+try "t_t11_memo_box_name_hashed" "question: the memo of declined proposals is bounded and keeps its lines" "$CLI" "$TRUST_BATS"
+
+# Round T, T13 (side a F3): the hook finds the field by the quoted key before
+# it. The mutant reads it as round Q did, by the last text shaped like the
+# field with any byte for a quote, which a model named so stands in for.
+cat > "$SED_TMP" << 'SED'
+s@r=[$]{d#[*]'"'"'\\"hook_event_name\\":\\"SessionStart\\",\\"source\\":\\"'"'"'};@r=${d##*SessionStart?,?source?:?};@
+SED
+try "t_t13_hook_quoted_key" "session hook: a folder or a model named like the field with its quotes cannot stand in for it" "$CLI" "$HOOKS_BATS"
+
+# Round T, T14 (side a F4): cleat kit on a box made before kits and cleat
+# upgrade-claude resolve the project config readonly on their way to a
+# recreate. Each mutant resolves it as a launch does, which asks.
+cat > "$SED_TMP" << 'SED'
+/^_kit_prekit_offer()/,/^}$/{
+  s@ "[$]_kp" readonly || exit 1$@ "$_kp" || exit 1@
+}
+SED
+try "t_t14_kit_readonly" "regression vNEXT: cleat kit on a box made before kits asked the one question of the project config"
+cat > "$SED_TMP" << 'SED'
+/^cmd_upgrade_claude()/,/^}$/{
+  s@^  _CFG_ONLY_READ=1$@  :@
+}
+SED
+try "t_t14_upgrade_readonly" "regression vNEXT: cleat upgrade-claude asked the one question of the project config before its recreate"
+
+# Round T, T15 (side b F10): a warning that is a row at four spaces goes
+# through warn_row, amber from its mark to its end. The first mutant makes
+# warn_row print the mark alone amber. The second prints a moved row by hand
+# again.
+cat > "$SED_TMP" << 'SED'
+s@^warn_row() { _warn_at "    " "[$]{1:-}"; }$@warn_row() { echo -e "    ${AMBER}!${RESET} ${1:-}"; }@
+SED
+try "t_t15_warn_row_amber" "warn: warn_row is warn at four spaces, amber from its mark to its end" "$CLI" "$TERMINAL_UX_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^      warn_row "The gateway is not serving right now@      echo -e "    ${AMBER}!${RESET} The gateway is not serving right now@
+SED
+try "t_t15_gateway_row_amber" "egress why: works with the gateway stopped and with Docker down" "$CLI" "$EGRESS_UI_BATS"
+
+# Round T, T16 (R7): the help line of cleat trust --show says what it prints.
+# The mutant brings round C's words back.
+cat > "$SED_TMP" << 'SED'
+s@Print it all in full and ask nothing"$@Print the approved .cleat and what waits"@
+SED
+try "t_t16_show_help_line" "cmd_trust --help: --show prints it all in full and asks nothing, inside 78 columns" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 1 (A1 of its check): the launch cleat upgrade-claude makes
+# after its recreate resolves readonly too. The mutant lets it resolve as a
+# launch does, which asks once the box is gone. Since round T2 (X7) one rule
+# holds the whole verb: the mutant takes the rule out of the resolver.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^  \[\[ "[$]_CFG_ONLY_READ" != 1 \]\] || mode=readonly$@  :@
+}
+SED
+try "tf1_a1_upgrade_launch_readonly" "regression vNEXT: cleat upgrade-claude asked the one question after its recreate had removed the box"
+
+# Round T, fix 1 (A2 of its check): an inherited resources section is
+# compared per key. The mutant puts the compare of its text back.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^          \[\[ "[$]inh" == 1 || "[$]v" != "[$]w" \]\] || continue$@          [[ "$v" != "$w" ]] || continue@
+}
+SED
+try "tf1_a2_resources_per_key" "question: a dropped resources section is compared per key, never by its text" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 1 (F5 of its check): the rows that bound a launch are counted
+# one read a row. The mutant puts the bracket substitution back, the cube of
+# the text on bash 3.2 and its square on bash 5.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_rows_count()/,/^}$/{
+  s@^  while IFS= read -r l; do n=[$](( n + 1 )); done <<< "[$]1"$@  local t="${1//[!$'\\n']/}"; n=$(( ${#t} + 1 ))@
+}
+SED
+try "tf1_f5_rows_count_walk" "question: the rows of a launch are counted in one walk" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 1 (F9 of its check): a list is made safe in one call and a
+# launch stops building it past the window. The first mutant makes every
+# line safe in a subshell of its own again. The second never stops.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_list()/,/^}$/{
+  s|^    b\[[$]{#b\[@\]}\]="[$]l"$|    b[${#b[@]}]="$(_sanitize_repo_str "$l")"|
+}
+SED
+try "tf1_f9_list_one_call" "question: a long list is made safe in one call and a launch stops building it" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_list()/,/^}$/{
+  s@^      \[\[ [$]{#out} -le [$]max \]\] || break$@      :@
+}
+SED
+try "tf1_f9_list_stops" "question: a long list is made safe in one call and a launch stops building it" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 1 (F1 of its check): the readers of .cleat strip a CR only
+# from a line that has one. The mutant strips it from every line in
+# _cleat_section_present again, the square of a long line. Since round T2
+# the canonical form reads sections apart, so the mutant takes the guard off
+# every reader at once, the shape F1 found.
+cat > "$SED_TMP" << 'SED'
+s@^    case "[$]line" in [*][$]'\\r') line="[$]{line%[$]'\\r'}" ;; esac$@    line="${line%$'\\r'}"@
+SED
+try "tf1_f1_reader_strip_guarded" "question: a long line of .cleat holds no launch" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 2 (R2 of its check): the C1 pairs are made safe by the sed,
+# never by a substitution of the shell. The mutant puts the substitution
+# back, the square of a line of them on bash 5 and the cube on bash 3.2.
+# The doubling of backslashes has no entry of its own: back in the shell
+# it costs bash 5 less than the bound of the test.
+cat > "$SED_TMP" << 'SED'
+/^_sanitize_repo_str()/,/^}$/{
+  s@then s+=[$]'\\n'"[$]_SAN_SED_C1"; else@then c1=1; else@
+  s|^  printf '%s' "[$]s"$|  if [[ -n "${c1:-}" ]]; then for p in "${_C1_UTF8[@]}"; do s=${s//"$p"/?}; done; fi; printf '%s' "$s"|
+}
+SED
+try "tf2_r2_c1_by_sed" "question: a line of C1 pairs holds no launch and no cleat trust --show" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 2 (R5 of its check): the readers trim a line by _trim_ws.
+# The mutant puts the strip of the blanks at the end back in
+# _cleat_section_present, the square of a run of blanks.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_present()/,/^}$/{
+  s@^    case "[$]line" in \[\[:space:\]\]\*|\*\[\[:space:\]\]) _trim_ws "[$]line"; line="[$]_TRIM_T" ;; esac$@    line="${line%"${line##*[![:space:]]}"}"@
+}
+SED
+try "tf2_r5_reader_trim_linear" "question: a run of blanks at the end of a line holds no launch" "$CLI" "$TRUST_BATS"
+
+# Round T, fix 2 (R1 of its check): the row that says a dropped box section
+# changes nothing stands only where the box's views are equal. The mutant
+# drops both compares (since round T2 they stand in _cfg_box_same).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_same()/,/^}$/{
+  s@^  local a$@  return 0@
+}
+SED
+try "tf2_r1_same_row_by_views" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
+
+# Round T2, X5 (U4): a direction mark becomes '?', never nothing. The
+# mutant deletes it again, so a mark nested in another joins into a new one.
+cat > "$SED_TMP" << 'SED'
+s@^\(_SAN_SED_BIDI=.*\)\]/?/g\\ns/\(.*\)\]/?/g'$@\1]//g\\ns/\2]//g'@
+SED
+try "x5_bidi_marks_deleted" "question: a direction mark nested in another reaches no frame and no cleat trust --show" "$CLI" "$TRUST_BATS"
+
+# Round T2, X2 (U1): the door. A .cleat over a limit says the two lines of
+# the door. The mutant says the words of a link in their place.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_say_refused()/,/^}$/{
+  s@^  if \[\[ "[$]_CFG_SNAP_STATE" == over \]\]; then$@  if false; then@
+}
+SED
+try "x2_over_said" "door: a .cleat over a limit is refused whole at a launch" "$CLI" "$TRUST_BATS"
+
+# An env file over a limit is refused by the door and named. The mutant
+# reads it as one that could not be copied, silently.
+cat > "$SED_TMP" << 'SED'
+/^_project_env_view()/,/^}$/{
+  s@^  if \[\[ [$]rc -eq 3 || [$]rc -eq 4 \]\]; then$@  if false; then@
+}
+SED
+try "x2_env_over_flag" "door: an env file over a limit is refused whole and named as it is" "$CLI" "$TRUST_BATS"
+
+# The names of an env file over a limit change nothing. The mutant reads
+# them as none, so the frame says the approved ones are gone.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    \[\[ "[$]_PENV_OVER" != 1 \]\] || names="[$]okn"$@    :@
+}
+SED
+try "x2_env_over_names" "door: an env file over a limit changes no approved name" "$CLI" "$TRUST_BATS"
+
+# cleat trust refuses an env file over a limit and approves nothing. The
+# mutant goes on as if it held nothing.
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  s@^  if \[\[ "[$]_PENV_OVER" == 1 \]\]; then$@  if false; then@
+}
+SED
+try "x2_trust_env_over" "door: an env file over a limit is refused whole and named as it is" "$CLI" "$TRUST_BATS"
+
+# cleat trust --show says the two lines of an env file over a limit. The
+# mutant says nothing of it.
+cat > "$SED_TMP" << 'SED'
+/^_trust_show()/,/^}$/{
+  s@^    if \[\[ "[$]_PENV_OVER" == 1 \]\]; then _env_say_over "[$]envf"; fi$@    :@
+}
+SED
+try "x2_show_env_over" "door: an env file over a limit is refused whole and named as it is" "$CLI" "$TRUST_BATS"
+
+# An approved copy over a limit is no approval. The mutant takes it as one.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_has_copy()/,/^}$/{
+  s@^    _door_within "[$]_CFG_D/config" "" cfg || _CFG_COPY_OVER=1$@    :@
+}
+SED
+try "x2_copy_over" "door: an approved copy over a limit reads as no approval" "$CLI" "$TRUST_BATS"
+
+# Round T2, X4 (U3): a short line is trimmed by the two patterns. The mutant
+# sends every line to the walk, which sets the locale twice a call.
+cat > "$SED_TMP" << 'SED'
+/^_trim_ws()/,/^}$/{
+  s@^  if \[\[ [$]{#1} -le [$]_TRIM_SHORT \]\]; then$@  if false; then@
+}
+SED
+try "x4_trim_short_path" "question: a short line is trimmed by the two patterns, never by the walk" "$CLI" "$TRUST_BATS"
+
+# Round T2, X6 (S3 of the last check of round T): the setup half of the
+# compare behind the row of a dropped box section. The mutant drops it alone.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_same()/,/^}$/{
+  s@^  \[\[ "[$]a" == "[$]_CFG_VIEW_T" \]\]$@  true@
+}
+SED
+try "x6_setup_compare_alone" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
+
+# The view of a box takes the bare resources too, since a box falls back to
+# them per key. The mutant leaves them out (since round T2 the views are
+# built from the sections in memory, _cfg_box_view_mem).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_view_mem()/,/^}$/{
+  s@^    if _cfg_key_of "[$]own" "[$]k" || _cfg_key_of "[$]bare" "[$]k"; then v="[$]_CFG_KEY_T"; fi$@    if _cfg_key_of "$own" "$k"; then v="$_CFG_KEY_T"; fi@
+}
+SED
+try "x6_box_secs_bare_resources" "question: a dropped box section never says nothing changes where the box's view does" "$CLI" "$TRUST_BATS"
+
+# Round T2, X7 (R4 of the check of fix 1 of round T): cleat upgrade-claude
+# resolves readonly from its first line to its last, a failed teardown
+# included. The mutant takes the rule out of the verb.
+cat > "$SED_TMP" << 'SED'
+/^cmd_upgrade_claude()/,/^}$/{
+  s@^  _CFG_ONLY_READ=1$@  :@
+}
+SED
+try "x7_upgrade_teardown_fails" "regression vNEXT: cleat upgrade-claude asked the one question where its teardown failed"
+
+# Round T2, X8 (A3 of round T): only a frame that was shown spoke of the
+# host variables. The mutant notes the env file before a frame too tall for
+# the window, which prints the line naming cleat trust alone.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^        \[\[ [$]ev -eq 0 || [$]rc -eq 2 \]\] || _CFG_ENV_SAID+="[$]said"$@        [[ $ev -eq 0 ]] || _CFG_ENV_SAID+="$said"@
+}
+SED
+try "x8_said_after_shown_frame" "trust: a frame too tall for the window still names a host variable that is not passed" "$CLI" "$TRUST_BATS"
+
+# X8 (A4 of round T): each of the three notes of what the resolver spoke of
+# has an entry of its own. The question.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^        \[\[ [$]ev -eq 0 || [$]rc -eq 2 \]\] || _CFG_ENV_SAID+="[$]said"$@        :@
+}
+SED
+try "x8_said_question" "trust: declining skips host variables and keeps KEY=VALUE lines" "$CLI" "$TRUST_BATS"
+
+# The line off a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  /Off a terminal the approved copy runs/,/no terminal to ask/s@^      \[\[ [$]ev -eq 0 \]\] || _CFG_ENV_SAID+="[$]said"$@      :@
+}
+SED
+try "x8_said_off_terminal" "trust: an off-terminal start whose only change is a host variable prints two lines" "$CLI" "$TRUST_BATS"
+
+# The line of a remembered no.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  /A proposal declined once is not asked/,/_ui_say info/s@^      \[\[ [$]ev -eq 0 \]\] || _CFG_ENV_SAID+="[$]said"$@      :@
+}
+SED
+try "x8_said_declined" "trust: a remembered no speaks of the host variables once" "$CLI" "$TRUST_BATS"
+
+# X8 (A6 of round T): a box that keeps its own resources section and stops
+# naming a key shows no row where the project's value is the same. The
+# mutant shows it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^              \[\[ "[$]a" != "[$]r" \]\] || continue$@              :@
+}
+SED
+try "x8_kept_key_project_value" "question: a box section that stops naming a key shows no row where the project's value is the same" "$CLI" "$TRUST_BATS"
+
+# Round T2, X9 (A5 of round T): a decline fills its stage under the store's
+# lock. The mutant copies the store before the lock again.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_decline()/,/^}$/{
+  s@^  st="[$](_cfg_stage "[$]1" 0 empty)" || return 0$@  st="$(_cfg_stage "$1" 1)" || return 0@
+  s@ fill || true$@ || true@
+}
+SED
+try "x9_decline_stage_under_lock" "question: a no keeps an approval another terminal wrote while it waited for the lock" "$CLI" "$TRUST_BATS"
+
+# Round T2, X10 (F2 of round T): the fold never splits a base character from
+# its combining mark. The mutant leaves the marks to the next row.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^      while _cfg_mark_first "[$]rest"; do$@      while false; do@
+}
+SED
+try "x10_mark_with_its_base" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
+
+# X10 (F6 of round T): below 23 columns a launch does not ask. The mutant
+# asks there.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask()/,/^}$/{
+  s@^      if \[\[ [$]_CFG_FRAME_COLS -gt 0 && [$]_CFG_FRAME_COLS -lt 23 \]\]; then _CFG_FRAME_OVER=1; fi ;;$@      : ;;@
+}
+SED
+try "x10_narrow_window_no_ask" "question: a launch in a window narrower than 23 columns does not ask" "$CLI" "$TRUST_BATS"
+
+# X10 (F3 of round T): the three rows of a box a policy write did not reach
+# are amber from their mark to their end. Each mutant prints one by hand.
+cat > "$SED_TMP" << 'SED'
+s@^  warn_row "[$]{1} was not given the change: [$]{2}\.  [$]{DIM}Fix:[$]{RESET} [$]{3}"$@  echo -e "    ${AMBER}!${RESET} ${1} was not given the change: ${2}.  ${DIM}Fix:${RESET} ${3}"@
+SED
+try "x10_missed_row_amber" "egress apply: every row of a box not given the change is amber from its mark to its end" "$CLI" "$EGRESS_CATALOGUE_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^          warn_row "[$]{n} was not given the change\. Its policy file@          echo -e "    ${AMBER}!${RESET} ${n} was not given the change. Its policy file@
+SED
+try "x10_contained_row_amber" "egress apply: every row of a box not given the change is amber from its mark to its end" "$CLI" "$EGRESS_CATALOGUE_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^          warn_row "[$]{n}'s gateway did not take the change@          echo -e "    ${AMBER}!${RESET} ${n}'s gateway did not take the change@
+SED
+try "x10_take_row_amber" "egress apply: every row of a box not given the change is amber from its mark to its end" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
+# Round T2, X3 (U2): the door at its limits. Each mutant raises one limit a
+# hundredfold, so a file a bound over it passes.
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_BYTES=65536$@_DOOR_CFG_BYTES=6553600@
+SED
+try "x3_cfg_bytes_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_LINES=1000$@_DOOR_CFG_LINES=100000@
+SED
+try "x3_cfg_lines_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_LINE=2048$@_DOOR_CFG_LINE=204800@
+SED
+try "x3_cfg_line_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_BOXES=32$@_DOOR_CFG_BOXES=3200@
+SED
+try "x3_cfg_boxes_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_SCRIPT_BYTES=65536$@_DOOR_SCRIPT_BYTES=6553600@
+SED
+try "x3_script_bytes_raised" "door: a setup script a bound over each limit is refused" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_SCRIPT_LINES=2000$@_DOOR_SCRIPT_LINES=200000@
+SED
+try "x3_script_lines_raised" "door: a setup script a bound over each limit is refused" "$CLI" "$DOOR_BATS"
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_SCRIPT_LINE=4096$@_DOOR_SCRIPT_LINE=409600@
+SED
+try "x3_script_line_raised" "door: a setup script a bound over each limit is refused" "$CLI" "$DOOR_BATS"
+
+# The measure taken after the read: the mutant has the shell read the copy
+# whole before the door looks at it, so a large file holds the refusal.
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^    if ! _door_within "[$]tmp" "[$]sz" "[$]{2:-cfg}"; then$@    if ! { _cfg_canon "$tmp" "$tmp" > /dev/null 2>\&1; _door_within "$tmp" "$sz" "${2:-cfg}"; }; then@
+}
+SED
+try "x3_measure_after_read" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+
+# A NUL kept in the copy of a config: a head of '[' NUL 'box.' hides a box
+# section from the door's count while every reader takes it. Since W3 of
+# round H the door's awk refuses a line that holds one: the mutant does not.
+cat > "$SED_TMP" << 'SED'
+/^_door_within()/,/^}$/{
+  s@^      if (Z && length(nul) == 1 && index([$]0, nul)) { bad = "nul"; exit }$@      if (0) { bad = "nul"; exit }@
+}
+SED
+try "t2f1_a3_nul_kept_in_copy" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
+
+# The bytes of a config measured only after its NULs are taken out: a sparse
+# file of 2 GiB with a config at its head passed the door and was read cut
+# (R1 of round T2's second check).
+cat > "$SED_TMP" << 'SED'
+/^_door_within()/,/^}$/{
+  s@^      if (S != "" && S + 0 > B) { bad = "over"; exit }$@      if (0) { bad = "over"; exit }@
+}
+SED
+try "t2f2_r1_measured_after_strip" "door: the measure is safe on a NUL" "$CLI" "$DOOR_BATS"
+
+# The lines that name a setup script raised a hundredfold: 932 lines naming
+# a script of 8 bytes held every command near 20 seconds (R2 of round T2's
+# second check).
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_CFG_SCRIPTS=32$@_DOOR_CFG_SCRIPTS=3200@
+SED
+try "t2f2_r2_script_lines_raised" "door: a file a bound over each limit is refused in under a second" "$CLI" "$DOOR_BATS"
+
+# The scripts of a config bounded each alone: 990 lines naming one script
+# at its limits held a launch near a minute (A1 of round T2's check).
+cat > "$SED_TMP" << 'SED'
+s@^_DOOR_SETUP_BYTES=65536$@_DOOR_SETUP_BYTES=6553600@
+SED
+try "t2f1_a1_scripts_budget_raised" "door: the scripts a config names are bounded together" "$CLI" "$DOOR_BATS"
+
+# The budget not carried from one setup section to the next: 33 sections
+# naming one script held cleat trust half a minute (B1 of the same check).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_payloads()/,/^}$/{
+  s@^  local f="[$]1" b pl rc h="" d="" idx="" sec sf _SETUP_LEFT=all stop="" boxes q$@  local f="$1" b pl rc h="" d="" idx="" sec sf stop="" boxes q@
+}
+SED
+try "t2f1_a1_budget_not_carried" "door: the scripts a config names are bounded together" "$CLI" "$DOOR_BATS"
+
+# A payload laid again under every box that gets it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_payload()/,/^}$/{
+  s@^      if \[\[ "[$]{_CFG_LAID_SEC\[[$]i\]}" == "[$]1" \]\]; then$@      if false; then@
+}
+SED
+try "t2f1_b1_payload_laid_again" "question: cleat trust folds the payload a dropped box gets once" "$CLI" "$TRUST_BATS"
+
+# cleat trust below 23 columns folds a command into rows of one column.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^      if \[\[ [$]_CFG_FRAME_COLS -lt 23 \]\]; then _CFG_FRAME_COLS=0; fi ;;$@      : ;;@
+}
+SED
+try "t2f1_b2_narrow_trust_folds" "question: cleat trust in a window narrower than 23 columns lays a command as one row" "$CLI" "$TRUST_BATS"
+
+# Two lists compared by a match of each line over the whole other list.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_nl_minus()/,/^}$/{
+  s@^  \[\[ -n "[$]1" \]\] || return 0$@  [[ -n "$1" ]] || return 0; local l out=""; while IFS= read -r l; do [[ -n "$l" ]] || continue; case $'\\n'"$2"$'\\n' in *$'\\n'"$l"$'\\n'*) ;; *) out+="$l"$'\\n' ;; esac; done <<< "$1"; printf '%s' "${out%$'\\n'}"; return 0@
+}
+SED
+try "t2f1_b3_lists_by_square" "question: two long lists are compared in one pass" "$CLI" "$TRUST_BATS"
+
+# The copy a yes writes not measured: a canonical form over a limit reads
+# as no approval, so the yes dropped every approval (A4).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_commit()/,/^}$/{
+  s@^  if \[\[ -f "[$]2/config" \]\] && ! _door_within "[$]2/config" "" cfg; then$@  if false; then@
+}
+SED
+try "t2f1_a4_copy_unmeasured" "door: a yes whose copy would pass the limits keeps the old copy" "$CLI" "$TRUST_BATS"
+
+# cleat config hands its readers the live .cleat again (A2).
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@_config_section_for "[$]{_CONFIG_RD:-[$]config_file}"@_config_section_for "$config_file"@
+}
+SED
+try "t2f1_a2_config_live_read" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
+
+# No copy taken at the top of cleat config: a file over a limit is read by
+# every reader before the writer refuses it.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^  if \[\[ "[$]config_file" != "[$]CLEAT_GLOBAL_CONFIG" \]\]; then$@  if false; then@
+}
+SED
+try "t2f1_a2_no_copy_at_top" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
+
+# The writer of a box's capabilities reads the live file again.
+cat > "$SED_TMP" << 'SED'
+/^_config_write_caps_scoped()/,/^}$/{
+  s@^  if \[\[ -n "[$]_CONFIG_RD" && "[$]file" == "[$]_CONFIG_RD_OF" \]\]; then rd="[$]_CONFIG_RD"; fi$@  :@
+}
+SED
+try "t2f1_a2_writer_reads_live" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
+
+# The limits row of the door in the words of round T2's fix 2 again: "32
+# scripts" named what is not counted (W2 of the rulings, section 18).
+cat > "$SED_TMP" << 'SED'
+/^_door_limits_row()/,/^}$/{
+  s@Limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 script lines\.@The limits: 64 KB, 1000 lines, 2 KB a line, 32 box sections, 32 scripts.@
+}
+SED
+try "h_w2_limits_row_words" "door: a .cleat over a limit is refused whole at a launch" "$CLI" "$TRUST_BATS"
+
+# A config that holds a NUL named as one over the limits, whose row named
+# nothing a person could act on (W1 of the rulings, section 18).
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^      \[\[ "[$]_DOOR_WHY" != nul \]\] || return 4$@      :@
+}
+SED
+try "h_w1_nul_named_over" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
+
+# A NUL at the head of a line not found by the door: a config of NULs
+# alone and a line that begins with one pass it. The readers drop it. Since
+# round F the shell's read names a NUL too, so both go.
+cat > "$SED_TMP" << 'SED'
+/^_door_within()/,/^}$/{
+  s@ && index([$]0, nul)) { bad = "nul"; exit }$@ \&\& index($0, nul) > 1) { bad = "nul"; exit }@
+  s/^    if IFS= read -r -d '' r < "[$]1"; then h=1; fi$/    :/
+}
+SED
+try "h_w1_nul_at_line_head" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
+
+# cleat config names a NUL as a file over the limits.
+cat > "$SED_TMP" << 'SED'
+/^_config_refuse()/,/^}$/{
+  s@^  elif \[\[ "[$]{2:-1}" -eq 4 \]\]; then$@  elif false; then@
+}
+SED
+try "h_w1_config_nul_words" "write_caps: a .cleat that holds a NUL byte is refused by its own words" "$CLI" "$CONFIG_BATS"
+
+# The env file read a third time at every resolve, as before W3 of round H.
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  s@^    \[\[ "[$]_PENV_SEEN" == "[$]_envf|[$]box" \]\] || _project_env_view "[$]_envf" "[$]box"$@    _project_env_view "$_envf" "$box"@
+}
+SED
+try "h_w3_env_read_again" "door: a common launch of a ten-line approved .cleat starts no more programs" "$CLI" "$TRUST_BATS"
+
+# A second copy of every config snapshot again, its NULs taken out by tr.
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^    _read_unlinked_bounded "[$]src" "[$](( _CONFIG_FILE_MAX_BYTES + 1 ))" > "[$]tmp"$@    _read_unlinked_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp.r"; LC_ALL=C tr -d '\\000' < "$tmp.r" > "$tmp"; rm -f "$tmp.r"@
+}
+SED
+try "h_w3_second_copy" "door: a common launch of a ten-line approved .cleat starts no more programs" "$CLI" "$TRUST_BATS"
+
+# The two classes of a canonical text cut by an awk each again.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_parts()/,/^}$/{
+  s@^  \[\[ -n "[$]1" \]\] || return 0$@  [[ -n "$1" ]] || return 0; _CFG_PT_P="$(printf '%s\\n' "$1" | awk '/^\\[.*\\]$/ { k = ($0 !~ /setup\\]$/) } k')"; _CFG_PT_S="$(printf '%s\\n' "$1" | awk '/^\\[.*\\]$/ { k = ($0 ~ /setup\\]$/) } k')"; return 0@
+}
+SED
+try "h_w3_parts_by_awk" "door: a common launch of a ten-line approved .cleat starts no more programs" "$CLI" "$TRUST_BATS"
+
+# An approval staged with the store as it was before its lock: an untrust in
+# another terminal while the question waited was undone in part (W5 of the
+# rulings, section 18).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_approve()/,/^}$/{
+  s@^  st="[$](_cfg_stage "[$]1" 0 empty)" || return 1$@  st="$(_cfg_stage "$1")" || return 1@
+}
+SED
+try "h_w5_approve_staged_early" "question: a yes keeps an untrust another terminal made" "$CLI" "$TRUST_BATS"
+
+# The store's files laid over what an approval staged: the yes is lost.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_stage_fill()/,/^}$/{
+  s@^    \[\[ ! -e "[$]2/[$]f" \]\] || continue$@    :@
+}
+SED
+try "h_w5_fill_over_own" "question: a yes keeps an untrust another terminal made" "$CLI" "$TRUST_BATS"
+
+# cleat config --list of a config the door refuses says "Refusing to edit"
+# and lists nothing (W6 of the rulings, section 18).
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    if \[\[ "[$]action" == list && ( [$]_rdrc -eq 3 || [$]_rdrc -eq 4 ) \]\]; then$@    if false; then@
+}
+SED
+try "h_w6_list_refused_as_edit" "config: a project's .cleat is read once through the door before any reader" "$CLI" "$CONFIG_BATS"
+
+# A box's own launch builds its setup alone again, on a budget of its own:
+# a section the frame refused for the scripts of the config together is
+# built and run there (R6 of round T2's second check, W7 of the rulings).
+cat > "$SED_TMP" << 'SED'
+/^_setup_payload_for()/,/^}$/{
+  s@^  _cfg_payloads "[$]f" "[$]1" loud "[$]2"$@  _build_setup_payload "$1" "$2" "$f"; return $?@
+}
+SED
+try "h_w7_launch_builds_alone" "door: the scripts a config names are bounded together" "$CLI" "$DOOR_BATS"
+
+# A space with a combining mark after it taken as a place to break: the
+# mark opens the next row and draws over its indent (B6 of round T2's
+# first check, W8 of the rulings).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@ && ! _cfg_mark_first "[$]{rest:[$](( [$]{#row} + 1 )):1}"; then$@; then@
+}
+SED
+try "h_w8_mark_after_space_breaks" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
+
+# The space a cut inside a word stops at kept: the next row begins with it.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_cmd_rows()/,/^}$/{
+  s@^          rest="[$]{rest:1}"$@          :@
+}
+SED
+try "h_w8_row_begins_with_space" "question: no row of a folded command reaches the last column or is empty" "$CLI" "$TRUST_BATS"
+
+# A value of one long word left to the kit's fold, which breaks at spaces
+# alone: the row passes the last column.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_row()/,/^}$/{
+  s@^      if \[\[ [$]w -eq 1 \]\]; then$@      if false; then@
+}
+SED
+try "h_w8_long_word_unfolded" "question: a value of one long word folds inside the word" "$CLI" "$TRUST_BATS"
+
+# The warning of host variables not passed printed whole again.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_env_view()/,/^}$/{
+  s@^  _ui_say warn "Not passing the host variables @  warn "Not passing the host variables @
+}
+SED
+try "h_w8_env_warning_unfolded" "question: the warning of host variables not passed folds inside the window" "$CLI" "$TRUST_BATS"
+
+# ── Round H: the rm capability and ports of a project ────────────────────────
+# The record of a person's yes not written: a copy that holds the three
+# kinds is not honoured (J4).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_approve()/,/^}$/{
+  s@^    if ! ( umask 077 && _cfg_h_items "[$]_CFG_PT_H" > "[$]st/person" ) 2>/dev/null; then$@    if ! ( umask 077 \&\& : > "$st/person" ) 2>/dev/null; then@
+}
+SED
+try "h_h1_record_written" "round H: a person's yes at a terminal approves the rm capability and ports, the store records it" "$CLI" "$TRUST_BATS"
+
+# A copy's kind of class H honoured without the record of a person's yes.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_eff_awk()/,/^}$/{
+  s@^    hk { if ((hd "\\t" [$]0) in ok) print; next }$@    hk { print; next }@
+  s@^    ck && [$]0 == "even-more-dangerous" { if ((hd "\\t" [$]0) in ok) print; next }$@    ck \&\& $0 == "even-more-dangerous" { print; next }@
+}
+SED
+try "h_h1_eff_unfiltered" "round H: a person's yes at a terminal approves the rm capability and ports, the store records it" "$CLI" "$TRUST_BATS"
+
+# The rm capability of the copy joins the box with no record of a person.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_rm_honoured()/,/^}$/{
+  s@^  local sec=caps$@  return 0@
+}
+SED
+try "h_h1_rm_without_record" "round H: a person's yes at a terminal approves the rm capability and ports, the store records it" "$CLI" "$TRUST_BATS"
+
+# Stdin from a pipe approves class H: the approval takes it without a person.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_approve()/,/^}$/{
+  s@^  case "[$]2" in \*H\*) _is_interactive && hf="[$]_CFG_SNAP" ;; esac$@  case "$2" in *H*) hf="$_CFG_SNAP" ;; esac@
+}
+/^_trust_approve()/,/^}$/{
+  s@^    _cfg_approve "[$]project" "[$]how" "[$]envb" "[$]names" || rc=[$]?$@    _cfg_approve "$project" PSH "$envb" "$names" || rc=$?@
+}
+SED
+try "h_h3_pipe_approves" "round H: stdin from a pipe approves none of the two kinds" "$CLI" "$TRUST_BATS"
+
+# The project switch approves class H with its own.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^      if _cfg_approve "[$]project" P "[$]envb" "[$]names"; then dp=0; approved=1; fi$@      if _cfg_approve "$project" PSH "$envb" "$names"; then dp=0; dh=0; approved=1; fi@
+}
+SED
+try "h_h3_switch_approves" "round H: neither environment switch nor the flag approves the two kinds" "$CLI" "$TRUST_BATS"
+
+# The rm capability in the fingerprint that decides a recreate.
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s@^    \[\[ "[$]_fp_c" == even-more-dangerous \]\] || _fp_caps+=("[$]_fp_c")$@    _fp_caps+=("$_fp_c")@
+}
+SED
+try "h_h3_fp_takes_rm" "round H: a project's .browser. opens nothing after a person's yes, the global config untouched and the fingerprint the same" "$CLI" "$TRUST_BATS"
+
+# The ports of the copy in the fingerprint (B-43).
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s@^  fingerprint_input+="caps:"$@  fingerprint_input+="ports:${_CFG_PORTS:-}"; fingerprint_input+="caps:"@
+}
+SED
+try "h_h6_fp_takes_ports" "round H: a project's .browser. opens nothing after a person's yes, the global config untouched and the fingerprint the same" "$CLI" "$TRUST_BATS"
+
+# Port lines: more than 8, a leading zero, a number past 65535.
+cat > "$SED_TMP" << 'SED'
+s@^_CFG_PORTS_MAX=8$@_CFG_PORTS_MAX=800@
+SED
+try "h_h4_ports_max" "round H: a port line is one box port" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ports_of()/,/^}$/{
+  s@^      0\*|\*\[!0123456789\]\*) _CFG_PORTS_BAD+=@      *[!0123456789]*) _CFG_PORTS_BAD+=@
+}
+SED
+try "h_h4_leading_zero" "round H: a port line is one box port" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ports_of()/,/^}$/{
+  s@^    if \[\[ [$]{#l} -gt 5 \]\] || \[\[ [$]l -gt 65535 \]\]; then@    if false; then@
+}
+SED
+try "h_h4_past_65535" "round H: a port line is one box port" "$CLI" "$TRUST_BATS"
+
+# [ports] inherited by a named box.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_ports()/,/^}$/{
+  s@^  elif \[\[ "[$]2" == main \]\] && _cfg_hv_sec ports; then$@  elif _cfg_hv_sec ports; then@
+}
+SED
+try "h_h4_ports_inherited" "round H: \[ports\] is the default box's alone" "$CLI" "$TRUST_BATS"
+
+# The ports of a session without one bound for all of them.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^    while kill -0 "[$]pid" 2>/dev/null && \[\[ [$](( SECONDS - t0 )) -le [$](( _CFG_PORTS_SECS + 1 )) \]\]; do$@    while kill -0 "$pid" 2>/dev/null; do@
+}
+SED
+try "h_h5_not_bounded" "round H: the ports open at a session of a person" "$CLI" "$TRUST_BATS"
+
+# Ctrl-C not ignored while the ports come up.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^  trap '' INT$@  :@
+}
+SED
+try "h_h5_int_caught" "round H: the ports open at a session of a person" "$CLI" "$TRUST_BATS"
+
+# A forward that came up says nothing of its address.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^    info "Forwarded port [$]p to http://localhost:[$]hp for this session"$@    :@
+}
+SED
+try "h_h5_no_address_line" "round H: the ports open at a session of a person" "$CLI" "$TRUST_BATS"
+
+# The ports open off a terminal, or a second time for the same box.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^  _is_interactive || return 1$@  :@
+}
+SED
+try "h_h5_offterm_opens" "round H: no port opens off a terminal" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s@^  case "[$]_CFG_PORTS_DONE" in \*"|[$]box|"\*) return 1 ;; esac$@  :@
+}
+SED
+try "h_h5_opens_twice" "round H: no port opens off a terminal" "$CLI" "$TRUST_BATS"
+
+# The ports not opened by a session of claude or by cleat shell.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^  if _cfg_open_ports "[$]{_BOX:-main}"; then _EC_SAID=1; fi$@  :@
+}
+SED
+try "h_h5_exec_claude_opens_none" "round H: exec_claude opens the ports of the copy after its marker" "$CLI" "$EXEC_CLAUDE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell()/,/^}$/{
+  s@^  _cfg_open_ports "[$]box" || true$@  :@
+}
+SED
+try "h_h5_shell_opens_none" "shell: opens the ports of the approved copy after its marker" "$CLI" "$DOCKER_COMMANDS_BATS"
+
+# A row of the ports in the launch summary (B-42).
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  s@^  local cname="[$]1"$@  local cname="$1"; [[ -z "${_CFG_PORTS:-}" ]] || echo "  Ports:      $_CFG_PORTS"@
+}
+SED
+try "h_h6_summary_ports_row" "round H: the launch summary has no row for the ports" "$CLI" "$TRUST_BATS"
+
+# The rows of the two kinds left out of the frame.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_rows()/,/^}$/{
+  s@^          _cfg_frame_h_rows "[$]k" "[$]b" "[$]how"$@          :@
+}
+SED
+try "h_h7_rows_left_out" "round H: a change of the two kinds shows added and gone rows" "$CLI" "$TRUST_BATS"
+
+# The view of a box without the two kinds: a start asks no box about them.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_view()/,/^}$/{
+  s@^  if \[\[ "[$]3" == h \]\]; then$@  if [[ "$3" == h ]]; then return 0; fi; if false; then@
+}
+SED
+try "h_h7_box_view_blind" "round H: a change of the two kinds shows added and gone rows, a start only what changes for its box" "$CLI" "$TRUST_BATS"
+
+# The view in memory of a dropped box section without the ports.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_view_mem()/,/^}$/{
+  s@^  out+="\[ports\]"[$]'\\n'$@  out+="[ports]$RANDOM"$'\\n'@
+}
+SED
+try "h_h7_box_mem_ports" "round H: a dropped ports section that changes nothing for its box says so" "$CLI" "$TRUST_BATS"
+
+# QL-8: the canonical writer drops the ports again, so a
+# project approved before round H is never asked about them.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_canon()/,/^}$/{
+  s@^      if \[\[ "[$]h" == - \]\]; then$@      if true; then@
+}
+SED
+try "h_h7_ql8_dropped" "round H: a project approved by the tree before round H is asked once about the two kinds" "$CLI" "$TRUST_BATS"
+try "h_h7_ql8_dropped_released" "upgrade: a project trusted by v1.6.0 that lists the two kinds is asked once about them" "$CLI" "$TRUST_BATS"
+
+# The forward of a port of the copy targets the folder cleat was typed in.
+cat > "$SED_TMP" << 'SED'
+/^_open_target()/,/^}$/{
+  s@^  if \[ -n "[$]_OPEN_FOR_PROJECT" \]; then$@  if false; then@
+}
+SED
+try "h_h5_open_target_caller" "round H: the forward of a port of the copy targets the session's project" "$CLI" "$TRUST_BATS"
+
+# Fix 1 of round H: a box with no caps section in the file nor in the copy
+# read the copy's bare [caps] on one side only and printed Deletes gone for
+# a switch the yes keeps on.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_frame_h_rows()/,/^}$/{
+  s@ && "[$]v" != __none__ && "[$]w" == __none__ \]\]@ \&\& "$w" == __none__ ]]@
+}
+SED
+try "h_f1_deletes_gone_bare_both" "round H: a box that reads the bare rm switch on both sides has no Deletes gone row" "$CLI" "$TRUST_BATS"
+
+# Fix 1 of round H: a project env file set Claude Code's rm switch on the
+# exec and the create, nothing asked. The mutant takes the filter out.
+cat > "$SED_TMP" << 'SED'
+/^_project_env_view()/,/^}$/{
+  s@^  case "[$]_PENV" in [*]"[$]_EMD_VAR"[*]) _penv_drop_emd ;; esac$@  :@
+}
+SED
+try "h_f1_project_env_emd_dropped" "a project env file cannot set Claude Code" "$CLI" "$REGRESSIONS"
+
+# The filter takes a key with blanks round it too.
+cat > "$SED_TMP" << 'SED'
+/^_penv_drop_emd()/,/^}$/{
+  s@^    case "[$]k" in \[\[:space:\]\][*]|[*]\[\[:space:\]\]) _trim_ws "[$]k"; k="[$]_TRIM_T" ;; esac$@    :@
+}
+SED
+try "h_f1_project_env_emd_blanks" "a project env file cannot set Claude Code" "$CLI" "$REGRESSIONS"
+
+# One amber line names the way a project turns the switch on.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_env_view()/,/^}$/{
+  s@^        _ui_say warn "Not passing [$][{]_EMD_VAR[}] from@        : warn "Not passing ${_EMD_VAR} from@
+}
+SED
+try "h_f1_project_env_emd_said" "a project env file cannot set Claude Code" "$CLI" "$REGRESSIONS"
+
+# source_cli no longer tells bats to leave the folder of its copy out of the
+# trace: every test is as slow as before and nothing else says so.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  /^      [*]) bats_add_debug_exclude_path "[$]_cli_root\/bin" ;;$/d
+}
+SED
+try "p1_exclude_dropped" "source_cli: the folder it read the CLI from is on the list bats leaves out of its trace" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
+# The DEBUG trap lifted around the read of the CLI is never put back.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  /^  if \[\[ -n "[$]_cli_dbg" \]\]; then eval "[$]_cli_dbg"; fi$/d
+}
+SED
+try "p1_trap_not_back" "source_cli: the DEBUG trap of bats is back after the CLI is read" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
+# bats' trap is put back in place of the one the test had set itself.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  s/then eval "[$]_cli_dbg"; fi$/then trap 'bats_debug_trap "$BASH_SOURCE"' DEBUG; fi/
+}
+SED
+try "p1_own_trap_replaced" "source_cli: a DEBUG trap of the test's own is kept and still sees the CLI's commands" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
+# A second source_cli lists the folder again, so bats compares every
+# command with one more entry for the rest of the test.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  s/^      [*]" [$]_cli_root\/bin "[*]) ;;$/      __never__) ;;/
+}
+SED
+try "p1_folder_listed_twice" "source_cli: a second read keeps the trap, lists the folder once and defines the CLI again" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
+# A bats without the call is asked for it anyway and says so in every test.
+cat > "$SED_TMP" << 'SED'
+/^source_cli()/,/^}$/{
+  s/^  if declare -F bats_add_debug_exclude_path > \/dev\/null; then$/  if true; then/
+}
+SED
+try "p1_exclude_unguarded" "source_cli: a bats without bats_add_debug_exclude_path reads the CLI as before, without a word" "$SETUP_BASH" "$REPO_ROOT/test/unit/test_tree.bats"
+
+# ── Round F: the last tidy round ────────────────────────────────────────────
+# F11: the digits of a box port spelled out. A range follows the locale and
+# takes the digits of other scripts under a natural-language one.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ports_of()/,/^}$/{
+  s/^      0[*]|[*]\[!0123456789\][*]) /      0*|*[!0-9]*) /
+}
+SED
+try "f_f11_port_digits_spelled" "round H: a port line is one box port" "$CLI" "$TRUST_BATS"
+
+# F11: the line that counts a box's ports folds as the kit folds.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_h_lines()/,/^}$/{
+  s/^      _ui_say warn "\[/      warn "[/
+}
+SED
+try "f_f11_ports_count_folds" "round F: the count line of ports folds inside the window" "$CLI" "$TRUST_BATS"
+
+# F3: the line of a dropped project value speaks for any value, 0 too.
+cat > "$SED_TMP" << 'SED'
+/^_warn_project_env_view()/,/^}$/{
+  s/A project sets it only through \[caps\] even-more-dangerous\./A project turns it on with [caps] even-more-dangerous./
+}
+SED
+try "f_f3_dropped_value_words" "even-more-dangerous: a value of the user's from --env, --env-file or the env files is left as he set it" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# F2: cleat shell carries the rm switch's off pair with the capability off.
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell()/,/^}$/{
+  s/^  cap_is_active even-more-dangerous || _emd_exec_env "[$]cname"$/  :/
+}
+SED
+try "f_f2_shell_off_pair" "shell: with the rm capability off the exec turns off a 1 the box was created with" "$CLI" "$DOCKER_COMMANDS_BATS"
+
+# F1: the shell's own read names a NUL in a config on every awk. Without it
+# the awk of a Mac's lineage passes one NUL before a line end.
+cat > "$SED_TMP" << 'SED'
+/^_door_within()/,/^}$/{
+  s/^    if IFS= read -r -d '' r < "[$]1"; then h=1; fi$/    :/
+}
+SED
+try "f_f1_door_nul_read" "door: one NUL before a line end is named on every awk, with no final newline too" "$CLI" "$DOOR_BATS"
+
+# F10: the names an engine gives the host are local hosts.
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    [*][.]internal) return 0 ;;$/d
+}
+SED
+try "f_f10_engine_host_names" "origin gate: the names an engine gives the host are refused as local" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# F5: the line of an edit's end that keeps the rm switch out of the copy
+# without a person's yes, held before by the generate's test of round H, by
+# a test of its own since round F.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s@^                [*]) new="[$](_cfg_nl_minus "[$]new" even-more-dangerous)" ;;$@                *) : ;;@
+}
+SED
+try "f_f5_edit_end_waits" "edit end: a whole list with even-more-dangerous off a terminal leaves it out of the copy" "$CLI" "$CONFIG_BATS"
+
+# F4: trust --show prints the copy's bytes under the approved title again,
+# an rm switch, a port and a host without a person's record among them.
+cat > "$SED_TMP" << 'SED'
+/^_trust_show()/,/^}$/{
+  s@^      _trust_print_lines "    " "[$]cc"$@      _trust_print_lines "    " "$(cat "$copy")"@
+}
+SED
+try "f_f4_show_in_force" "round F: trust --show lists the copy's rm switch and ports without a person's record as waiting" "$CLI" "$TRUST_BATS"
+
+# F4: config --list ticks the copy's rm switch without the record.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^        if \[\[ "[$]cap" == even-more-dangerous \]\] && ! _cfg_rm_honoured "[$]project" "[$]{box:-main}"; then$@        if false; then@
+}
+SED
+try "f_f4_list_ticks_unrecorded" "config --list: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
+
+# F4: config --list does not say the switch waits.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    if \[\[ [$]_h_wait -eq 1 \]\] || _cfg_pending "[$]project"; then$@    if _cfg_pending "$project"; then@
+}
+SED
+try "f_f4_list_wait_unsaid" "config --list: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
+
+# F6: a change of class P alone does not look at what class H gives the box.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^      if \[\[ [$]dh -eq 1 || [$]dp -eq 1 \]\]; then$@      if [[ $dh -eq 1 ]]; then@
+}
+SED
+try "f_f6_dropped_box_asks" "round F: a dropped box caps section that would give the rm switch asks with the Deletes row" "$CLI" "$TRUST_BATS"
+
+# F7: the locks of a forward ended past the bound are not let go.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  /^      _cfg_ports_let_go "[$]box" "[$]pid"$/d
+}
+SED
+try "f_f7_killed_forward_locks" "round F: a forward of the copy ended past the bound leaves no lock of cleat open" "$CLI" "$TRUST_BATS"
+
+# F7: a lock of another process is let go too.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ports_let_go()/,/^}$/{
+  s/^    case "[$]o" in "pid [$][$] at "[*]) rm -rf/    case "$o" in *) rm -rf/
+}
+SED
+try "f_f7_other_lock_kept" "round F: a forward of the copy ended past the bound leaves no lock of cleat open" "$CLI" "$TRUST_BATS"
+
+# F8: the ports of a caged box say nothing of the cage.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  s/^    \[\[ [$]c -eq 0 \]\] || caged=1$/    :/
+}
+SED
+try "f_f8_cage_line" "round F: the ports of a caged box print the cage line of cleat open once" "$CLI" "$TRUST_BATS"
+
+# Round F, fix 1: the project switch approves a change of class P that gives
+# a box the rm switch.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s/^    if \[\[ -z "[$]_tw" \]\]; then$/    if true; then/
+}
+SED
+try "f_fix1_trust_project_h_guard" "round F: the project switch does not approve a dropped box caps section that gives the rm switch" "$CLI" "$TRUST_BATS"
+
+# Round F, fix 1: the guard compares the started box alone, not main and
+# every box the copy names.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_p_moves_h()/,/^}$/{
+  s/^    done <<< "[$]_tb"[$]'\\n'"[$]box"$/    done <<< "$box"/
+}
+SED
+try "f_fix1_trust_project_every_box" "round F: the project switch does not approve a dropped box caps section that gives the rm switch" "$CLI" "$TRUST_BATS"
+
+# Round F, fix 2: cleat trust --yes off a terminal approves a change of class
+# P that gives a box the rm switch.
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  s/^    w="[$](_cfg_p_moves_h "[$]project" "[$]{box:-main}" "[$]cc" "[$]copy")"$/    w=""/
+}
+SED
+try "f_fix2_trust_yes_h_guard" "round F: cleat trust --yes off a terminal does not approve a dropped box caps section that gives the rm switch" "$CLI" "$TRUST_BATS"
+
+# ── Round N of v1.7.0: one rule for every escape of colour ──
+# The colours are decided once at the top of bin/cleat: none where stdout is
+# no terminal or a dumb one, CLICOLOR_FORCE keeps them there, NO_COLOR takes
+# the colours away and wins over the force. Helpers write plain logs. The
+# common setup of the tree forces the colours. The tests are in colours.bats.
+COLOURS_BATS="$REPO_ROOT/test/unit/colours.bats"
+
+# The decision made per line: a warning decides again where it is written,
+# so one built in a substitution at a terminal loses its amber.
+cat > "$SED_TMP" << 'SED'
+/^_warn_at() {/,/^}$/{
+  s@^  local t a="" r="" rep$@  local t a="" r="" rep; _colours_decide@
+}
+SED
+try "n_colours_per_line" "colours: text built in a substitution keeps what the process decided" "$CLI" "$COLOURS_BATS"
+
+# The decision not made at all: every escape reaches a pipe.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide$/d
+SED
+try "n_colours_not_decided" "colours: no verb writes an escape into a pipe, with no project config" "$CLI" "$COLOURS_BATS"
+
+# NO_COLOR ignored.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  /NO_COLOR/d
+}
+SED
+try "n_colours_no_color_ignored" "colours: at a terminal every constant is there and NO_COLOR takes the colours only" "$CLI" "$COLOURS_BATS"
+
+# The force winning over NO_COLOR.
+cat > "$SED_TMP" << 'SED'
+s@^  if \[\[ -n "[$]{NO_COLOR:-}" \]\]; then _colours_none; fi$@  if [[ -n "${NO_COLOR:-}" \&\& "$force" = 0 ]]; then _colours_none; fi@
+SED
+try "n_colours_force_over_no_color" "colours: CLICOLOR_FORCE keeps every escape off a terminal and NO_COLOR wins over it" "$CLI" "$COLOURS_BATS"
+
+# The force ignored.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  s@^  if \[\[ "[$]force" = 0 \]\]; then$@  if true; then@
+}
+SED
+try "n_colours_force_ignored" "colours: CLICOLOR_FORCE keeps every escape off a terminal and NO_COLOR wins over it" "$CLI" "$COLOURS_BATS"
+
+# A CLICOLOR_FORCE of 0 taken for a force.
+cat > "$SED_TMP" << 'SED'
+s@ && "[$]CLICOLOR_FORCE" != 0 \]\]; then force=1; fi$@ ]]; then force=1; fi@
+SED
+try "n_colours_force_zero" "colours: CLICOLOR_FORCE keeps every escape off a terminal and NO_COLOR wins over it" "$CLI" "$COLOURS_BATS"
+
+# A dumb terminal taken for a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  s@^    elif \[\[ "[$]{TERM:-}" = dumb \]\]; then$@    elif false; then@
+}
+SED
+try "n_colours_dumb_ignored" "colours: at a terminal every constant is there and NO_COLOR takes the colours only" "$CLI" "$COLOURS_BATS"
+
+# The decision starts a program.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  s@^  local force=0$@  local force=0; tput colors > /dev/null 2>\&1 || true@
+}
+SED
+try "n_colours_decide_starts_program" "colours: the decision starts no program" "$CLI" "$COLOURS_BATS"
+
+# One constant left out of the switch: amber of the colours, dim of the
+# attributes (the sweep sees it).
+cat > "$SED_TMP" << 'SED'
+/^_colours_none() {/,/^}$/{
+  /^  AMBER=""$/d
+}
+SED
+try "n_colours_amber_left_out" "colours: off a terminal every constant and every byte of the kit is empty" "$CLI" "$COLOURS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_colours_plain() {/,/^}$/{
+  /^  DIM=""$/d
+}
+SED
+try "n_colours_dim_left_out" "colours: no verb writes an escape into a pipe, with no project config" "$CLI" "$COLOURS_BATS"
+
+# One byte of the kit left out of the switch: amber made from its own
+# spelling, cyan likewise (the golden frames under NO_COLOR see it).
+cat > "$SED_TMP" << 'SED'
+s@^  \[\[ -z "[$]AMBER" \]\] || printf -v _UI_A '%b' "[$]AMBER"$@  printf -v _UI_A '%b' '\\033[38;5;214m'@
+SED
+try "n_colours_kit_amber_left_out" "colours: off a terminal every constant and every byte of the kit is empty" "$CLI" "$COLOURS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^  \[\[ -z "[$]CYAN" \]\] || printf -v _UI_C '%b' "[$]CYAN"$@  printf -v _UI_C '%b' '\\033[0;36m'@
+SED
+try "n_colours_kit_cyan_left_out" "screens: the egress editor draws its golden frames in every window" "$CLI" "$PTY_SCREENS_BATS"
+
+# The kit's bytes not emptied first: an empty colour keeps what an earlier
+# call made (and on bash 3.2 what an earlier printf -v left).
+cat > "$SED_TMP" << 'SED'
+/^_ui_colours() {/,/^}$/{
+  /^  _UI_B="" _UI_D="" _UI_R="" _UI_G="" _UI_A="" _UI_E="" _UI_C=""$/d
+}
+SED
+try "n_colours_kit_not_emptied" "colours: the kit's bytes are emptied with the constants every time they are made" "$CLI" "$COLOURS_BATS"
+
+# Each helper cleat leaves running writes its log plain.
+for _n_helper in _clipboard_watcher _clipimg_watcher _browser_watcher _hook_bridge_watcher _auth_callback_proxy _open_supervisor; do
+  cat > "$SED_TMP" << SED
+/^${_n_helper}() {/,/^}\$/{
+  /^  _colours_plain\$/d
+}
+SED
+  try "n_colours_helper_plain${_n_helper}" "colours: every helper cleat leaves running writes its log plain under the force" "$CLI" "$COLOURS_BATS"
+done
+
+# The tree's force taken away: a byte test of a colour holds nothing.
+cat > "$SED_TMP" << 'SED'
+/^  export CLICOLOR_FORCE=1$/d
+SED
+try "n_colours_setup_force" "a warning in the pane is amber on every line of it" "$SETUP_BASH" "$UI_KIT_BATS"
+
+# ── Round X (X2): a project's [browser] is ignored in v1.7.0 (R39) ─────────
+# The section read as round H read it: kept silent, no warning of v1.6.1.
+cat > "$SED_TMP" << 'SED'
+/^_warn_unknown_cleat_sections()/,/^}$/{
+  s@^            warn "Section \[browser\] in .cleat is ignored @            : "Section [browser] in .cleat is ignored @
+}
+SED
+try "x2_browser_warning_silent" "round H: a person's yes at a terminal approves the rm capability and ports, the store records it" "$CLI" "$TRUST_BATS"
+
+# The words of the warning not those of v1.6.1.
+cat > "$SED_TMP" << 'SED'
+/^_warn_unknown_cleat_sections()/,/^}$/{
+  s@(browser origins are global: [$]{BOLD}cleat browser allow <host>@(browser origins are project-wide: ${BOLD}cleat browser allow <host>@
+}
+SED
+try "x2_browser_warning_words" "is ignored with the words of v1.6.1, its box form unknown" "$CLI" "$TRUST_BATS"
+
+# A copy round H wrote read as it stands, never through the canonical
+# reader: its [browser] then differs from the proposal and the next start
+# asks about a kind that does not exist.
+cat > "$SED_TMP" << 'SED'
+s@"[$](_cfg_canon "[$]copy" "[$]copy")"@"$(cat "$copy")"@g
+SED
+try "x2_old_copy_browser_kept" "a store round H wrote with .browser. asks nothing at the next start" "$CLI" "$TRUST_BATS"
+
+# ── Round X (X3): the minors round F left ──────────────────────────────────
+# (a) The rm switch named by two words where a change takes it away: the
+# line of cleat trust --yes named one kind twice.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_box_h_kinds()/,/^}$/{
+  s@^  \[\[ "[$]a" == "[$]b" \]\] || out="even-more-dangerous"$@  if [[ "$a" != "$b" ]]; then if [[ "$a" == 1 ]]; then out="even-more-dangerous"; else out="the rm switch"; fi; fi@
+}
+SED
+try "x3a_box_kinds_two_words" "the line of cleat trust --yes off a terminal names each kind once in one word" "$CLI" "$TRUST_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_cfg_h_kinds_of()/,/^}$/{
+  s@^  \[\[ "[$]a" == "[$]b" \]\] || out="even-more-dangerous"$@  if [[ "$a" != "$b" ]]; then if [[ -n "$(_cfg_nl_minus "$a" "$b")" ]]; then out="even-more-dangerous"; else out="the rm switch"; fi; fi@
+}
+SED
+try "x3a_h_kinds_two_words" "the line of cleat trust --yes off a terminal names each kind once in one word" "$CLI" "$TRUST_BATS"
+
+# (b) The project editor ticks the rm switch of a copy no person's yes
+# holds, drawn and typed.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  if \[\[ "[$]scope" != global && -n "[$]project" \]\] && _config_rm_held "[$]project" "[$]_box_scope" "[$]caps"; then$@  if false; then@
+}
+SED
+try "x3b_editor_ticks_unrecorded" "config editor: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    if \[\[ "[$]scope" != global && -n "[$]project" \]\] && _config_rm_held "[$]project" "[$]_box_scope" "[$]_caps"; then$@    if false; then@
+}
+SED
+try "x3b_typed_ticks_unrecorded" "config editor: the rm switch of a copy without a person's record is not ticked and waits" "$CLI" "$CONFIG_BATS"
+
+# (c) The user's own value 1 with the capability off not noted: the summary
+# hides a session that runs without the prompt.
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s@^    if \[\[ "[$]have" == 1 && "[$]v" == 1 \]\]; then _EMD_USER_ON=1; fi$@    :@
+}
+SED
+try "x3c_user_on_unnoted" "the user's own value 1 with the capability off prints the guard row" "$CLI" "$CAPABILITIES_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_print_caps()/,/^}$/{
+  s@^  if \[\[ [$]user_on -eq 1 \]\]; then _CAPS_GUARD+=(even-more-dangerous); fi$@  :@
+}
+SED
+try "x3c_guard_row_left_out" "the user's own value 1 with the capability off prints the guard row" "$CLI" "$CAPABILITIES_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_print_caps()/,/^}$/{
+  s|^  \[\[ [$]{#ACTIVE_CAPS\[@\]} -eq 0 && [$]user_on -eq 0 \]\] && return 0$|  [[ ${#ACTIVE_CAPS[@]} -eq 0 ]] \&\& return 0|
+}
+SED
+try "x3c_no_caps_no_row" "the user's own value 1 with the capability off prints the guard row" "$CLI" "$CAPABILITIES_BATS"
+
+# (d) The probe of a project's forward writes into the box's forwards
+# folder: a forward killed past the bound leaves .probe files there.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_open_ports()/,/^}$/{
+  /^      _OPEN_PROBE_AT="[$]d\/.probe.[$]p"$/d
+}
+SED
+try "x3d_probe_in_forwards" "a forward of the copy killed past the bound leaves no probe file" "$CLI" "$TRUST_BATS"
+
+# (e) A name under .internal of the user's own list dropped in silence at a
+# start, or named at every resolve of the process.
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  /^  _warn_internal_origins$/d
+}
+SED
+try "x3e_internal_unsaid" "a name under .internal in the user's own list is named once at a start" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_warn_internal_origins()/,/^}$/{
+  s@^  \[\[ [$]_WARNED_INTERNAL_ORIGINS -eq 0 \]\] || return 0$@  :@
+}
+SED
+try "x3e_internal_every_time" "a name under .internal in the user's own list is named once at a start" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# (g) The TERM=dumb bash gives itself where none was set takes the colours
+# at a real terminal.
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  s@^        "declare -"[*]x[*]" TERM="[*]) _colours_plain ;;$@        *) _colours_plain ;;@
+}
+SED
+try "x3g_unexported_dumb_plain" "the TERM=dumb bash gives itself where none was set keeps the colours" "$CLI" "$COLOURS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_colours_decide() {/,/^}$/{
+  s@^        "declare -"[*]x[*]" TERM="[*]) _colours_plain ;;$@        "declare -"*" TERM="*) _colours_plain ;;@
+}
+SED
+try "x3g_attribute_unread" "the TERM=dumb bash gives itself where none was set keeps the colours" "$CLI" "$COLOURS_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

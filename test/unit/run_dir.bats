@@ -204,7 +204,13 @@ _cname_for() { container_name_for "$1"; }
 
   run cmd_clean
   assert_success
-  assert_output --partial "Pruned 1 orphaned runtime dir"
+  assert_output --partial "Pruned 1 orphaned runtime dir."
+  # Two are counted as two. None prints no line.
+  mkdir -p "$CLEAT_RUN_DIR/cleat-orphan-cccc3333/settings" "$CLEAT_RUN_DIR/cleat-orphan-dddd4444/settings"
+  run cmd_clean
+  assert_output --partial "Pruned 2 orphaned runtime dirs."
+  run cmd_clean
+  refute_output --partial "Pruned"
 }
 
 @test "clean: exits 0 on a successful run with nothing to prune" {

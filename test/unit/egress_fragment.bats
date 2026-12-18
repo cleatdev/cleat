@@ -290,53 +290,69 @@ full network access.'
   _resolve_config_drift() { :; }
   container_exists() { return 0; }
   _egress_require() { echo gate >> "$TEST_TEMP/order"; _EG_CAGED=1; return 0; }
-  _egress_fragment_refresh() { echo "refresh $1" >> "$TEST_TEMP/order"; }
-  # The next step after the refresh ends the run: the rest is other tests'.
-  _maybe_note_missing_kit_masks() { exit 7; }
+  _maybe_note_missing_kit_masks() { echo note >> "$TEST_TEMP/order"; }
+  # The compose of every launch of this verb (round K) carries the network
+  # paragraph of a caged box as its policy stands now.
+  _cleat_section_launch() { echo "compose $1" >> "$TEST_TEMP/order"; }
+  # The next step after the compose ends the run: the rest is other tests'.
+  _maybe_note_host_global_config() { exit 7; }
   run cmd_claude "$TEST_TEMP/project"
   assert_equal "$status" 7
   run cat "$TEST_TEMP/order"
   assert_output "gate
-refresh $CN"
-  # No policy: the gate passes uncaged and the verb rewrites nothing it did
-  # not before.
+note
+compose $CN"
+  # No policy: the gate passes uncaged and the verb composes all the same,
+  # after its gate.
   : > "$TEST_TEMP/order"
   _egress_require() { echo gate >> "$TEST_TEMP/order"; _EG_CAGED=0; return 0; }
   run cmd_claude "$TEST_TEMP/project"
   run cat "$TEST_TEMP/order"
-  assert_output "gate"
+  assert_output "gate
+note
+compose $CN"
+}
+
+# The payload the setup question shows. Then the question of a launch about a
+# file whose [setup] holds it.
+_one_payload() { _CFG_PL_SEC=(setup); _CFG_PL=("echo hi"); }
+_setup_frame() {
+  printf '[setup]\necho hi\n' > "$TEST_TEMP/sprop"
+  _cfg_ask "$TEST_TEMP/project" launch first "$TEST_TEMP/sprop" /dev/null/x "" "" ""
 }
 
 @test "egress fragment: the setup prompt names the network the policy gives" {
+  _one_payload
   policy 'mode = strict\n'
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
-  assert_output --partial "in the box as coder (network limited to this box's egress policy)"
+  run _setup_frame <<< "n"
+  assert_output --partial "runs once in the box as coder, network limited to this box's egress policy"
   refute_output --partial "full network access"
   policy 'mode = open\n'
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
-  assert_output --partial "in the box as coder (any TLS host, through the egress proxy)"
+  run _setup_frame <<< "n"
+  assert_output --partial "runs once in the box as coder, any TLS host, through the egress proxy"
   rm -f "$CLEAT_GLOBAL_CONFIG"
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
-  assert_output --partial "in the box as coder (full network access)"
+  run _setup_frame <<< "n"
+  assert_output --partial "runs once in the box as coder, full network access"
   policy 'mode = strict\n'
   _EGRESS_ENFORCING=0
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
-  assert_output --partial "in the box as coder (full network access)"
+  run _setup_frame <<< "n"
+  assert_output --partial "runs once in the box as coder, full network access"
 }
 
 @test "egress fragment: the setup prompt promises the policy's network only where the box will be caged" {
+  _one_payload
   policy 'mode = strict\n'
   # A validated engine and nothing that refuses: the policy's network.
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
-  assert_output --partial "(network limited to this box's egress policy)"
+  run _setup_frame <<< "n"
+  assert_output --partial "as coder, network limited to this box's egress policy"
   # An engine that refuses every caged create: the create would refuse, so
   # after cleat egress off the approved payload runs with full network.
   _egress_engine_kind() { printf engine-linux; }
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
-  assert_output --partial "(full network access)"
+  run _setup_frame <<< "n"
+  assert_output --partial "as coder, full network access"
   # A capability the interlock refuses: the same.
   _egress_engine_kind() { printf desktop-macos; }
   _egress_interlocks() { return 1; }
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
-  assert_output --partial "(full network access)"
+  run _setup_frame <<< "n"
+  assert_output --partial "as coder, full network access"
 }

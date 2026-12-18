@@ -211,6 +211,9 @@ _col_decide() {
   shift
   (
     unset CLICOLOR_FORCE NO_COLOR
+    # A terminal that says what it is, whatever runs the test (a bottle or a
+    # runner has no TERM), unless the case names its own.
+    if [ "$where" = tty ]; then export TERM=xterm-256color; fi
     local a
     for a in "$@"; do export "${a?}"; done
     source_cli
@@ -345,6 +348,7 @@ _col_tty_decide() {
   BOLD='\033[1m' DIM='\033[2m' RED='\033[0;31m' GREEN='\033[0;32m'
   YELLOW='\033[0;33m' AMBER='\033[38;5;214m' BLUE='\033[0;34m'
   CYAN='\033[0;36m' UNDERLINE='\033[4m' RESET='\033[0m'
+  export TERM=xterm-256color
   _col_tty_decide
   local t ESC=$'\033'
   t="$(warn "a ${BOLD}b${RESET} c")"

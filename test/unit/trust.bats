@@ -4963,7 +4963,7 @@ _h_forward_standin() {
 # X3 (a) of the closing round: the line off a terminal names each kind once,
 # in one word a kind. A copy whose box dev holds the rm switch, approved by
 # a person: a file that renames the section to box qa moves the switch, as
-# a change of the whole file and of the box, and the line said
+# a change of the whole file and of the box. The line said
 # "even-more-dangerous, the rm switch".
 @test "closing round: the line of cleat trust --yes off a terminal names each kind once in one word" {
   local p="$TEST_TEMP/x3a"

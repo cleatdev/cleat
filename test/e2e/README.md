@@ -36,10 +36,10 @@ never measured.
 | `egress-real.sh` | E | 81 | The cage itself: its shape, the wall, every way round it, policy changes, lifecycle, tampering from the host, what a box with no cage is told | `prove-bites.sh`, 9 broken copies |
 | `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
 | `egress-owned.sh` | O | 20 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 34 breaks |
-| `egress-claude.sh` | C | 24 | The real Claude Code inside the cage with nobody signed in. Five of the 24 need a real API key and have never run | `prove-claude-bites.sh`, 35 breaks |
+| `egress-claude.sh` | C | 27 | The real Claude Code inside the cage with nobody signed in. Five of the 27 need a real API key and have never run | `prove-claude-bites.sh`, 37 breaks |
 | `egress-login.sh` | L | 12 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 25 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
-| `open-owned.sh` | OP | 6 | `cleat open` on a real engine: a caged box serves a page, a box stopped from outside, the engine stopped and frozen under a forward, no process left after 1000 connections, the last of two sessions | `prove-open-bites.sh`, 7 breaks |
+| `open-owned.sh` | OP | 8 | `cleat open` on a real engine: a caged box serves a page, a box stopped from outside, the engine stopped and frozen under a forward, no process left after 1000 connections, the last of two sessions, the ports of a `.cleat` at a session | `prove-open-bites.sh`, 11 breaks |
 
 Every case script answers `--list` (the ids and what each proves), `--only <ids>` and `--help`.
 Each prints one line per case, a line `  logs: <dir>` and a last line that starts `PASS:` or
@@ -867,7 +867,7 @@ minutes. `--check` says whether every break still applies and needs no engine.
 
 ## egress-claude.sh, Claude Code with nobody signed in (C)
 
-Sixteen cases, eleven of which run without a key, about two minutes. It needs python3 and no
+Twenty-seven cases, twenty-two of which run without a key, about two minutes. It needs python3 and no
 login. It makes its cage through `egress-real.sh` under `~/.cleat-e2e-claude`, under the core
 pack alone: Claude Code's own five hosts, the `5 hosts, 1 pack` of the release gate. A case
 that needs one host more says which.
@@ -933,7 +933,14 @@ Two directories stay under the home directory after a run and no teardown remove
 `~/.cleat-e2e-claude-bites` (the outputs of the last bite run). In a bottle they go with the
 bottle.
 
-`prove-claude-bites.sh` makes 35 breaks. About twenty minutes. `--check` needs no engine.
+C25 to C27 hold the rm switch of v1.7.0. C25: `even-more-dangerous` from a `.cleat` a person
+approved runs the five shapes of a dangerous rm unasked, under `claude -p` and in a session cleat
+opens. C26: with the switch off neither the env block of the project settings nor a CLAUDE.md nor
+a `.env` turns it on. C27 is a known gap (F12 of round F): with the switch off a
+PermissionRequest hook of the project settings or a program named claude on the box's PATH still
+answers the prompt.
+
+`prove-claude-bites.sh` makes 37 breaks. About twenty minutes. `--check` needs no engine.
 
 ## egress-login.sh, a sign-in with no account (L)
 
@@ -990,7 +997,7 @@ redirect alone), one puts socat first again, one starts python3 without `-I` and
 
 ## open-owned.sh, cleat open on a daemon of its own (OP)
 
-Six cases of `cleat open` on a real engine. A session of a box is `cleat shell` held open in a
+Eight cases of `cleat open` on a real engine. A session of a box is `cleat shell` held open in a
 pseudo-terminal of the script (`lib/ptyhold.py`): Claude Code has no login in a bottle. Where a
 case is about what the next command says of a forward that ended unseen, the session is the marker
 of a live process of the script, as `test/integration/open.bats` does. The box image is
@@ -1014,8 +1021,12 @@ and fetches the gateway image from ghcr.io the first time. OP03 and OP04 take th
   the half-close grace ran out (R-7, A1-53). The counts at the end of the kill grace are printed too.
 - **OP06** a session ends while another runs: the forward stays. The last one ends: it closes and
   its terminal says `Closed ... with the session.` (L-3, L-9).
+- **OP07** two ports a person approved in `.cleat` come up as a session starts, at the printed
+  addresses, a page answers on each and both go with the last session (B-41).
+- **OP08** in a caged box a port of `.cleat` comes up and serves its page. One that cannot costs
+  one amber line and no session (B-41).
 
-`prove-open-bites.sh` makes 7 breaks, one or two for each case. `--check` says whether every break
+`prove-open-bites.sh` makes 11 breaks, one or more for each case. `--check` says whether every break
 still applies and needs no engine.
 
 Where it has run: in one bottle on Linux arm64 (Docker 29.10.0), on 2026-12-09, through

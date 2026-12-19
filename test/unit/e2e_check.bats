@@ -3875,3 +3875,68 @@ SH
   run grep -c '^build ' "$GWSTUB_CALLS"
   assert_output "0"
 }
+
+# ── The job of CI that runs the cage on a real engine ───────────────────────
+
+# The job e2e-egress-linux of .github/workflows/test.yml, one line a step:
+# "<index> TAB <timeout-minutes or -> TAB <if or -> TAB <run or uses> TAB <name>".
+# Before them "job <its timeout-minutes>" and "said <the sum its comment states>".
+egress_job_read() {
+  awk '
+    function flush() {
+      if (n) printf "%d\t%s\t%s\t%s\t%s\n", n, lim, cond, kind, name
+    }
+    /^  e2e-egress-linux:$/ { inj = 1; next }
+    inj && /^  [^ #]/ { flush(); n = 0; inj = 0 }
+    !inj { next }
+    /^    timeout-minutes:/ { v = $0; sub(/^[^:]*: */, "", v); sub(/ .*/, "", v); print "job " v; next }
+    /^    # .* add up to [0123456789]+ minutes/ {
+      v = $0; sub(/.* add up to /, "", v); sub(/ .*/, "", v); print "said " v; next
+    }
+    /^      - / {
+      flush(); n++; lim = "-"; cond = "-"; kind = "-"; name = $0
+      if (name ~ /^      - uses:/) kind = "uses"
+      sub(/^      - [a-z]*: */, "", name)
+      next
+    }
+    /^        timeout-minutes:/ { v = $0; sub(/^[^:]*: */, "", v); sub(/ .*/, "", v); lim = v; next }
+    /^        if:/ { v = $0; sub(/^[^:]*: */, "", v); cond = v; next }
+    /^        run:/ { kind = "run"; next }
+    END { if (inj) flush() }
+  ' "$1"
+}
+
+@test "CI: the step limits of the cage's job add up to what its comment says and to no more than its own limit" {
+  run egress_job_read "$PROJECT_ROOT/.github/workflows/test.yml"
+  assert_success
+  read -r job <<< "$(awk '$1 == "job" { print $2 }' <<< "$output")"
+  read -r said <<< "$(awk '$1 == "said" { print $2 }' <<< "$output")"
+  read -r sum count <<< "$(awk -F'\t' '$1 ~ /^[0123456789]+$/ && $2 != "-" { s += $2; c++ } END { print s + 0, c + 0 }' <<< "$output")"
+  read -r unlimited <<< "$(awk -F'\t' '$4 == "run" && $2 == "-" { c++ } END { print c + 0 }' <<< "$output")"
+  run printf '%s %s' "$job" "$said"
+  assert_output --regexp '^[0123456789]+ [0123456789]+$'
+  # The comment names the sum and the count of the steps that carry a limit.
+  assert_equal "$sum" "$said"
+  run grep -c "^    # The limits of its $count steps that carry one add up to $said minutes" "$PROJECT_ROOT/.github/workflows/test.yml"
+  assert_output "1"
+  # Every step that runs a command carries a limit, else it may take 360.
+  assert_equal "$unlimited" "0"
+  run test "$sum" -le "$job"
+  assert_success
+}
+
+@test "CI: the corpus on the gateway image's interpreter runs after the cage harness and its bites, whatever they did" {
+  run egress_job_read "$PROJECT_ROOT/.github/workflows/test.yml"
+  assert_success
+  read -r bites <<< "$(awk -F'\t' '$5 ~ /^Prove the harness bites/ { print $1 }' <<< "$output")"
+  read -r harness <<< "$(awk -F'\t' '$5 ~ /^Run the egress harness/ { print $1 }' <<< "$output")"
+  gw_line="$(awk -F'\t' '$5 == "The gateway corpus on the gateway image'"'"'s own interpreter"' <<< "$output")"
+  run printf '%s %s' "$harness" "$bites"
+  assert_output --regexp '^[0123456789]+ [0123456789]+$'
+  gw="${gw_line%%$'\t'*}"
+  assert_equal "$(printf '%s' "$gw_line" | cut -f3)" "success() || failure()"
+  run test "$gw" -gt "$bites"
+  assert_success
+  run test "$gw" -gt "$harness"
+  assert_success
+}

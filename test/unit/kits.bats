@@ -611,6 +611,58 @@ EOF
   [ ! -e "$HOME/.claude/.config.json" ] || { echo "cleat created ~/.claude/.config.json, which hijacks the user's global config"; return 1; }
 }
 
+# A start gave the mask of CLAUDE.md its target by a touch, which set the time
+# of change of the user's own file to now at every create and every start. An
+# editor or a backup tool reads that as a change of theirs. The times are read
+# by the -nt test of the shell against a file made before the start, no flag
+# of stat.
+@test "regression vNEXT: a start leaves the time of change of the user's own CLAUDE.md alone" {
+  printf 'mine\n' > "$HOME/.claude/CLAUDE.md"
+  touch -t 202001010000 "$HOME/.claude/CLAUDE.md"
+  touch -t 202101010000 "$TEST_TEMP/made-before"
+  mock_docker_images "cleat"
+  mock_docker_ps_a "$CNAME"
+  # A stopped box: the start gives every mask its target first.
+  container_exists() { return 0; }
+  is_running() { return 1; }
+  _settings_overlay_intact() { return 0; }
+  _container_bind_sources_present() { return 0; }
+  _history_bind_in_session_dir() { return 1; }
+  _container_has_kit_mounts() { return 0; }
+  _maybe_prompt_image_rebuild() { true; }
+  _maybe_prompt_init_recreate() { true; }
+  _maybe_prompt_claude_update() { true; }
+  exec_claude() { true; }
+  _print_summary_block() { true; }
+  show_first_run_tip() { true; }
+  run cmd_start
+  assert_success
+  run test "$HOME/.claude/CLAUDE.md" -nt "$TEST_TEMP/made-before"
+  assert_failure
+  run cat "$HOME/.claude/CLAUDE.md"
+  assert_output "mine"
+}
+
+@test "regression vNEXT: a CLAUDE.md that is a link of the user's is left, a missing one is made" {
+  printf 'dotfiles\n' > "$TEST_TEMP/dotfile-claude.md"
+  touch -t 202001010000 "$TEST_TEMP/dotfile-claude.md"
+  touch -t 202101010000 "$TEST_TEMP/made-before"
+  ln -s "$TEST_TEMP/dotfile-claude.md" "$HOME/.claude/CLAUDE.md"
+  run _ensure_kit_mask_targets
+  assert_success
+  run test "$TEST_TEMP/dotfile-claude.md" -nt "$TEST_TEMP/made-before"
+  assert_failure
+  run test -L "$HOME/.claude/CLAUDE.md"
+  assert_success
+  rm -f "$HOME/.claude/CLAUDE.md"
+  run _ensure_kit_mask_targets
+  assert_success
+  run test -f "$HOME/.claude/CLAUDE.md"
+  assert_success
+  run test -L "$HOME/.claude/CLAUDE.md"
+  assert_failure
+}
+
 # ── ~/.claude/.config.json: the host global config no mount can protect ─────
 #
 # Claude Code loads that file INSTEAD of ~/.claude.json when it exists and starts

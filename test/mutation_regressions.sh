@@ -35729,6 +35729,20 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rb71_only_not_read_back" "round B: a list whose every host is dropped is a list of Anthropic's own alone" "$CLI" "$TRUST_BATS"
 
+# ── Round N of v1.7.1: a quieter first start and the small fixes ────────────
+# One block, so a merge with the round beside it is a splice.
+
+# N4: the plain touch back sets the time of change of the user's own
+# CLAUDE.md at every start, and follows a link of theirs.
+cat > "$SED_TMP" << 'SED'
+/^_ensure_kit_mask_targets() {/,/^}$/{
+  s@^  if \[\[ ! -e "[$]{HOME}/.claude/CLAUDE.md" && ! -L "[$]{HOME}/.claude/CLAUDE.md" \]\]; then$@  if :; then@
+}
+SED
+try "n4_claude_md_touched_at_start" "a start leaves the time of change of the user's own CLAUDE.md alone" "$CLI" "$KITS_BATS"
+try "n4_claude_md_link_followed" "a CLAUDE.md that is a link of the user's is left, a missing one is made" "$CLI" "$KITS_BATS"
+# ── End of round N ─────────────────────────────────────────────────────────
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

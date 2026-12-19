@@ -7459,7 +7459,12 @@ _ensure_kit_mask_targets() {
       return 1
     fi
   done
-  touch "${HOME}/.claude/CLAUDE.md"
+  # Made only where nothing is there. A touch on the user's own file (or the
+  # file a link of theirs names) would set its time of change to now at every
+  # start, which an editor or a backup tool reads as a change of theirs.
+  if [[ ! -e "${HOME}/.claude/CLAUDE.md" && ! -L "${HOME}/.claude/CLAUDE.md" ]]; then
+    touch "${HOME}/.claude/CLAUDE.md"
+  fi
   mkdir -p "${HOME}/.claude/agents" "${HOME}/.claude/commands" \
            "${HOME}/.claude/skills" "${HOME}/.claude/plugins"
   # Containment targets. Same VirtioFS rule: the nested mount's target must

@@ -3819,7 +3819,7 @@ SH
     PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh"
   assert_success
   assert_line "  interpreter      /usr/bin/python3.99 (Python 3.13.5)"
-  assert_line "gateway-image: VERDICT: ok (96 rows, 96 passed, 0 failed on /usr/bin/python3.99, Python 3.13.5)"
+  assert_line "PASS: 96 rows, 96 passed, 0 failed on /usr/bin/python3.99, Python 3.13.5"
   # The corpus runs in the test image and is handed the interpreter, so it can
   # refuse a python3 that is not it. The call's program spans lines.
   run grep -c -- '--entrypoint /bin/bash cleat-e2e-gw-corpus-' "$GWSTUB_CALLS"
@@ -3837,7 +3837,7 @@ SH
     PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh"
   assert_failure 1
   assert_line "    differs: /usr/bin/python3.13 (F abc, here F def)"
-  assert_line "gateway-image: VERDICT: FAIL (the test image does not hold the gateway image's files as they are)"
+  assert_line "FAIL: the test image does not hold the gateway image's files as they are"
   run grep -c 'test/gateway/run.sh' "$GWSTUB_CALLS"
   assert_output "0"
 }
@@ -3847,18 +3847,17 @@ SH
   GWSTUB_CORPUS_RC=1 GWSTUB_CORPUS="gateway corpus: 96 rows, 95 passed, 1 failed" \
     PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh"
   assert_failure 1
-  assert_line "gateway-image: VERDICT: FAIL (the corpus ended with status 1 on /usr/bin/python3.13, Python 3.13.5)"
+  assert_line "FAIL: the corpus ended with status 1 on /usr/bin/python3.13, Python 3.13.5"
   GWSTUB_CORPUS="gateway corpus (python3 3.13.5)" PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh"
   assert_failure 1
-  assert_line "gateway-image: VERDICT: FAIL (the corpus ended with status 0 on /usr/bin/python3.13, Python 3.13.5)"
+  assert_line "FAIL: the corpus ended with status 0 on /usr/bin/python3.13, Python 3.13.5"
 }
 
 @test "gateway image: an image whose Entrypoint names no interpreter stops the run before any build of the test image" {
   gwimg_stub
   GWSTUB_EP='null' PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh" --image some/gateway:tag
   assert_failure 2
-  assert_output --partial "the gateway image names no interpreter in its Entrypoint: null"
-  assert_line "gateway-image: VERDICT: FAIL (could not run)"
+  assert_line "FAIL (setup): the gateway image names no interpreter in its Entrypoint: null"
   run grep -c '^build ' "$GWSTUB_CALLS"
   assert_output "0"
   # A given image is never removed.

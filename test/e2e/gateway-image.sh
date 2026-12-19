@@ -21,8 +21,8 @@
 #      loopback, the 10,000 mutated ClientHellos included
 #   6. removes the images it built
 #
-# The last line is the verdict: "gateway-image: VERDICT: ok" or FAIL.
-# Exit 0 on ok, 1 on FAIL, 2 when it could not run.
+# The last line is the verdict, as in the other scripts here: PASS:, FAIL:
+# or FAIL (setup): when it could not run. Exit 0, 1 or 2 in that order.
 #
 # It needs a Docker engine and makes two images and short-lived containers of
 # its own names on it, nothing else. It runs in a bottle (test/e2e/bottle.sh
@@ -46,7 +46,7 @@ GW_OWN="cleat-e2e-gw-image-$$"
 TEST_IMG="cleat-e2e-gw-corpus-$$"
 
 say() { printf '%s\n' "$*"; }
-die() { printf 'gateway-image: %s\n' "$*" >&2; say "gateway-image: VERDICT: FAIL (could not run)"; exit 2; }
+die() { say "FAIL (setup): $*"; exit 2; }
 
 usage() {
   cat <<'EOF'
@@ -132,7 +132,7 @@ printf '%s\n' "$same" > "$LOGS/same.log"
 say "  $(printf '%s\n' "$same" | tail -n 1)"
 if [ "$rc" != 0 ]; then
   printf '%s\n' "$same" | sed 's/^/    /'
-  say "gateway-image: VERDICT: FAIL (the test image does not hold the gateway image's files as they are)"
+  say "FAIL: the test image does not hold the gateway image's files as they are"
   exit 1
 fi
 
@@ -147,9 +147,9 @@ docker run --rm --network none --user 65532:65532 -e PYTHONDONTWRITEBYTECODE=1 \
 grep -E '^(gateway corpus|  FAIL )' "$LOGS/corpus.log" | sed 's/^/  /'
 summary="$(grep '^gateway corpus: [0-9]* rows' "$LOGS/corpus.log" | tail -n 1)"
 if [ "$rc" = 0 ] && [ -n "$summary" ]; then
-  say "gateway-image: VERDICT: ok (${summary#gateway corpus: } on $INTERP, Python $ver)"
+  say "PASS: ${summary#gateway corpus: } on $INTERP, Python $ver"
   exit 0
 fi
 tail -n 40 "$LOGS/corpus.log" | sed 's/^/    /'
-say "gateway-image: VERDICT: FAIL (the corpus ended with status $rc on $INTERP, Python $ver)"
+say "FAIL: the corpus ended with status $rc on $INTERP, Python $ver"
 exit 1

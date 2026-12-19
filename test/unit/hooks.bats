@@ -3404,7 +3404,7 @@ _bypass_strict_refresh() {               # <cname> <project>
 @test "bypass acceptance: a settings file that stays read-only is one warn line and the launch goes on" {
   command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
   [ "$(id -u)" != 0 ] || skip "root writes a file of mode 0444"
-  local dir="$CLEAT_RUN_DIR/cleat-a-longer-project-0f459ff8/settings" shape said
+  local dir="$CLEAT_RUN_DIR/cleat-a-longer-project-c0ffee42/settings" shape said
   mkdir -p "$dir" "$TEST_TEMP/proj"
   # A chmod that cannot give the bit back.
   chmod() { return 1; }
@@ -3414,7 +3414,7 @@ _bypass_strict_refresh() {               # <cname> <project>
     printf '{"model":"sonnet"}\n' > "$dir/settings.json"
     command chmod 0444 "$dir/settings.json"
     _bypass_host_shape "$shape"
-    run _bypass_strict_refresh "cleat-a-longer-project-0f459ff8" "$TEST_TEMP/proj"
+    run _bypass_strict_refresh "cleat-a-longer-project-c0ffee42" "$TEST_TEMP/proj"
     assert_success
     assert_line "the launch went on"
     refute_output --partial "ermission denied"

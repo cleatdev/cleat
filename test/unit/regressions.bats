@@ -19908,7 +19908,7 @@ PLANT
 # file stands in _resolve_config_drift, so the CLI is sourced again.
 @test "regression vNEXT: a box of another project on the old image is not asked" {
   source_cli
-  local cn="cleat-other-0f459ff8"
+  local cn="cleat-other-c0ffee42"
   _container_config_hash() { printf 'legacy-hash\negress=\nspec=%s\n' "$(( _IMAGE_SPEC_VERSION - 1 ))"; }
   container_exists() { return 0; }
   is_running() { return 1; }

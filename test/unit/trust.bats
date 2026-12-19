@@ -5101,11 +5101,22 @@ ROWS
   mkdir -p "$p"
   for f in 'allow = yes' 'allow = no' 'origin = docs.example.com'; do
     rm -rf "$CLEAT_CONFIG_DIR/approved"
+    # Off a terminal the switch approves its class alone.
+    export CLEAT_TRUST_PROJECT=1
+    _CLI_TRUST_PROJECT=1
+    printf '[caps]\ngit\nssh\n[browser]\n%s\n' "$f" > "$p/.cleat"
+    run _rb_state "$p"
+    assert_output "safe|"
     printf '[caps]\ngit\n[browser]\n%s\n' "$f" > "$p/.cleat"
     export CLEAT_TRUST_PROJECT=1
     _CLI_TRUST_PROJECT=1
+    # At a terminal the switch approves its class and a person is asked
+    # about [browser]: a no leaves it out.
+    _rb_ask "$p" n
     run _rb_state "$p"
     assert_output "safe|"
+    _cfg_dir "$p"
+    rm -f "$_CFG_D/declined"
     unset CLEAT_TRUST_PROJECT
     _CLI_TRUST_PROJECT=0
     _is_interactive() { return 1; }

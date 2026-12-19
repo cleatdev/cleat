@@ -541,6 +541,12 @@ cl_var() {                               # <copy> <dir> <cleat args...>
 }
 xclv() { local c="$1" d="$2"; shift 2; guard; x "cleat $* (the ${c##*/} copy, in ${d##*/})" cl_var "$c" "$d" "$@"; }
 
+# The interpreter inside a gateway container, read from its Entrypoint, which
+# it takes from its image. A move of the image's base to another Python needs
+# no edit here. The same lines test the image the CLI pins and a local build
+# of docker/gateway.
+gw_python() { docker inspect -f '{{index .Config.Entrypoint 0}}' "$1" 2>/dev/null; }
+
 SESSION_ENV=()
 box_root_sh() { docker exec -u 0 "$1" bash -c "$2"; }
 box_user_sh() { docker exec -w /workspace ${SESSION_ENV[@]+"${SESSION_ENV[@]}"} "$1" runuser -u coder -- bash -c "$2"; }
@@ -1113,7 +1119,7 @@ EOF
   want_has "bind /etc/cleat-egress rw=false" "the rendered policy is not a read-only bind"
   want_has "egress-rendered/$BH" "the policy bind is not this box's rendered policy"
   want_has "/run/gw-admin" "the admin socket's tmpfs is missing"
-  x "the gateway process" docker exec "$GW" /usr/bin/python3.11 -I -c 'import sys; sys.stdout.write("".join(l for l in open("/proc/1/status") if l.split(":")[0] in ("Uid","Gid","CapPrm","CapEff","NoNewPrivs")))'
+  x "the gateway process" docker exec "$GW" "$(gw_python "$GW")" -I -c 'import sys; sys.stdout.write("".join(l for l in open("/proc/1/status") if l.split(":")[0] in ("Uid","Gid","CapPrm","CapEff","NoNewPrivs")))'
   want_rc 0 "could not read the gateway's process status"
   printf '%s\n' "$OUT" | grep -q '^Uid:[[:space:]]*65532[[:space:]]*65532[[:space:]]*65532[[:space:]]*65532' || fail "the gateway process is not uid 65532"
   printf '%s\n' "$OUT" | grep -q '^CapEff:[[:space:]]*0000000000000000' || fail "the gateway process holds capabilities"
@@ -1191,7 +1197,7 @@ c_E05() {
 # that was never published is a gateway this run did not test.
 c_E06() {
   local f want
-  x "the code inside the gateway image" docker exec "$GW" /usr/bin/python3.11 -I -c 'import hashlib
+  x "the code inside the gateway image" docker exec "$GW" "$(gw_python "$GW")" -I -c 'import hashlib
 for p in ("/usr/local/lib/cleat-gw/gateway.py", "/usr/local/bin/gw-admin", "/usr/local/bin/gw-health"):
     print("%s=%s" % (p.rsplit("/", 1)[1], hashlib.sha256(open(p, "rb").read()).hexdigest()))'
   want_rc 0 "could not read the code inside the gateway"
@@ -1226,7 +1232,7 @@ c_E08() {
   local f="$CFG_DIR/egress-rendered/$BH/policy.json" want who n30=0
   [ -f "$f" ] || { OUT=""; fail "no rendered policy at $f"; return 0; }
   want="$(hash_stdin < "$f")"
-  x "the policy as the gateway reads it" docker exec "$GW" /usr/bin/python3.11 -I -c 'import hashlib
+  x "the policy as the gateway reads it" docker exec "$GW" "$(gw_python "$GW")" -I -c 'import hashlib
 print("sha=" + hashlib.sha256(open("/etc/cleat-egress/policy.json", "rb").read()).hexdigest())'
   want_rc 0 "the gateway cannot read its policy"
   if [ "${#want}" = 64 ]; then
@@ -1238,7 +1244,7 @@ print("sha=" + hashlib.sha256(open("/etc/cleat-egress/policy.json", "rb").read()
   printf -- '--- modes of the rendered directory and file\n%s\n' "$OUT" >> "$CASE_LOG"
   want_eq "$OUT" "drwxr-xr-x -rw-r--r--" "the modes of the rendered policy directory and file"
   for who in 0:0 65532:65532 "$(id -u):$(id -g)"; do
-    x "open the policy for writing in the gateway as $who" docker exec -u "$who" "$GW" /usr/bin/python3.11 -I -c 'open("/etc/cleat-egress/policy.json", "a")'
+    x "open the policy for writing in the gateway as $who" docker exec -u "$who" "$GW" "$(gw_python "$GW")" -I -c 'open("/etc/cleat-egress/policy.json", "a")'
     want_fail_rc "the policy could be opened for writing inside the gateway as $who"
     if has "Read-only file system"; then n30=$((n30 + 1)); fi
   done

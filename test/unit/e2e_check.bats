@@ -3689,6 +3689,26 @@ os.fork = _fork
   assert [ $((SECONDS - t0)) -ge 2 ]
 }
 
+# The harness called the interpreter in the gateway by a path with a version
+# in it. When the base of the gateway image moved from Python 3.11 to 3.13,
+# four cases would have run a program the image no longer holds. It reads the
+# interpreter from the gateway's Entrypoint now, which comes from its image.
+@test "harness: the interpreter in the gateway is read from the container's Entrypoint" {
+  local calls="$TEST_TEMP/docker-calls"
+  eval "$(sed -n '/^gw_python() {/p' "$PROJECT_ROOT/test/e2e/egress-real.sh")"
+  docker() { printf '%s\n' "$*" >> "$calls"; printf '%s\n' "$STUB_EP"; }
+  STUB_EP=/usr/bin/python3.13
+  run gw_python cleat-gw-a
+  assert_success
+  assert_output "/usr/bin/python3.13"
+  STUB_EP=/usr/bin/python3.11
+  run gw_python cleat-gw-b
+  assert_output "/usr/bin/python3.11"
+  run cat "$calls"
+  assert_line --index 0 "inspect -f {{index .Config.Entrypoint 0}} cleat-gw-a"
+  assert_line --index 1 "inspect -f {{index .Config.Entrypoint 0}} cleat-gw-b"
+}
+
 @test "engine cases: a case reads what the driver says of its engine as a line of its describe" {
   local f="$TEST_TEMP/says.bash"
   sed -n '/^driver_says() {/,/^}$/p' "$PROJECT_ROOT/test/e2e/egress-engine.sh" > "$f"

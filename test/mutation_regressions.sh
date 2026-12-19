@@ -35493,6 +35493,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x3g_attribute_unread" "the TERM=dumb bash gives itself where none was set keeps the colours" "$CLI" "$COLOURS_BATS"
 
+# Round G of the gateway's new base: the harness reads the interpreter in the
+# gateway from the container's Entrypoint. Put the path with a version back.
+cat > "$SED_TMP" << 'SED'
+s@^gw_python() { docker inspect .*$@gw_python() { printf '%s\\n' /usr/bin/python3.11; }@
+SED
+try "g71_gw_python_from_entrypoint" "harness: the interpreter in the gateway is read from the container" "$EGRESS_REAL" "$REPO_ROOT/test/unit/e2e_check.bats"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

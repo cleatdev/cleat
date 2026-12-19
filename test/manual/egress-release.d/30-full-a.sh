@@ -18,7 +18,7 @@
 #   - 2.10c: a line counts as Docker's restart only when its RestartCount rose above the count
 #     read before the kill. The first read after a kill can still show the old healthy gateway.
 #     The watch lasts 45 s, not the design's 20: the gateway image's HEALTHCHECK runs every 15 s
-#     (docker/gateway/Dockerfile:19), so healthy comes about 15 s after Docker's restart.
+#     (docker/gateway/Dockerfile:22), so healthy comes about 15 s after Docker's restart.
 #   - 2.11-repo2 and 2.11b deny apt-debian only while the global policy lists it: a deny of a pack
 #     the file never listed denies the pack's hosts instead (bin/cleat:14228), which would leave
 #     deb.debian.org on the deny list for every later step.

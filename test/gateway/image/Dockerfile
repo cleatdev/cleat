@@ -10,11 +10,12 @@
 #
 # The tools stage is pinned by its multi-arch OCI index digest. It has to be
 # the Debian release of the gateway's base, so a tool finds the libraries it
-# was built against in the gateway image.
+# was built against in the gateway image. gateway-image.sh compares the number
+# in its tag with the VERSION_ID of the gateway image.
 ARG GW_IMAGE
 FROM ${GW_IMAGE} AS gw
 
-FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS tools
+FROM debian:13-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS tools
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl openssl \
   && rm -rf /var/lib/apt/lists/*

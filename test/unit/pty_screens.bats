@@ -138,8 +138,8 @@ ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-no
 QUESTION_SCENES="image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter"
 # The one question of a project config: first seen, changed, declined and
 # then cleat trust, 40 columns, Ctrl-C at the bracket, more than 15 payload
-# lines, two boxes.
-CLEAT_QUESTION_SCENES="cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped"
+# lines, two boxes, a project's [browser] in its states (round B of v1.7.1).
+CLEAT_QUESTION_SCENES="cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped cleat-browser-yes cleat-browser-list cleat-browser-safe"
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 

@@ -1,0 +1,47 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    cleat-browser-list
+about    cleat run of a project whose .cleat lists four hosts in [browser], nothing approved: the Browser row with the word only, the hosts folded under the first, Anthropic's own not named, then n.
+command  cleat run
+window   30x80 (rows x columns)
+setup    a project .cleat with host access and a list of four hosts in [browser], nothing approved, the release news seen
+steps    at:Apply it? [y/N] snap:asks key:n<ENTER> exit
+ended    exit 0, terminal sane
+
+=== asks: main screen, cursor at row 9 col 21
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat asks for more than a plain box
+  4|    Host access     git
+  5|    Browser         the box may open only api.example.com, auth.example.com,
+  6|                                          docs.example.com, sso.example.com in
+  7|                                          your browser
+  8|    Nothing of it applies until you say yes.
+  9|    Apply it? [y/N]
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  4 5-15 dim: Host access
+  5 5-11 dim: Browser
+
+=== end: main screen, cursor at row 13 col 1
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat asks for more than a plain box
+  4|    Host access     git
+  5|    Browser         the box may open only api.example.com, auth.example.com,
+  6|                                          docs.example.com, sso.example.com in
+  7|                                          your browser
+  8|    Nothing of it applies until you say yes.
+  9|    Apply it? [y/N] n
+ 10|  ▸ Not applied. The box starts without it.
+ 11|
+ 12|  ✔ Container started
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  4 5-15 dim: Host access
+  5 5-11 dim: Browser
+ 10 3-3 fg=blue: ▸
+ 12 3-21 fg=green: ✔ Container started

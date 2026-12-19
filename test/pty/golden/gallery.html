@@ -31,7 +31,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 422 frames of 103 walks in 80 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 430 frames of 107 walks in 83 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-emptied">account-emptied</a><br>
@@ -47,6 +47,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#account-trash">account-trash</a><br>
 <a href="#account-use">account-use</a><br>
 <a href="#cleat-boxes">cleat-boxes</a><br>
+<a href="#cleat-browser-list">cleat-browser-list</a><br>
+<a href="#cleat-browser-safe">cleat-browser-safe</a><br>
+<a href="#cleat-browser-yes">cleat-browser-yes</a><br>
 <a href="#cleat-changed">cleat-changed</a><br>
 <a href="#cleat-ctrl-c">cleat-ctrl-c</a><br>
 <a href="#cleat-declined">cleat-declined</a><br>
@@ -1153,6 +1156,287 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s4">✔ Container started</i>
 <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-browser-list">cleat-browser-list</h2>
+<p>cleat run of a project whose .cleat lists four hosts in [browser], nothing approved: the Browser row with the word only, the hosts folded under the first, Anthropic&#x27;s own not named, then n.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat with host access and a list of four hosts in [browser], nothing approved, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 9 col 21</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Host access</i>     git
+    <i class="s1">Browser</i>         the box may open only api.example.com, auth.example.com,
+                                          docs.example.com, sso.example.com in
+                                          your browser
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 13 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Host access</i>     git
+    <i class="s1">Browser</i>         the box may open only api.example.com, auth.example.com,
+                                          docs.example.com, sso.example.com in
+                                          your browser
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] n
+  <i class="s3">▸</i> Not applied. The box starts without it.
+
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-browser-safe">cleat-browser-safe</h2>
+<p>cleat run after a person said yes to allow = no and the file went back to allow = safe: the changed frame with the row of the common sign-in hosts, then Enter keeps the approved copy.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a person&#x27;s yes to allow = no in [browser], then the file says allow = safe, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 6 col 30</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat changed since you approved it
+    <i class="s1">Browser</i>         the box may open the common sign-in hosts in your browser
+    Until you say yes, the box keeps the .cleat you approved.
+    Apply the changes? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 10 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat changed since you approved it
+    <i class="s1">Browser</i>         the box may open the common sign-in hosts in your browser
+    Until you say yes, the box keeps the .cleat you approved.
+    Apply the changes? [y/N] no
+  <i class="s3">▸</i> Kept the approved .cleat. The changes stay in the file.
+
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="cleat-browser-yes">cleat-browser-yes</h2>
+<p>cleat run of a project whose .cleat says allow = yes in [browser], nothing approved: the Browser row of yes in amber as docker is, in a window of 80 columns and of 40 where the row folds, then n.</p>
+<p><span class="k">cleat run</span> &nbsp; setup: <span class="k">a project .cleat with host access and allow = yes in [browser], nothing approved, the release news seen</span></p>
+<h3>80 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 7 col 21</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Host access</i>     git
+    <i class="s1">Browser</i>         <i class="s7">the box may open any page in your browser</i>
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 11 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more than a plain box
+    <i class="s1">Host access</i>     git
+    <i class="s1">Browser</i>         <i class="s7">the box may open any page in your browser</i>
+    Nothing of it applies until you say yes.
+    Apply it? [y/N] n
+  <i class="s3">▸</i> Not applied. The box starts without it.
+
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h3>40 columns by 40 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 11 col 21</span></figcaption><pre style="width:40ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more
+    than a plain box
+    <i class="s1">Host access</i>     git
+    <i class="s1">Browser</i>         <i class="s7">the box may open</i>
+                    <i class="s7">any page in your</i>
+                    <i class="s7">browser</i>
+    Nothing of it applies until you say
+    yes.
+    Apply it? [y/N] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 16 col 1</span></figcaption><pre style="width:40ch">  <i class="s4">✔ Image ready</i> <i class="s1">(cached)</i>
+
+  <i class="s3">▸</i> This project&#x27;s .cleat asks for more
+    than a plain box
+    <i class="s1">Host access</i>     git
+    <i class="s1">Browser</i>         <i class="s7">the box may open</i>
+                    <i class="s7">any page in your</i>
+                    <i class="s7">browser</i>
+    Nothing of it applies until you say
+    yes.
+    Apply it? [y/N] n
+  <i class="s3">▸</i> Not applied. The box starts without
+    it.
+
+  <i class="s4">✔ Container started</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
 
 
 

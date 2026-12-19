@@ -2646,3 +2646,371 @@ _bb_gone() { kill -0 "$1" 2>/dev/null || return 0; case "$(_proc_state "$1")" in
   run _warn_internal_origins
   assert_output ""
 }
+
+# ── Round B of v1.7.1: a project's [browser] in four states ─────────────────
+# R1 to R5 of the lead's rulings (rulings.md section 22): allow = safe (the
+# default, also with no section), allow = yes (every public page), allow =
+# no (nothing) and a list of origin lines (only those and Anthropic's own,
+# the built-in hosts and the user's own additions not counted). Only with
+# the record of a person's yes, for that project's boxes only, where the
+# user's own CLEAT_BROWSER_BRIDGE is auto.
+
+_RB_HOSTS="github.com claude.ai user.example.com docs.example.com nowhere.example.com localhost"
+
+# A project <name> under TEST_TEMP whose .cleat is <text> (printf format).
+_rb_project() {                          # <name> <text>
+  mkdir -p "$TEST_TEMP/$1"
+  printf "$2" > "$TEST_TEMP/$1/.cleat"
+}
+
+# The yes of a person at a terminal to everything the file of <project> holds.
+_rb_person_yes() {                       # <project>
+  (
+    _is_interactive() { return 0; }
+    _cfg_snapshot "$1" || exit 1
+    _cfg_payloads "$_CFG_SNAP" "$1"
+    _cfg_approve "$1" PSH
+    _ac_rc=$?
+    _cfg_snap_drop
+    exit "$_ac_rc"
+  )
+}
+
+# resolve_caps of <project> off a terminal, as a session of the project.
+_rb_resolve() {                          # <project>
+  _is_interactive() { return 1; }
+  _CFG_DONE=""
+  resolve_caps "$1" < /dev/null > /dev/null 2>&1
+}
+
+# One cell of the table: what the watcher decides for <url> under the
+# user's mode <mode>, with the project's state this process holds. Two
+# digits: 1 when the bridge opens it, then 1 when the callback proxy starts.
+# The same tests in the same order as _browser_watcher takes them.
+_rb_cell() {                             # <url> <mode>
+  local _BRIDGE_STATE _BRIDGE_HOSTS _BRIDGE_MODE d=0 a=0 o=0 x=0
+  _bridge_take_project_state "$2"
+  if _bridge_dest_allowed "$1"; then d=1; fi
+  if _is_auth_url "$1"; then a=1; fi
+  if [ "$a" = 1 ] && [ "$d" = 1 ] && _extract_callback_port "$1" > /dev/null 2>&1; then x=1; fi
+  if _browser_should_open "$_BRIDGE_MODE" 0 "$a" "$d"; then o=1; fi
+  printf '%s%s' "$o" "$x"
+}
+
+# The row of the table for the user's mode <mode>: the sign-in URL at each
+# host of _RB_HOSTS, then the plain link at each.
+_rb_row() {                              # <mode>
+  local h out="s:"
+  for h in $_RB_HOSTS; do
+    out+=" $(_rb_cell "https://$h/oauth/authorize?client_id=x&redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" "$1")"
+  done
+  out+=" p:"
+  for h in $_RB_HOSTS; do
+    out+=" $(_rb_cell "https://$h/page" "$1")"
+  done
+  printf '%s' "$out"
+}
+
+# The rows of the table every state shares: the default (safe), the user's
+# own always (every page, a local one too, the proxy for the user's list)
+# and off (nothing opens, the proxy for the user's list).
+_RB_SAFE="s: 11 11 11 00 00 00 p: 00 00 00 00 00 00"
+_RB_ALWAYS="s: 11 11 11 10 10 10 p: 10 10 10 10 10 10"
+_RB_OFF="s: 01 01 01 00 00 00 p: 00 00 00 00 00 00"
+
+# The rows of <project> after a person's yes and without it.
+_rb_table() {                            # <project> <row with the record>
+  local p="$1"
+  printf '[browser]\norigin = user.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  # Without the record of a person's yes: an approval of the switch.
+  approve_cleat "$p"
+  _rb_resolve "$p"
+  run _rb_row auto
+  assert_output "$_RB_SAFE"
+  # With it.
+  _rb_person_yes "$p"
+  _rb_resolve "$p"
+  run _rb_row auto
+  assert_output "$2"
+  # The user's own mode decides over it.
+  run _rb_row always
+  assert_output "$_RB_ALWAYS"
+  run _rb_row off
+  assert_output "$_RB_OFF"
+  # The copy holds it, the record of the yes is gone: safe.
+  _cfg_dir "$p"
+  rm -f "$_CFG_D/person"
+  _CFG_HV_OF=""
+  _rb_resolve "$p"
+  run _rb_row auto
+  assert_output "$_RB_SAFE"
+  # The yes again, for what the caller reads after.
+  _rb_person_yes "$p"
+  _CFG_HV_OF=""
+  _rb_resolve "$p"
+}
+
+@test "round B: the table of decisions, no section is the default" {
+  _rb_project rbs '[caps]\ngit\n'
+  _rb_table "$TEST_TEMP/rbs" "$_RB_SAFE"
+  run printf '%s' "$_CFG_BROWSER_STATE"
+  assert_output "safe"
+}
+
+@test "round B: the table of decisions, allow = safe is the default" {
+  _rb_project rbs2 '[caps]\ngit\n[browser]\nallow = safe\n'
+  _rb_table "$TEST_TEMP/rbs2" "$_RB_SAFE"
+}
+
+@test "round B: the table of decisions, allow = yes opens every public page and never a local one" {
+  _rb_project rby '[caps]\ngit\n[browser]\nallow = yes\n'
+  _rb_table "$TEST_TEMP/rby" "s: 11 11 11 11 11 00 p: 10 10 10 10 10 00"
+  run printf '%s' "$_CFG_BROWSER_STATE"
+  assert_output "yes"
+}
+
+@test "round B: the table of decisions, allow = no opens nothing and keeps the proxy of off" {
+  _rb_project rbn '[caps]\ngit\n[browser]\nallow = no\n'
+  _rb_table "$TEST_TEMP/rbn" "$_RB_OFF"
+  run printf '%s' "$_CFG_BROWSER_STATE"
+  assert_output "no"
+}
+
+@test "round B: the table of decisions, a list replaces the built-in hosts and the user's own, Anthropic's own stay" {
+  _rb_project rbl '[caps]\ngit\n[browser]\norigin = docs.example.com\n'
+  _rb_table "$TEST_TEMP/rbl" "s: 00 11 00 11 00 00 p: 00 00 00 00 00 00"
+  run printf '%s|%s' "$_CFG_BROWSER_STATE" "$_CFG_BROWSER_HOSTS"
+  assert_output "list|docs.example.com"
+  # Every one of Anthropic's own: the sign-in of Claude Code completes.
+  local h
+  for h in $_BROWSER_ORIGINS_ANTHROPIC; do
+    run _rb_cell "https://$h/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto
+    assert_output "11"
+  done
+  # CLEAT_BROWSER_ORIGINS of the shell does not count there either.
+  CLEAT_BROWSER_ORIGINS="shell.example.com"
+  run _rb_cell "https://shell.example.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto
+  assert_output "00"
+  # Under the user's own always it is his list again.
+  run _rb_cell "https://shell.example.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" always
+  assert_output "11"
+  unset CLEAT_BROWSER_ORIGINS
+}
+
+@test "round B: a list wins over yes and safe, no wins over a list, an odd word reads as safe" {
+  local rows
+  _rb_project rbw1 '[browser]\nallow = yes\norigin = docs.example.com\n'
+  _rb_project rbw2 '[browser]\nallow = safe\norigin = docs.example.com\n'
+  _rb_project rbw3 '[browser]\nallow = no\norigin = docs.example.com\n'
+  _rb_project rbw4 '[browser]\nallow = maybe\n'
+  _rb_project rbw5 '[browser]\nallow = maybe\norigin = docs.example.com\n'
+  _rb_project rbw6 '[browser]\nallow = YES\n'
+  for rows in "rbw1 list" "rbw2 list" "rbw3 no" "rbw4 safe" "rbw5 list" "rbw6 yes"; do
+    _rb_person_yes "$TEST_TEMP/${rows% *}"
+    _rb_resolve "$TEST_TEMP/${rows% *}"
+    run printf '%s %s' "${rows% *}" "$_CFG_BROWSER_STATE"
+    assert_output "$rows"
+  done
+}
+
+# Each of Anthropic's own is a host the built-in list holds, the hosts of
+# Claude Code's own login.
+@test "round B: Anthropic's own sign-in hosts are hosts of the built-in list" {
+  local h
+  for h in $_BROWSER_ORIGINS_ANTHROPIC; do
+    case " $(printf '%s' "$_BROWSER_ORIGINS" | tr '\n' ' ') " in
+      *" $h "*) ;;
+      *) echo "$h is not on the built-in list"; return 1 ;;
+    esac
+  done
+  run printf '%s' "$_BROWSER_ORIGINS_ANTHROPIC"
+  assert_output "claude.ai claude.com platform.claude.com console.anthropic.com"
+}
+
+# The real watcher under each state: the variables resolve_caps set in
+# this process reach it. Nothing else does.
+@test "round B: the real watcher under a list opens a listed sign-in and Anthropic's own, refuses github.com" {
+  _CFG_BROWSER_STATE=list
+  _CFG_BROWSER_HOSTS="docs.example.com"
+  _extract_callback_port() { echo "45454"; return 0; }
+  _auth_callback_proxy() { : > "$TEST_TEMP/proxy.started"; [ -n "${4:-}" ] && : > "$4"; sleep 5; }
+  _port_in_use() { return 1; }
+  _bw_run_once "https://docs.example.com/oauth/authorize?client_id=x&redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto 0 "mybox"
+  run cat "$TEST_TEMP/opened.log"
+  assert_output "https://docs.example.com/oauth/authorize?client_id=x&redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb"
+  run test -e "$TEST_TEMP/proxy.started"
+  assert_success
+  rm -rf "$TEST_TEMP/clip" "$TEST_TEMP/bridge" "$TEST_TEMP/opened.log" "$TEST_TEMP/proxy.started"
+  _bw_run_once "https://claude.com/cai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto 0 "mybox"
+  run test -s "$TEST_TEMP/opened.log"
+  assert_success
+  rm -rf "$TEST_TEMP/clip" "$TEST_TEMP/bridge" "$TEST_TEMP/opened.log" "$TEST_TEMP/proxy.started"
+  _bw_run_once "https://github.com/login/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto 0 "mybox"
+  run test -e "$TEST_TEMP/opened.log"
+  assert_failure
+  run test -e "$TEST_TEMP/proxy.started"
+  assert_failure
+  run cat "$TEST_TEMP/bridge/proxy-log"
+  assert_output --partial "BLOCKED-ORIGIN origin=github.com"
+  # The report names the fix that works under the project's list.
+  run _maybe_report_blocked_opens "$TEST_TEMP/bridge/proxy-log" 0
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Add it to [browser] of the project .cleat: origin = github.com"
+  refute_output --partial "cleat browser allow"
+}
+
+@test "round B: the real watcher under yes opens a page at any public host and never a local one" {
+  _CFG_BROWSER_STATE=yes
+  _extract_callback_port() { echo "45454"; return 0; }
+  _auth_callback_proxy() { : > "$TEST_TEMP/proxy.started"; [ -n "${4:-}" ] && : > "$4"; sleep 5; }
+  _port_in_use() { return 1; }
+  _bw_run_once "https://nowhere.example.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto 0 "mybox"
+  run test -s "$TEST_TEMP/opened.log"
+  assert_success
+  run test -e "$TEST_TEMP/proxy.started"
+  assert_success
+  run cat "$TEST_TEMP/bridge/proxy-log"
+  assert_output --partial "opening URL on host (mode=any auth=1 dest=1)"
+  rm -rf "$TEST_TEMP/clip" "$TEST_TEMP/bridge" "$TEST_TEMP/opened.log" "$TEST_TEMP/proxy.started"
+  _bw_run_once "https://nowhere.example.com/page" auto 1 ""
+  run test -s "$TEST_TEMP/opened.log"
+  assert_success
+  rm -rf "$TEST_TEMP/clip" "$TEST_TEMP/bridge" "$TEST_TEMP/opened.log"
+  _bw_run_once "http://192.168.1.4/page" auto 1 ""
+  run test -e "$TEST_TEMP/opened.log"
+  assert_failure
+  rm -rf "$TEST_TEMP/clip" "$TEST_TEMP/bridge" "$TEST_TEMP/opened.log"
+  _bw_run_once "http://localhost:8080/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto 0 "mybox"
+  run test -e "$TEST_TEMP/opened.log"
+  assert_failure
+  run test -e "$TEST_TEMP/proxy.started"
+  assert_failure
+}
+
+@test "round B: the real watcher under no opens nothing and runs the proxy as off does" {
+  _CFG_BROWSER_STATE=no
+  _extract_callback_port() { echo "45454"; return 0; }
+  _auth_callback_proxy() { : > "$TEST_TEMP/proxy.started"; [ -n "${4:-}" ] && : > "$4"; sleep 5; }
+  _port_in_use() { return 1; }
+  _bw_run_once "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto 0 "mybox"
+  run test -e "$TEST_TEMP/opened.log"
+  assert_failure
+  run test -e "$TEST_TEMP/proxy.started"
+  assert_success
+  run cat "$TEST_TEMP/bridge/proxy-log"
+  assert_output --partial "deferring URL to terminal (mode=off"
+  refute_output --partial "BLOCKED-ORIGIN"
+}
+
+# The user's own mode wins: his off is not overruled by a project's yes,
+# his always not narrowed by a project's list.
+@test "round B: the real watcher under the user's own off opens nothing for a project's yes" {
+  _CFG_BROWSER_STATE=yes
+  _bw_run_once "https://nowhere.example.com/page" off 1 ""
+  run test -e "$TEST_TEMP/opened.log"
+  assert_failure
+  rm -rf "$TEST_TEMP/clip" "$TEST_TEMP/bridge"
+  _CFG_BROWSER_STATE=list
+  _CFG_BROWSER_HOSTS="docs.example.com"
+  _bw_run_once "https://github.com/page" always 1 ""
+  run test -s "$TEST_TEMP/opened.log"
+  assert_success
+}
+
+# Two cleat processes of two projects at once: each watcher takes the state
+# of its own process. Nothing is exported, so a child sees none of it.
+@test "round B: two projects at once keep their own state, no child sees it" {
+  local pa="$TEST_TEMP/rba" pb="$TEST_TEMP/rbb" da="$TEST_TEMP/ca/clip" db="$TEST_TEMP/cb/clip" wa wb i
+  _rb_project rba '[browser]\nallow = yes\n'
+  _rb_project rbb '[caps]\ngit\n'
+  _rb_person_yes "$pa"
+  _rb_person_yes "$pb"
+  mkdir -p "$da" "$db"
+  _bw_fake_open
+  cp "$TEST_TEMP/fake_open" "$TEST_TEMP/open_a"
+  sed "s#opened.log#opened_b.log#" "$TEST_TEMP/fake_open" > "$TEST_TEMP/open_b"
+  chmod +x "$TEST_TEMP/open_b"
+  ( _rb_resolve "$pa"; _browser_watcher "$da" "$TEST_TEMP/open_a" "" auto 1 ) > /dev/null 2>&1 &
+  wa=$!
+  ( _rb_resolve "$pb"; _browser_watcher "$db" "$TEST_TEMP/open_b" "" auto 1 ) > /dev/null 2>&1 &
+  wb=$!
+  for i in $(seq 1 50); do
+    if test -d "$TEST_TEMP/ca/bridge" && test -d "$TEST_TEMP/cb/bridge"; then break; fi
+    sleep 0.2
+  done
+  printf 'https://nowhere.example.com/page' > "$da/.browser-open"
+  printf 'https://nowhere.example.com/page' > "$db/.browser-open"
+  for i in $(seq 1 50); do
+    if grep -q "opening URL\|deferring URL" "$TEST_TEMP/ca/bridge/proxy-log" 2>/dev/null \
+      && grep -q "opening URL\|deferring URL" "$TEST_TEMP/cb/bridge/proxy-log" 2>/dev/null; then break; fi
+    sleep 0.2
+  done
+  kill "$wa" "$wb" 2>/dev/null || true
+  wait "$wa" "$wb" 2>/dev/null || true
+  run cat "$TEST_TEMP/opened.log"
+  assert_output "https://nowhere.example.com/page"
+  run test -e "$TEST_TEMP/opened_b.log"
+  assert_failure
+  # One process that resolves one project and then another keeps none of
+  # the first: a box of the second gets its own state.
+  _rb_resolve "$pa"
+  run printf '%s' "$_CFG_BROWSER_STATE"
+  assert_output "yes"
+  _rb_resolve "$pb"
+  run printf '%s' "$_CFG_BROWSER_STATE"
+  assert_output "safe"
+  # The state of this process reaches no child.
+  _rb_resolve "$pa"
+  run printf '%s' "$_CFG_BROWSER_STATE"
+  assert_output "yes"
+  run bash -c 'printf "%s|%s" "${_CFG_BROWSER_STATE-unset}" "${_CFG_BROWSER_HOSTS-unset}"'
+  assert_output "unset|unset"
+  # A count only: the environment of a test is never printed.
+  run bash -c 'env | grep -c "^_CFG_BROWSER\|^_BRIDGE_" || true'
+  assert_output "0"
+}
+
+# Nothing of a project's section is written to the user's own config: its
+# bytes are the same before and after a person's yes, a launch and a URL.
+@test "round B: the global config is the same byte for byte under a project's section" {
+  local p="$TEST_TEMP/rbg"
+  printf '[caps]\ngit\n[browser]\norigin = user.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/global.before"
+  _rb_project rbg '[browser]\norigin = docs.example.com\n'
+  _rb_person_yes "$p"
+  _rb_resolve "$p"
+  _bw_run_once "https://docs.example.com/page" auto 1 ""
+  run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/global.before"
+  assert_success
+  run _bridge_origin_persisted docs.example.com
+  assert_failure
+}
+
+# The caps of the bridge are counted as before under yes: six opens a
+# minute a box, the seventh is held and logged.
+@test "round B: the caps of the bridge hold under allow = yes" {
+  _CFG_BROWSER_STATE=yes
+  local dir="$TEST_TEMP/clip" wpid i j seen
+  mkdir -p "$dir"
+  _bw_fake_open
+  _browser_watcher "$dir" "$TEST_TEMP/fake_open" "" "auto" "0" >/dev/null 2>&1 &
+  wpid=$!
+  for i in $(seq 1 50); do
+    if test -d "$TEST_TEMP/bridge"; then break; fi
+    sleep 0.1
+  done
+  for i in 1 2 3 4 5 6 7; do
+    printf 'https://x.example/rate/%s' "$i" > "$dir/.browser-open"
+    for j in 1 2 3 4 5 6 7 8 9 10; do
+      seen="$(grep -c "opening URL\|$_BROWSER_CAPPED_MARK" "$TEST_TEMP/bridge/proxy-log" 2>/dev/null || true)"
+      [ "${seen:-0}" -ge "$i" ] && break
+      sleep 0.3
+    done
+  done
+  kill "$wpid" 2>/dev/null || true
+  wait "$wpid" 2>/dev/null || true
+  run awk 'END { print NR }' "$TEST_TEMP/opened.log"
+  assert_output "6"
+  run grep -c "$_BROWSER_CAPPED_MARK" "$TEST_TEMP/bridge/proxy-log"
+  assert_output "1"
+}

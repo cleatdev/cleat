@@ -101,6 +101,10 @@ L09||the python forward hands the host browser nothing the box wrote: no page, n
 L10|R02|the socat forward, the fallback of a host with no python3, relays what the box wrote: a known gap by the ruling of 2026-11-27
 L11||with the browser bridge off nothing is opened and the sign-in completes once the logged URL is opened by hand
 L12||modules the box writes into its project never run on the host when a sign-in starts the python forward, the project on PYTHONPATH too
+L13||a project list a person approved opens a sign-in at a listed host and at claude.com, never at github.com
+L14||allow = yes a person approved opens a sign-in at any public host, never at a local one
+L15||allow = no a person approved opens nothing, the sign-in of Claude Code included
+L16||a project list without the record of a person yes is the default: claude.com opens, the listed host not
 '
 
 usage() {
@@ -1283,6 +1287,102 @@ c_L12() {
   want_saved lab-a
   store_has lab-a "e2e-rt-lab-a-1" || fail "account lab-a does not hold the login the sign-in made"
   l12_clean
+}
+
+# ── A project's [browser] (round B of v1.7.1) ───────────────────────────────
+# The project's .cleat holds a [browser] and a PERSON says yes to it: cleat
+# trust at a pseudo-terminal, y typed once its question stands. Then a
+# sign-in whose authorize URL names the host of the plan (host=): the host's
+# stand-in for a browser is asked to open it or not. A sign-in the bridge
+# refuses gets no callback: the stand-in Claude Code gives up after wait=.
+# The case leaves no .cleat and no approval behind.
+person_trust() {                         # <text of .cleat>
+  local raw="$LOGS/$CASE_ID.trust.raw" keys="$LOGS/$CASE_ID.trust.keys" pid i=0
+  printf '%s' "$1" > "$PROJ/.cleat"
+  rm -f "$raw" "$raw.status" "$keys"
+  guard
+  ( cd "$PROJ" && exec "$PY3" "$PTYHOLD" --out "$raw" --in "$keys" --size 40x200 --max 60 -- "$CLEAT_COPY" trust ) </dev/null >/dev/null 2>&1 &
+  pid=$!
+  while [ "$i" -lt 200 ]; do
+    [ -p "$keys" ] && grep -q '\[y/N\]' "$raw" 2>/dev/null && break
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.2
+    i=$((i + 1))
+  done
+  if [ -p "$keys" ] && kill -0 "$pid" 2>/dev/null; then printf 'y\r' > "$keys"; fi
+  wait "$pid" 2>/dev/null
+  OUT="$(strip_ansi < "$raw" 2>/dev/null)"
+  { printf -- '--- cleat trust at a terminal, y\n'; printf '%s\n' "$OUT" | sed 's/^/    term | /'; } >> "$CASE_LOG"
+  has "Applied." || { fail "the person's yes to the [browser] of .cleat was not applied"; return 1; }
+  return 0
+}
+browser_clean() {
+  rm -f "$PROJ/.cleat"
+  xcl untrust
+}
+# One sign-in at <host>: the bridge opens it (opened) or not (shut).
+browser_signin() {                       # <host> <opened|shut> <why>
+  local n
+  signin python 30 label=lab-a gen=1 "host=$1" wait=8 -- code=e2e-made-up-code max_time=10
+  n="$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null)"
+  if [ "$2" = opened ]; then
+    [ "$n" = 1 ] || fail "$3: a sign-in at $1 was not opened on the host"
+  else
+    [ "$n" = 0 ] || fail "$3: a sign-in at $1 was opened on the host"
+  fi
+}
+
+c_L13() {
+  to_base || { fail "the cage could not be brought to its base state"; return 0; }
+  pin lab-a
+  person_trust '[browser]
+origin = docs.example.com
+' || { browser_clean; return 0; }
+  browser_signin docs.example.com opened "a host of the project's list"
+  browser_signin claude.com opened "Anthropic's own, in every list"
+  browser_signin github.com shut "a host the list replaces"
+  has "Add it to [browser] of the project .cleat: origin = github.com" \
+    || fail "the refused sign-in did not name the origin line of the project's list"
+  browser_clean
+}
+
+c_L14() {
+  to_base || { fail "the cage could not be brought to its base state"; return 0; }
+  pin lab-a
+  person_trust '[browser]
+allow = yes
+' || { browser_clean; return 0; }
+  browser_signin nowhere.example.com opened "allow = yes"
+  browser_signin localhost shut "a local host under allow = yes"
+  browser_clean
+}
+
+c_L15() {
+  to_base || { fail "the cage could not be brought to its base state"; return 0; }
+  pin lab-a
+  person_trust '[browser]
+allow = no
+' || { browser_clean; return 0; }
+  browser_signin claude.com shut "allow = no"
+  want_has "A URL will appear. Open it in your browser (allow = no in .cleat)." "cleat login did not say the URL must be opened by hand"
+  browser_clean
+}
+
+c_L16() {
+  local d
+  to_base || { fail "the cage could not be brought to its base state"; return 0; }
+  pin lab-a
+  person_trust '[browser]
+origin = docs.example.com
+' || { browser_clean; return 0; }
+  # The copy holds the list, the record of the person's yes is taken away:
+  # what an earlier build or a hand edit of the store leaves.
+  for d in "$CFG_DIR"/approved/*; do
+    [ -f "$d/path" ] && [ "$(cat "$d/path")" = "$PROJ" ] && rm -f "$d/person"
+  done
+  browser_signin claude.com opened "the default without the record"
+  browser_signin docs.example.com shut "a list without the record"
+  browser_clean
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────

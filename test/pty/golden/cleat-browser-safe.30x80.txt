@@ -1,0 +1,39 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    cleat-browser-safe
+about    cleat run after a person said yes to allow = no and the file went back to allow = safe: the changed frame with the row of the common sign-in hosts, then Enter keeps the approved copy.
+command  cleat run
+window   30x80 (rows x columns)
+setup    a person's yes to allow = no in [browser], then the file says allow = safe, the release news seen
+steps    at:Apply the changes? [y/N] snap:asks key:<ENTER> exit
+ended    exit 0, terminal sane
+
+=== asks: main screen, cursor at row 6 col 30
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat changed since you approved it
+  4|    Browser         the box may open the common sign-in hosts in your browser
+  5|    Until you say yes, the box keeps the .cleat you approved.
+  6|    Apply the changes? [y/N]
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  4 5-11 dim: Browser
+
+=== end: main screen, cursor at row 10 col 1
+  1|  ✔ Image ready (cached)
+  2|
+  3|  ▸ This project's .cleat changed since you approved it
+  4|    Browser         the box may open the common sign-in hosts in your browser
+  5|    Until you say yes, the box keeps the .cleat you approved.
+  6|    Apply the changes? [y/N] no
+  7|  ▸ Kept the approved .cleat. The changes stay in the file.
+  8|
+  9|  ✔ Container started
+--- colour
+  1 3-15 fg=green: ✔ Image ready
+  1 17-24 dim: (cached)
+  3 3-3 fg=blue: ▸
+  4 5-11 dim: Browser
+  7 3-3 fg=blue: ▸
+  9 3-21 fg=green: ✔ Container started

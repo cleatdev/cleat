@@ -83,6 +83,12 @@ socat-first-again~L02,L09~FAIL+socat~_auth_callback_proxy~  if command -v python
 off-opens-anyway~L11~FAIL~_browser_should_open~    off)    return 1 ;;~    off)    return 0 ;;
 python-imports-from-the-project~L12~FAIL~_auth_callback_proxy~    ( cd / && unset PYTHONEXECUTABLE __PYVENV_LAUNCHER__ && exec python3 -I -S - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" ) <<'PYEOF' &~    ( cd / && unset PYTHONEXECUTABLE __PYVENV_LAUNCHER__ && exec python3 -S - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" ) <<'PYEOF' &
 python-reads-a-pth-of-a-venv~L12~FAIL~_auth_callback_proxy~    ( cd / && unset PYTHONEXECUTABLE __PYVENV_LAUNCHER__ && exec python3 -I -S - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" ) <<'PYEOF' &~    ( cd / && unset PYTHONEXECUTABLE __PYVENV_LAUNCHER__ && exec python3 -I - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" ) <<'PYEOF' &
+project-list-adds-the-built-in~L13~FAIL~_bridge_origins_effective~    [ -z "${_BRIDGE_HOSTS:-}" ] || printf '%s\n' "$_BRIDGE_HOSTS"~    [ -z "${_BRIDGE_HOSTS:-}" ] || printf '%s\n' "$_BRIDGE_HOSTS"; for o in $_BROWSER_ORIGINS; do printf '%s\n' "$o"; done
+project-list-drops-anthropic~L13~FAIL~_bridge_origins_effective~    for o in $_BROWSER_ORIGINS_ANTHROPIC; do~    for o in ; do
+project-yes-opens-a-local-host~L14~FAIL~_bridge_dest_allowed~  _bridge_host_is_local "$host" && return 1~  [ "${_BRIDGE_STATE:-}" != yes ] || return 0; _bridge_host_is_local "$host" && return 1
+project-yes-read-as-safe~L14~FAIL~_bridge_take_project_state~      yes) _BRIDGE_STATE=yes; _BRIDGE_MODE=any ;;~      yes) ;;
+project-no-opens~L15~FAIL~_bridge_take_project_state~      no) _BRIDGE_STATE=no; _BRIDGE_MODE=off ;;~      no) _BRIDGE_STATE=no ;;
+project-record-ignored~L16~FAIL~_cfg_h_view~  _cfg_parts "$(_cfg_eff "$t" "$1")"~  _cfg_parts "$t"
 BREAKS_END
 }
 BREAKS="$(breaks)"

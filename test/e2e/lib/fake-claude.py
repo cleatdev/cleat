@@ -45,6 +45,10 @@ a test never writes outside its own scratch.) Every key has a default:
                          The real binary answers, then finishes its own work
   mode=standin           real hands `auth login` to the real binary as well, for
                          the case that runs the real sign-in as far as it goes
+  host=claude.com        the host of the authorize URL it hands over. A case of a
+                         project's [browser] names another one (round B of v1.7.1).
+                         Nothing loads it: the stand-in for the browser only calls
+                         the loopback redirect_uri back
   also=                  a host name. With mode=real one request goes to
                          https://<host>/ from inside the box before the real
                          sign-in starts: a sign-in that came to need one more host.
@@ -81,7 +85,7 @@ WROTE = b"X-E2E-Box-Wrote: 1\r\n"
 def plan():
     p = {"label": "lab-a", "gen": "1", "expires_in": "28800", "refresh_expires_in": "",
          "listen": "v4", "reply": "redirect", "write": "yes", "store": "env", "rc": "0",
-         "wait": "120", "linger": "0.3", "mode": "standin"}
+         "wait": "120", "linger": "0.3", "mode": "standin", "host": "claude.com"}
     p["also"] = ""
     try:
         with open(os.path.join(CTL, "plan")) as f:
@@ -161,10 +165,10 @@ def auth_login(p):
     srv.listen(4)
     port = srv.getsockname()[1]
     state = secrets.token_urlsafe(24)
-    url = ("https://claude.com/cai/oauth/authorize?code=true&client_id=e2e-made-up-client"
+    url = ("https://%s/cai/oauth/authorize?code=true&client_id=e2e-made-up-client"
            "&response_type=code&redirect_uri=%s&scope=user%%3Aprofile+user%%3Ainference"
            "&code_challenge=e2e-made-up-challenge&code_challenge_method=S256&state=%s"
-           % (quote("http://localhost:%d/callback" % port, safe=""), state))
+           % (p["host"], quote("http://localhost:%d/callback" % port, safe=""), state))
     trace("port=%d" % port)
     trace("opened=%s" % url)
     sys.stdout.write("Opening browser to sign in…\n")

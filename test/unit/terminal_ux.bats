@@ -425,6 +425,65 @@ _tx_colours() { AMBER='\033[38;5;214m'; RESET='\033[0m'; BOLD='\033[1m'; DIM='\0
   refute_output --partial "Browser:"
 }
 
+# R4 of round B of v1.7.1: a project's [browser] in force, with the record
+# of a person's yes, has a Browser row at every launch where the user's own
+# row stands: amber for yes, naming the project's .cleat. Where the user's
+# own always or off decides, one dim line says the section is not in force.
+@test "summary block: a project's [browser] in force has a Browser row of its state" {
+  ACTIVE_CAPS=()
+  unset CLEAT_BROWSER_BRIDGE
+  _CFG_BROWSER_STATE=yes
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  assert_output --partial "$(echo -e "  ${DIM}Browser:${RESET}    ${AMBER}${BOLD}yes${RESET} ${AMBER}(any page the box picks, from .cleat)${RESET}")"
+  _CFG_BROWSER_STATE=no
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  assert_output --partial "$(echo -e "  ${DIM}Browser:${RESET}    ${BOLD}no${RESET} ${DIM}(nothing auto-opens, from .cleat)${RESET}")"
+  _CFG_BROWSER_STATE=list
+  _CFG_BROWSER_HOSTS="$(printf 'a.example.com\nb.example.com\nc.example.com\nd.example.com')"
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  Browser:    only a.example.com, b.example.com and 2 more (and Anthropic's, from .cleat)"
+  _CFG_BROWSER_HOSTS="a.example.com"
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  Browser:    only a.example.com (and Anthropic's, from .cleat)"
+  # The row stands where the user's own row stands: after Egress.
+  local egress browser
+  egress="$(_summary_line_of "Egress:")"
+  browser="$(_summary_line_of "Browser:")"
+  run test "$egress" -lt "$browser"
+  assert_success
+  # Safe, the default: no row.
+  _CFG_BROWSER_STATE=safe
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  refute_output --partial "Browser:"
+  refute_output --partial "[browser]"
+  _CFG_BROWSER_STATE=safe
+  _CFG_BROWSER_HOSTS=""
+}
+
+@test "summary block: the user's own mode over a project's [browser] says the section is not in force" {
+  ACTIVE_CAPS=()
+  _CFG_BROWSER_STATE=yes
+  CLEAT_BROWSER_BRIDGE=off run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  The [browser] of .cleat is not in force: CLEAT_BROWSER_BRIDGE=off decides."
+  run grep -c "Browser:" <<< "$output"
+  assert_output "1"
+  CLEAT_BROWSER_BRIDGE=always run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  The [browser] of .cleat is not in force: CLEAT_BROWSER_BRIDGE=always decides."
+  # Off over no changes nothing: no line.
+  _CFG_BROWSER_STATE=no
+  CLEAT_BROWSER_BRIDGE=off run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  refute_output --partial "not in force"
+  CLEAT_BROWSER_BRIDGE=always run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  assert_output --partial "not in force"
+  _CFG_BROWSER_STATE=safe
+  CLEAT_BROWSER_BRIDGE=off run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  refute_output --partial "not in force"
+}
+
 # The run output with its colour codes removed, so a row reads as the eye sees it.
 _plain_output() { output="$(printf '%s' "$output" | sed $'s/\033\\[[0-9;]*m//g')"; }
 

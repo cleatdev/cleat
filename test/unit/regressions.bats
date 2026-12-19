@@ -2970,8 +2970,8 @@ SCRIPT
 # entrypoint's uid remap makes the box user uid 0, and claude hard-refuses
 # --dangerously-skip-permissions under uid 0 (its root/sudo guard,
 # anthropics/claude-code#9184), so every session died at launch with "Claude
-# exited with code 1" right after a green bring-up. IS_SANDBOX=1 is upstream's
-# own bypass for sandboxed containers (their reference devcontainer sets it).
+# exited with code 1" right after a green bring-up. IS_SANDBOX=1 is the switch
+# Claude Code reads to allow that flag under uid 0 in a sandbox.
 # It must ride CLAUDE_ENV (every exec, like the BROWSER heal) so existing root
 # boxes heal on their next session, and must stay OUT of the env on non-root
 # hosts so an ordinary box's environment is unchanged.

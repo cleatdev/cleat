@@ -6884,8 +6884,9 @@ _cleat_section_launch() {                # <cname> <project> <box>
 # by a name with no folder in it. noclobber, so the write never goes through
 # a name that appeared since the test. Silent when it fails, status 0. It
 # starts nothing that outlives it and leaves the working folder of the
-# wrapper as it was. The host never stats, reads, writes, runs
-# or deletes anything under that folder (concept/41, rule 5). The source
+# wrapper as it was. No host tool writes, runs or deletes anything under
+# that folder in the project (concept/41, rule 5). cleat fork copies it with
+# the rest of the project. The source
 # guard test/fixtures/workdir_guard.awk holds that by the name of the folder:
 # outside a here-document and a comment only this constant and the refusal
 # of a setup script in _build_setup_payload may name it.
@@ -14134,8 +14135,8 @@ CLAUDE_ENV+=(-e "BROWSER=/usr/local/bin/open-bridge")
 # anthropics/claude-code#9184), and on a root-only host (a stock VPS image,
 # `sudo cleat`) the entrypoint's uid remap makes coder uid 0, so every session
 # died at launch with "Claude exited with code 1" right after a green
-# bring-up. IS_SANDBOX=1 is upstream's own escape hatch for exactly this
-# case, a sandboxed container (Anthropic's reference devcontainer sets it).
+# bring-up. IS_SANDBOX=1 is the switch Claude Code reads to allow that flag
+# under uid 0 in a sandbox.
 # Scoped to a root host so ordinary boxes keep an unchanged env, and injected
 # at exec (not create) so existing root boxes heal on their next session.
 # A user-namespaced engine reaches the same place by a different road: there the
@@ -31096,8 +31097,10 @@ EOF
 # Record a dropped event where the box cannot reach it and a teardown cannot
 # delete it. NOT the clip dir (box-writable) and NOT the per-box run dir, which
 # every cleat rm, recreate and nuke removes, and which the box can INDUCE the
-# removal of: [resources] in a project .cleat is read with no trust gate, feeds
-# the config fingerprint, and the resulting recreate prompt defaults to yes.
+# removal of: before v1.7.0 [resources] in a project .cleat was read with no
+# trust gate and fed the config fingerprint, whose recreate prompt defaults to
+# yes. Since v1.7.0 memory and CPU apply only from the approved copy of the
+# project config, so a box must first get a person to approve them.
 #
 # Graded as telemetry, not as a boundary. It reduces attacker capability by
 # zero. It is worth shipping because it turns "I think the agent did something

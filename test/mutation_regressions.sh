@@ -35733,7 +35733,7 @@ try "rb71_only_not_read_back" "round B: a list whose every host is dropped is a 
 # One block, so a merge with the round beside it is a splice.
 
 # N4: the plain touch back sets the time of change of the user's own
-# CLAUDE.md at every start, and follows a link of theirs.
+# CLAUDE.md at every start. It also follows a link of theirs.
 cat > "$SED_TMP" << 'SED'
 /^_ensure_kit_mask_targets() {/,/^}$/{
   s@^  if \[\[ ! -e "[$]{HOME}/.claude/CLAUDE.md" && ! -L "[$]{HOME}/.claude/CLAUDE.md" \]\]; then$@  if :; then@
@@ -35741,6 +35741,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "n4_claude_md_touched_at_start" "a start leaves the time of change of the user's own CLAUDE.md alone" "$CLI" "$KITS_BATS"
 try "n4_claude_md_link_followed" "a CLAUDE.md that is a link of the user's is left, a missing one is made" "$CLI" "$KITS_BATS"
+# N5 (a): the warning of an unknown project capability printed whole again.
+cat > "$SED_TMP" << 'SED'
+/^_warn_unknown_project_caps() {/,/^}$/{
+  s@^  _ui_say warn "Ignoring unknown capability@  warn "Ignoring unknown capability@
+}
+SED
+try "n5_unknown_cap_warning_unfolded" "the warning of an unknown project capability is folded to the window, amber on every row"
+
+# N5 (b): the typed form of cleat config prints the unknown input raw again.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text() {/,/^}$/{
+  s@^          warn "Unknown capability: [$](_sanitize_repo_str "[$]{input:0:64}")\. Available@          warn "Unknown capability: ${input}. Available@
+}
+SED
+try "n5_typed_unknown_name_raw" "the typed form of cleat config prints an unknown name safe and cut"
 # ── End of round N ─────────────────────────────────────────────────────────
 
 echo ""

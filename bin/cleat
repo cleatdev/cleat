@@ -11683,7 +11683,9 @@ _warn_unknown_project_caps() {
   if [[ $count -gt 3 ]]; then
     shown="$shown ${DIM}(+$((count - 3)) more)${RESET}"
   fi
-  warn "Ignoring unknown capability in the project .cleat: ${BOLD}${shown}${RESET} ${DIM}(nothing is granted for it)${RESET}"
+  # Folded to the window at its spaces, amber on every row: the line is 83
+  # columns before the first name, so a window of 80 broke it in a word.
+  _ui_say warn "Ignoring unknown capability in the project .cleat: ${BOLD}${shown}${RESET} ${DIM}(nothing is granted for it)${RESET}"
 }
 
 # Hash a built [setup] payload (see _build_setup_payload) for trust
@@ -47878,7 +47880,9 @@ _config_picker_text() {
           fi
         done
         if ! $found; then
-          warn "Unknown capability: ${input}. Available: ${KNOWN_CAPS[*]}"
+          # What was typed is shown safe and cut: an arrow key typed here
+          # came back raw and moved the cursor.
+          warn "Unknown capability: $(_sanitize_repo_str "${input:0:64}"). Available: ${KNOWN_CAPS[*]}"
         fi
         ;;
     esac

@@ -20006,3 +20006,80 @@ SH
   assert_success
   assert_output "$c"
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# vNEXT (round N, N5): the warning of an unknown capability of a project
+# .cleat was printed whole. It is 83 columns before the first name, so a
+# window of 80 broke it inside a word (seen at the Mac sitting of v1.7.0).
+# It is now folded at its spaces by the kit's printer of a line, amber on
+# every row and the rows under its text. A pipe gets the same bytes as warn.
+_n5_amber_rows() {
+  # Every row of a folded warning is amber: no reset that does not give the
+  # amber back, but the one at the very end.
+  local all a r
+  printf -v a '%b' "$AMBER"
+  printf -v r '%b' "$RESET"
+  all="$(printf '%s\n' "$1")"
+  all="${all//"$r$a"/}"
+  all="${all%"$r"}"
+  case "$all" in *"$r"*) echo "a row lost the amber"; return 1 ;; esac
+  case "$1" in "  $a! "*) return 0 ;; esac
+  echo "the first row does not begin amber"
+  return 1
+}
+
+@test "regression vNEXT: the warning of an unknown project capability is folded to the window, amber on every row" {
+  local w rows widest joined whole out
+  _is_tty() { return 1; }
+  _WARNED_UNKNOWN_CAPS=""
+  run _warn_unknown_project_caps "$TEST_TEMP/p/.cleat" "" "wobble"
+  assert_success
+  whole="$output"
+  # A pipe: the bytes warn writes for the same text, on one line.
+  run warn "Ignoring unknown capability in the project .cleat: ${BOLD}wobble${RESET} ${DIM}(nothing is granted for it)${RESET}"
+  assert_equal "$whole" "$output"
+  assert_equal "${#lines[@]}" 1
+  for w in 80 50; do
+    _is_tty() { return 0; }
+    eval "_term_size() { printf '24 $w'; }"
+    _WARNED_UNKNOWN_CAPS=""
+    run _warn_unknown_project_caps "$TEST_TEMP/p/.cleat" "" "wobble"
+    assert_success
+    out="$output"
+    rows="${#lines[@]}"
+    run test "$rows" -ge 2
+    assert_success
+    widest="$(printf '%s\n' "$out" | sed $'s/\033\\[[0-9;]*m//g' | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }')"
+    run test "$widest" -le "$w"
+    assert_success
+    run _n5_amber_rows "$out"
+    assert_success
+    # The rows under the first stand under its text, at four spaces.
+    run sed -n $'2,$s/^    [^ ].*/under/p' <<< "$(sed $'s/\033\\[[0-9;]*m//g' <<< "$out")"
+    assert_equal "${#lines[@]}" "$(( rows - 1 ))"
+    # The words are the words of the line in a pipe, in their order.
+    joined="$(sed $'s/\033\\[[0-9;]*m//g' <<< "$out" | tr -s ' \n' '  ')"
+    assert_equal "${joined% }" "$(sed $'s/\033\\[[0-9;]*m//g' <<< "$whole" | tr -s ' ' ' ')"
+  done
+}
+
+# vNEXT (round N, N5): the typed form of cleat config answered a name it does
+# not know with the input as typed, so an arrow key typed there moved the
+# cursor and the line landed on another row. The input is now made safe for
+# the terminal and cut to 64 characters.
+@test "regression vNEXT: the typed form of cleat config prints an unknown name safe and cut" {
+  local x300 x64
+  printf -v x300 '%*s' 300 ""
+  x300="${x300// /x}"
+  x64="${x300:0:64}"
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "" <<< $'wob\033[Able\033[2J\nq'
+  assert_success
+  assert_output --partial "Unknown capability: wob[Able[2J."
+  # No escape byte is left but the colour codes of the printers.
+  run grep -c $'\033' <<< "$(sed $'s/\033\\[[0-9;]*m//g' <<< "$output")"
+  assert_output "0"
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "" <<< "$x300"$'\nq'
+  assert_success
+  assert_output --partial "Unknown capability: $x64. Available:"
+  refute_output --partial "${x64}x"
+}

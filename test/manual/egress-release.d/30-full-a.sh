@@ -86,12 +86,12 @@ p30_gid() { kv_get box.gid "$(id -g)"; }
 # p30_403 [FILE]: the denial of example.org, head and body, exactly as 1.3a quotes it.
 p30_403() {
   local f="${1:-$OUT}"
-  expect_contains "the 403 status line" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist" "$f"   # gateway.py:197,230
-  expect_contains "X-Cleat-Reason: policy" "X-Cleat-Reason: policy" "$f"                                      # gateway.py:236
-  expect_contains "the body's first sentence" "cleat egress: example.org is not on the allowlist." "$f"       # gateway.py:215
-  expect_contains "the body says it is not an outage" "This is a Cleat policy decision, not a network outage and not an" "$f"   # gateway.py:186
-  expect_contains "the body says it is not an authentication failure" "authentication failure." "$f"          # gateway.py:187
-  expect_contains "the body names the fix" "Ask the user to run: cleat egress allow example.org" "$f"        # gateway.py:202
+  expect_contains "the 403 status line" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist" "$f"   # gateway.py:198,231
+  expect_contains "X-Cleat-Reason: policy" "X-Cleat-Reason: policy" "$f"                                      # gateway.py:237
+  expect_contains "the body's first sentence" "cleat egress: example.org is not on the allowlist." "$f"       # gateway.py:216
+  expect_contains "the body says it is not an outage" "This is a Cleat policy decision, not a network outage and not an" "$f"   # gateway.py:187
+  expect_contains "the body says it is not an authentication failure" "authentication failure." "$f"          # gateway.py:188
+  expect_contains "the body names the fix" "Ask the user to run: cleat egress allow example.org" "$f"        # gateway.py:203
 }
 
 # p30_launch PROJ CMD TAG [SPEC...]: [T1 launch CMD in PROJ] (DESIGN 6.2 notation). rc: t_wait_launch's.
@@ -1180,7 +1180,7 @@ st_2_11_repo2() {
   expect_match "the second repository fails as policy: exit code 100" 'Setup failed with exit code 100( |$)'
   expect_not_match "never exit code 1" 'Setup failed with exit code 1( |$)'
   expect_not_contains "the [setup] lines run with sudo print no sudo: unable to resolve host (F3)" "unable to resolve host"
-  expect_contains "apt met the gateway's 403 for download.docker.com" "403 cleat egress: download.docker.com is not on the allowlist"   # gateway.py:197,230
+  expect_contains "apt met the gateway's 403 for download.docker.com" "403 cleat egress: download.docker.com is not on the allowlist"   # gateway.py:198,231
   record_value step12.repo2_rc "$(LC_ALL=C grep -m 1 -o -E 'Setup (applied|failed with exit code [0-9]+)' "$OUT" 2>/dev/null)" "the setup result"
   run_cmd -t 60 -- bx eg-setup dpkg -s docker-buildx-plugin
   expect_rc "docker-buildx-plugin did not get installed" '!0'

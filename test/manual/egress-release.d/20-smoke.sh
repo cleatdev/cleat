@@ -830,15 +830,15 @@ st_1_3a() {
   run_cmd -t 120 -- bget eg-smoke https://example.com/
   expect_line "example.com through the proxy: 200" 200
   run_cmd -t 120 -- bconnect eg-smoke example.org:443
-  expect_line "HTTP/1.1 403 cleat egress: example.org is not on the allowlist" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist"   # docker/gateway/gateway.py:197, 230
-  expect_line "Content-Type: text/plain; charset=utf-8" "Content-Type: text/plain; charset=utf-8"   # docker/gateway/gateway.py:231
-  expect_match "Content-Length: <n>" '^Content-Length: [0-9]+$'   # docker/gateway/gateway.py:232
-  expect_line "Connection: close" "Connection: close"   # docker/gateway/gateway.py:233
-  expect_line "X-Cleat-Reason: policy" "X-Cleat-Reason: policy"   # docker/gateway/gateway.py:236, 223
-  expect_line "the body: cleat egress: example.org is not on the allowlist." "cleat egress: example.org is not on the allowlist."   # docker/gateway/gateway.py:219
-  expect_line "the body: This is a Cleat policy decision, not a network outage and not an" "This is a Cleat policy decision, not a network outage and not an"   # docker/gateway/gateway.py:186
-  expect_line "the body: authentication failure." "authentication failure."   # docker/gateway/gateway.py:187
-  expect_line "the body: Ask the user to run: cleat egress allow example.org" "Ask the user to run: cleat egress allow example.org"   # docker/gateway/gateway.py:202
+  expect_line "HTTP/1.1 403 cleat egress: example.org is not on the allowlist" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist"   # docker/gateway/gateway.py:198, 231
+  expect_line "Content-Type: text/plain; charset=utf-8" "Content-Type: text/plain; charset=utf-8"   # docker/gateway/gateway.py:232
+  expect_match "Content-Length: <n>" '^Content-Length: [0-9]+$'   # docker/gateway/gateway.py:233
+  expect_line "Connection: close" "Connection: close"   # docker/gateway/gateway.py:234
+  expect_line "X-Cleat-Reason: policy" "X-Cleat-Reason: policy"   # docker/gateway/gateway.py:237, 224
+  expect_line "the body: cleat egress: example.org is not on the allowlist." "cleat egress: example.org is not on the allowlist."   # docker/gateway/gateway.py:220
+  expect_line "the body: This is a Cleat policy decision, not a network outage and not an" "This is a Cleat policy decision, not a network outage and not an"   # docker/gateway/gateway.py:187
+  expect_line "the body: authentication failure." "authentication failure."   # docker/gateway/gateway.py:188
+  expect_line "the body: Ask the user to run: cleat egress allow example.org" "Ask the user to run: cleat egress allow example.org"   # docker/gateway/gateway.py:203
   expect_order "the status line, then Content-Type" "HTTP/1.1 403 cleat egress" "Content-Type: text/plain"
   expect_order "Content-Type, then Content-Length" "Content-Type: text/plain" "Content-Length:"
   expect_order "Content-Length, then Connection" "Content-Length:" "Connection: close"

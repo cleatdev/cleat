@@ -2073,7 +2073,7 @@ p32_rerun_checks() {
   expect_eq "$label: bget example.com answers 200" "$code" 200
   run_cmd -t 120 -- bconnect eg-rerun example.org:443
   first_lines 1
-  expect_contains "$label: example.org is denied (the 403 line)" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist"   # gateway.py:197, 230
+  expect_contains "$label: example.org is denied (the 403 line)" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist"   # gateway.py:198, 231
 }
 # Re-entry: an eg-rerun box of an earlier attempt is used as it is.
 st_2_29() {
@@ -2216,7 +2216,7 @@ st_2_31() {
   expect_match "CapEff is all zero" '^CapEff:[[:space:]]+0+$'
   val got -t 120 -- docker exec egv-amd64 /usr/local/bin/gw-admin policy-digest
   val want -t 30 -- p32_rendered_digest "$pol"
-  expect_eq "gw-admin policy-digest equals the rendered digest" "$got" "ok policy-digest $want"   # gateway.py:1035, bin/cleat _egress_policy_json
+  expect_eq "gw-admin policy-digest equals the rendered digest" "$got" "ok policy-digest $want"   # gateway.py:1036, bin/cleat _egress_policy_json
   record_value amd64.health "$health" "the amd64 gateway's health"
   record_value amd64.machine "$mach" "platform.machine()"
   record_value amd64.ids "Uid $uidl, CapEff $cap" "the process's uid and effective capabilities"

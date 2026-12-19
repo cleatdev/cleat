@@ -121,12 +121,12 @@ p40_rd() { [ -n "${P40_RN:-}" ] || return 0; kv_get "read.$P40_RN.$1" ""; }
 # p40_403 [FILE]: the denial of example.org, head and body, exactly as 1.3a quotes it.
 p40_403() {
   local f="${1:-$OUT}"
-  expect_contains "the 403 status line" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist" "$f"   # gateway.py:197,230
-  expect_contains "X-Cleat-Reason: policy" "X-Cleat-Reason: policy" "$f"                                      # gateway.py:236
-  expect_contains "the body's first sentence" "cleat egress: example.org is not on the allowlist." "$f"       # gateway.py:219
-  expect_contains "the body says it is not an outage" "This is a Cleat policy decision, not a network outage and not an" "$f"   # gateway.py:186
-  expect_contains "the body says it is not an authentication failure" "authentication failure." "$f"          # gateway.py:187
-  expect_contains "the body names the fix" "Ask the user to run: cleat egress allow example.org" "$f"        # gateway.py:202
+  expect_contains "the 403 status line" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist" "$f"   # gateway.py:198,231
+  expect_contains "X-Cleat-Reason: policy" "X-Cleat-Reason: policy" "$f"                                      # gateway.py:237
+  expect_contains "the body's first sentence" "cleat egress: example.org is not on the allowlist." "$f"       # gateway.py:220
+  expect_contains "the body says it is not an outage" "This is a Cleat policy decision, not a network outage and not an" "$f"   # gateway.py:187
+  expect_contains "the body says it is not an authentication failure" "authentication failure." "$f"          # gateway.py:188
+  expect_contains "the body names the fix" "Ask the user to run: cleat egress allow example.org" "$f"        # gateway.py:203
 }
 # p40_reach PROJ: steps 5 and 6 again: 200 from example.com, then the 403 and its body.
 p40_reach() {
@@ -793,7 +793,7 @@ reply with just ok" "Did Claude answer? (3.1d and 3.1e reopen this conversation 
     run_cmd -t 60 -- p40_serving "$g"
     n=$(awk 'END { print NR + 0 }' "$OUT" 2>/dev/null)
     kv_set step14.serving.before "$n"
-    record_value step14.serving.before "$n" "the gateway's serving lines before the quit (one per start)"   # gateway.py:1159
+    record_value step14.serving.before "$n" "the gateway's serving lines before the quit (one per start)"   # gateway.py:1168
   else
     check_fail "the gateway of eg-restart exists" "a gateway" "gw printed nothing"
   fi
@@ -903,7 +903,7 @@ st_3_1c() {
     run_cmd -t 60 -- p40_serving "$g"
     n=$(awk 'END { print NR + 0 }' "$OUT" 2>/dev/null)
     nb=$(kv_get step14.serving.before "")
-    record_value step14.serving "$n lines (before the quit: ${nb:-not read}): $(awk '{ print $1 }' "$OUT" 2>/dev/null | p40_join)" "the gateway's serving lines, one per start"   # gateway.py:1159
+    record_value step14.serving "$n lines (before the quit: ${nb:-not read}): $(awk '{ print $1 }' "$OUT" 2>/dev/null | p40_join)" "the gateway's serving lines, one per start"   # gateway.py:1168
   else
     check_fail "the gateway of eg-restart still exists after the reopen" "a gateway" "gw printed nothing"
   fi

@@ -23,7 +23,7 @@
 #     upstream code is not one (bin/cleat:12559-12562, 13914). The step then reads the upstream rows in
 #     the full log and checks --refused holds no row for the two names.
 #   - 2.23: the security row of the SNI refusal names the SNI (example.org), not the CONNECT
-#     target (gateway.py:417 and 834-836). The rebind-filtered block therefore names example.org,
+#     target (gateway.py:418 and 835-837). The rebind-filtered block therefore names example.org,
 #     where the scenario says api.anthropic.com.
 #   - 2.15h and 2.21e's T3 commands run inside the editor's expect program with xp_host, at the
 #     same point in the sequence (DESIGN section 8 item 7). 2.21e's pkill is anchored on the
@@ -1554,10 +1554,10 @@ st_2_21a() {
   expect_match "the log records the allowed destination" 'v allowed   example\.org:443'   # bin/cleat:13929
   run_cmd -t 60 -- bconnect eg-smoke example.org:80
   first_lines 1
-  expect_contains "port 80 is refused" "HTTP/1.1 403 cleat egress: port 80 is not allowed for example.org"   # gateway.py:208
+  expect_contains "port 80 is refused" "HTTP/1.1 403 cleat egress: port 80 is not allowed for example.org"   # gateway.py:209
   run_cmd -t 60 -- bconnect eg-smoke 1.1.1.1:443
   first_lines 1
-  expect_contains "an IP literal is refused" "HTTP/1.1 403 cleat egress: 1.1.1.1 is not a name the allowlist can hold"   # gateway.py:204
+  expect_contains "an IP literal is refused" "HTTP/1.1 403 cleat egress: 1.1.1.1 is not a name the allowlist can hold"   # gateway.py:205
   run_cmd -e -t 60 -- bget eg-smoke https://10-0-0-1.sslip.io/
   expect_line "a name on a private address is refused at connect (000)" "000"
   run_cmd -e -t 60 -- bget eg-smoke https://169-254-169-254.sslip.io/
@@ -1583,7 +1583,7 @@ st_2_21a() {
   p31_launch eg-smoke "cleat resume" resume2-2.21a
   run_cmd -t 60 -- bconnect eg-smoke example.org:443
   first_lines 1
-  expect_contains "after a stop, strict is back: the 403" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist"   # gateway.py:197,230
+  expect_contains "after a stop, strict is back: the 403" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist"   # gateway.py:198,231
   val n2 -t 60 -- bx eg-smoke grep -c 'these hosts are reachable, on port 443:' /home/coder/.claude/CLAUDE.md
   expect_num "the strict fragment is back (section 8: the full sentence wraps, so grep the second line)" "${n2:-0}" eq 1   # bin/cleat:3467
   p31_exit eg-smoke exit2-2.21a
@@ -1841,7 +1841,7 @@ st_2_21e() {
   p31_exit eg-smoke exit-2.21e
   run_cmd -t 60 -- bconnect eg-smoke example.org:443
   first_lines 1
-  expect_contains "the box is up again and strict: the 403" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist"   # gateway.py:197,230
+  expect_contains "the box is up again and strict: the 403" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist"   # gateway.py:198,231
 
   # Last: Esc, then Ctrl-C mid-screen, then the optional TERM from another terminal.
   p31_ed_begin
@@ -1917,7 +1917,7 @@ st_2_22() {
   expect_match "the status Held row names registry.npmjs.org (new)" 'Held: +registry\.npmjs\.org \(new\)'   # bin/cleat:14752
   run_cmd -t 60 -- bconnect eg-smoke registry.npmjs.org:443
   first_lines 1
-  expect_match "the held host is refused: a 403" '^HTTP/1\.1 403 '   # gateway.py:230
+  expect_match "the held host is refused: a 403" '^HTTP/1\.1 403 '   # gateway.py:231
   cl -- egress review
   expect_contains "review on a pipe refuses, needs a terminal" "cleat egress review widens what boxes may reach, so it needs a terminal."   # bin/cleat:13043
   expect_rc "review on a pipe: rc 1" 1

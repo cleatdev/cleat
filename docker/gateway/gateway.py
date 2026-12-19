@@ -18,6 +18,7 @@
 
 import asyncio
 import hashlib
+import inspect
 import ipaddress
 import json
 import os
@@ -1154,8 +1155,16 @@ async def serve(gw, proxy, admin):
     stop = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
-    s1 = await asyncio.start_unix_server(gw.serve_client, sock=proxy)
-    s2 = await asyncio.start_unix_server(gw.serve_admin, sock=admin, limit=ADMIN_LINE_MAX)
+    # Python 3.13 unlinks a unix server's socket path at close by default.
+    # The gateway keeps both paths at a stop, as on 3.11 and 3.12: the folder
+    # is not its own and the next start binds over them. Decided by what the
+    # interpreter's loop takes, so an older one runs as it always did.
+    keep = {}
+    if "cleanup_socket" in inspect.signature(loop.create_unix_server).parameters:
+        keep["cleanup_socket"] = False
+    s1 = await asyncio.start_unix_server(gw.serve_client, sock=proxy, **keep)
+    s2 = await asyncio.start_unix_server(gw.serve_admin, sock=admin, limit=ADMIN_LINE_MAX,
+                                         **keep)
     _err("serving %s, mode %s, %d hosts" % (gw.policy.digest, gw.policy.mode, len(gw.policy.hosts)))
     await stop.wait()
     s1.close()

@@ -35756,6 +35756,18 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "n5_typed_unknown_name_raw" "the typed form of cleat config prints an unknown name safe and cut"
+
+N_NEWS_PTY_BATS="$REPO_ROOT/test/unit/whats_new_pty.bats"
+# N2: the decision of a link taken inside the command substitution again, so
+# no terminal ever gets the link.
+cat > "$SED_TMP" << 'SED'
+/^_supports_osc8() {/,/^}$/{
+  s@^  \[\[ "[$]_LINKS_OK" == 1 \]\] || return 1$@  _is_tty || return 1@
+}
+SED
+try "n2_link_decided_in_substitution" "in a terminal that draws links the changelog line is a link with the short text" "$CLI" "$N_NEWS_PTY_BATS"
+try "n2_link_decided_in_substitution_open" "the line of a new forward is a link to itself where the terminal draws links" "$CLI" "$REPO_ROOT/test/unit/open_pty.bats"
+
 # ── End of round N ─────────────────────────────────────────────────────────
 
 echo ""

@@ -1118,6 +1118,7 @@ _colours_plain() {
   DIM=""
   UNDERLINE=""
   RESET=""
+  _LINKS_OK=0
   _colours_none
 }
 _colours_none() {
@@ -1148,6 +1149,29 @@ _colours_decide() {
   return 0
 }
 _colours_decide
+
+# Whether a link may be written (round N of v1.7.1), decided once here from
+# this process's standard output, as the colours are. _hyperlink runs in a
+# command substitution, where the standard output is a pipe, so a test made
+# there said no to every terminal and no link was ever written. Output that
+# is no terminal (a pipe, a file, a substitution of the user's shell around
+# cleat) or a TERM=dumb the environment gave gets no escape of a link at all.
+# CLICOLOR_FORCE does not force a link and NO_COLOR, which is about colour,
+# does not take one. Which terminals draw a link is _supports_osc8's to say.
+# A helper cleat leaves running writes none (_colours_plain). Builtins only.
+_LINKS_OK=0
+_links_decide() {
+  _LINKS_OK=0
+  [[ -t 1 ]] || return 0
+  if [[ "${TERM:-}" = dumb ]]; then
+    case "$(declare -p TERM 2>/dev/null)" in
+      "declare -"*x*" TERM="*) return 0 ;;
+    esac
+  fi
+  _LINKS_OK=1
+  return 0
+}
+_links_decide
 
 header() {
   echo ""
@@ -1530,7 +1554,8 @@ _sessions_safe_str() {
 # maintainer's audience actually uses; Apple Terminal is intentionally absent
 # (it has no OSC 8 but autodetects bare URLs itself).
 _supports_osc8() {
-  _is_tty || return 1
+  # The output of the process, never of the substitution this runs in.
+  [[ "$_LINKS_OK" == 1 ]] || return 1
   case "${TERM_PROGRAM:-}" in
     iTerm.app|vscode|WezTerm|ghostty|Hyper|Tabby|rio) return 0 ;;
   esac

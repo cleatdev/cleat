@@ -1117,6 +1117,8 @@ _open_refused_as() {
   _is_tty() { return 0; }
   _open_at_terminal() { return 0; }
   export TERM_PROGRAM=iTerm.app
+  # The output of the process is a terminal: _links_decide said so.
+  _LINKS_OK=1
   ui_window "24 80"
   c80="  ${e}[38;5;214m! Port $bp is taken on this machine. Using $hp.${e}[0m
   ${e}[38;5;214m! Box \"main\" is caged. Its page runs in your browser, outside the cage.${e}[0m

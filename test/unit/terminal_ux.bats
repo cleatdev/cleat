@@ -1109,7 +1109,7 @@ EOF
 # allow-list so an unknown terminal / multiplexer never gets escape garbage.
 
 @test "osc8: detected for known terminals via TERM_PROGRAM" {
-  _is_tty() { return 0; }
+  _LINKS_OK=1   # the output of the process is a terminal (_links_decide)
   for prog in iTerm.app vscode WezTerm ghostty Hyper Tabby rio; do
     TERM_PROGRAM="$prog" run _supports_osc8
     assert_success
@@ -1117,7 +1117,7 @@ EOF
 }
 
 @test "osc8: detected via kitty / wezterm / vte env when TERM_PROGRAM is unset" {
-  _is_tty() { return 0; }
+  _LINKS_OK=1   # the output of the process is a terminal (_links_decide)
   unset TERM_PROGRAM
   ( KITTY_WINDOW_ID=1 run _supports_osc8; assert_success )
   ( WEZTERM_PANE=0 run _supports_osc8; assert_success )
@@ -1125,7 +1125,7 @@ EOF
 }
 
 @test "osc8: NOT detected for Apple Terminal or an unknown terminal" {
-  _is_tty() { return 0; }
+  _LINKS_OK=1   # the output of the process is a terminal (_links_decide)
   unset KITTY_WINDOW_ID WEZTERM_PANE VTE_VERSION
   TERM_PROGRAM="Apple_Terminal" run _supports_osc8
   assert_failure
@@ -1134,14 +1134,14 @@ EOF
 }
 
 @test "osc8: an old VTE (<5000) is not treated as capable" {
-  _is_tty() { return 0; }
+  _LINKS_OK=1   # the output of the process is a terminal (_links_decide)
   unset TERM_PROGRAM KITTY_WINDOW_ID WEZTERM_PANE
   VTE_VERSION=4002 run _supports_osc8
   assert_failure
 }
 
 @test "osc8: never emitted to a non-TTY (no escapes into pipes)" {
-  _is_tty() { return 1; }   # piped / redirected
+  _LINKS_OK=0   # piped / redirected (_links_decide)
   TERM_PROGRAM="iTerm.app" run _supports_osc8
   assert_failure
 }

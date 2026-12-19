@@ -181,3 +181,56 @@ _open_pty_shell_ends() {
   assert_output "after-the-hangup"
   _open_pty_shell_ends
 }
+
+# The line of a new forward is a link to itself where the terminal draws
+# links, decided from the output of the cleat process and not inside the
+# command substitution _hyperlink runs in (N2 of round N of v1.7.1). A
+# terminal that draws none and a pipe get the address alone: no escape of a
+# link at all.
+_open_pty_term() {                       # <TERM_PROGRAM> <raw file>
+  (
+    export TERM_PROGRAM="$1"
+    PTY_JSON="$TEST_TEMP/open.json"
+    PTY_TAPE="$TEST_TEMP/open.tape"
+    PTY_RAW="$2"
+    PTY_CLI=bash
+    pty_walk 24x80 -c '"$0" open --no-browser "$1"; echo OPEN RETURNED; read -r x' "$CLI" "$BP" \
+      -- 'wait:OPEN RETURNED' 'key:<ENTER>' exit
+  ) > "$TEST_TEMP/open-walk.out" 2>&1 3>&-
+}
+_open_pty_close() {
+  (cd "$PROJECT" && env PATH="$MOCK_BIN:$PATH" "$CLI" open --close "$BP") > /dev/null 2>&1 < /dev/null
+  run test -e "$RUNB/forwards/$BP.fwd"
+  assert_failure
+}
+
+@test "open pty: the line of a new forward is a link to itself where the terminal draws links, the address alone elsewhere and in a pipe" {
+  local e=$'\033' url
+  _open_pty_shell
+  run test -e "$TEST_TEMP/shell.up"
+  assert_success
+  url="http://localhost:$((BP + 1))"
+  run _open_pty_term iTerm.app "$TEST_TEMP/iterm.raw"
+  assert_success
+  run grep -c -F "${e}]8;;$url${e}\\$url${e}]8;;${e}\\ → port $BP" "$TEST_TEMP/iterm.raw"
+  assert_output "1"
+  run python3 "$PTYDRIVE" get "$TEST_TEMP/open.json" frame end
+  assert_output --partial "✔ $url → port $BP in box \"main\""
+  _open_pty_up
+  _open_pty_close
+  run _open_pty_term Apple_Terminal "$TEST_TEMP/apple.raw"
+  assert_success
+  run grep -c -F "${e}]8" "$TEST_TEMP/apple.raw"
+  assert_output "0"
+  run grep -c -F "$url → port $BP" "$TEST_TEMP/apple.raw"
+  assert_output "1"
+  _open_pty_up
+  _open_pty_close
+  cd "$PROJECT"
+  run env PATH="$MOCK_BIN:$PATH" TERM_PROGRAM=iTerm.app CLICOLOR_FORCE=1 "$CLI" open --no-browser "$BP"
+  assert_success
+  assert_line --index 1 --partial "$url"
+  refute_output --partial "${e}]"
+  _open_pty_up
+  _open_pty_shell_ends
+}

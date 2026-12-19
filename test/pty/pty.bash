@@ -107,6 +107,8 @@ pty_walk() {
   fi
   local te=()
   if [ -n "${PTY_TERM:-}" ]; then te=(--env "TERM=$PTY_TERM"); fi
+  # PTY_RAW names a file for the bytes the program wrote, escapes and all.
+  if [ -n "${PTY_RAW:-}" ]; then te+=(--raw "$PTY_RAW"); fi
   env PATH="$MOCK_BIN:$PATH" HOME="$HOME" LC_ALL="$PTY_LOCALE" LANG="$PTY_LOCALE" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     DOCKER_EXIT_CODE="${DOCKER_EXIT_CODE:-0}" \

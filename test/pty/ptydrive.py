@@ -147,6 +147,9 @@ import unicodedata
 #   CSI ? ... h and l               25 cursor, 1049 alternate screen, 12 blink
 #                                   (tput cnorm), 1000 1002 1003 1006 mouse,
 #                                   2004 bracketed paste
+#   OSC 8 with a url opens a link, OSC 8 with none ends it. ST ends both
+#                                   (ESC \ or BEL).
+#                                   Drawn as its text. The links are kept
 # Anything else raises Unmodelled.
 
 MODES = {
@@ -165,7 +168,8 @@ FG = {30: "black", 31: "red", 32: "green", 33: "yellow", 34: "blue",
       35: "magenta", 36: "cyan", 37: "white"}
 PLAIN = ("", False, False, False)          # fg, bold, dim, underline
 BLANK = (" ", PLAIN)
-GROUND, ESC, CSI = 0, 1, 2
+GROUND, ESC, CSI, OSC, OSC_ESC = 0, 1, 2, 3, 4
+OSC_MAX = 4096                      # the longest OSC taken, in characters
 
 
 class Unmodelled(Exception):
@@ -330,6 +334,7 @@ class Emulator:
         self.frames = 0                # CSI J seen: whole frames drawn
         self.state = GROUND
         self.seq = ""
+        self.links = []                # the url of every OSC 8 that opened a link
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
 
     def idle(self):
@@ -346,11 +351,30 @@ class Emulator:
                 else:
                     self._control(ch)
             elif self.state == ESC:
+                if ch == "]":
+                    self.state = OSC
+                    self.seq = ""
+                    continue
                 if ch != "[":
                     self.state = GROUND
                     raise Unmodelled("\x1b" + ch, "an escape that is not a CSI sequence")
                 self.state = CSI
                 self.seq = ""
+            elif self.state == OSC:
+                if ch == "\x07":
+                    self._osc(self.seq)
+                elif ch == "\x1b":
+                    self.state = OSC_ESC
+                elif len(self.seq) < OSC_MAX:
+                    self.seq += ch
+                else:
+                    self.state = GROUND
+                    raise Unmodelled("\x1b]" + self.seq, "an OSC sequence longer than this emulator takes")
+            elif self.state == OSC_ESC:
+                if ch != "\\":
+                    self.state = GROUND
+                    raise Unmodelled("\x1b]" + self.seq + "\x1b" + ch, "an OSC sequence not ended by ST")
+                self._osc(self.seq)
             else:
                 if ch in "0123456789;?" and len(self.seq) < 32:
                     self.seq += ch
@@ -360,6 +384,16 @@ class Emulator:
                 else:
                     self.state = GROUND
                     raise Unmodelled("\x1b[" + self.seq + ch, "a malformed or unmodelled CSI sequence")
+
+    def _osc(self, seq):
+        """OSC 8 opens a link (with a url) or ends one (with none). Its text
+        is drawn as any text. Any other OSC is not modelled."""
+        self.state = GROUND
+        parts = seq.split(";", 2)
+        if len(parts) != 3 or parts[0] != "8":
+            raise Unmodelled("\x1b]" + seq, "an OSC sequence that is not a link")
+        if parts[2]:
+            self.links.append(parts[2])
 
     def _control(self, ch):
         g = self.grid

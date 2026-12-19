@@ -1,8 +1,8 @@
 # The gateway corpus on the gateway image's own interpreter
 # (test/e2e/gateway-image.sh builds this, never the CLI).
 #
-# The gateway image holds no shell, no openssl and no curl, and some rows of
-# the corpus need all three. So this image is the gateway image with those
+# The gateway image holds no shell, no openssl and no curl. Some rows of the
+# corpus need all three. So this image is the gateway image with those
 # tools laid UNDER it: a file of the tools stage goes in only where the gateway
 # image holds no file, link or directory of that name. The interpreter and
 # every library it loads stay the gateway image's own bytes, which

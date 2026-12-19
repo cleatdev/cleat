@@ -8,9 +8,9 @@
 # test/gateway/run.sh runs the corpus on whatever python3 a machine has. The
 # gateway runs on the interpreter of its image, which moves when the base of
 # docker/gateway moves. This script:
-#   1. builds docker/gateway under a name of its own (or takes --image, a
-#      gateway image that exists or can be pulled, such as the one the CLI
-#      pins, and never removes it)
+#   1. builds docker/gateway under a name of its own. --image takes a
+#      gateway image that exists or can be pulled instead, such as the one
+#      the CLI pins. A given image is never removed
 #   2. reads the interpreter from the image's Entrypoint, never a version
 #      number written here
 #   3. builds test/gateway/image/Dockerfile FROM it: the gateway image with

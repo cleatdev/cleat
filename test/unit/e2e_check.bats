@@ -3781,3 +3781,87 @@ os.fork = _fork
   run test -f "$STUB/vm.alive"
   assert_success
 }
+
+# ── gateway-image.sh: the corpus on the gateway image's own interpreter ──────
+
+# A stand-in for docker that answers what gateway-image.sh asks: the
+# Entrypoint of the image, the version of its interpreter, the file lists of
+# both images and the corpus. Every call is written to $GWSTUB_CALLS.
+gwimg_stub() {
+  mkdir -p "$TEST_TEMP/gwbin"
+  cat > "$TEST_TEMP/gwbin/docker" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$GWSTUB_CALLS"
+case "$1" in
+  info|build|rmi|pull) exit 0 ;;
+  image) printf '%s\n' "$GWSTUB_EP"; exit 0 ;;
+  run)
+    case "$*" in
+      *platform.python_version*) printf '3.13.5\n' ;;
+      *" walk") printf 'F\t/usr/bin/python3.13\tabc\n' ;;
+      *" same") cat > /dev/null; printf '%s\n' "$GWSTUB_SAME"; exit "${GWSTUB_SAME_RC:-0}" ;;
+      *) printf '%s\n' "$GWSTUB_CORPUS"; exit "${GWSTUB_CORPUS_RC:-0}" ;;
+    esac ;;
+esac
+exit 0
+SH
+  chmod +x "$TEST_TEMP/gwbin/docker"
+  export GWSTUB_CALLS="$TEST_TEMP/gw-calls" CLEAT_E2E_GW_ROOT="$TEST_TEMP/gwroot"
+  export GWSTUB_EP='["/usr/bin/python3.13","-I","/usr/local/lib/cleat-gw/gateway.py"]'
+  export GWSTUB_SAME="files: 1 of 1 the same"
+  export GWSTUB_CORPUS="gateway corpus: 96 rows, 96 passed, 0 failed"
+  : > "$GWSTUB_CALLS"
+}
+
+@test "gateway image: the corpus runs on the interpreter the image's Entrypoint names and its verdict is read" {
+  gwimg_stub
+  GWSTUB_EP='["/usr/bin/python3.99","-I","/usr/local/lib/cleat-gw/gateway.py"]' \
+    PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh"
+  assert_success
+  assert_line "  interpreter      /usr/bin/python3.99 (Python 3.13.5)"
+  assert_line "gateway-image: VERDICT: ok (96 rows, 96 passed, 0 failed on /usr/bin/python3.99, Python 3.13.5)"
+  # The corpus runs in the test image and is handed the interpreter, so it can
+  # refuse a python3 that is not it. The call's program spans lines.
+  run grep -c -- '--entrypoint /bin/bash cleat-e2e-gw-corpus-' "$GWSTUB_CALLS"
+  assert_output "1"
+  run grep -c 'exec bash test/gateway/run.sh "[$]@" _ /usr/bin/python3.99$' "$GWSTUB_CALLS"
+  assert_output "1"
+  # Both images it built are removed.
+  run grep -c '^rmi -f cleat-e2e-gw-' "$GWSTUB_CALLS"
+  assert_output "2"
+}
+
+@test "gateway image: a file of the gateway image that reads otherwise in the test image fails before the corpus runs" {
+  gwimg_stub
+  GWSTUB_SAME_RC=1 GWSTUB_SAME="$(printf 'differs: /usr/bin/python3.13 (F abc, here F def)\nfiles: 0 of 1 the same')" \
+    PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh"
+  assert_failure 1
+  assert_line "    differs: /usr/bin/python3.13 (F abc, here F def)"
+  assert_line "gateway-image: VERDICT: FAIL (the test image does not hold the gateway image's files as they are)"
+  run grep -c 'test/gateway/run.sh' "$GWSTUB_CALLS"
+  assert_output "0"
+}
+
+@test "gateway image: a corpus that fails or prints no count is a FAIL" {
+  gwimg_stub
+  GWSTUB_CORPUS_RC=1 GWSTUB_CORPUS="gateway corpus: 96 rows, 95 passed, 1 failed" \
+    PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh"
+  assert_failure 1
+  assert_line "gateway-image: VERDICT: FAIL (the corpus ended with status 1 on /usr/bin/python3.13, Python 3.13.5)"
+  GWSTUB_CORPUS="gateway corpus (python3 3.13.5)" PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh"
+  assert_failure 1
+  assert_line "gateway-image: VERDICT: FAIL (the corpus ended with status 0 on /usr/bin/python3.13, Python 3.13.5)"
+}
+
+@test "gateway image: an image whose Entrypoint names no interpreter stops the run before any build of the test image" {
+  gwimg_stub
+  GWSTUB_EP='null' PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh" --image some/gateway:tag
+  assert_failure 2
+  assert_output --partial "the gateway image names no interpreter in its Entrypoint: null"
+  assert_line "gateway-image: VERDICT: FAIL (could not run)"
+  run grep -c '^build ' "$GWSTUB_CALLS"
+  assert_output "0"
+  # A given image is never removed.
+  run grep -c '^rmi ' "$GWSTUB_CALLS"
+  assert_output "0"
+}

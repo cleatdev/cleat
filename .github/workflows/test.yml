@@ -1199,6 +1199,16 @@ jobs:
       - name: Verify docker available
         timeout-minutes: 3
         run: docker version
+      # The corpus of the test-linux job runs on the runner's python3. The
+      # gateway runs on the interpreter of its image, which moves with the
+      # base of docker/gateway. This builds docker/gateway, reads the
+      # interpreter from the image's Entrypoint and runs test/gateway/run.sh
+      # on it, the 10,000 mutated ClientHellos included.
+      - name: The gateway corpus on the gateway image's own interpreter
+        timeout-minutes: 20
+        run: |
+          rc=0; ./test/e2e/gateway-image.sh > "$RUNNER_TEMP/gw-image.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/gw-image.log"; exit "$rc"
       - name: Run the egress harness (--assume-validated adds engine-linux to the copy)
         # The header of the run says which line of the copy was edited. The
         # shipped CLI refuses this engine. The test-integration job proves that.

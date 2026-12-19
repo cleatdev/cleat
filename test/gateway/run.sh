@@ -4,7 +4,9 @@
 # a skipped gateway harness reads as green.
 set -euo pipefail
 
-PYTHON_FLOOR_MINOR=11   # python3 of Debian bookworm, the gateway image's base family
+# The oldest python3 a machine may run the corpus on (that of Debian 12). The
+# interpreter of the gateway image runs it through test/e2e/gateway-image.sh.
+PYTHON_FLOOR_MINOR=11
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

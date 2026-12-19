@@ -114,6 +114,17 @@ INTERP="$(printf '%s\n' "$ep" | sed -n 's/^\["\(\/[^"]*\)".*$/\1/p')"
 ver="$(docker run --rm --network none --entrypoint "$INTERP" "$GW" -I -c 'import platform; print(platform.python_version())' 2>&1)" \
   || die "the interpreter $INTERP of the gateway image did not run: $ver"
 say "  interpreter      $INTERP (Python $ver)"
+# The tools of the test image come from one Debian release and run only on a
+# base of the same release.
+want="$(sed -n 's/^FROM debian:\([a-z]*\)-slim@.*$/\1/p' "$REPO/test/gateway/image/Dockerfile")"
+got="$(docker run --rm --network none --entrypoint "$INTERP" "$GW" -I -c 'import sys
+for line in open("/etc/os-release"):
+    if line.startswith("VERSION_CODENAME="):
+        sys.stdout.write(line.split("=", 1)[1].strip().strip(chr(34)))' 2>&1)"
+if [ -z "$want" ] || [ "$got" != "$want" ]; then
+  say "  the tools stage of test/gateway/image/Dockerfile moves with the base"
+  die "the gateway is Debian ${got:-unknown}, its test tools ${want:-unknown}"
+fi
 
 # 3. The test image: the gateway image with the corpus's tools under it.
 BUILT_TEST=1

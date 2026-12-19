@@ -3798,6 +3798,7 @@ case "$1" in
   run)
     case "$*" in
       *platform.python_version*) printf '3.13.5\n' ;;
+      *os-release*) printf '%s\n' "$GWSTUB_CODENAME" ;;
       *" walk") printf 'F\t/usr/bin/python3.13\tabc\n' ;;
       *" same") cat > /dev/null; printf '%s\n' "$GWSTUB_SAME"; exit "${GWSTUB_SAME_RC:-0}" ;;
       *) printf '%s\n' "$GWSTUB_CORPUS"; exit "${GWSTUB_CORPUS_RC:-0}" ;;
@@ -3808,7 +3809,7 @@ SH
   chmod +x "$TEST_TEMP/gwbin/docker"
   export GWSTUB_CALLS="$TEST_TEMP/gw-calls" CLEAT_E2E_GW_ROOT="$TEST_TEMP/gwroot"
   export GWSTUB_EP='["/usr/bin/python3.13","-I","/usr/local/lib/cleat-gw/gateway.py"]'
-  export GWSTUB_SAME="files: 1 of 1 the same"
+  export GWSTUB_SAME="files: 1 of 1 the same" GWSTUB_CODENAME=trixie
   export GWSTUB_CORPUS="gateway corpus: 96 rows, 96 passed, 0 failed"
   : > "$GWSTUB_CALLS"
 }
@@ -3862,5 +3863,15 @@ SH
   assert_output "0"
   # A given image is never removed.
   run grep -c '^rmi ' "$GWSTUB_CALLS"
+  assert_output "0"
+}
+
+@test "gateway image: a gateway image of another Debian release than the tools stops the run before any build of the test image" {
+  gwimg_stub
+  GWSTUB_CODENAME=bookworm PATH="$TEST_TEMP/gwbin:$PATH" run "$PROJECT_ROOT/test/e2e/gateway-image.sh" --image some/gateway:tag
+  assert_failure 2
+  assert_line "  the tools stage of test/gateway/image/Dockerfile moves with the base"
+  assert_line "FAIL (setup): the gateway is Debian bookworm, its test tools trixie"
+  run grep -c '^build ' "$GWSTUB_CALLS"
   assert_output "0"
 }

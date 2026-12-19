@@ -1296,8 +1296,8 @@ c_L12() {
 # stand-in for a browser is asked to open it or not. A sign-in the bridge
 # refuses gets no callback: the stand-in Claude Code gives up after wait=.
 # The case leaves no .cleat and no approval behind.
-person_trust() {                         # <text of .cleat>
-  local raw="$LOGS/$CASE_ID.trust.raw" keys="$LOGS/$CASE_ID.trust.keys" pid i=0
+person_trust() {                         # <text of .cleat> [n]
+  local raw="$LOGS/$CASE_ID.trust.raw" keys="$LOGS/$CASE_ID.trust.keys" pid i=0 ans="${2:-y}"
   printf '%s' "$1" > "$PROJ/.cleat"
   rm -f "$raw" "$raw.status" "$keys"
   guard
@@ -1309,10 +1309,14 @@ person_trust() {                         # <text of .cleat>
     sleep 0.2
     i=$((i + 1))
   done
-  if [ -p "$keys" ] && kill -0 "$pid" 2>/dev/null; then printf 'y\r' > "$keys"; fi
+  if [ -p "$keys" ] && kill -0 "$pid" 2>/dev/null; then printf '%s\r' "$ans" > "$keys"; fi
   wait "$pid" 2>/dev/null
   OUT="$(strip_ansi < "$raw" 2>/dev/null)"
-  { printf -- '--- cleat trust at a terminal, y\n'; printf '%s\n' "$OUT" | sed 's/^/    term | /'; } >> "$CASE_LOG"
+  { printf -- '--- cleat trust at a terminal, %s\n' "$ans"; printf '%s\n' "$OUT" | sed 's/^/    term | /'; } >> "$CASE_LOG"
+  if [ "$ans" = n ]; then
+    has "Nothing was approved." || has "Kept the approved .cleat." || { fail "the person's no to the [browser] of .cleat was not taken"; return 1; }
+    return 0
+  fi
   has "Applied." || { fail "the person's yes to the [browser] of .cleat was not applied"; return 1; }
   return 0
 }
@@ -1322,9 +1326,11 @@ browser_clean() {
 }
 # One sign-in at <host>: the bridge opens it (opened) or not (shut).
 browser_signin() {                       # <host> <opened|shut> <why>
-  local n
+  local n=0
   signin python 30 label=lab-a gen=1 "host=$1" wait=8 -- code=e2e-made-up-code max_time=10
-  n="$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null)"
+  # A missing log is no open. The awk of a bottle does not reach its END
+  # for a file that is not there.
+  if [ -f "$BR_DIR/opened.log" ]; then n="$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log")"; fi
   if [ "$2" = opened ]; then
     [ "$n" = 1 ] || fail "$3: a sign-in at $1 was not opened on the host"
   else
@@ -1376,10 +1382,15 @@ c_L16() {
 origin = docs.example.com
 ' || { browser_clean; return 0; }
   # The copy holds the list, the record of the person's yes is taken away:
-  # what an earlier build or a hand edit of the store leaves.
+  # what an earlier build or a hand edit of the store leaves. The next
+  # start would ask about the list again. A person says no there, which is
+  # remembered, so the sign-in below runs with what is in force.
   for d in "$CFG_DIR"/approved/*; do
-    [ -f "$d/path" ] && [ "$(cat "$d/path")" = "$PROJ" ] && rm -f "$d/person"
+    if [ -f "$d/path" ] && [ "$(cat "$d/path")" = "$PROJ" ]; then rm -f "$d/person"; fi
   done
+  person_trust '[browser]
+origin = docs.example.com
+' n || { browser_clean; return 0; }
   browser_signin claude.com opened "the default without the record"
   browser_signin docs.example.com shut "a list without the record"
   browser_clean

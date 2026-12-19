@@ -993,7 +993,8 @@ Then `cleat login`, whose stand-in Claude Code hands an authorize URL at the hos
 the host, one at `github.com` does not and the end of the login names the `origin` line to add.
 Under `allow = yes` one at a public host opens, one at `localhost` does not. Under `allow = no`
 nothing opens. With the record of the yes taken out of the store the list is not in force:
-`claude.com` opens, the listed host does not. A box of another project at the same time is not
+the next `cleat trust` asks about it again, a person says no, then `claude.com` opens and the
+listed host does not. A box of another project at the same time is not
 a case here: it needs a second caged box, which this script's guard (its own two containers)
 does not allow. The unit test of two real watchers of two projects holds it. Each case removes
 its `.cleat` and its approval.

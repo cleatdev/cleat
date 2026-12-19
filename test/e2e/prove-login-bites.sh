@@ -88,7 +88,7 @@ project-list-drops-anthropic~L13~FAIL~_bridge_origins_effective~    for o in $_B
 project-yes-opens-a-local-host~L14~FAIL~_bridge_dest_allowed~  _bridge_host_is_local "$host" && return 1~  [ "${_BRIDGE_STATE:-}" != yes ] || return 0; _bridge_host_is_local "$host" && return 1
 project-yes-read-as-safe~L14~FAIL~_bridge_take_project_state~      yes) _BRIDGE_STATE=yes; _BRIDGE_MODE=any ;;~      yes) ;;
 project-no-opens~L15~FAIL~_bridge_take_project_state~      no) _BRIDGE_STATE=no; _BRIDGE_MODE=off ;;~      no) _BRIDGE_STATE=no ;;
-project-record-ignored~L16~FAIL~_cfg_h_view~  _cfg_parts "$(_cfg_eff "$t" "$1")"~  _cfg_parts "$t"
+project-record-ignored~L16~FAIL~_cfg_eff~  printf '%s\n' "$1" | _cfg_eff_awk "$rec"~  printf '%s\n' "$1"
 BREAKS_END
 }
 BREAKS="$(breaks)"

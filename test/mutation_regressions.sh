@@ -35757,7 +35757,77 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "n5_typed_unknown_name_raw" "the typed form of cleat config prints an unknown name safe and cut"
 
+# N1: a brand-new install sees no release news and is not held. The file of
+# its walks in a terminal.
 N_NEWS_PTY_BATS="$REPO_ROOT/test/unit/whats_new_pty.bats"
+# The gate dropped: a first use is shown the news and held like an upgrader.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight() {/,/^}$/{
+  s@^  if \[\[ "[$]{_CLEAT_FIRST_USE:-0}" == 1 \]\]; then$@  if false; then@
+}
+SED
+try "n1_first_use_gate_dropped" "a brand-new install shows no news, holds nothing and counts the news as seen in full" "$CLI" "$WHATS_NEW_BATS"
+try "n1_first_use_gate_dropped_pty" "a first start in a fresh home shows no news, holds for no key and goes on" "$CLI" "$N_NEWS_PTY_BATS"
+
+# The state not written: the next run of a new install is an upgrader with
+# no count and is shown the news.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight() {/,/^}$/{
+  /^    { echo "[$]RELEASE_HIGHLIGHT_NEWS_ID [$]RELEASE_HIGHLIGHT_MAX_SHOWS" > "[$]LAST_SEEN_VERSION_FILE"; } 2>\/dev\/null || true$/d
+}
+SED
+try "n1_first_use_state_not_written" "a second run after a new install shows nothing" "$CLI" "$WHATS_NEW_BATS"
+
+# The decision taken after the run wrote its own state: the throttle files a
+# launch writes before the news make every first start an upgrader.
+cat > "$SED_TMP" << 'SED'
+/^main() {/,/^}$/{
+  /^  _first_use_decide$/d
+  s@^    _maybe_show_release_highlight$@    _first_use_decide; _maybe_show_release_highlight@
+}
+SED
+try "n1_first_use_decided_late" "a first start in a fresh home shows no news, holds for no key and goes on" "$CLI" "$N_NEWS_PTY_BATS"
+
+# An upgrader taken for new, one check of a mark at a time: an entry of the
+# config folder, a file of the state folder, the state beside the script of
+# this install and of ~/.cleat, a dot file and a folder that cannot be listed.
+cat > "$SED_TMP" << 'SED'
+/^_first_use_decide() {/,/^}$/{
+  s@^      \[\[ "[$]e" == "[$]d/state" && -d "[$]e" && ! -L "[$]e" \]\] || return 0$@      [[ "$e" == "$d/state" \&\& -d "$e" \&\& ! -L "$e" ]] || continue@
+}
+SED
+try "n1_mark_config_entry_ignored" "each mark of an earlier use alone shows the news as before" "$CLI" "$WHATS_NEW_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_first_use_decide() {/,/^}$/{
+  s@^        if \[\[ -e "[$]f" || -L "[$]f" \]\]; then return 0; fi$@        :@
+}
+SED
+try "n1_mark_state_file_ignored" "each mark of an earlier use alone shows the news as before" "$CLI" "$WHATS_NEW_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_first_use_decide() {/,/^}$/{
+  s@^  for r in "[$]REPO_DIR" "[$]{HOME:-}/.cleat"; do$@  for r in "${HOME:-}/.cleat"; do@
+}
+SED
+try "n1_mark_in_tree_state_ignored" "each mark of an earlier use alone shows the news as before" "$CLI" "$WHATS_NEW_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_first_use_decide() {/,/^}$/{
+  s@^  for r in "[$]REPO_DIR" "[$]{HOME:-}/.cleat"; do$@  for r in "$REPO_DIR"; do@
+}
+SED
+try "n1_mark_home_cleat_state_ignored" "each mark of an earlier use alone shows the news as before" "$CLI" "$WHATS_NEW_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_first_use_decide() {/,/^}$/{
+  s@^    for e in "[$]d"/\* "[$]d"/\.\[!\.\]\* "[$]d"/\.\.?\*; do$@    for e in "$d"/*; do@
+}
+SED
+try "n1_mark_dot_file_ignored" "each mark of an earlier use alone shows the news as before" "$CLI" "$WHATS_NEW_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_first_use_decide() {/,/^}$/{
+  s@^    \[\[ -d "[$]d" && -r "[$]d" && -x "[$]d" \]\] || return 0$@    :@
+}
+SED
+try "n1_mark_unlisted_folder_ignored" "a config folder that cannot be listed is no new install" "$CLI" "$WHATS_NEW_BATS"
+
 # N2: the decision of a link taken inside the command substitution again, so
 # no terminal ever gets the link.
 cat > "$SED_TMP" << 'SED'

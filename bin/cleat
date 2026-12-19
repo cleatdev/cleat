@@ -33891,7 +33891,15 @@ _maybe_prompt_cli_update() {
 # RELEASE_HIGHLIGHT_NEWS_ID together. RELEASE_HIGHLIGHT_VERSION moves to VERSION
 # at every tag and that alone shows nothing again. A version mismatch shows
 # nothing: fail-safe.
+#
+# A run that is the first use of Cleat by this user on this machine
+# (_first_use_decide) counts the news as seen in full and prints and holds
+# nothing (round N of v1.7.1): news is for someone who upgrades.
 _maybe_show_release_highlight() {
+  if [[ "${_CLEAT_FIRST_USE:-0}" == 1 ]]; then
+    { echo "$RELEASE_HIGHLIGHT_NEWS_ID $RELEASE_HIGHLIGHT_MAX_SHOWS" > "$LAST_SEEN_VERSION_FILE"; } 2>/dev/null || true
+    return 0
+  fi
   _is_tty || return 0
   # The guard against a release step that was forgotten: nothing shows unless
   # the gate equals VERSION. It brings no news back by itself.
@@ -33957,6 +33965,46 @@ _maybe_show_release_highlight() {
   # pressure block follows.
   echo ""
   _ONSTART_GAP_OPEN=1
+}
+
+# Is this run the first use of Cleat by this user on this machine? Decided
+# once, at the top of main, before this run writes anything under the config
+# folder (round N of v1.7.1). New only where nothing an earlier run of any
+# released version leaves is there:
+# - any entry of the config folder but an empty state folder. Every release
+#   from v0.15.0 (the first with the news) on makes run/<box> at the first
+#   launch and .tip-shown with it, from v1.4.0 the files of state/ too, and
+#   the trust file, the store of approvals, accounts, boxes, kits and a
+#   global config all live there. An empty state folder is what a run of
+#   this version makes before the first start (cleat --version), so it alone
+#   is no use.
+# - a state file of the pre-1.4 place beside the script, in this install or
+#   in ~/.cleat (the five _migrate_state_files moves).
+# A config folder that cannot be listed is a use. Where in doubt a run is no
+# first use: news shown once too often is the safe side, news hidden from an
+# upgrader is the fault. Builtins only.
+_CLEAT_FIRST_USE=0
+_first_use_decide() {
+  local d="$CLEAT_CONFIG_DIR" r f e
+  _CLEAT_FIRST_USE=0
+  for r in "$REPO_DIR" "${HOME:-}/.cleat"; do
+    for f in .update_check .last_seen_version .pressure_check .claude_update_check .disk_check; do
+      if [[ -e "$r/$f" || -L "$r/$f" ]]; then return 0; fi
+    done
+  done
+  if [[ -e "$d" || -L "$d" ]]; then
+    [[ -d "$d" && -r "$d" && -x "$d" ]] || return 0
+    for e in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+      [[ -e "$e" || -L "$e" ]] || continue
+      [[ "$e" == "$d/state" && -d "$e" && ! -L "$e" ]] || return 0
+      [[ -r "$e" && -x "$e" ]] || return 0
+      for f in "$e"/* "$e"/.[!.]* "$e"/..?*; do
+        if [[ -e "$f" || -L "$f" ]]; then return 0; fi
+      done
+    done
+  fi
+  _CLEAT_FIRST_USE=1
+  return 0
 }
 
 # The first showing of a piece of news holds the launch for one key, so the
@@ -50353,6 +50401,10 @@ main() {
   # Defense-in-depth: always kill spinner and restore cursor on exit.
   # exec_claude sets its own trap (which calls _cleanup_spin internally).
   trap '_cleanup_spin' EXIT
+
+  # Whether this run is the first use of Cleat here, before it writes
+  # anything under the config folder (_first_use_decide).
+  _first_use_decide
 
   # Before anything reads a throttle or notice-memory file, move any left over
   # in the old in-tree location. Costs five stats on an already-migrated

@@ -604,3 +604,123 @@ _news_at_terminal() {
   run cat "$TEST_TEMP/kp"
   assert_output "1"
 }
+
+# ── A brand-new install (round N of v1.7.1) ─────────────────────────────────
+# The first use of Cleat by this user on this machine counts the news as seen
+# in full and prints and holds nothing: news is for someone who upgrades.
+# Whether a run is the first use is decided at the top of main from what an
+# earlier run of any released version leaves (_first_use_decide). Here the
+# run is played by its parts: the decision, the state folder that
+# _migrate_state_files makes, then the news at a terminal.
+_fresh_machine() {
+  CLEAT_CONFIG_DIR="$TEST_TEMP/fresh/.config/cleat"
+  CLEAT_STATE_DIR="$CLEAT_CONFIG_DIR/state"
+  LAST_SEEN_VERSION_FILE="$CLEAT_STATE_DIR/last_seen_version"
+  REPO_DIR="$TEST_TEMP/fresh/install"
+  HOME="$TEST_TEMP/fresh"
+  mkdir -p "$REPO_DIR"
+}
+# One run: the decision, the state folder, the news. Prints the news, then
+# the hold flag and the decision on a line of their own.
+_news_run() {
+  _first_use_decide
+  mkdir -p "$CLEAT_STATE_DIR"
+  _RELEASE_NEWS_HOLD=0
+  _maybe_show_release_highlight
+  printf 'hold=%s first=%s\n' "$_RELEASE_NEWS_HOLD" "$_CLEAT_FIRST_USE"
+}
+
+@test "whats-new: a brand-new install shows no news, holds nothing and counts the news as seen in full" {
+  _is_tty() { return 0; }
+  _fresh_machine
+  run _news_run
+  assert_success
+  assert_output "hold=0 first=1"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID $RELEASE_HIGHLIGHT_MAX_SHOWS"
+  # A config folder that is there with an empty state folder in it is new
+  # too: that is what cleat --version leaves before the first start.
+  rm -f "$LAST_SEEN_VERSION_FILE"
+  run _news_run
+  assert_output "hold=0 first=1"
+}
+
+@test "whats-new: a second run after a new install shows nothing" {
+  _is_tty() { return 0; }
+  _fresh_machine
+  run _news_run
+  assert_output "hold=0 first=1"
+  run _news_run
+  assert_success
+  assert_output "hold=0 first=0"
+}
+
+@test "whats-new: a later piece of news shows to a user who began on a new install" {
+  _is_tty() { return 0; }
+  _fresh_machine
+  run _news_run
+  assert_output "hold=0 first=1"
+  RELEASE_HIGHLIGHT_NEWS_ID="9.9.9"
+  run _news_run
+  assert_success
+  assert_output --partial "New in v1.7.0"
+  assert_line "hold=1 first=0"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "9.9.9 1"
+}
+
+# Each thing an earlier run of a released version leaves, alone, is an
+# upgrader: the news shows as before, its first showing held.
+_mark_alone() {                          # <what> <path>
+  rm -rf "$TEST_TEMP/fresh"
+  _fresh_machine
+  case "$1" in
+    dir) mkdir -p "$2" ;;
+    file) mkdir -p "${2%/*}"; printf 'x\n' > "$2" ;;
+  esac
+  run _news_run
+  assert_success
+  assert_output --partial "New in v1.7.0"
+  assert_line "hold=1 first=0"
+}
+
+@test "whats-new: each mark of an earlier use alone shows the news as before" {
+  _is_tty() { return 0; }
+  _fresh_machine
+  local c="$TEST_TEMP/fresh/.config/cleat"
+  # The state of v1.4.0 and later, a file of it alone.
+  _mark_alone file "$c/state/last_seen_version"
+  _mark_alone file "$c/state/update_check"
+  # The run folder with a box, from v0.15.0 on.
+  _mark_alone dir "$c/run/cleat-proj-0123abcd"
+  # The store of approvals, the older trust file, accounts, a global config.
+  _mark_alone dir "$c/approved"
+  _mark_alone file "$c/trust"
+  _mark_alone dir "$c/accounts"
+  _mark_alone file "$c/config"
+  # The tip of the first start, a dot file.
+  _mark_alone file "$c/.tip-shown"
+  # The state of v0.15.0 to v1.3.1 beside the script, in this install and
+  # in ~/.cleat.
+  _mark_alone file "$TEST_TEMP/fresh/install/.last_seen_version"
+  _mark_alone file "$TEST_TEMP/fresh/.cleat/.update_check"
+  # A config path that is no folder is no new install. Nothing can be
+  # written there, so the news stays silent as it does today.
+  rm -rf "$TEST_TEMP/fresh"
+  _fresh_machine
+  mkdir -p "${c%/*}"
+  printf 'x\n' > "$c"
+  _first_use_decide
+  assert_equal "$_CLEAT_FIRST_USE" 0
+}
+
+@test "whats-new: a config folder that cannot be listed is no new install" {
+  [ "$(id -u)" != 0 ] || skip "root lists a folder of mode 0"
+  _is_tty() { return 0; }
+  _fresh_machine
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  chmod 0 "$CLEAT_CONFIG_DIR"
+  _first_use_decide
+  chmod 0755 "$CLEAT_CONFIG_DIR"
+  assert_equal "$_CLEAT_FIRST_USE" 0
+}

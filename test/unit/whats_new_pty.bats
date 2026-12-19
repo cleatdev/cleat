@@ -3,8 +3,10 @@
 # THE RELEASE NEWS IN A REAL TERMINAL (round N of v1.7.1)
 #
 # The real bin/cleat starts a box in a pseudo-terminal, driven by
-# test/pty/ptydrive.py with the docker stub. An upgrader sees the news, and
-# its changelog line is a link where the terminal draws links. Whether a link is written is decided from the output of the
+# test/pty/ptydrive.py with the docker stub. A first start in a fresh home is
+# the first use of Cleat there: it shows no news and holds for no key. An
+# upgrader sees the news. Its changelog line is a link where the terminal
+# draws links. Whether a link is written is decided from the output of the
 # cleat process itself (_links_decide), never inside the command substitution
 # _hyperlink runs in. The bytes the program wrote are read from PTY_RAW.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -33,6 +35,30 @@ _seen_once() {
 _raw_widest() {
   LC_ALL=C sed $'s/\033\\]8;;[^\033]*\033\\\\//g; s/\033\\[[0-9;?]*[A-Za-z]//g; s/\r//g' "$PTY_RAW" |
     awk '/Changelog:|New in|See the app|Since v1/ { if (length($0) > m) m = length($0) } END { print m + 0 }'
+}
+
+@test "news pty: a first start in a fresh home shows no news, holds for no key and goes on" {
+  # The test home holds the planted uid mapping of the engine, which would
+  # be a mark of an earlier use: a fresh home has no config folder at all.
+  rm -rf "$(_pty_config_dir)"
+  run test -e "$(_pty_config_dir)"
+  assert_failure
+  run pty_walk 24x80 start -- 'wait:Claude launched' exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_frame end
+  refute_output --partial "New in"
+  refute_output --partial "Press any key"
+  assert_output --partial "✔ Image ready"
+  assert_output --partial "✔ Claude launched"
+  run cat "$(_pty_config_dir)/state/last_seen_version"
+  assert_output "$(_news_id) 3"
+  # The second start of this user shows nothing either.
+  run pty_walk 24x80 start -- 'wait:Claude launched' exit
+  assert_success
+  run pty_frame end
+  refute_output --partial "New in"
 }
 
 @test "news pty: in a terminal that draws links the changelog line is a link with the short text" {

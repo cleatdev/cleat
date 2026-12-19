@@ -10887,7 +10887,7 @@ try "vnext_bridge_allow_refuses_local" "cleat browser allow refuses a loopback h
 # writer did not.
 cat > "$SED_TMP" << 'SED'
 /^_browser_watcher()/,/^}$/{
-  s@^        elif \[ "[$]_dest_ok" != 1 \] && \[ "[$]bridge_mode" != "off" \] && _is_auth_url_shape "[$]_clean_url"; then$@        elif false; then@
+  s@^        elif \[ "[$]_dest_ok" != 1 \] && \[ "[$]_BRIDGE_MODE" != "off" \] && _is_auth_url_shape "[$]_clean_url"; then$@        elif false; then@
 }
 SED
 try "vnext_bridge_blocked_writer" "an unallowlisted origin is refused and never opened" "$CLI" "$BROWSER_BRIDGE_BATS"

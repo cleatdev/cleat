@@ -33539,8 +33539,14 @@ CLEAT_STATE_DIR="$CLEAT_CONFIG_DIR/state"
 # best-effort: a keg's tree is not writable and a failed move must never fail a
 # launch, so every step swallows its error and the worst case is one stale
 # notice.
-_migrate_state_files() {
-  mkdir -p "$CLEAT_STATE_DIR" 2>/dev/null || return 0
+#
+# With found it writes nothing and only says, rc 0, whether one of those old
+# files is there: a mark of an earlier use for _first_use_decide, which runs
+# before this run writes anything.
+_migrate_state_files() {                 # [found]
+  if [[ "${1:-}" != found ]]; then
+    mkdir -p "$CLEAT_STATE_DIR" 2>/dev/null || return 0
+  fi
   local pair old new root
   # Two sources: this install's own tree, and the well-known script-install
   # location. The second is what makes a CHANNEL SWITCH automatic. Someone
@@ -33558,6 +33564,10 @@ _migrate_state_files() {
       ".disk_check:disk_check"; do
       old="$root/${pair%%:*}"
       new="$CLEAT_STATE_DIR/${pair##*:}"
+      if [[ "${1:-}" == found ]]; then
+        if [[ -e "$old" || -L "$old" ]]; then return 0; fi
+        continue
+      fi
       [[ -f "$old" && ! -f "$new" ]] || continue
       # Copy then unlink, not `mv`: on a read-only install tree the copy still
       # lands and only the cleanup fails, which is the harmless half.
@@ -33576,6 +33586,7 @@ _migrate_state_files() {
       fi
     done
   done
+  [[ "${1:-}" != found ]] || return 1
 }
 
 # ── Update check (every 10 minutes) ─────────────────────────────────────────
@@ -33985,13 +33996,9 @@ _maybe_show_release_highlight() {
 # upgrader is the fault. Builtins only.
 _CLEAT_FIRST_USE=0
 _first_use_decide() {
-  local d="$CLEAT_CONFIG_DIR" r f e
+  local d="$CLEAT_CONFIG_DIR" f e
   _CLEAT_FIRST_USE=0
-  for r in "$REPO_DIR" "${HOME:-}/.cleat"; do
-    for f in .update_check .last_seen_version .pressure_check .claude_update_check .disk_check; do
-      if [[ -e "$r/$f" || -L "$r/$f" ]]; then return 0; fi
-    done
-  done
+  if _migrate_state_files found; then return 0; fi
   if [[ -e "$d" || -L "$d" ]]; then
     [[ -d "$d" && -r "$d" && -x "$d" ]] || return 0
     for e in "$d"/* "$d"/.[!.]* "$d"/..?*; do

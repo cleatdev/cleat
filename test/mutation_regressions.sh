@@ -35804,14 +35804,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "n1_mark_state_file_ignored" "each mark of an earlier use alone shows the news as before" "$CLI" "$WHATS_NEW_BATS"
 cat > "$SED_TMP" << 'SED'
-/^_first_use_decide() {/,/^}$/{
-  s@^  for r in "[$]REPO_DIR" "[$]{HOME:-}/.cleat"; do$@  for r in "${HOME:-}/.cleat"; do@
+/^_migrate_state_files() {/,/^}$/{
+  s@^        if \[\[ -e "[$]old" || -L "[$]old" \]\]; then return 0; fi$@        if [[ "$root" != "$REPO_DIR" ]] \&\& [[ -e "$old" || -L "$old" ]]; then return 0; fi@
 }
 SED
 try "n1_mark_in_tree_state_ignored" "each mark of an earlier use alone shows the news as before" "$CLI" "$WHATS_NEW_BATS"
 cat > "$SED_TMP" << 'SED'
-/^_first_use_decide() {/,/^}$/{
-  s@^  for r in "[$]REPO_DIR" "[$]{HOME:-}/.cleat"; do$@  for r in "$REPO_DIR"; do@
+/^_migrate_state_files() {/,/^}$/{
+  s@^        if \[\[ -e "[$]old" || -L "[$]old" \]\]; then return 0; fi$@        if [[ "$root" == "$REPO_DIR" ]] \&\& [[ -e "$old" || -L "$old" ]]; then return 0; fi@
 }
 SED
 try "n1_mark_home_cleat_state_ignored" "each mark of an earlier use alone shows the news as before" "$CLI" "$WHATS_NEW_BATS"

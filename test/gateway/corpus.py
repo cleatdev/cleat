@@ -23,6 +23,7 @@ import select
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1351,6 +1352,30 @@ def _():
         rc = g.proc.wait(6)
         check(rc == 0, "exit status %d on SIGTERM" % rc)
         check(time.time() - t0 < 5, "took %.1f s to exit" % (time.time() - t0))
+    finally:
+        g.stop()
+
+
+@row("SIGTERM leaves both sockets in place and logs no clean up")
+def _():
+    # Python 3.13 unlinks a unix server's path at close unless told not to.
+    # The folder here is the gateway's to write, so an unlink would succeed
+    # and the paths would be gone.
+    g = GW()
+    try:
+        before = {}
+        for p in (g.proxy, g.admin_path):
+            before[p] = os.lstat(p).st_ino
+        g.proc.send_signal(signal.SIGTERM)
+        rc = g.proc.wait(6)
+        check(rc == 0, "exit status %d on SIGTERM" % rc)
+        for p, ino in before.items():
+            check(os.path.lexists(p), "%s was removed at the stop" % os.path.basename(p))
+            st = os.lstat(p)
+            check(stat.S_ISSOCK(st.st_mode), "%s is no socket after the stop" % os.path.basename(p))
+            check(st.st_ino == ino, "%s was made again at the stop" % os.path.basename(p))
+        err = g.stderr()
+        check("clean up" not in err, "the gateway logged a clean up at the stop:\n" + err)
     finally:
         g.stop()
 

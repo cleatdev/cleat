@@ -88,7 +88,7 @@ p30_403() {
   local f="${1:-$OUT}"
   expect_contains "the 403 status line" "HTTP/1.1 403 cleat egress: example.org is not on the allowlist" "$f"   # gateway.py:198,231
   expect_contains "X-Cleat-Reason: policy" "X-Cleat-Reason: policy" "$f"                                      # gateway.py:237
-  expect_contains "the body's first sentence" "cleat egress: example.org is not on the allowlist." "$f"       # gateway.py:216
+  expect_contains "the body's first sentence" "cleat egress: example.org is not on the allowlist." "$f"       # gateway.py:220
   expect_contains "the body says it is not an outage" "This is a Cleat policy decision, not a network outage and not an" "$f"   # gateway.py:187
   expect_contains "the body says it is not an authentication failure" "authentication failure." "$f"          # gateway.py:188
   expect_contains "the body names the fix" "Ask the user to run: cleat egress allow example.org" "$f"        # gateway.py:203

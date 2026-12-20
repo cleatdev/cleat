@@ -35950,6 +35950,75 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "u1_local_test_net_3" "round U: the documentation networks are local, the address beside each edge is public" "$CLI" "$BROWSER_BRIDGE_BATS"
 
+# U2: each arm of a range written in several arms dropped alone, so that
+# part of the range opens under a project's allow = yes.
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@^    100\.6\[4-9\]\.\*|100@    100@
+}
+SED
+try "u2_arm_100_64" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@|100\.\[7-9\]\[0-9\]\.\*|@|@
+}
+SED
+try "u2_arm_100_70" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@|100\.1\[01\]\[0-9\]\.\*|@|@
+}
+SED
+try "u2_arm_100_100" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@|100\.12\[0-7\]\.\*) return 0 ;;$@) return 0 ;;@
+}
+SED
+try "u2_arm_100_120" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@^    22\[4-9\]\.\*|23@    23@
+}
+SED
+try "u2_arm_224" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@|23\[0-9\]\.\*|@|@
+}
+SED
+try "u2_arm_230" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@|24\[0-9\]\.\*|@|@
+}
+SED
+try "u2_arm_240" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@|25\[0-5\]\.\*) return 0 ;;$@) return 0 ;;@
+}
+SED
+try "u2_arm_250" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@^    172\.1\[6-9\]\.\*|172@    172@
+}
+SED
+try "u2_arm_172_16" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@|172\.2\[0-9\]\.\*|@|@
+}
+SED
+try "u2_arm_172_20" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  s@|172\.3\[01\]\.\*) return 0 ;;$@) return 0 ;;@
+}
+SED
+try "u2_arm_172_30" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 # ── End of round T ─────────────────────────────────────────────────────────
 
 echo ""

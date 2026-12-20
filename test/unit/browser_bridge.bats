@@ -3025,10 +3025,16 @@ _rb_table() {                            # <project> <row with the record>
 
 _RT_LOCAL="0.0.0.0 0.0.0.1 0.1.2.3 0.255.255.255 100.64.0.0 100.64.0.1 100.100.100.100 100.127.255.255 192.0.0.0 192.0.0.255 198.18.0.0 198.19.249.1 198.19.255.255 224.0.0.0 224.0.0.1 239.255.255.255 240.0.0.0 255.255.255.254 255.255.255.255"
 _RT_PUBLIC="1.0.0.0 100.63.255.255 100.128.0.0 191.255.255.255 192.0.1.0 198.17.255.255 198.20.0.0 223.255.255.255"
-# Round U of v1.7.1: the documentation networks at both edges, each with
-# the public address beside it on both sides.
+# Round U of v1.7.1: one address in every arm of a range written in several
+# arms (100.64.0.0/10 in four, 224.0.0.0/3 in four, 172.16.0.0/12 in three)
+# and the documentation networks at both edges, each with the public
+# address beside it on both sides.
+_RT_LOCAL+=" 100.69.255.255 100.70.0.1 100.99.255.255 100.110.0.1 100.119.255.255 100.120.0.1"
+_RT_LOCAL+=" 229.255.255.255 230.0.0.1 245.0.0.1 249.255.255.255 250.0.0.1"
+_RT_LOCAL+=" 172.16.0.1 172.19.255.255 172.20.0.1 172.29.255.255 172.30.0.1 172.31.255.255"
 _RT_LOCAL+=" 192.0.2.0 192.0.2.255 198.51.100.0 198.51.100.255 203.0.113.0 203.0.113.255"
-_RT_PUBLIC+=" 192.0.1.255 192.0.3.0 198.51.99.255 198.51.101.0 203.0.112.255 203.0.114.0"
+_RT_PUBLIC+=" 172.15.255.255 172.32.0.0 192.0.1.255 192.0.3.0 198.51.99.255 198.51.101.0"
+_RT_PUBLIC+=" 203.0.112.255 203.0.114.0"
 
 @test "round T: every IPv4 space that is not public is local, the public address beside each edge is not" {
   local h

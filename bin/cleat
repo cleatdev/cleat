@@ -891,7 +891,7 @@ _EGRESS_CLASS_UNKNOWN="unaudited"
 # base security advisory moves this digest and leaves _GATEWAY_SPEC_VERSION
 # alone, so it recreates no box. A caged box keeps the image it was created
 # with until it is next created.
-_GATEWAY_IMAGE="ghcr.io/cleatdev/cleat-gw@sha256:c74410085ea86b31b5b3b516fc93a0eb2adbc6c374dfb68139d117147e7faa49"
+_GATEWAY_IMAGE="ghcr.io/cleatdev/cleat-gw@sha256:9baf52feff25cf3772ee037918f67eef9c504f27d5211ab7d580ba014cbecd44"
 # The gateway's spec integer (8.0), one of the five create-time facts in a
 # caged box's hash. It moves when the gateway's contract with the box changes
 # and never on an image rebuild, or one CVE rebuild would demand a recreate of

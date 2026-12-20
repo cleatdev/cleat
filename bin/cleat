@@ -7188,7 +7188,9 @@ _browser_state_of_this_project() {       # [cname]
 # where no store names the box, which has no approved copy then. The hash
 # can stand between two hyphens more than once, in the folder's part of the
 # name or in the box's own name (round U of v1.7.1), so every such place is
-# tried from the first to the last as the start of the box's name.
+# tried from the first to the last as the start of the box's name. The cut
+# keeps the hyphen after the hash, which can begin the next place: a folder
+# that is the hash or ends in it, with a named box.
 _box_project_of() {                      # <cname>
   local d id p rest
   for d in "$CLEAT_CONFIG_DIR/approved"/*; do
@@ -7209,8 +7211,8 @@ _box_project_of() {                      # <cname>
     fi
     rest="$1"
     while [[ "$rest" == *-"$id"-?* ]]; do
-      rest="${rest#*-"$id"-}"
-      if [[ "$(container_name_for "$p" "$rest")" == "$1" ]]; then
+      rest="${rest#*-"$id"}"
+      if [[ "$(container_name_for "$p" "${rest#-}")" == "$1" ]]; then
         printf '%s' "$p"
         return 0
       fi

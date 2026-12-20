@@ -3558,3 +3558,63 @@ _ru_box_is() {                           # <project> <cname>
   _ru_box_is "$p" "$(container_name_for "$p" x-6789ddf8-y)"
   _ru_box_is "$p" "$(container_name_for "$p" 6789ddf8-y)"
 }
+
+# A folder that is the hash or ends in it (round V of v1.7.1): the place of
+# the hash in the box's own part of the name begins with the hyphen that
+# ends the place before it, so the cut must keep that hyphen.
+@test "round V: the project of a box is found when the folder's name is the project's hash" {
+  unset CLEAT_BROWSER_BRIDGE CLEAT_BROWSER_ORIGINS
+  _RESOLVED_PROJECT=""
+  _md5() { cat > /dev/null; printf '%s  -\n' 6789ddf80123456789abcdef01234567; }
+  local p
+  _rb_project 6789ddf8 '[caps]\ngit\n[browser]\nallow = yes\n'
+  p="$TEST_TEMP/6789ddf8"
+  _rb_person_yes "$p"
+  run container_name_for "$p" web
+  assert_output "cleat-6789ddf8-6789ddf8-web"
+  _ru_box_is "$p" "$(container_name_for "$p")"
+  _ru_box_is "$p" "$(container_name_for "$p" web)"
+  _ru_box_is "$p" "$(container_name_for "$p" 6789ddf8-y)"
+}
+
+@test "round V: the project of a box is found when the folder's name ends in the project's hash" {
+  unset CLEAT_BROWSER_BRIDGE CLEAT_BROWSER_ORIGINS
+  _RESOLVED_PROJECT=""
+  _md5() { cat > /dev/null; printf '%s  -\n' 6789ddf80123456789abcdef01234567; }
+  local p
+  _rb_project app-6789ddf8 '[caps]\ngit\n[browser]\nallow = yes\n'
+  p="$TEST_TEMP/app-6789ddf8"
+  _rb_person_yes "$p"
+  run container_name_for "$p" web
+  assert_output "cleat-app-6789ddf8-6789ddf8-web"
+  _ru_box_is "$p" "$(container_name_for "$p")"
+  _ru_box_is "$p" "$(container_name_for "$p" web)"
+  _ru_box_is "$p" "$(container_name_for "$p" x-6789ddf8-y)"
+}
+
+# Eleven folders and eleven box names that hold the hash in every place they
+# can, with the first box of each folder: each of the 132 boxes finds its
+# project.
+@test "round V: the project of a box is found for every folder and box name that holds the hash" {
+  unset CLEAT_BROWSER_BRIDGE CLEAT_BROWSER_ORIGINS
+  _RESOLVED_PROJECT=""
+  _md5() { cat > /dev/null; printf '%s  -\n' 6789ddf80123456789abcdef01234567; }
+  local h=6789ddf8 f b p r bad="" n=0 L
+  L="qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+  for f in app $h app-$h $h-app app-$h-v2 $h-$h a-$h-$h-b $L-$h $L$h-x $h-$L x-$h-$L-$h; do
+    rm -rf "$CLEAT_CONFIG_DIR/approved"
+    _rb_project "$f" '[caps]\ngit\n[browser]\nallow = yes\n'
+    p="$TEST_TEMP/$f"
+    _rb_person_yes "$p"
+    for b in "" web $h $h-y x-$h x-$h-y $h-$h x-$h-$h-y $h-$h-$h y-$h-$h-z-1234567 aaaaaaaaaaaaaaaaaaaaa-$h $h-bbbbbbbbbbbbbbbbbbbbbb; do
+      if [ -n "$b" ]; then _validate_box_name "$b" || { bad+=" [invalid $b]"; continue; }; fi
+      n=$((n + 1))
+      r="$(_box_project_of "$(container_name_for "$p" "$b")")" || r=""
+      [ "$r" = "$p" ] || bad+=" [$f|$b]"
+    done
+  done
+  run printf '%s' "$n"
+  assert_output "132"
+  run printf '%s' "$bad"
+  assert_output ""
+}

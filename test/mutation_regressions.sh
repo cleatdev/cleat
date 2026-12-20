@@ -36024,7 +36024,7 @@ try "u2_arm_172_30" "round T: under a project's allow = yes no address that is n
 # folder whose name holds it.
 cat > "$SED_TMP" << 'SED'
 /^_box_project_of()/,/^}$/{
-  s@^      rest="[$][{]rest#[*]-"[$]id"-[}]"$@      rest="${rest##*-"$id"-}"@
+  s@^      rest="[$][{]rest#[*]-"[$]id"[}]"$@      rest="${rest##*-"$id"}"@
 }
 SED
 try "u3_box_project_last_cut_only" "round U: the project of a box is found when" "$CLI" "$BROWSER_BRIDGE_BATS"
@@ -36035,6 +36035,15 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "u3_box_project_first_cut_only" "round U: the project of a box is found when" "$CLI" "$BROWSER_BRIDGE_BATS"
+# V3 (round V): the cut takes the hyphen after the hash away again, so a
+# place of the hash that begins with that hyphen is never tried (a folder
+# that is the hash or ends in it, with a named box).
+cat > "$SED_TMP" << 'SED'
+/^_box_project_of()/,/^}$/{
+  s@^      rest="[$][{]rest#[*]-"[$]id"[}]"$@      rest="${rest#*-"$id"-}"@
+}
+SED
+try "v3_box_project_cut_eats_hyphen" "round V: the project of a box is found" "$CLI" "$BROWSER_BRIDGE_BATS"
 
 # U4 (a): the row of the empty list says "in your browser" again, which
 # leaves the word browser alone on a row of its own at 80 columns.

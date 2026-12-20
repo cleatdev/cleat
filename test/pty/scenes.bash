@@ -60,7 +60,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-mac-no-colour egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-mac-no-colour egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped cleat-browser-yes cleat-browser-list cleat-browser-safe"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -931,4 +931,32 @@ scene_cleat_dropped() {
   SCENE_CMD=(run)
   SCENE_SEED=cleat_dropped
   SCENE_STEPS=("at:Apply the changes? [y/N]" snap:asks "key:n<ENTER>" exit)
+}
+
+# Round B of v1.7.1: a project's [browser] in its states, one row each.
+scene_cleat_browser_yes() {
+  SCENE_ABOUT="cleat run of a project whose .cleat says allow = yes in [browser], nothing approved: the Browser row of yes in amber as docker is, in a window of 80 columns and of 40 where the row folds, then n."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80 40x40"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_browser_yes
+  SCENE_STEPS=("at:Apply it? [y/N]" snap:asks "key:n<ENTER>" exit)
+}
+
+scene_cleat_browser_list() {
+  SCENE_ABOUT="cleat run of a project whose .cleat lists four hosts in [browser], nothing approved: the Browser row with the word only, the hosts folded under the first, Anthropic's own not named, then n."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_browser_list
+  SCENE_STEPS=("at:Apply it? [y/N]" snap:asks "key:n<ENTER>" exit)
+}
+
+scene_cleat_browser_safe() {
+  SCENE_ABOUT="cleat run after a person said yes to allow = no and the file went back to allow = safe: the changed frame with the row of the common sign-in hosts, then Enter keeps the approved copy."
+  SCENE_FORM=question
+  SCENE_SIZES="30x80"
+  SCENE_CMD=(run)
+  SCENE_SEED=cleat_browser_safe
+  SCENE_STEPS=("at:Apply the changes? [y/N]" snap:asks "key:<ENTER>" exit)
 }

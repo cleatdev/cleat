@@ -489,6 +489,40 @@ pty_seed_cleat_dropped() {
   PTY_SEED_ABOUT="an approved .cleat that narrowed the default box to git, then the file dropped that box section, the release news seen"
 }
 
+# A project .cleat whose [browser] says allow = yes, nothing approved
+# (round B of v1.7.1): the Browser row of yes, amber.
+pty_seed_cleat_browser_yes() {
+  _pty_seed_cleat_base
+  printf '[caps]\ngit\n\n[browser]\nallow = yes\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="a project .cleat with host access and allow = yes in [browser], nothing approved, the release news seen"
+}
+
+# A project .cleat whose [browser] is a list of four hosts, nothing
+# approved: the row folded under the first host.
+pty_seed_cleat_browser_list() {
+  _pty_seed_cleat_base
+  printf '[caps]\ngit\n\n[browser]\norigin = docs.example.com\norigin = auth.example.com\norigin = sso.example.com\norigin = api.example.com\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="a project .cleat with host access and a list of four hosts in [browser], nothing approved, the release news seen"
+}
+
+# A person's yes to allow = no, then the file went back to safe: the row
+# of the common sign-in hosts. The yes is a person's, as only a person
+# approves a [browser].
+pty_seed_cleat_browser_safe() {
+  _pty_seed_cleat_base
+  printf '[caps]\ngit\n\n[browser]\nallow = no\n' > "$PROJECT/.cleat"
+  ( source_cli > /dev/null 2>&1
+    _is_interactive() { return 0; }
+    _cfg_snapshot "$PROJECT" || exit 1
+    _cfg_payloads "$_CFG_SNAP" "$PROJECT"
+    _cfg_approve "$PROJECT" PSH
+    _rc=$?
+    _cfg_snap_drop
+    exit "$_rc" ) > /dev/null 2>&1 || return 1
+  printf '[caps]\ngit\n\n[browser]\nallow = safe\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="a person's yes to allow = no in [browser], then the file says allow = safe, the release news seen"
+}
+
 # A .cleat whose [setup] holds 17 commands, two more than a launch shows.
 pty_seed_cleat_long() {
   local i=0 body=""

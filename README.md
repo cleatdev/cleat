@@ -109,7 +109,7 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 - **Capabilities**: `git`, `ssh`, `env`, `hooks`, `gh`, `docker` and `even-more-dangerous`, all off by default. Each names what it opens.
 - **Workspace trust**: the host reads only the copy of a project's `.cleat` you approved, kept where no box can write. A change of the file waits for your yes.
 - **Contained Claude home**: a box sees only its own project's history. Your CLAUDE.md, agents, commands, skills and plugins are read-only in it.
-- **Bridges with limits**: your own hooks run on the host only with `hooks` on. A URL the box opens reaches your browser only at a listed origin, unless you set `CLEAT_BROWSER_BRIDGE=always`.
+- **Bridges with limits**: your own hooks run on the host only with `hooks` on. A URL the box opens reaches your browser only at a listed origin, unless you set `CLEAT_BROWSER_BRIDGE=always` or approve `allow = yes` in a project's `[browser]`.
 - **Still in reach**: your project with everything in it, a `.env` included. Your Claude login. The open internet and the services on your host at `host.docker.internal`, unless an egress policy is on. A URL the box writes can open in your browser and text it copies lands on your clipboard, each within stated limits.
 
 **Egress control.** *Optional and off by default.*
@@ -736,7 +736,7 @@ For a project, `cleat config` shows what is in force: the approved copy. A proje
 #### Browser
 | Command | Description |
 |---|---|
-| `cleat browser origins` | List the origins a box may ask your host to open, including any you added and any entry ignored. `cleat browser` alone does the same |
+| `cleat browser origins` | List the origins a box may ask your host to open, including any you added and any entry ignored. It also says what the `[browser]` of this project's `.cleat` makes of them. `cleat browser` alone does the same |
 | `cleat browser allow <host>` | Add one origin for every box. Stored under `[browser]` in `~/.config/cleat/config` |
 
 #### Egress
@@ -1120,7 +1120,7 @@ On the first start of a project with a `.cleat` you see what it asks for, in one
 
 ```
 
-There is one row for each kind a yes approves (host access, host variables, memory and CPU, fork excludes, setup, ports and the rm switch). Each box's own section stands under its name, so a yes approves nothing you did not see. The `[setup]` commands are shown in full, folded and never cut. When a box section grants a capability the bare `[caps]` does not hold, the headline names it too (`asks for more than a plain box, its boxes also get docker`). Enter is a no. A yes makes that meaning the approved copy (`▸ Applied. Undo with: cleat untrust`). Next launch, nothing to see.
+There is one row for each kind a yes approves (host access, host variables, memory and CPU, fork excludes, setup, ports, the browser and the rm switch). Each box's own section stands under its name, so a yes approves nothing you did not see. The `[setup]` commands are shown in full, folded and never cut. When a box section grants a capability the bare `[caps]` does not hold, the headline names it too (`asks for more than a plain box, its boxes also get docker`). Enter is a no. A yes makes that meaning the approved copy (`▸ Applied. Undo with: cleat untrust`). Next launch, nothing to see.
 
 A change is judged by meaning, not bytes. A comment, blank lines, CRLF or a reorder inside a list asks nothing. A reorder of `[setup]` lines does, because order is what they mean. When the file changed since you approved it, the start shows only what changed (`Added` and `Removed` for host access, `Variables added` and `Variables gone` for host variables, `Excludes added` and `Excludes gone` for fork excludes, `Memory  4g → 8g`, the whole new `[setup]`) and asks again. Enter keeps the approved copy and the change stays in the file, unapplied (`▸ Kept the approved .cleat. The changes stay in the file.`). A no is remembered for the box it was given at: the same change is not asked about again at a start of that box. One dim line says it waits and names `cleat trust`, which shows it and asks. A further change of the file asks again. A start asks only about what changes for the box it starts: a change of another box's own section waits for that box or for `cleat trust`. When what a yes would approve does not fit the window (more than 15 `[setup]` lines, or a window too small) the start does not ask at all and names `cleat trust`, which shows all of it first.
 
@@ -1130,9 +1130,9 @@ Cleat reads `.cleat` once per launch, through a reader that refuses a link and a
 
 A bare `KEY` line in the project env file (`.cleat.env`, or `.cleat.<box>.env`) copies a variable from your shell into the box, so its names are part of the same approval. A name passes only when it is one you approved.
 
-#### Ports and the rm switch
+#### Ports, the browser and the rm switch
 
-Two kinds of a project's `.cleat` are approved only by a person at a terminal (stdin and stdout). No switch, no flag and no pipe approves them: not `--trust-project`, not `CLEAT_TRUST_PROJECT=1`, not `cleat trust --yes`. Nor do they approve a change of another kind that would change what these give a box, such as a box's own caps section dropped so that the box reads the rm switch of the bare one. Off a terminal they wait and the amber line names them.
+Three kinds of a project's `.cleat` are approved only by a person at a terminal (stdin and stdout). No switch, no flag and no pipe approves them: not `--trust-project`, not `CLEAT_TRUST_PROJECT=1`, not `cleat trust --yes`. Nor do they approve a change of another kind that would change what these give a box, such as a box's own caps section dropped so that the box reads the rm switch of the bare one. Off a terminal they wait and the amber line names them.
 
 ```ini
 # The rm switch, from the approved copy only
@@ -1147,19 +1147,43 @@ even-more-dangerous
 # A named box's own ports
 [box.api.ports]
 8080
+
+# What a box of this project may open in your browser
+[browser]
+origin = docs.example.com
 ```
 
 The question shows each on a row of its own:
 
 ```
     Ports           3000, 5173, on localhost while a session runs
+    Browser         the box may open only docs.example.com in your browser
     Deletes         No prompt on risky rm or Chrome actions
 ```
 
 - **Ports.** One box port a line, 1 to 65535, at most 8 a box (the lowest are kept and one line says so). A line that is anything else (a leading zero, a sign, a host port, a range, a protocol) is dropped and named. The file names no host port: the host picks it, as `cleat open` does. `[ports]` is the default box's alone and never reaches a named box. `[box.main.ports]` replaces it. At a session of a person (`cleat`, `cleat resume`, `cleat claude`, `cleat shell`) the approved ports open on `localhost` after the session has begun and before Claude Code takes the screen, each with one line: `▸ Forwarded port 3000 to http://localhost:3000 for this session`. For a caged box one more line follows, the one `cleat open` prints: the page runs in your browser, outside the cage. The ports have ten seconds to come up. Ending one that has not takes a little longer, so a start waits for them at most about fourteen seconds (about thirteen was measured). A port that does not come up costs one amber line naming it (`! Port 5173 of .cleat was not forwarded. cleat open 5173 says why.`) and never the session. A Ctrl-C meanwhile does not stop the start. Under bash 5 it can end the port then coming up, which that line then names. Under bash 3.2 that port comes up. No browser opens. They end with the last session of the box, as a forward of `cleat open` does. A session off a terminal opens none.
-- **The rm switch.** `even-more-dangerous` (or its earlier name `unsafe-rm`) in the caps section a box reads applies to that box from the approved copy, only where a person at a terminal said yes to it. Cleat records that yes in its store. A copy that holds the name without the record does not apply it. `cleat trust --show` and `cleat config --list` show it as waiting (`cleat trust --show` a port without the record too). `cleat config --project --enable even-more-dangerous` at a terminal is that yes. Off one it writes the file and the switch waits for the question. The confirm of `cleat config` that writes a project `.cleat` from your global settings leaves the switch out. The launch summary shows it in red as for the global config.
+- **The browser.** `[browser]` says what a box of this project may open in your browser through the [browser bridge](#browser-bridge). It has no box form: it holds for every box of the project. One `allow` line takes `yes`, `no` or `safe`, in any case. `origin = <host>` lines make a list.
 
-A project approved before this release whose `.cleat` already names one of the two is asked once about them at its next start, with only their rows.
+  | `[browser]` | A box of this project may open |
+  |---|---|
+  | none, or `allow = safe` | a sign-in at the common hosts Cleat ships and those you added. The default |
+  | `allow = yes` | any page at a public address. Its row is amber |
+  | `allow = no` | nothing, as `CLEAT_BROWSER_BRIDGE=off` |
+  | `origin = <host>` lines | a sign-in at those hosts and at Anthropic's own, no other |
+
+  With `allow = yes` the box can make your browser open any public page it picks, without a click, at most 6 a minute and 30 a session. A list replaces the hosts Cleat ships and the ones you added with `cleat browser allow` for this project's boxes. Anthropic's own sign-in hosts stay in it without being written, so Claude Code can always sign in. Where one section holds both:
+
+  | The section holds | It reads as |
+  |---|---|
+  | `allow = yes` and `origin` lines | the list |
+  | `allow = safe` and `origin` lines | the list |
+  | `allow = no` and `origin` lines | nothing |
+  | another word, or two words | `safe` |
+
+  A loopback or private address and a name of your host (`host.docker.internal`) are refused in a list and never opened under `allow = yes` either. A list whose every host is refused is still a list, of Anthropic's own alone. A value that is dropped is named once. Until a person said yes to the section, the project's boxes get the default, a section that only narrows too. Every change of it is asked about again. Your own `CLEAT_BROWSER_BRIDGE=always` or `off` wins: the section is then not in force and one dim line at the launch says so. While it is in force the launch summary says so on a `Browser:` row, amber for `allow = yes`. `cleat browser origins` run in the project says which state holds. The approved copy writes a list as `allow = only` with its hosts. It reads `allow = only` alone as a list of Anthropic's own.
+- **The rm switch.** `even-more-dangerous` (or its earlier name `unsafe-rm`) in the caps section a box reads applies to that box from the approved copy, only where a person at a terminal said yes to it. Cleat records that yes in its store. A copy that holds the name without the record does not apply it. `cleat trust --show` and `cleat config --list` show it as waiting (`cleat trust --show` a port or a `[browser]` without the record too). `cleat config --project --enable even-more-dangerous` at a terminal is that yes. Off one it writes the file and the switch waits for the question. The confirm of `cleat config` that writes a project `.cleat` from your global settings leaves the switch out. The launch summary shows it in red as for the global config.
+
+A project approved before this release whose `.cleat` already names one of the three is asked once about them at its next start, with only their rows. No release before this one read a project's `[browser]`, so a project approved then whose `.cleat` holds one other than `safe` is asked once about it.
 
 What the approval does not cover:
 
@@ -1374,7 +1398,8 @@ A yes recreates the box with nothing to download. A no is remembered for that bo
 ~/.config/cleat/egress-boxes/ ← a box's own egress additions (cleat egress <box>)
 ~/.config/cleat/accounts/ ← named logins (cleat account)
 <project>/.cleat          ← project capabilities (extends global), [resources], [setup],
-                            [fork] exclude, plus any [box.<name>.<kind>] overrides
+                            [fork] exclude, [ports], [browser],
+                            plus any [box.<name>.<kind>] overrides
 <project>/.cleat.env      ← project-level env vars (bare KEY lines need trust)
 <project>/.cleat.<box>.env ← per-box env vars (falls back to .cleat.env)
 ~/.config/cleat/state/hook-drops.log ← hook events the bridge refused and spool discards (hooks cap)
@@ -1499,6 +1524,8 @@ cleat browser allow auth.example.com   # add one, for every box
 ```
 
 The full list, with the login each origin serves, is in the [browser origins table](https://cleat.sh/docs#browser-origins) on cleat.sh.
+
+A project's `.cleat` can widen or narrow this for its own boxes, once a person said yes to it: `allow = yes`, `allow = no` or a list of its own (see [Ports, the browser and the rm switch](#ports-the-browser-and-the-rm-switch)). Under a project's list a refused login names the `origin` line to add there instead of `cleat browser allow`.
 
 The list can never be complete. That is arithmetic rather than a gap: an Atlassian site is your own site, a self-hosted GitLab or GitHub Enterprise is your own hostname, an MCP server names its own authorization host, one per server. You add those once. AWS is not shipped either: `aws sso login` opens `oidc.<region>.amazonaws.com`, one host per AWS region, so allow the region you use. The same goes for a login Cleat has not catalogued yet. Not every tool documents which page it opens. A few ask their own server for the address at login time, so it can move without the tool changing.
 

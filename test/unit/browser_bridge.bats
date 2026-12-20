@@ -3235,7 +3235,12 @@ _rt_in() {                               # <project>
   _rb_person_yes "$TEST_TEMP/rtfl"
   _RESOLVED_PROJECT="$TEST_TEMP/rtfl"
   run _rt_frag
-  assert_output --partial "open a URL at Anthropic's sign-in hosts and at the 2 listed in the project's .cleat. That way is not covered by the list above. \`cleat browser origins\` on the host shows the set."
+  assert_output --partial "open a URL at Anthropic's sign-in hosts and at 2 hosts listed in the project's .cleat. That way is not covered by the list above. \`cleat browser origins\` on the host shows the set."
+  _rb_project rtfl1 '[caps]\ngit\n[browser]\norigin = docs.example.com\n'
+  _rb_person_yes "$TEST_TEMP/rtfl1"
+  _RESOLVED_PROJECT="$TEST_TEMP/rtfl1"
+  run _rt_frag
+  assert_output --partial "open a URL at Anthropic's sign-in hosts and at 1 host listed in the project's .cleat. That way is not covered by the list above."
   _rb_project rtfl0 '[caps]\ngit\n[browser]\nallow = only\n'
   _rb_person_yes "$TEST_TEMP/rtfl0"
   _RESOLVED_PROJECT="$TEST_TEMP/rtfl0"

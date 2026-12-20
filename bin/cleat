@@ -7146,8 +7146,11 @@ FRAGMENT_EOF
               "hosts alone (a list in the project's .cleat). That way" \
               "${_not#that }."
           else
+            local _nh _wh=hosts
+            _nh="$(_egress_line_count "$_CFG_BOX_HOSTS")"
+            if [ "$_nh" = 1 ]; then _wh=host; fi
             printf '%s\n' "Your host's browser can still be asked to open a URL at Anthropic's sign-in" \
-              "hosts and at the $(_egress_line_count "$_CFG_BOX_HOSTS") listed in the project's .cleat. That way" \
+              "hosts and at $_nh $_wh listed in the project's .cleat. That way" \
               "${_not#that }."
           fi
           printf '%s\n' "\`cleat browser origins\` on the host shows the set." ;;
@@ -9199,8 +9202,8 @@ _cfg_hosts_of() {                        # <values>
 # list (only the hosts of origin lines, in _CFG_HOSTS_OK, with Anthropic's
 # own). One line `allow = <word>`, the word yes, no, safe or only in any
 # case of its ASCII letters. Another word, or allow lines of two words, is
-# dropped into _CFG_BR_BADWORD and reads as safe. A line of another key, or no key,
-# is dropped into _CFG_BR_BADLINE. no wins over a list, a list wins over
+# dropped into _CFG_BR_BADWORD and reads as safe. A line of another key, or
+# no key, is dropped into _CFG_BR_BADLINE. no wins over a list, a list wins over
 # yes and safe. A list whose every host is dropped is still a list: of
 # Anthropic's own hosts alone. Its canonical body `allow = only` with
 # no origin line reads back as that list: `allow = only` (Only, ONLY) is
@@ -10493,7 +10496,7 @@ _cfg_browser_row() {                     # <canonical lines of [browser]>
     "allow = only"*)
       hosts="$(printf '%s\n' "$1" | sed -n 's/^origin = //p')"
       if [[ -z "$hosts" ]]; then
-        _cfg_frame_row "Browser" "the box may open only Anthropic's sign-in hosts in your browser"
+        _cfg_frame_row "Browser" "the box may open only Anthropic's sign-in hosts"
         return 0
       fi
       # Under the first host where the window has room for every host

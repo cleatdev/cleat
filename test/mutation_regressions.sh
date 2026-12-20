@@ -36036,6 +36036,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "u3_box_project_first_cut_only" "round U: the project of a box is found when" "$CLI" "$BROWSER_BRIDGE_BATS"
 
+# U4 (a): the row of the empty list says "in your browser" again, which
+# leaves the word browser alone on a row of its own at 80 columns.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_browser_row()/,/^}$/{
+  s@^        _cfg_frame_row "Browser" "the box may open only Anthropic's sign-in hosts"$@        _cfg_frame_row "Browser" "the box may open only Anthropic's sign-in hosts in your browser"@
+}
+SED
+try "u4_empty_list_row_folds" "round B: a list whose every host is dropped" "$CLI" "$TRUST_BATS"
+# U4 (b): the note for Claude counts one listed host as hosts.
+cat > "$SED_TMP" << 'SED'
+/^_egress_fragment_claude_md()/,/^}$/{
+  s@^            if \[ "[$]_nh" = 1 \]; then _wh=host; fi$@            :@
+}
+SED
+try "u4_one_host_as_hosts" "round T: the egress fragment says the state of a project's .browser. in force" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 # ── End of round T ─────────────────────────────────────────────────────────
 
 echo ""

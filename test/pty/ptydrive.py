@@ -149,7 +149,8 @@ import unicodedata
 #                                   2004 bracketed paste
 #   OSC 8 with a url opens a link, OSC 8 with none ends it. ST ends both
 #                                   (ESC \ or BEL).
-#                                   Drawn as its text. The links are kept
+#                                   Drawn as its text. The url of each
+#                                   link opened is kept in Emulator.links.
 # Anything else raises Unmodelled.
 
 MODES = {

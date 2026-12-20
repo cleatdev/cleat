@@ -35684,7 +35684,8 @@ try "rb71_summary_yes_plain" "summary block: a project's .browser. in force has 
 # The user's own mode over a project's state said nowhere.
 cat > "$SED_TMP" << 'SED'
 /^_browser_summary_project_row()/,/^}$/{
-  s@^    echo -e "  [$]{DIM}The \[browser\] of .cleat is not in force: @    : "@
+  s@^    echo -e "  [$]{DIM}The \[browser\] of .cleat is not in force:[$]{RESET}"$@    :@
+  s@^    echo -e "  [$]{DIM}CLEAT_BROWSER_BRIDGE=[$]{mode} decides\.[$]{RESET}"$@    :@
 }
 SED
 try "rb71_not_in_force_unsaid" "summary block: the user's own mode over a project's .browser. says the section is not in force" "$CLI" "$TERMINAL_UX_BATS"

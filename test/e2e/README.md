@@ -37,7 +37,7 @@ never measured.
 | `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
 | `egress-owned.sh` | O | 20 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 34 breaks |
 | `egress-claude.sh` | C | 27 | The real Claude Code inside the cage with nobody signed in. Five of the 27 need a real API key and have never run | `prove-claude-bites.sh`, 37 breaks |
-| `egress-login.sh` | L | 16 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code, and a project's `[browser]` in its states | `prove-login-bites.sh`, 31 breaks |
+| `egress-login.sh` | L | 16 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code. Also a project's `[browser]` in its states | `prove-login-bites.sh`, 31 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
 | `open-owned.sh` | OP | 8 | `cleat open` on a real engine: a caged box serves a page, a box stopped from outside, the engine stopped and frozen under a forward, no process left after 1000 connections, the last of two sessions, the ports of a `.cleat` at a session | `prove-open-bites.sh`, 11 breaks |
 

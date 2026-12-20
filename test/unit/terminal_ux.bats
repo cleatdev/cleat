@@ -467,12 +467,14 @@ _tx_colours() { AMBER='\033[38;5;214m'; RESET='\033[0m'; BOLD='\033[1m'; DIM='\0
   _CFG_BROWSER_STATE=yes
   CLEAT_BROWSER_BRIDGE=off run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line "  The [browser] of .cleat is not in force: CLEAT_BROWSER_BRIDGE=off decides."
+  assert_line "  The [browser] of .cleat is not in force:"
+  assert_line "  CLEAT_BROWSER_BRIDGE=off decides."
   run grep -c "Browser:" <<< "$output"
   assert_output "1"
   CLEAT_BROWSER_BRIDGE=always run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line "  The [browser] of .cleat is not in force: CLEAT_BROWSER_BRIDGE=always decides."
+  assert_line "  The [browser] of .cleat is not in force:"
+  assert_line "  CLEAT_BROWSER_BRIDGE=always decides."
   # Off over no changes nothing: no line.
   _CFG_BROWSER_STATE=no
   CLEAT_BROWSER_BRIDGE=off run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"

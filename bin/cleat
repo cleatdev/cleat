@@ -8623,9 +8623,9 @@ _fork_prune_excludes() {
 # Three classes of change (B-11 of the design). P: capabilities (never the rm
 # capability), resources, fork excludes and host variable names, approved by
 # a person, CLEAT_TRUST_PROJECT=1 or --trust-project. S: [setup], approved by a
-# person, CLEAT_TRUST_SETUP=1 or --trust-setup. Ports, the rm capability and
-# browser entries are not in the copy yet (a later round brings them, with a
-# person's yes only). A person is stdin and stdout both a terminal.
+# person, CLEAT_TRUST_SETUP=1 or --trust-setup. H: the rm capability, the box
+# ports and [browser], approved by a person only (round H, round B of v1.7.1).
+# A person is stdin and stdout both a terminal.
 
 _CFG_NO_APPROVAL="/dev/null/cleat-no-approval"
 
@@ -10917,8 +10917,9 @@ _cfg_no_rm() {                           # <caps lines|__none__>
 # Deletes, Added and gone as every list where the file changed, Browser in
 # one row of its new state. [ports] is the default box's alone: a box's own
 # section dropped leaves the box no port (the default box the bare one).
-# [browser] has no box form. Deletes reads the caps section the group reads, as the caps
-# row does. It says the one description of the rm capability.
+# [browser] has no box form. Deletes reads the caps section the group
+# reads, as the caps row does. It says the one description of the rm
+# capability.
 _cfg_frame_h_rows() {                    # <ports|browser|deletes> <box> <first|changed>
   local k="$1" b="$2" how="$3" sec v="__none__" w="__none__" a r d vr=0 wr=0
   case "$k" in
@@ -14060,7 +14061,7 @@ _print_summary_block() {
 # The Browser row of a project's [browser] in force (R4 of round B of
 # v1.7.1), at every launch while a person's yes to a state other than safe
 # holds, in the place of the user's own row: amber for yes. Where the
-# user's own always or off decides instead, one dim line says the project's
+# user's own always or off decides instead, two dim lines say the project's
 # section is not in force, unless it would have changed nothing (off over
 # no).
 _browser_summary_project_row() {
@@ -14069,7 +14070,8 @@ _browser_summary_project_row() {
   mode="$(_browser_bridge_mode)"
   if [[ "$mode" != auto ]]; then
     [[ "$mode" == off && "$st" == no ]] && return 0
-    echo -e "  ${DIM}The [browser] of .cleat is not in force: CLEAT_BROWSER_BRIDGE=${mode} decides.${RESET}"
+    echo -e "  ${DIM}The [browser] of .cleat is not in force:${RESET}"
+    echo -e "  ${DIM}CLEAT_BROWSER_BRIDGE=${mode} decides.${RESET}"
     return 0
   fi
   case "$st" in
@@ -14959,10 +14961,10 @@ _host_open_cmd() {
 # has to find a file, guess a section name and guess a key will reach for
 # CLEAT_BROWSER_BRIDGE=always, which turns the gate off entirely. Trading a dozen
 # narrow identity hosts for one user disabling the feature is a bad trade. Two
-# things append to it and nothing subtracts from it: CLEAT_BROWSER_ORIGINS for
-# one shell, and the `origin =` lines `cleat browser allow` writes into a
-# [browser] section of the GLOBAL config. A [browser] section in a project
-# .cleat is ignored with a warning.
+# things append to it: CLEAT_BROWSER_ORIGINS for one shell and the `origin =`
+# lines `cleat browser allow` writes into a [browser] section of the GLOBAL
+# config. A project's own [browser] is read as a state of class H, approved
+# by a person (_bridge_take_project_state): its list replaces this one.
 #
 # Every entry is a login page a tool actually opens, read from the vendor's own
 # documentation or from the CLI's own source. `api.anthropic.com` is NOT here:
@@ -15094,7 +15096,8 @@ _bridge_origins_from_env() {
 }
 
 # Origins the user added with `cleat browser allow`. GLOBAL config only, never
-# the project .cleat.
+# the project .cleat. A project's [browser] reaches the bridge only as its
+# state of class H, approved by a person (_bridge_take_project_state).
 #
 # That is a correctness rule, not a preference: /workspace/.cleat is a file the
 # caged agent edits as ordinary work, and this repo already treats it that way
@@ -33984,9 +33987,9 @@ _maybe_show_release_highlight() {
 # released version leaves is there:
 # - any entry of the config folder but an empty state folder. Every release
 #   from v0.15.0 (the first with the news) on makes run/<box> at the first
-#   launch and .tip-shown with it, from v1.4.0 the files of state/ too, and
-#   the trust file, the store of approvals, accounts, boxes, kits and a
-#   global config all live there. An empty state folder is what a run of
+#   launch and .tip-shown with it, from v1.4.0 the files of state/ too. The
+#   trust file, the store of approvals, accounts, boxes, kits and a global
+#   config all live there. An empty state folder is what a run of
 #   this version makes before the first start (cleat --version), so it alone
 #   is no use.
 # - a state file of the pre-1.4 place beside the script, in this install or

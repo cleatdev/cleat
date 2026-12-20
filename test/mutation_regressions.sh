@@ -2277,9 +2277,10 @@ SED
 try "bugfix_hyperlink_fallback" "falls back to the bare URL" "$CLI" "$TERMINAL_UX_BATS"
 
 # OSC 8 must never be emitted to a non-TTY (no escapes into pipes). Drop the TTY
-# guard in _supports_osc8: the "never emitted to a non-TTY" test then succeeds.
+# guard in _supports_osc8 (the decision of the process, _LINKS_OK): the "never
+# emitted to a non-TTY" test then succeeds.
 cat > "$SED_TMP" << 'SED'
-s#_is_tty || return 1#true#
+/^_supports_osc8() {/,/^}$/{ s#^  \[\[ "[$]_LINKS_OK" == 1 \]\] || return 1$#  true# }
 SED
 try "bugfix_osc8_tty_guard" "never emitted to a non-TTY" "$CLI" "$TERMINAL_UX_BATS"
 

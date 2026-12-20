@@ -9114,14 +9114,14 @@ _cfg_hosts_of() {                        # <values>
 # of v1.7.1, the maintainer's four states), into _CFG_BR_STATE: safe (the
 # default, the bridge as it is), yes (every public page), no (nothing) or
 # list (only the hosts of origin lines, in _CFG_HOSTS_OK, with Anthropic's
-# own). One line `allow = <word>`, the word yes, no or safe in any case of
-# its ASCII letters. Another word, or allow lines of two words, is dropped
-# into _CFG_BR_BADWORD and reads as safe. A line of another key, or no key,
+# own). One line `allow = <word>`, the word yes, no, safe or only in any
+# case of its ASCII letters. Another word, or allow lines of two words, is
+# dropped into _CFG_BR_BADWORD and reads as safe. A line of another key, or no key,
 # is dropped into _CFG_BR_BADLINE. no wins over a list, a list wins over
 # yes and safe. A list whose every host is dropped is still a list: of
 # Anthropic's own hosts alone. Its canonical body `allow = only` with
-# no origin line reads back as that list: `allow = only` is read as the
-# mark of a list, so that the copy's canonical form is its own.
+# no origin line reads back as that list: `allow = only` (Only, ONLY) is
+# read as the mark of a list, so that the copy's canonical form is its own.
 # _CFG_BR_CANON is the canonical body: `allow = no`, `allow = yes`, or for a
 # list `allow = only` and its `origin = <host>` lines, empty for safe. A
 # list carries `allow = only` so that a copy of the working branch of
@@ -9151,7 +9151,7 @@ _cfg_browser_of() {                      # <lines>
         if [[ -n "$v" ]]; then vals+="$v"$'\n'; fi ;;
       allow)
         case "$v" in
-          only) lst=1; continue ;;
+          [Oo][Nn][Ll][Yy]) lst=1; continue ;;
           [Yy][Ee][Ss]) v=yes ;;
           [Nn][Oo]) v=no ;;
           [Ss][Aa][Ff][Ee]) v=safe ;;
@@ -10410,7 +10410,7 @@ _cfg_browser_row() {                     # <canonical lines of [browser]>
     "allow = only"*)
       hosts="$(printf '%s\n' "$1" | sed -n 's/^origin = //p')"
       if [[ -z "$hosts" ]]; then
-        _cfg_frame_row "Browser" "the box may open only Anthropic's hosts in your browser"
+        _cfg_frame_row "Browser" "the box may open only Anthropic's sign-in hosts in your browser"
         return 0
       fi
       # Under the first host where the window has room for every host
@@ -19803,7 +19803,7 @@ _browser_origins_project() {             # <mode>
     list)
       if [[ -z "$_CFG_BOX_HOSTS" ]]; then
         echo -e "  This project's .cleat holds a list with no host kept. Its boxes"
-        echo -e "  open only Anthropic's own sign-in hosts:"
+        echo -e "  open only Anthropic's sign-in hosts:"
       else
         echo -e "  This project's .cleat holds a list. Its boxes open only these:"
         while IFS= read -r h; do

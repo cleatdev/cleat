@@ -35877,6 +35877,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t1_local_multicast_reserved" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
 
+# T3: the word only read in one spelling again, so Only and ONLY are dropped
+# as odd words and read as safe, the wider state.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_browser_of()/,/^}$/{
+  s@^          \[Oo\]\[Nn\]\[Ll\]\[Yy\]) lst=1; continue ;;$@          only) lst=1; continue ;;@
+}
+SED
+try "t3_only_one_spelling" "round T: allow = only is read in any case of its letters" "$CLI" "$TRUST_BATS"
+
 # ── End of round T ─────────────────────────────────────────────────────────
 
 echo ""

@@ -5017,7 +5017,8 @@ _rb_state() {                            # <project>
 [caps]\ngit\n[browser]\nallow = safe\norigin = localhost:3000\n|[caps]\ngit\n[browser]\nallow = only
 [caps]\ngit\n[browser]\nallow = no\norigin = localhost:3000\n|[caps]\ngit\n[browser]\nallow = no
 [caps]\ngit\n[browser]\nallow = only\n|[caps]\ngit\n[browser]\nallow = only
-[caps]\ngit\n[browser]\nallow = ONLY\n|[caps]\ngit
+[caps]\ngit\n[browser]\nallow = ONLY\n|[caps]\ngit\n[browser]\nallow = only
+[caps]\ngit\n[browser]\nallow = Only\norigin = b.example.com\norigin = a.example.com\n|[caps]\ngit\n[browser]\nallow = only\norigin = a.example.com\norigin = b.example.com
 [caps]\ngit\n[box.dev.browser]\nallow = yes\n|[caps]\ngit
 ROWS
 }
@@ -5038,7 +5039,8 @@ ROWS
   assert_output "$(printf '[caps]\ngit\n[browser]\nallow = only')"
   printf '[caps]\ngit\n[browser]\nallow = yes\norigin = localhost:3000\n' > "$p/.cleat"
   _rb_ask "$p" y
-  assert_line "    Browser         the box may open only Anthropic's hosts in your browser"
+  assert_line "    Browser         the box may open only Anthropic's sign-in hosts in your"
+  assert_line "                    browser"
   refute_output --partial "any page"
   run _rb_state "$p"
   assert_output "list|"
@@ -5055,7 +5057,7 @@ ROWS
   run _browser_origins_print
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
   assert_line "  This project's .cleat holds a list with no host kept. Its boxes"
-  assert_line "  open only Anthropic's own sign-in hosts:"
+  assert_line "  open only Anthropic's sign-in hosts:"
   assert_line "    platform.claude.com"
   refute_output --partial "localhost"
   # The bridge under it: Anthropic's own, nothing of the built-in list.
@@ -5064,6 +5066,34 @@ ROWS
   assert_line "platform.claude.com"
   refute_line "github.com"
   refute_line ""
+}
+
+# The word only is the mark of a list in any case of its letters, as yes,
+# no and safe are (round T of v1.7.1). Alone it is a list of Anthropic's
+# sign-in hosts. It names no odd word and the copy keeps it lower case.
+@test "round T: allow = only is read in any case of its letters, with and without origin lines" {
+  local p="$TEST_TEMP/rto" w
+  mkdir -p "$p"
+  for w in Only ONLY oNlY only; do
+    printf '[caps]\ngit\n[browser]\nallow = %s\n' "$w" > "$p/.cleat"
+    _cfg_browser_of "allow = $w"
+    run printf '%s|%s|%s' "$_CFG_BR_STATE" "$_CFG_BR_BADWORD" "$_CFG_BR_CANON"
+    assert_output "list||allow = only"
+    _rb_ask "$p" y
+    assert_line "    Browser         the box may open only Anthropic's sign-in hosts in your"
+    refute_output --partial "Ignoring a value of allow"
+    run _rb_state "$p"
+    assert_output "list|"
+    printf '[caps]\ngit\n[browser]\nallow = %s\norigin = docs.example.com\n' "$w" > "$p/.cleat"
+    _cfg_browser_of "allow = $w"$'\n'"origin = docs.example.com"
+    run printf '%s|%s|%s' "$_CFG_BR_STATE" "$_CFG_BR_BADWORD" "$_CFG_BR_CANON"
+    assert_output "list||allow = only"$'\n'"origin = docs.example.com"
+    _rb_ask "$p" y
+    assert_line --partial "the box may open only docs.example.com in your browser"
+    refute_output --partial "Ignoring a value of allow"
+    run _rb_state "$p"
+    assert_output "list|docs.example.com"
+  done
 }
 
 # Hostile values of the box: each reads as the rule says, never as yes by

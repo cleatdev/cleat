@@ -1171,6 +1171,8 @@ The question shows each on a row of its own:
   | `allow = no` | nothing, as `CLEAT_BROWSER_BRIDGE=off` |
   | `origin = <host>` lines | a sign-in at those hosts and at Anthropic's own, no other |
 
+  `allow = only` with no `origin` line holds a box to Anthropic's own sign-in hosts.
+
   With `allow = yes` the box can make your browser open any public page it picks, without a click, at most 6 a minute and 30 a session. A list replaces the hosts Cleat ships and the ones you added with `cleat browser allow` for this project's boxes. Anthropic's own sign-in hosts stay in it without being written, so Claude Code can always sign in. Where one section holds both:
 
   | The section holds | It reads as |
@@ -1180,7 +1182,7 @@ The question shows each on a row of its own:
   | `allow = no` and `origin` lines | nothing |
   | another word, or two words | `safe` |
 
-  A loopback or private address and a name of your host (`host.docker.internal`) are refused in a list and never opened under `allow = yes` either. A list whose every host is refused is still a list, of Anthropic's own alone. A value that is dropped is named once. Until a person said yes to the section, the project's boxes get the default, a section that only narrows too. Every change of it is asked about again. Your own `CLEAT_BROWSER_BRIDGE=always` or `off` wins: the section is then not in force and one dim line at the launch says so. While it is in force the launch summary says so on a `Browser:` row, amber for `allow = yes`. `cleat browser origins` run in the project says which state holds. The approved copy writes a list as `allow = only` with its hosts. It reads `allow = only` alone as a list of Anthropic's own.
+  A loopback or private address and a name of your host (`host.docker.internal`) are refused in a list and never opened under `allow = yes` either. A list whose every host is refused is still a list, of Anthropic's sign-in hosts alone. A value that is dropped is named once. Until a person said yes to the section, the project's boxes get the default, a section that only narrows too. Every change of it is asked about again. Your own `CLEAT_BROWSER_BRIDGE=always` or `off` wins: the section is then not in force and two dim lines at the launch say so. While it is in force the launch summary says so on a `Browser:` row, amber for `allow = yes`. `cleat browser origins` run in the project says which state holds. The approved copy writes a list as `allow = only` with its hosts.
 - **The rm switch.** `even-more-dangerous` (or its earlier name `unsafe-rm`) in the caps section a box reads applies to that box from the approved copy, only where a person at a terminal said yes to it. Cleat records that yes in its store. A copy that holds the name without the record does not apply it. `cleat trust --show` and `cleat config --list` show it as waiting (`cleat trust --show` a port or a `[browser]` without the record too). `cleat config --project --enable even-more-dangerous` at a terminal is that yes. Off one it writes the file and the switch waits for the question. The confirm of `cleat config` that writes a project `.cleat` from your global settings leaves the switch out. The launch summary shows it in red as for the global config.
 
 A project approved before this release whose `.cleat` already names one of the three is asked once about them at its next start, with only their rows. No release before this one read a project's `[browser]`, so a project approved then whose `.cleat` holds one other than `safe` is asked once about it.

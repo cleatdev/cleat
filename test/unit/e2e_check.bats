@@ -3931,12 +3931,17 @@ egress_job_read() {
   read -r bites <<< "$(awk -F'\t' '$5 ~ /^Prove the harness bites/ { print $1 }' <<< "$output")"
   read -r harness <<< "$(awk -F'\t' '$5 ~ /^Run the egress harness/ { print $1 }' <<< "$output")"
   gw_line="$(awk -F'\t' '$5 == "The gateway corpus on the gateway image'"'"'s own interpreter"' <<< "$output")"
+  gw="${gw_line%%$'\t'*}"
+  # Read here: the next run takes the output of the job away.
+  read -r skippable <<< "$(awk -F'\t' -v g="$gw" '$1 ~ /^[0123456789]+$/ && $1 + 0 > g + 0 && $3 != "success() || failure()" { c++ } END { print c + 0 }' <<< "$output")"
   run printf '%s %s' "$harness" "$bites"
   assert_output --regexp '^[0123456789]+ [0123456789]+$'
-  gw="${gw_line%%$'\t'*}"
   assert_equal "$(printf '%s' "$gw_line" | cut -f3)" "success() || failure()"
   run test "$gw" -gt "$bites"
   assert_success
   run test "$gw" -gt "$harness"
   assert_success
+  # A failed download in the corpus step may skip nothing behind it: every
+  # later step runs whatever the steps before it did.
+  assert_equal "$skippable" "0"
 }

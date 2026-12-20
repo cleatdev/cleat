@@ -101,7 +101,7 @@ L09||the python forward hands the host browser nothing the box wrote: no page, n
 L10|R02|the socat forward, the fallback of a host with no python3, relays what the box wrote: a known gap by the ruling of 2026-11-27
 L11||with the browser bridge off nothing is opened and the sign-in completes once the logged URL is opened by hand
 L12||modules the box writes into its project never run on the host when a sign-in starts the python forward, the project on PYTHONPATH too
-L13||a project list a person approved opens a sign-in at a listed host and at claude.com, never at github.com
+L13||a project list a person approved opens a sign-in at a listed host and at claude.com, never at github.com or a host the user added
 L14||allow = yes a person approved opens a sign-in at any public host, never at a local one
 L15||allow = no a person approved opens nothing, the sign-in of Claude Code included
 L16||a project list without the record of a person yes is the default: claude.com opens, the listed host not
@@ -1338,18 +1338,38 @@ browser_signin() {                       # <host> <opened|shut> <why>
   fi
 }
 
+# The global config of the sandbox as it was before L13 added a host of the
+# user's own to it, put back after the case.
+l13_global_keep() {
+  rm -f "$LOGS/L13.config.before"
+  if [ -f "$CFG_DIR/config" ]; then cp "$CFG_DIR/config" "$LOGS/L13.config.before"; fi
+}
+l13_global_back() {
+  if [ -f "$LOGS/L13.config.before" ]; then
+    cp "$LOGS/L13.config.before" "$CFG_DIR/config"
+  else
+    rm -f "$CFG_DIR/config"
+  fi
+}
 c_L13() {
   to_base || { fail "the cage could not be brought to its base state"; return 0; }
   pin lab-a
+  # A host of the user's own in the global [browser]: the project's list
+  # replaces it as it replaces the hosts Cleat ships.
+  l13_global_keep
+  xcl browser allow user.example.com
+  has "Allowed user.example.com" || { fail "cleat browser allow did not add a host of the user's own"; l13_global_back; return 0; }
   person_trust '[browser]
 origin = docs.example.com
-' || { browser_clean; return 0; }
+' || { browser_clean; l13_global_back; return 0; }
   browser_signin docs.example.com opened "a host of the project's list"
   browser_signin claude.com opened "Anthropic's own, in every list"
   browser_signin github.com shut "a host the list replaces"
   has "Add it to [browser] of the project .cleat: origin = github.com" \
     || fail "the refused sign-in did not name the origin line of the project's list"
+  browser_signin user.example.com shut "a host of the user's own the list replaces"
   browser_clean
+  l13_global_back
 }
 
 c_L14() {

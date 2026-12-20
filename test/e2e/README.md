@@ -37,7 +37,7 @@ never measured.
 | `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
 | `egress-owned.sh` | O | 20 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 34 breaks |
 | `egress-claude.sh` | C | 27 | The real Claude Code inside the cage with nobody signed in. Five of the 27 need a real API key and have never run | `prove-claude-bites.sh`, 37 breaks |
-| `egress-login.sh` | L | 16 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code. Also a project's `[browser]` in its states | `prove-login-bites.sh`, 31 breaks |
+| `egress-login.sh` | L | 16 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code. Also a project's `[browser]` in its states | `prove-login-bites.sh`, 32 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
 | `open-owned.sh` | OP | 8 | `cleat open` on a real engine: a caged box serves a page, a box stopped from outside, the engine stopped and frozen under a forward, no process left after 1000 connections, the last of two sessions, the ports of a `.cleat` at a session | `prove-open-bites.sh`, 11 breaks |
 
@@ -992,24 +992,28 @@ section and a person's yes: `cleat trust` in a pseudo-terminal with `y` typed at
 Then `cleat login`, whose stand-in Claude Code hands an authorize URL at the host the case names
 (the plan key `host=`). Under a list a sign-in at the listed host and at `claude.com` opens on
 the host, one at `github.com` does not and the end of the login names the `origin` line to add.
+L13 also puts a host of the user's own in the global `[browser]` first (`cleat browser allow`):
+under the list it does not open either, so the list is shown to replace the user's own hosts
+too. The case puts the global config back as it was.
 Under `allow = yes` one at a public host opens, one at `localhost` does not. Under `allow = no`
 nothing opens. With the record of the yes taken out of the store the list is not in force:
 the next `cleat trust` asks about it again, a person says no, then `claude.com` opens and the
 listed host does not. A box of another project at the same time is not
 a case here: it needs a second caged box, which this script's guard (its own two containers)
-does not allow. The unit test of two real watchers of two projects holds it. Each case removes
-its `.cleat` and its approval.
+does not allow. It is held at unit level alone, by the test of two real watchers of two
+projects in `browser_bridge.bats`. Each case removes its `.cleat` and its approval.
 
 What a run leaves under the home directory: `~/.cleat-e2e-login` (the logs of every run and
 the copy of the CLI) and, after the bite script, `~/.cleat-e2e-login-bites`. No teardown
 removes them. In a bottle they go with the bottle.
 
-`prove-login-bites.sh` makes 31 rows, two of them in the stand-in Claude Code and not in the
+`prove-login-bites.sh` makes 32 rows, two of them in the stand-in Claude Code and not in the
 CLI. Two put the relay of the box's answer back into the python forward (whole or for a
 redirect alone), one puts socat first again, one starts python3 without `-I` and one without
-`-S`: each must end FAIL. Six break a project's `[browser]`: a list that adds the built-in hosts
-or drops Anthropic's own, `allow = yes` that opens a local host or reads as the default,
-`allow = no` that opens and a copy whose record of a yes is not read. About fifteen minutes.
+`-S`: each must end FAIL. Seven break a project's `[browser]`: a list that adds the built-in
+hosts, adds the user's own or drops Anthropic's own, `allow = yes` that opens a local host or
+reads as the default, `allow = no` that opens and a copy whose record of a yes is not read.
+About fifteen minutes.
 `--check` needs no engine.
 
 ## open-owned.sh, cleat open on a daemon of its own (OP)

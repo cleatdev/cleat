@@ -3096,3 +3096,18 @@ _RT_PUBLIC="1.0.0.0 100.63.255.255 100.128.0.0 191.255.255.255 192.0.1.0 198.17.
   run cat "$CLEAT_GLOBAL_CONFIG"
   assert_output --partial "origin = 100.128.0.0"
 }
+
+# The empty list at the step where the watcher takes it: a list whose
+# every host was dropped is still a list there, of Anthropic's own alone.
+# Taken only where a host is kept, it ran as safe at the bridge while every
+# row said Anthropic's sign-in hosts.
+@test "round T: the watcher takes a list with no host as a list of Anthropic's own" {
+  local _BRIDGE_STATE _BRIDGE_HOSTS _BRIDGE_MODE
+  _CFG_BROWSER_STATE=list
+  _CFG_BROWSER_HOSTS=""
+  _bridge_take_project_state auto
+  run _bridge_origin_allowed github.com
+  assert_failure
+  run _bridge_origin_allowed claude.ai
+  assert_success
+}

@@ -35886,6 +35886,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t3_only_one_spelling" "round T: allow = only is read in any case of its letters" "$CLI" "$TRUST_BATS"
 
+# T4: the watcher takes the list only where a host is kept, so an approved
+# list of refused hosts runs as safe at the bridge.
+cat > "$SED_TMP" << 'SED'
+/^_bridge_take_project_state()/,/^}$/{
+  s@^      list) _BRIDGE_STATE=list; _BRIDGE_HOSTS="[$]{_CFG_BROWSER_HOSTS:-}" ;;$@      list) if [ -n "${_CFG_BROWSER_HOSTS:-}" ]; then _BRIDGE_STATE=list; _BRIDGE_HOSTS="$_CFG_BROWSER_HOSTS"; fi ;;@
+}
+SED
+try "t4_empty_list_taken_as_safe" "round T: the watcher takes a list with no host as a list of Anthropic's own" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 # ── End of round T ─────────────────────────────────────────────────────────
 
 echo ""

@@ -7182,9 +7182,12 @@ _browser_state_of_this_project() {       # [cname]
 # box's name holds the first 8 hex of the md5 of its project's path and the
 # store of that project is named by the whole md5. So a box of another
 # project and a fork box, whose workspace is a copy, are found alike. rc 1
-# where no store names the box, which has no approved copy then.
+# where no store names the box, which has no approved copy then. The hash
+# can stand between two hyphens more than once, in the folder's part of the
+# name or in the box's own name (round U of v1.7.1), so every such place is
+# tried from the first to the last as the start of the box's name.
 _box_project_of() {                      # <cname>
-  local d id p
+  local d id p rest
   for d in "$CLEAT_CONFIG_DIR/approved"/*; do
     [[ -d "$d" && ! -L "$d" ]] || continue
     id="${d##*/}"
@@ -7197,11 +7200,18 @@ _box_project_of() {                      # <cname>
     p=""
     { IFS= read -r p < "$d/path"; } 2>/dev/null || true
     [[ -n "$p" ]] || continue
-    if [[ "$(container_name_for "$p")" == "$1" ]] \
-      || [[ "$(container_name_for "$p" "${1##*-"$id"-}")" == "$1" ]]; then
+    if [[ "$(container_name_for "$p")" == "$1" ]]; then
       printf '%s' "$p"
       return 0
     fi
+    rest="$1"
+    while [[ "$rest" == *-"$id"-?* ]]; do
+      rest="${rest#*-"$id"-}"
+      if [[ "$(container_name_for "$p" "$rest")" == "$1" ]]; then
+        printf '%s' "$p"
+        return 0
+      fi
+    done
   done
   return 1
 }

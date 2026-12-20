@@ -3254,14 +3254,18 @@ _rt_in() {                               # <project>
 # of the box's own project, a named box and a fork box alike.
 @test "round T: a global egress write says each box's own project in its note" {
   unset CLEAT_BROWSER_BRIDGE CLEAT_BROWSER_ORIGINS
-  local cq cqw cp note
+  local cq cqw cqf cp note
   _rb_project rtgp '[caps]\ngit\n'
   _rb_project rtgq '[caps]\ngit\n[browser]\nallow = yes\n'
   _rb_person_yes "$TEST_TEMP/rtgq"
   cq="$(container_name_for "$TEST_TEMP/rtgq")"
   cqw="$(container_name_for "$TEST_TEMP/rtgq" web)"
   cp="$(container_name_for "$TEST_TEMP/rtgp")"
-  _RT_BOXES="$cq"$'\n'"$cqw"$'\n'"$cp"
+  # A fork box of Q (round U): a named box of Q with the fork marker, its
+  # workspace a copy that has no store of its own.
+  cqf="$(container_name_for "$TEST_TEMP/rtgq" fk)"
+  _fork_mark "$cqf"
+  _RT_BOXES="$cq"$'\n'"$cqw"$'\n'"$cp"$'\n'"$cqf"
   # Only the engine is stood in for. Q has a named box beside its first.
   _EGRESS_ENFORCING=1
   _daemon_up() { return 0; }
@@ -3288,6 +3292,11 @@ _rt_in() {                               # <project>
   assert_output --partial "open any page at a public origin that this box writes (allow = yes in the project's .cleat)"
   refute_output --partial "small fixed set"
   note="$(tr '\n' ' ' < "$CLEAT_RUN_DIR/$cqw/kit/CLAUDE.md")"
+  run printf '%s' "$note"
+  assert_output --partial "open any page at a public origin that this box writes (allow = yes in the project's .cleat)"
+  run _box_is_fork "$cqf"
+  assert_success
+  note="$(tr '\n' ' ' < "$CLEAT_RUN_DIR/$cqf/kit/CLAUDE.md")"
   run printf '%s' "$note"
   assert_output --partial "open any page at a public origin that this box writes (allow = yes in the project's .cleat)"
   # A box of P, which has no approved copy, keeps the default.
@@ -3490,4 +3499,55 @@ printer.local host.docker.internal host.containers.internal x.internal example.c
   # The same name with its dot: refused too, as in the release.
   run _rb_cell "https://224.example.com./page" auto
   assert_output "00"
+}
+
+# The project of a box under every box name (round U of v1.7.1): the hash of
+# the project may stand between two hyphens in the box's own name, in the
+# folder's part of the name or in both. Every such place is tried as the
+# start of the box's name, so each box finds its project and its note says
+# the project's allow = yes.
+_ru_box_is() {                           # <project> <cname>
+  run _box_project_of "$2"
+  assert_success
+  assert_output "$1"
+  _browser_state_of_this_project "$2"
+  run printf '%s' "$_CFG_BOX_BR_STATE"
+  assert_output "yes"
+}
+
+@test "round U: the project of a box is found when the box's own name holds the project's hash" {
+  unset CLEAT_BROWSER_BRIDGE CLEAT_BROWSER_ORIGINS
+  _RESOLVED_PROJECT=""
+  local p h
+  _rb_project rubn '[caps]\ngit\n[browser]\nallow = yes\n'
+  p="$TEST_TEMP/rubn"
+  _rb_person_yes "$p"
+  h="$(printf '%s' "$p" | _md5 | head -c 8)"
+  _ru_box_is "$p" "$(container_name_for "$p")"
+  _ru_box_is "$p" "$(container_name_for "$p" web)"
+  _ru_box_is "$p" "$(container_name_for "$p" "x-$h-y")"
+  _ru_box_is "$p" "$(container_name_for "$p" "$h-y")"
+  run _egress_fragment_claude_md strict "a.example.com" "$(container_name_for "$p" "x-$h-y")"
+  run tr '\n' ' ' <<< "$output"
+  assert_output --partial "open any page at a public origin that this box writes (allow = yes in the project's .cleat)"
+  refute_output --partial "small fixed set"
+}
+
+@test "round U: the project of a box is found when the folder's name holds the project's hash" {
+  unset CLEAT_BROWSER_BRIDGE CLEAT_BROWSER_ORIGINS
+  _RESOLVED_PROJECT=""
+  # Every path hashes to one md5 here, so a folder can be named after its
+  # own hash.
+  _md5() { cat > /dev/null; printf '%s  -\n' 6789ddf80123456789abcdef01234567; }
+  local p
+  _rb_project app-6789ddf8-v2 '[caps]\ngit\n[browser]\nallow = yes\n'
+  p="$TEST_TEMP/app-6789ddf8-v2"
+  _rb_person_yes "$p"
+  run container_name_for "$p" web
+  assert_output "cleat-app-6789ddf8-v2-6789ddf8-web"
+  _ru_box_is "$p" "$(container_name_for "$p")"
+  _ru_box_is "$p" "$(container_name_for "$p" web)"
+  # Both at once: the folder's name and the box's own name hold it.
+  _ru_box_is "$p" "$(container_name_for "$p" x-6789ddf8-y)"
+  _ru_box_is "$p" "$(container_name_for "$p" 6789ddf8-y)"
 }

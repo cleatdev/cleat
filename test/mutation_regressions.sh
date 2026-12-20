@@ -36019,6 +36019,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "u2_arm_172_30" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
 
+# U3: the project of a box found by one cut of its name only. The last cut
+# misses a box whose own name holds the project's hash, the first cut a
+# folder whose name holds it.
+cat > "$SED_TMP" << 'SED'
+/^_box_project_of()/,/^}$/{
+  s@^      rest="[$][{]rest#[*]-"[$]id"-[}]"$@      rest="${rest##*-"$id"-}"@
+}
+SED
+try "u3_box_project_last_cut_only" "round U: the project of a box is found when" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_box_project_of()/,/^}$/{
+  s@^    while \[\[ "[$]rest" == [*]-"[$]id"-?[*] \]\]; do$@    if [[ "$rest" == *-"$id"-?* ]]; then@
+  s@^    done$@    fi@
+}
+SED
+try "u3_box_project_first_cut_only" "round U: the project of a box is found when" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 # ── End of round T ─────────────────────────────────────────────────────────
 
 echo ""

@@ -708,7 +708,9 @@ if pid == 0:
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     os.execvp(sys.argv[2], sys.argv[2:])
 out = b""
-deadline = time.time() + 60
+start = time.monotonic()
+deadline = start + 60
+killed = False
 while True:
     ready, _, _ = select.select([fd], [], [], 0.05)
     if ready:
@@ -722,11 +724,15 @@ while True:
     if marks and os.path.exists(marks[0]):
         os.write(fd, b"\x03")
         marks.pop(0)
-    if time.time() > deadline:
+    if time.monotonic() > deadline:
         os.kill(pid, signal.SIGKILL)
+        killed = True
         break
 _, status = os.waitpid(pid, 0)
 sys.stdout.write(out.decode("utf-8", "replace").replace("\r\n", "\n"))
+if not os.WIFEXITED(status):
+    how = "killed at the deadline of 60 s" if killed else "ended by signal %d" % os.WTERMSIG(status)
+    sys.stdout.write("ctrl-c: the command %s after %.1f s\n" % (how, time.monotonic() - start))
 sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 99)
 PY
 }
@@ -1157,7 +1163,9 @@ if pid == 0:
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     os.execvp(sys.argv[3], sys.argv[3:])
 out = b""
-deadline = time.time() + 120
+start = time.monotonic()
+deadline = start + 120
+killed = False
 while True:
     ready, _, _ = select.select([fd], [], [], 0.05)
     if ready:
@@ -1171,10 +1179,14 @@ while True:
     if ctrl_c and (os.path.exists(mark) if mark else b"\r    " in out):
         os.write(fd, b"\x03")
         ctrl_c = False
-    if time.time() > deadline:
+    if time.monotonic() > deadline:
         os.kill(pid, signal.SIGKILL)
+        killed = True
         break
 _, status = os.waitpid(pid, 0)
+if not os.WIFEXITED(status):
+    how = "killed at the deadline of 120 s" if killed else "ended by signal %d" % os.WTERMSIG(status)
+    sys.stderr.write("in-a-terminal: the command %s after %.1f s\n" % (how, time.monotonic() - start))
 text = out.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n<CR>").replace("\x1b[K", "<EL>")
 with open(sys.argv[2], "w") as f:
     f.write(text)
@@ -1182,7 +1194,10 @@ sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 99)
 PY
 }
 # check.sh in a terminal of that size. What the terminal was sent is in
-# $TEST_TEMP/terminal.out. The system's python3 runs the tool: the one first
+# $TEST_TEMP/terminal.out. A command that did not end by itself is named on
+# stderr: the signal that ended it or the deadline, with the seconds it ran.
+# The deadline runs on the monotonic clock, so a step of the wall clock never
+# ends a run that was well. The system's python3 runs the tool: the one first
 # in PATH for check.sh is the stand-in for the lint.
 check_in_terminal() {                    # <rows>x<columns>[:ctrl-c] <argument of check.sh>...
   local size="$1" py

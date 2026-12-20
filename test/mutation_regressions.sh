@@ -35906,10 +35906,20 @@ SED
 try "t2_status_state_unread" "round T: cleat egress status says the state of a project's .browser. in force" "$CLI" "$BROWSER_BRIDGE_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_egress_fragment_claude_md()/,/^}$/{
-  s@^      _browser_state_of_this_project$@      :@
+  s@^      _browser_state_of_this_project "[$][{]3:-[}]"$@      :@
 }
 SED
 try "t2_fragment_state_unread" "round T: the egress fragment says the state of a project's .browser. in force" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# Fix 1 of round T: the fragment reads the state of the folder the process
+# stands in, so a global write run in one project writes its state into the
+# note of another project's box.
+cat > "$SED_TMP" << 'SED'
+/^_egress_fragment_claude_md()/,/^}$/{
+  s@^      _browser_state_of_this_project "[$][{]3:-[}]"$@      _browser_state_of_this_project@
+}
+SED
+try "t2f_fragment_state_of_process" "round T: a global egress write says each box's own project in its note" "$CLI" "$BROWSER_BRIDGE_BATS"
 
 # ── End of round T ─────────────────────────────────────────────────────────
 

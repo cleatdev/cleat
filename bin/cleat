@@ -6977,7 +6977,7 @@ PROVISIONING_NOTES_EOF
     _hosts=""
     case "$_res" in *$'\n'*) _hosts="${_res#*$'\n'}" ;; esac
     printf '%s\n' 'tools; `[setup]` is the supported path.' ''
-    _egress_fragment_claude_md "$_mode" "$_hosts"
+    _egress_fragment_claude_md "$_mode" "$_hosts" "${1:-}"
   else
     printf '%s\n' 'tools; `[setup]` is the supported path. There is no egress allowlist: the box has' 'full network access.'
   fi
@@ -7053,7 +7053,7 @@ EOF
 # The '# Network access' block (9.4): what a caged box's network is, in terms
 # the agent can check, and what to do when a host is refused. Model-facing
 # payload. The host list is the resolution's own, never written by hand.
-_egress_fragment_claude_md() {           # <mode> <hosts>
+_egress_fragment_claude_md() {           # <mode> <hosts> [cname]
   cat << 'FRAGMENT_EOF'
 # Network access
 
@@ -7128,8 +7128,10 @@ FRAGMENT_EOF
       printf '%s\n' "Nothing this box writes opens in your host's browser." ;;
     *)
       # The state of [browser] in force for the project's boxes (T2 of round
-      # T of v1.7.1). Safe says what it said before, byte for byte.
-      _browser_state_of_this_project
+      # T of v1.7.1). Safe says what it said before, byte for byte. The
+      # project is the box's own, never the folder of the process: a global
+      # write rewrites the note of every caged box (fix 1 of round T).
+      _browser_state_of_this_project "${3:-}"
       case "$_CFG_BOX_BR_STATE" in
         yes)
           printf '%s\n' "Your host's browser can be asked to open any page at a public origin that" \
@@ -7160,15 +7162,48 @@ FRAGMENT_EOF
 # The state of [browser] in force for the boxes of this process's project,
 # into _CFG_BOX_BR_STATE and _CFG_BOX_HOSTS: the approved copy with the
 # record of a person's yes, read as resolve_caps reads it, asking nothing
-# (_cfg_box_hosts). safe where no project resolves.
-_browser_state_of_this_project() {
+# (_cfg_box_hosts). safe where no project resolves. With <cname> the project
+# is that box's own (_box_project_of), safe where no store names it.
+_browser_state_of_this_project() {       # [cname]
   local p="${_RESOLVED_PROJECT:-}"
   _CFG_BOX_BR_STATE=safe
   _CFG_BOX_HOSTS=""
-  if [ -z "$p" ]; then p="$(resolve_project 2>/dev/null)" || p=""; fi
+  if [ -n "${1:-}" ]; then
+    p="$(_box_project_of "$1")" || return 0
+  elif [ -z "$p" ]; then
+    p="$(resolve_project 2>/dev/null)" || p=""
+  fi
   [ -n "$p" ] || return 0
   _cfg_box_hosts "$p"
   return 0
+}
+
+# The project of the box <cname>, printed, found by its approved copy: a
+# box's name holds the first 8 hex of the md5 of its project's path and the
+# store of that project is named by the whole md5. So a box of another
+# project and a fork box, whose workspace is a copy, are found alike. rc 1
+# where no store names the box, which has no approved copy then.
+_box_project_of() {                      # <cname>
+  local d id p
+  for d in "$CLEAT_CONFIG_DIR/approved"/*; do
+    [[ -d "$d" && ! -L "$d" ]] || continue
+    id="${d##*/}"
+    id="${id:0:8}"
+    case "$1" in
+      *-"$id"|*-"$id"-?*) ;;
+      *) continue ;;
+    esac
+    [[ -f "$d/path" && ! -L "$d/path" ]] || continue
+    p=""
+    { IFS= read -r p < "$d/path"; } 2>/dev/null || true
+    [[ -n "$p" ]] || continue
+    if [[ "$(container_name_for "$p")" == "$1" ]] \
+      || [[ "$(container_name_for "$p" "${1##*-"$id"-}")" == "$1" ]]; then
+      printf '%s' "$p"
+      return 0
+    fi
+  done
+  return 1
 }
 
 # Rewrites a running box's overlay so its next session reads the policy its

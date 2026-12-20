@@ -3238,3 +3238,60 @@ _rt_in() {                               # <project>
   assert_output --partial "listed in the project's .cleat. That way does not go through this proxy."
   _RESOLVED_PROJECT=""
 }
+
+# A write of the machine's policy run in one project rewrites the note of a
+# running caged box of another (fix 1 of round T): the note says the state
+# of the box's own project, a named box and a fork box alike.
+@test "round T: a global egress write says each box's own project in its note" {
+  unset CLEAT_BROWSER_BRIDGE CLEAT_BROWSER_ORIGINS
+  local cq cqw cp note
+  _rb_project rtgp '[caps]\ngit\n'
+  _rb_project rtgq '[caps]\ngit\n[browser]\nallow = yes\n'
+  _rb_person_yes "$TEST_TEMP/rtgq"
+  cq="$(container_name_for "$TEST_TEMP/rtgq")"
+  cqw="$(container_name_for "$TEST_TEMP/rtgq" web)"
+  cp="$(container_name_for "$TEST_TEMP/rtgp")"
+  _RT_BOXES="$cq"$'\n'"$cqw"$'\n'"$cp"
+  # Only the engine is stood in for. Q has a named box beside its first.
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _run_bounded() { shift; if [ "$1" = docker ] && [ "$2" = ps ]; then printf '%s\n' "$_RT_BOXES"; return 0; fi; "$@"; }
+  _egress_gateway_policy_here() { return 0; }
+  is_running() { return 0; }
+  container_exists() { return 0; }
+  _container_has_kit_mounts() { return 0; }
+  _egress_label_read() { _EG_LABEL_SET=1; return 0; }
+  _egress_resolve() { _EG_MODE=strict; _EG_HOSTS=a.example.com; _EG_PIN_BROKEN=0; return 0; }
+  _egress_push_containable() { return 0; }
+  _egress_rendered_read() { _EGR_MODE=strict; _EGR_HOSTS=a.example.com; }
+  _egress_render_policy() { return 0; }
+  _egress_reload() { echo D; }
+  _egress_live_digest() { echo D; }
+  _egress_policy_digest() { echo D; }
+  # The process of the write stands in project P.
+  _RESOLVED_PROJECT="$TEST_TEMP/rtgp"
+  run _egress_apply_now ""
+  assert_success
+  assert_output --partial "Applied to ${cq}"
+  note="$(tr '\n' ' ' < "$CLEAT_RUN_DIR/$cq/kit/CLAUDE.md")"
+  run printf '%s' "$note"
+  assert_output --partial "open any page at a public origin that this box writes (allow = yes in the project's .cleat)"
+  refute_output --partial "small fixed set"
+  note="$(tr '\n' ' ' < "$CLEAT_RUN_DIR/$cqw/kit/CLAUDE.md")"
+  run printf '%s' "$note"
+  assert_output --partial "open any page at a public origin that this box writes (allow = yes in the project's .cleat)"
+  # A box of P, which has no approved copy, keeps the default.
+  note="$(tr '\n' ' ' < "$CLEAT_RUN_DIR/$cp/kit/CLAUDE.md")"
+  run printf '%s' "$note"
+  assert_output --partial "a small fixed set of origins"
+  refute_output --partial "allow = yes"
+  # The same write run in Q says P's default in P's box.
+  _RESOLVED_PROJECT="$TEST_TEMP/rtgq"
+  _CFG_HV_OF=""
+  run _egress_apply_now ""
+  assert_success
+  note="$(tr '\n' ' ' < "$CLEAT_RUN_DIR/$cp/kit/CLAUDE.md")"
+  run printf '%s' "$note"
+  assert_output --partial "a small fixed set of origins"
+  _RESOLVED_PROJECT=""
+}

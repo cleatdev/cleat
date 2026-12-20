@@ -3025,6 +3025,10 @@ _rb_table() {                            # <project> <row with the record>
 
 _RT_LOCAL="0.0.0.0 0.0.0.1 0.1.2.3 0.255.255.255 100.64.0.0 100.64.0.1 100.100.100.100 100.127.255.255 192.0.0.0 192.0.0.255 198.18.0.0 198.19.249.1 198.19.255.255 224.0.0.0 224.0.0.1 239.255.255.255 240.0.0.0 255.255.255.254 255.255.255.255"
 _RT_PUBLIC="1.0.0.0 100.63.255.255 100.128.0.0 191.255.255.255 192.0.1.0 198.17.255.255 198.20.0.0 223.255.255.255"
+# Round U of v1.7.1: the documentation networks at both edges, each with
+# the public address beside it on both sides.
+_RT_LOCAL+=" 192.0.2.0 192.0.2.255 198.51.100.0 198.51.100.255 203.0.113.0 203.0.113.255"
+_RT_PUBLIC+=" 192.0.1.255 192.0.3.0 198.51.99.255 198.51.101.0 203.0.112.255 203.0.114.0"
 
 @test "round T: every IPv4 space that is not public is local, the public address beside each edge is not" {
   local h
@@ -3294,4 +3298,190 @@ _rt_in() {                               # <project>
   run printf '%s' "$note"
   assert_output --partial "a small fixed set of origins"
   _RESOLVED_PROJECT=""
+}
+
+# ── Round U of v1.7.1: the ranges of round T judge a written address ───────
+# The arms round T added matched the first labels of a NAME too, so
+# 224.example.com, public in the release, was refused as a local host. They
+# judge a host whose last label is a number now. Each name below is public
+# under a project's allow = yes, at cleat browser allow and in a project's
+# list. The same number written as a dotted quad is refused in each.
+_RU_PAIRS="0.example.com|0.0.0.1 0.pool.example.org|0.1.2.3 100.64.example.com|100.64.0.1
+100.70.example.com|100.70.0.1 192.0.0.example.com|192.0.0.1 198.18.example.com|198.18.0.1
+198.19.cdn.example.net|198.19.0.1 224.example.com|224.0.0.1 239.example.com|239.0.0.1
+250.example.com|250.0.0.1 255.example.com|255.255.255.255 100.99.example.com|100.99.0.1
+192.0.2.example.com|192.0.2.1 198.51.100.example.net|198.51.100.7 203.0.113.example.org|203.0.113.9"
+# The fifth of the names of this round's own: every first label of
+# 224.0.0.0/3 as a name.
+_ru_pairs() {
+  local n=224
+  printf '%s\n' $_RU_PAIRS
+  while [ "$n" -le 255 ]; do
+    printf '%s.cdn.example.com|%s.1.2.3\n' "$n" "$n"
+    n=$(( n + 1 ))
+  done
+}
+
+@test "round U: a name that begins with the number of a range is public under a project's allow = yes, its address is not" {
+  _rb_project ruy '[caps]\ngit\n[browser]\nallow = yes\n'
+  _rb_person_yes "$TEST_TEMP/ruy"
+  _rb_resolve "$TEST_TEMP/ruy"
+  run printf '%s' "$_CFG_BROWSER_STATE"
+  assert_output "yes"
+  local p name quad
+  while IFS= read -r p; do
+    name="${p%%|*}"
+    quad="${p#*|}"
+    run _bridge_host_is_local "$name"
+    assert_failure
+    run _rb_cell "https://$name/page" auto
+    assert_output "10"
+    run _bridge_host_is_local "$quad"
+    assert_success
+    run _rb_cell "https://$quad/page" auto
+    assert_output "00"
+  done <<< "$(_ru_pairs)"
+}
+
+@test "round U: a name that begins with the number of a range is kept in a project's list, its address is dropped" {
+  local p name quad
+  while IFS= read -r p; do
+    name="${p%%|*}"
+    quad="${p#*|}"
+    _cfg_browser_of "origin = $name"$'\n'"origin = $quad"
+    run printf '%s|%s' "$_CFG_BR_STATE" "$_CFG_HOSTS_OK"
+    assert_output "list|$name"
+  done <<< "$(_ru_pairs)"
+}
+
+@test "round U: cleat browser allow takes a name that begins with the number of a range, refuses its address" {
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_CONFIG")"
+  local p name quad
+  while IFS= read -r p; do
+    name="${p%%|*}"
+    quad="${p#*|}"
+    run cmd_browser allow "$quad"
+    assert_failure
+    assert_output --partial "is a loopback or private address"
+    run cmd_browser allow "$name"
+    assert_success
+    run grep -cxF "origin = $name" "$CLEAT_GLOBAL_CONFIG"
+    assert_output "1"
+  done <<< "$(_ru_pairs)"
+  run grep -c "origin = .*[0123456789]$" "$CLEAT_GLOBAL_CONFIG"
+  assert_output "0"
+}
+
+# The function of the release (8c1bc72) as it was, a literal copy. For a
+# host whose last label is no number the tip answers as it does.
+_ru_noncanonical_170() {
+  local last="${1##*.}" rest="$1" label n=0
+  case "$last" in
+    '') return 1 ;;
+    *[!0-9]*)
+      case "$last" in
+        0[xX]*) case "${last#0[xX]}" in *[!0-9a-fA-F]*) return 1 ;; esac ;;
+        *) return 1 ;;
+      esac ;;
+  esac
+  while :; do
+    n=$((n + 1))
+    [ "$n" -le 4 ] || return 0
+    label="${rest%%.*}"
+    case "$label" in
+      [0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5]) ;;
+      *) return 0 ;;
+    esac
+    case "$rest" in *.*) rest="${rest#*.}" ;; *) break ;; esac
+  done
+  [ "$n" -eq 4 ] && return 1
+  return 0
+}
+_ru_is_local_170() {
+  _ru_noncanonical_170 "$1" && return 0
+  case "$1" in
+    localhost|*.localhost) return 0 ;;
+    127.*|0.0.0.0|::1) return 0 ;;
+    169.254.*) return 0 ;;
+    10.*|192.168.*) return 0 ;;
+    172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;;
+    *.local) return 0 ;;
+    *.internal) return 0 ;;
+  esac
+  return 1
+}
+
+@test "round U: a host whose last label is no number is judged as the release judged it" {
+  local h n=0 a b diff="" hosts
+  hosts="localhost a.localhost 127.example.com 10.example.com 192.168.example.com
+169.254.example.com 172.16.example.com 172.20.example.com 172.31.example.com 172.32.example.com
+printer.local host.docker.internal host.containers.internal x.internal example.com claude.ai
+0x7f.0.0.1 1.2.3.0x4 0x7f000001 10.0.0.0x1 a.b.c.0X1F 1.2.3.0xg 1.2.3.4a example.local.com
+0.example.com 100.64.example.com 192.0.2.example.com 203.0.113.example.org ::1 0.0.0.0.example"
+  while [ "$n" -le 255 ]; do
+    hosts+=" $n.example.com $n.$n.example.net $n.0.0.example $n.x"
+    n=$(( n + 1 ))
+  done
+  for h in $hosts; do
+    a=0
+    b=0
+    _bridge_host_is_local "$h" || a=1
+    _ru_is_local_170 "$h" || b=1
+    [ "$a" = "$b" ] || diff+=" $h"
+  done
+  run printf '%s' "$diff"
+  assert_output ""
+  # The release refused 0.0.0.0 by its full text: so does the tip.
+  run _bridge_host_is_local 0.0.0.0
+  assert_success
+}
+
+@test "round U: the documentation networks are local, the address beside each edge is public" {
+  local h
+  for h in 192.0.2.0 192.0.2.1 192.0.2.255 198.51.100.0 198.51.100.7 198.51.100.255 \
+           203.0.113.0 203.0.113.9 203.0.113.255; do
+    run _bridge_host_is_local "$h"
+    assert_success
+  done
+  for h in 192.0.1.255 192.0.3.0 198.51.99.255 198.51.101.0 203.0.112.255 203.0.114.0; do
+    run _bridge_host_is_local "$h"
+    assert_failure
+  done
+}
+
+# A trailing dot: a browser reads 100.64.0.1. as 100.64.0.1. Every caller
+# takes the host from _bridge_url_host, which refuses a trailing dot, so
+# none of them reaches the ranges with one: the watcher, a project's list,
+# cleat browser allow, the global config, CLEAT_BROWSER_ORIGINS and the
+# callback proxy.
+@test "round U: every address that is not public, written with a trailing dot, is refused at each caller under a project's allow = yes" {
+  _rb_project ruty '[caps]\ngit\n[browser]\nallow = yes\n'
+  _rb_person_yes "$TEST_TEMP/ruty"
+  _rb_resolve "$TEST_TEMP/ruty"
+  run printf '%s' "$_CFG_BROWSER_STATE"
+  assert_output "yes"
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_CONFIG")"
+  local h
+  for h in $_RT_LOCAL; do
+    run _rb_cell "http://$h./page" auto
+    assert_output "00"
+    run _rb_cell "https://$h./oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto
+    assert_output "00"
+    _cfg_browser_of "origin = $h."$'\n'"origin = docs.example.com"
+    run printf '%s|%s' "$_CFG_BR_STATE" "$_CFG_HOSTS_OK"
+    assert_output "list|docs.example.com"
+    run cmd_browser allow "$h."
+    assert_failure
+    assert_output --partial "Not a host Cleat can match"
+    CLEAT_BROWSER_ORIGINS="$h." run _bridge_origins_from_env ok
+    assert_output ""
+  done
+  run test -e "$CLEAT_GLOBAL_CONFIG"
+  assert_failure
+  printf '[browser]\norigin = 100.64.0.1.\norigin = 224.0.0.1.\norigin = 192.0.2.1.\n' > "$CLEAT_GLOBAL_CONFIG"
+  run _bridge_origins_from_config ok
+  assert_output ""
+  # The same name with its dot: refused too, as in the release.
+  run _rb_cell "https://224.example.com./page" auto
+  assert_output "00"
 }

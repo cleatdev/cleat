@@ -35921,6 +35921,35 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t2f_fragment_state_of_process" "round T: a global egress write says each box's own project in its note" "$CLI" "$BROWSER_BRIDGE_BATS"
 
+# Round U of v1.7.1, U1: the ranges of round T judge a written address. The
+# anchor dropped, so a name that begins with one of their numbers
+# (224.example.com) is local again.
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^  case "[$][{]1##[*][.][}]" in ''|[*]\[!0123456789\][*]) return 1 ;; esac$/d
+}
+SED
+try "u1_names_judged_as_addresses" "round U: a host whose last label is no number is judged as the release judged it" "$CLI" "$BROWSER_BRIDGE_BATS"
+# U1: each documentation network dropped, so allow = yes opens it.
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    192\.0\.2\.\*) return 0 ;;$/d
+}
+SED
+try "u1_local_test_net_1" "round U: the documentation networks are local, the address beside each edge is public" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    198\.51\.100\.\*) return 0 ;;$/d
+}
+SED
+try "u1_local_test_net_2" "round U: the documentation networks are local, the address beside each edge is public" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    203\.0\.113\.\*) return 0 ;;$/d
+}
+SED
+try "u1_local_test_net_3" "round U: the documentation networks are local, the address beside each edge is public" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 # ── End of round T ─────────────────────────────────────────────────────────
 
 echo ""

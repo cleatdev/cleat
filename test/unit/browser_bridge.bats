@@ -3014,3 +3014,85 @@ _rb_table() {                            # <project> <row with the record>
   run grep -c "$_BROWSER_CAPPED_MARK" "$TEST_TEMP/bridge/proxy-log"
   assert_output "1"
 }
+
+# ── Round T of v1.7.1: under allow = yes a box reaches public space only ────
+# A project's allow = yes opens every page whose host the local test lets
+# through, without a click. So that test refuses every IPv4 space that is
+# not public: this network, the shared space of a mesh network, the
+# protocol assignments, the benchmark space, multicast, the reserved space
+# and the broadcast address. Each range is held at both of its edges and by
+# the public address just outside each edge.
+
+_RT_LOCAL="0.0.0.0 0.0.0.1 0.1.2.3 0.255.255.255 100.64.0.0 100.64.0.1 100.100.100.100 100.127.255.255 192.0.0.0 192.0.0.255 198.18.0.0 198.19.249.1 198.19.255.255 224.0.0.0 224.0.0.1 239.255.255.255 240.0.0.0 255.255.255.254 255.255.255.255"
+_RT_PUBLIC="1.0.0.0 100.63.255.255 100.128.0.0 191.255.255.255 192.0.1.0 198.17.255.255 198.20.0.0 223.255.255.255"
+
+@test "round T: every IPv4 space that is not public is local, the public address beside each edge is not" {
+  local h
+  for h in $_RT_LOCAL; do
+    run _bridge_host_is_local "$h"
+    assert_success
+  done
+  for h in $_RT_PUBLIC; do
+    run _bridge_host_is_local "$h"
+    assert_failure
+  done
+}
+
+@test "round T: under a project's allow = yes no address that is not public opens, the public ones beside them do" {
+  _rb_project rty '[caps]\ngit\n[browser]\nallow = yes\n'
+  _rb_person_yes "$TEST_TEMP/rty"
+  _rb_resolve "$TEST_TEMP/rty"
+  run printf '%s' "$_CFG_BROWSER_STATE"
+  assert_output "yes"
+  local h
+  for h in $_RT_LOCAL; do
+    run _rb_cell "http://$h/page" auto
+    assert_output "00"
+    run _rb_cell "https://$h/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto
+    assert_output "00"
+  done
+  for h in $_RT_PUBLIC; do
+    run _rb_cell "http://$h/page" auto
+    assert_output "10"
+  done
+  # An IPv6 literal in brackets is no host to the parser of a URL, in every
+  # form: loopback, mapped IPv4, unique local, link local, multicast, the
+  # unspecified address and a NAT64 prefix over a private IPv4.
+  for h in '[::1]' '[::ffff:127.0.0.1]' '[::ffff:10.0.0.1]' '[fd00::1]' '[fe80::1]' \
+           '[ff02::1]' '[::]' '[64:ff9b::c0a8:101]' '[64:ff9b::10.0.0.1]' '[2606:4700::1111]'; do
+    run _rb_cell "http://$h/page" auto
+    assert_output "00"
+    run _rb_cell "http://$h:8080/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcb" auto
+    assert_output "00"
+  done
+}
+
+@test "round T: a project's list that names an address that is not public drops it as a local host" {
+  local h
+  for h in $_RT_LOCAL; do
+    _cfg_browser_of "origin = $h"$'\n'"origin = docs.example.com"
+    run printf '%s|%s' "$_CFG_BR_STATE" "$_CFG_HOSTS_OK"
+    assert_output "list|docs.example.com"
+  done
+  for h in $_RT_PUBLIC; do
+    _cfg_browser_of "origin = $h"
+    run printf '%s|%s' "$_CFG_BR_STATE" "$_CFG_HOSTS_OK"
+    assert_output "list|$h"
+  done
+}
+
+@test "round T: cleat browser allow refuses an address that is not public with the words of a local host" {
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_CONFIG")"
+  local h
+  for h in $_RT_LOCAL; do
+    run cmd_browser allow "$h"
+    assert_failure
+    assert_output --partial "is a loopback or private address"
+  done
+  run test -e "$CLEAT_GLOBAL_CONFIG"
+  assert_failure
+  run cmd_browser allow 100.128.0.0
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output --partial "origin = 100.128.0.0"
+}

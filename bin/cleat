@@ -15354,10 +15354,21 @@ _bridge_host_is_local() {
   _bridge_ipv4_noncanonical "$1" && return 0
   case "$1" in
     localhost|*.localhost) return 0 ;;
-    127.*|0.0.0.0|::1) return 0 ;;
+    127.*|::1) return 0 ;;
     169.254.*) return 0 ;;
     10.*|192.168.*) return 0 ;;
     172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;;
+    # Every other IPv4 space that is not public (round T of v1.7.1): this
+    # network (0.0.0.0/8), the shared space a mesh network gives its peers
+    # (100.64.0.0/10), the protocol assignments (192.0.0.0/24), the
+    # benchmark space (198.18.0.0/15), multicast, the reserved space and
+    # the broadcast address (224.0.0.0/3). A project's allow = yes opens
+    # what is left, so what is left is public.
+    0.*) return 0 ;;
+    100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) return 0 ;;
+    192.0.0.*) return 0 ;;
+    198.1[89].*) return 0 ;;
+    22[4-9].*|23[0-9].*|24[0-9].*|25[0-5].*) return 0 ;;
     *.local) return 0 ;;
     # The names an engine gives the host: host.docker.internal and every
     # other name under docker.internal, host.containers.internal and the

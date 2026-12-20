@@ -35842,6 +35842,43 @@ try "n2_link_decided_in_substitution_open" "the line of a new forward is a link 
 
 # ── End of round N ─────────────────────────────────────────────────────────
 
+# ── Round T of v1.7.1 ───────────────────────────────────────────────────────
+
+# T1: each IPv4 space that is not public dropped from the local test, so a
+# project's allow = yes opens a page there.
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    0\.\*) return 0 ;;/d
+}
+SED
+try "t1_local_this_network" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    100\.6\[4-9\]\.\*|/d
+}
+SED
+try "t1_local_shared_space" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    192\.0\.0\.\*) return 0 ;;/d
+}
+SED
+try "t1_local_protocol_space" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    198\.1\[89\]\.\*) return 0 ;;/d
+}
+SED
+try "t1_local_benchmark_space" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_bridge_host_is_local()/,/^}$/{
+  /^    22\[4-9\]\.\*|/d
+}
+SED
+try "t1_local_multicast_reserved" "round T: under a project's allow = yes no address that is not public opens" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# ── End of round T ─────────────────────────────────────────────────────────
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

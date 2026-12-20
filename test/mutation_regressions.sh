@@ -35895,6 +35895,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t4_empty_list_taken_as_safe" "round T: the watcher takes a list with no host as a list of Anthropic's own" "$CLI" "$BROWSER_BRIDGE_BATS"
 
+# T2: the state of a project's [browser] not read by cleat egress status or
+# by the egress fragment, so each describes the bridge by the user's mode
+# alone.
+cat > "$SED_TMP" << 'SED'
+/^_egress_status_channels()/,/^}$/{
+  s@^  if \[ "[$]_bm" = auto \]; then _browser_state_of_this_project; fi$@  :@
+}
+SED
+try "t2_status_state_unread" "round T: cleat egress status says the state of a project's .browser. in force" "$CLI" "$BROWSER_BRIDGE_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_egress_fragment_claude_md()/,/^}$/{
+  s@^      _browser_state_of_this_project$@      :@
+}
+SED
+try "t2_fragment_state_unread" "round T: the egress fragment says the state of a project's .browser. in force" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 # ── End of round T ─────────────────────────────────────────────────────────
 
 echo ""

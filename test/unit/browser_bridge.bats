@@ -3111,3 +3111,130 @@ _RT_PUBLIC="1.0.0.0 100.63.255.255 100.128.0.0 191.255.255.255 192.0.1.0 198.17.
   run _bridge_origin_allowed claude.ai
   assert_success
 }
+
+# cleat egress status and the egress fragment Claude reads in a caged box
+# say the state of [browser] in force for the project's boxes, one line a
+# state (T2 of round T). The default, a copy without the record of a
+# person's yes and the user's own always and off say what they said
+# before, byte for byte.
+_rt_plain() { sed $'s/\033\\[[0-9;]*m//g' <<< "$1"; }
+_rt_status() { _egress_status_channels 2>&1; }
+_rt_frag() { _egress_fragment_claude_md strict "a.example.com" 2>&1 | tr '\n' ' ' | tr -s ' '; }
+# The state of <project> approved by a person, read by each place from the
+# store as a status run (by the folder it stands in) and a launch (by the
+# project it resolved) find it.
+_rt_in() {                               # <project>
+  _rt_p="$1"
+  _cleat_caller_dir() { printf '%s' "$_rt_p"; }
+}
+
+@test "round T: cleat egress status says the state of a project's [browser] in force" {
+  unset CLEAT_BROWSER_BRIDGE CLEAT_BROWSER_ORIGINS
+  _RESOLVED_PROJECT=""
+  local base
+  _rb_project rtnone '[caps]\ngit\n'
+  _rt_in "$TEST_TEMP/rtnone"
+  base="$(_rt_status)"
+  run _rt_plain "$base"
+  assert_line --partial "<= 30 per session, <= 2048 bytes, "
+  refute_output --partial "from .cleat"
+  _rb_project rtsy '[caps]\ngit\n[browser]\nallow = yes\n'
+  _rb_person_yes "$TEST_TEMP/rtsy"
+  _rt_in "$TEST_TEMP/rtsy"
+  run _rt_status
+  assert_line "$(printf '%b' "                        ${AMBER}any page at a public origin, from .cleat${RESET}")"
+  run _rt_plain "$output"
+  assert_line "    !  browser   auto   a URL the box writes opens in your host browser"
+  assert_line "                        <= 30 per session, <= 2048 bytes"
+  refute_output --partial "listed origins"
+  # The user's own mode over it: as before.
+  CLEAT_BROWSER_BRIDGE=always run _rt_status
+  run _rt_plain "$output"
+  assert_line "    !  browser   always  ANY origin the box picks, destination check off"
+  CLEAT_BROWSER_BRIDGE=off run _rt_status
+  run _rt_plain "$output"
+  assert_line "       browser   off    nothing the box writes opens on the host"
+  # The copy without the record of the yes: byte for byte the default.
+  _cfg_dir "$TEST_TEMP/rtsy"
+  rm -f "$_CFG_D/person"
+  _CFG_HV_OF=""
+  run _rt_status
+  assert_output "$base"
+  _rb_project rtsn '[caps]\ngit\n[browser]\nallow = no\n'
+  _rb_person_yes "$TEST_TEMP/rtsn"
+  _rt_in "$TEST_TEMP/rtsn"
+  run _rt_status
+  run _rt_plain "$output"
+  assert_line "       browser   auto   nothing is opened, from .cleat"
+  refute_output --partial "a URL the box writes opens"
+  _rb_project rtsl '[caps]\ngit\n[browser]\norigin = docs.example.com\norigin = sso.example.com\n'
+  _rb_person_yes "$TEST_TEMP/rtsl"
+  _rt_in "$TEST_TEMP/rtsl"
+  run _rt_status
+  run _rt_plain "$output"
+  assert_line "                        2 hosts of .cleat and Anthropic's sign-in hosts"
+  refute_output --partial "listed origins"
+  _rb_project rtsl1 '[caps]\ngit\n[browser]\norigin = docs.example.com\n'
+  _rb_person_yes "$TEST_TEMP/rtsl1"
+  _rt_in "$TEST_TEMP/rtsl1"
+  run _rt_status
+  run _rt_plain "$output"
+  assert_line "                        1 host of .cleat and Anthropic's sign-in hosts"
+  _rb_project rtsl0 '[caps]\ngit\n[browser]\nallow = only\n'
+  _rb_person_yes "$TEST_TEMP/rtsl0"
+  _rt_in "$TEST_TEMP/rtsl0"
+  run _rt_status
+  run _rt_plain "$output"
+  assert_line "                        only Anthropic's sign-in hosts, from .cleat"
+}
+
+@test "round T: the egress fragment says the state of a project's [browser] in force" {
+  unset CLEAT_BROWSER_BRIDGE CLEAT_BROWSER_ORIGINS
+  local base
+  _rb_project rtfnone '[caps]\ngit\n'
+  _RESOLVED_PROJECT="$TEST_TEMP/rtfnone"
+  base="$(_rt_frag)"
+  run printf '%s' "$base"
+  assert_output --partial 'a small fixed set of origins, and that is not covered by the list above.'
+  _rb_project rtfy '[caps]\ngit\n[browser]\nallow = yes\n'
+  _rb_person_yes "$TEST_TEMP/rtfy"
+  _RESOLVED_PROJECT="$TEST_TEMP/rtfy"
+  run _rt_frag
+  assert_output --partial "Your host's browser can be asked to open any page at a public origin that this box writes (allow = yes in the project's .cleat). That way is not covered by the list above."
+  refute_output --partial "small fixed set"
+  refute_output --partial $'\033'
+  # The user's own mode over it: as before.
+  CLEAT_BROWSER_BRIDGE=always run _rt_frag
+  assert_output --partial "open any URL this box writes (CLEAT_BROWSER_BRIDGE=always on the host)"
+  CLEAT_BROWSER_BRIDGE=off run _rt_frag
+  assert_output --partial "Nothing this box writes opens in your host's browser. "
+  refute_output --partial "allow = "
+  # The copy without the record of the yes: byte for byte the default.
+  _cfg_dir "$TEST_TEMP/rtfy"
+  rm -f "$_CFG_D/person"
+  _CFG_HV_OF=""
+  run _rt_frag
+  assert_output "$base"
+  _rb_project rtfn '[caps]\ngit\n[browser]\nallow = no\n'
+  _rb_person_yes "$TEST_TEMP/rtfn"
+  _RESOLVED_PROJECT="$TEST_TEMP/rtfn"
+  run _rt_frag
+  assert_output --partial "Nothing this box writes opens in your host's browser (allow = no in the project's .cleat)."
+  refute_output --partial "small fixed set"
+  _rb_project rtfl '[caps]\ngit\n[browser]\norigin = docs.example.com\norigin = sso.example.com\n'
+  _rb_person_yes "$TEST_TEMP/rtfl"
+  _RESOLVED_PROJECT="$TEST_TEMP/rtfl"
+  run _rt_frag
+  assert_output --partial "open a URL at Anthropic's sign-in hosts and at the 2 listed in the project's .cleat. That way is not covered by the list above. \`cleat browser origins\` on the host shows the set."
+  _rb_project rtfl0 '[caps]\ngit\n[browser]\nallow = only\n'
+  _rb_person_yes "$TEST_TEMP/rtfl0"
+  _RESOLVED_PROJECT="$TEST_TEMP/rtfl0"
+  run _rt_frag
+  assert_output --partial "open a URL at Anthropic's sign-in hosts alone (a list in the project's .cleat). That way is not covered by the list above."
+  # Under an open policy the same states name the proxy.
+  _RESOLVED_PROJECT="$TEST_TEMP/rtfl"
+  run _egress_fragment_claude_md open ""
+  run tr '\n' ' ' <<< "$output"
+  assert_output --partial "listed in the project's .cleat. That way does not go through this proxy."
+  _RESOLVED_PROJECT=""
+}

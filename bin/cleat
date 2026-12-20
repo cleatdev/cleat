@@ -7127,10 +7127,48 @@ FRAGMENT_EOF
     off)
       printf '%s\n' "Nothing this box writes opens in your host's browser." ;;
     *)
-      printf '%s\n' "Your host's browser can still be asked to open a URL at a small fixed set of" \
-        "origins, and ${_not}. \`cleat browser origins\`" \
-        "on the host shows the set." ;;
+      # The state of [browser] in force for the project's boxes (T2 of round
+      # T of v1.7.1). Safe says what it said before, byte for byte.
+      _browser_state_of_this_project
+      case "$_CFG_BOX_BR_STATE" in
+        yes)
+          printf '%s\n' "Your host's browser can be asked to open any page at a public origin that" \
+            "this box writes (allow = yes in the project's .cleat). That way" \
+            "${_not#that }." ;;
+        no)
+          printf '%s\n' "Nothing this box writes opens in your host's browser (allow = no in the" \
+            "project's .cleat)." ;;
+        list)
+          if [ -z "$_CFG_BOX_HOSTS" ]; then
+            printf '%s\n' "Your host's browser can still be asked to open a URL at Anthropic's sign-in" \
+              "hosts alone (a list in the project's .cleat). That way" \
+              "${_not#that }."
+          else
+            printf '%s\n' "Your host's browser can still be asked to open a URL at Anthropic's sign-in" \
+              "hosts and at the $(_egress_line_count "$_CFG_BOX_HOSTS") listed in the project's .cleat. That way" \
+              "${_not#that }."
+          fi
+          printf '%s\n' "\`cleat browser origins\` on the host shows the set." ;;
+        *)
+          printf '%s\n' "Your host's browser can still be asked to open a URL at a small fixed set of" \
+            "origins, and ${_not}. \`cleat browser origins\`" \
+            "on the host shows the set." ;;
+      esac ;;
   esac
+}
+
+# The state of [browser] in force for the boxes of this process's project,
+# into _CFG_BOX_BR_STATE and _CFG_BOX_HOSTS: the approved copy with the
+# record of a person's yes, read as resolve_caps reads it, asking nothing
+# (_cfg_box_hosts). safe where no project resolves.
+_browser_state_of_this_project() {
+  local p="${_RESOLVED_PROJECT:-}"
+  _CFG_BOX_BR_STATE=safe
+  _CFG_BOX_HOSTS=""
+  if [ -z "$p" ]; then p="$(resolve_project 2>/dev/null)" || p=""; fi
+  [ -n "$p" ] || return 0
+  _cfg_box_hosts "$p"
+  return 0
 }
 
 # Rewrites a running box's overlay so its next session reads the policy its
@@ -25967,10 +26005,17 @@ _egress_status_shim_row() {              # <gateway>
   echo -e "          ${BOLD}cleat egress restart${RESET}          ${DIM}if that one refuses${RESET}"
 }
 
-# What no egress policy covers, on every status screen.
+# What no egress policy covers, on every status screen. Under the user's
+# own mode auto the browser row says the state of [browser] in force for
+# the project's boxes (T2 of round T of v1.7.1): one line a state.
 _egress_status_channels() {
+  local _bm _n
   echo -e "  Not covered by egress policy"
-  case "$(_browser_bridge_mode)" in
+  _bm="$(_browser_bridge_mode)"
+  _CFG_BOX_BR_STATE=safe
+  _CFG_BOX_HOSTS=""
+  if [ "$_bm" = auto ]; then _browser_state_of_this_project; fi
+  case "$_bm" in
     always)
       echo -e "    ${AMBER}!${RESET}  browser   always  ANY origin the box picks, destination check off"
       echo -e "                         <= ${_BROWSER_RATE_PER_SESSION} per session, <= 8192 bytes"
@@ -25978,9 +26023,29 @@ _egress_status_channels() {
     off)
       echo -e "       browser   off    nothing the box writes opens on the host" ;;
     *)
-      echo -e "    ${AMBER}!${RESET}  browser   auto   a URL the box writes opens in your host browser"
-      echo -e "                        <= ${_BROWSER_RATE_PER_SESSION} per session, <= 2048 bytes, $(_egress_origin_count) listed origins"
-      echo -e "                        cleat browser origins" ;;
+      if [ "$_CFG_BOX_BR_STATE" = no ]; then
+        echo -e "       browser   auto   nothing is opened, from .cleat"
+      elif [ "$_CFG_BOX_BR_STATE" = yes ] || [ "$_CFG_BOX_BR_STATE" = list ]; then
+        echo -e "    ${AMBER}!${RESET}  browser   auto   a URL the box writes opens in your host browser"
+        echo -e "                        <= ${_BROWSER_RATE_PER_SESSION} per session, <= 2048 bytes"
+        if [ "$_CFG_BOX_BR_STATE" = yes ]; then
+          echo -e "                        ${AMBER}any page at a public origin, from .cleat${RESET}"
+        elif [ -z "$_CFG_BOX_HOSTS" ]; then
+          echo -e "                        only Anthropic's sign-in hosts, from .cleat"
+        else
+          _n="$(_egress_line_count "$_CFG_BOX_HOSTS")"
+          if [ "$_n" = 1 ]; then
+            echo -e "                        1 host of .cleat and Anthropic's sign-in hosts"
+          else
+            echo -e "                        ${_n} hosts of .cleat and Anthropic's sign-in hosts"
+          fi
+        fi
+        echo -e "                        cleat browser origins"
+      else
+        echo -e "    ${AMBER}!${RESET}  browser   auto   a URL the box writes opens in your host browser"
+        echo -e "                        <= ${_BROWSER_RATE_PER_SESSION} per session, <= 2048 bytes, $(_egress_origin_count) listed origins"
+        echo -e "                        cleat browser origins"
+      fi ;;
   esac
   echo -e "    ${AMBER}!${RESET}  auth      ${_ACCOUNT_BOX_DIR}   rw   holds this box's OAuth store,"
   echo -e "                        including a refresh token this policy cannot reach"
@@ -26014,6 +26079,15 @@ EOF
 # The browser bridge's effective origin count, as cleat browser origins shows.
 _egress_origin_count() {
   _bridge_origins_effective 2>/dev/null | grep -c . || true
+}
+
+# The lines of <text> that are not empty, counted in the shell.
+_egress_line_count() {                   # <text>
+  local l n=0
+  while IFS= read -r l; do
+    [ -n "$l" ] && n=$((n + 1))
+  done <<< "$1"
+  printf '%s' "$n"
 }
 
 # --inherit: drop a box's own file and its pin, and nothing else. A per-box

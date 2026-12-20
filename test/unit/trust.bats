@@ -5012,9 +5012,58 @@ _rb_state() {                            # <project>
 [caps]\ngit\n[browser]\nallow = maybe\n|[caps]\ngit
 [caps]\ngit\n[browser]\nallow = yes\nallow = no\n|[caps]\ngit
 [caps]\ngit\n[browser]\nallow = yes\nallow = YES\n|[caps]\ngit\n[browser]\nallow = yes
-[caps]\ngit\n[browser]\norigin = localhost\norigin = host.docker.internal\n|[caps]\ngit
+[caps]\ngit\n[browser]\norigin = localhost\norigin = host.docker.internal\n|[caps]\ngit\n[browser]\nallow = only
+[caps]\ngit\n[browser]\nallow = yes\norigin = localhost:3000\n|[caps]\ngit\n[browser]\nallow = only
+[caps]\ngit\n[browser]\nallow = safe\norigin = localhost:3000\n|[caps]\ngit\n[browser]\nallow = only
+[caps]\ngit\n[browser]\nallow = no\norigin = localhost:3000\n|[caps]\ngit\n[browser]\nallow = no
+[caps]\ngit\n[browser]\nallow = only\n|[caps]\ngit\n[browser]\nallow = only
+[caps]\ngit\n[browser]\nallow = ONLY\n|[caps]\ngit
 [caps]\ngit\n[box.dev.browser]\nallow = yes\n|[caps]\ngit
 ROWS
+}
+
+# A list wins over yes and safe though the parser kept none of its hosts:
+# every one refused, or past the 64 values it reads. It is then a list of
+# Anthropic's own hosts alone. Its row, the summary, config --list and
+# cleat browser origins say so.
+@test "round B: a list whose every host is dropped is a list of Anthropic's own alone" {
+  local p="$TEST_TEMP/rbe" i
+  mkdir -p "$p"
+  {
+    printf '[caps]\ngit\n[browser]\nallow = yes\n'
+    for i in $(seq 1 64); do printf 'origin = not a host %s\n' "$i"; done
+    printf 'origin = docs.example.com\n'
+  } > "$p/.cleat"
+  run _canon_of "$p"
+  assert_output "$(printf '[caps]\ngit\n[browser]\nallow = only')"
+  printf '[caps]\ngit\n[browser]\nallow = yes\norigin = localhost:3000\n' > "$p/.cleat"
+  _rb_ask "$p" y
+  assert_line "    Browser         the box may open only Anthropic's hosts in your browser"
+  refute_output --partial "any page"
+  run _rb_state "$p"
+  assert_output "list|"
+  _CFG_BROWSER_STATE=list
+  _CFG_BROWSER_HOSTS=""
+  unset CLEAT_BROWSER_BRIDGE
+  run _browser_summary_project_row
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "  Browser:    only Anthropic's sign-in hosts (from .cleat)"
+  run _config_list_browser "$p"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    only Anthropic's sign-in hosts"
+  _cleat_caller_dir() { printf '%s' "$p"; }
+  run _browser_origins_print
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  This project's .cleat holds a list with no host kept. Its boxes"
+  assert_line "  open only Anthropic's own sign-in hosts:"
+  assert_line "    platform.claude.com"
+  refute_output --partial "localhost"
+  # The bridge under it: Anthropic's own, nothing of the built-in list.
+  local _BRIDGE_STATE=list _BRIDGE_HOSTS=""
+  run _bridge_origins_effective
+  assert_line "platform.claude.com"
+  refute_line "github.com"
+  refute_line ""
 }
 
 # Hostile values of the box: each reads as the rule says, never as yes by

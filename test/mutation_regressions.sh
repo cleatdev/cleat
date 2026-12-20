@@ -35706,6 +35706,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rb71_shell_watcher_safe" "round B: a shell's browser watcher runs under the project's approved allow = no" "$CLI" "$DOCKER_COMMANDS_BATS"
 
+# A list whose every host is refused loses to yes and safe.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_browser_of()/,/^}$/{
+  s@^  elif \[\[ -n "[$]vals" || [$]lst -eq 1 \]\]; then$@  elif [[ -n "$_CFG_HOSTS_OK" || $lst -eq 1 ]]; then@
+}
+SED
+try "rb71_empty_list_loses" "round B: a list whose every host is dropped is a list of Anthropic's own alone" "$CLI" "$TRUST_BATS"
+
+# The canonical body of an empty list does not read back as a list.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_browser_of()/,/^}$/{
+  /^          only) lst=1; continue ;;$/d
+}
+SED
+try "rb71_only_not_read_back" "round B: a list whose every host is dropped is a list of Anthropic's own alone" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

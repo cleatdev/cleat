@@ -9087,7 +9087,10 @@ _cfg_hosts_of() {                        # <values>
 # its ASCII letters. Another word, or allow lines of two words, is dropped
 # into _CFG_BR_BADWORD and reads as safe. A line of another key, or no key,
 # is dropped into _CFG_BR_BADLINE. no wins over a list, a list wins over
-# yes and safe. A list whose every host is dropped reads as no list.
+# yes and safe. A list whose every host is dropped is still a list: of
+# Anthropic's own hosts alone. Its canonical body `allow = only` with
+# no origin line reads back as that list: `allow = only` is read as the
+# mark of a list, so that the copy's canonical form is its own.
 # _CFG_BR_CANON is the canonical body: `allow = no`, `allow = yes`, or for a
 # list `allow = only` and its `origin = <host>` lines, empty for safe. A
 # list carries `allow = only` so that a copy of the working branch of
@@ -9097,7 +9100,7 @@ _CFG_BR_CANON=""
 _CFG_BR_BADWORD=""
 _CFG_BR_BADLINE=""
 _cfg_browser_of() {                      # <lines>
-  local l k v w="" vals=""
+  local l k v w="" vals="" lst=0
   _CFG_BR_STATE=safe
   _CFG_BR_CANON=""
   _CFG_BR_BADWORD=""
@@ -9117,6 +9120,7 @@ _cfg_browser_of() {                      # <lines>
         if [[ -n "$v" ]]; then vals+="$v"$'\n'; fi ;;
       allow)
         case "$v" in
+          only) lst=1; continue ;;
           [Yy][Ee][Ss]) v=yes ;;
           [Nn][Oo]) v=no ;;
           [Ss][Aa][Ff][Ee]) v=safe ;;
@@ -9137,10 +9141,11 @@ _cfg_browser_of() {                      # <lines>
   if [[ "$w" == no ]]; then
     _CFG_BR_STATE=no
     _CFG_BR_CANON="allow = no"
-  elif [[ -n "$_CFG_HOSTS_OK" ]]; then
+  elif [[ -n "$vals" || $lst -eq 1 ]]; then
     _CFG_BR_STATE=list
     _CFG_BR_CANON="allow = only"
     while IFS= read -r v; do
+      [[ -n "$v" ]] || continue
       _CFG_BR_CANON+=$'\n'"origin = $v"
     done <<< "$_CFG_HOSTS_OK"
   elif [[ "$w" == yes ]]; then
@@ -10373,6 +10378,10 @@ _cfg_browser_row() {                     # <canonical lines of [browser]>
     "allow = yes"*) _cfg_frame_row "Browser" "${AMBER}the box may open any page in your browser${RESET}" ;;
     "allow = only"*)
       hosts="$(printf '%s\n' "$1" | sed -n 's/^origin = //p')"
+      if [[ -z "$hosts" ]]; then
+        _cfg_frame_row "Browser" "the box may open only Anthropic's hosts in your browser"
+        return 0
+      fi
       # Under the first host where the window has room for every host
       # there, else under the value as every row. A row stops a column
       # short of the last, as the rows of round H did.
@@ -14040,6 +14049,10 @@ _browser_summary_project_row() {
         if [[ $n -le 2 ]]; then shown="${shown:+$shown, }$(_sanitize_repo_str "$h")"; fi
       done <<< "${_CFG_BROWSER_HOSTS:-}"
       if [[ $n -gt 2 ]]; then shown="$shown and $(( n - 2 )) more"; fi
+      if [[ $n -eq 0 ]]; then
+        echo -e "  ${DIM}Browser:${RESET}    ${BOLD}only${RESET} Anthropic's sign-in hosts ${DIM}(from .cleat)${RESET}"
+        return 0
+      fi
       echo -e "  ${DIM}Browser:${RESET}    ${BOLD}only${RESET} ${shown} ${DIM}(and Anthropic's, from .cleat)${RESET}" ;;
   esac
   return 0
@@ -19741,11 +19754,16 @@ _browser_origins_project() {             # <mode>
       echo -e "  This project's .cleat says allow = no: its boxes open nothing."
       echo -e "  ${DIM}The lists below are not consulted for them.${RESET}" ;;
     list)
-      echo -e "  This project's .cleat holds a list. Its boxes open only these:"
-      while IFS= read -r h; do
-        [[ -n "$h" ]] && echo "    $(_sanitize_repo_str "$h")"
-      done <<< "$_CFG_BOX_HOSTS"
-      echo -e "  ${DIM}and Anthropic's own sign-in hosts, always:${RESET}"
+      if [[ -z "$_CFG_BOX_HOSTS" ]]; then
+        echo -e "  This project's .cleat holds a list with no host kept. Its boxes"
+        echo -e "  open only Anthropic's own sign-in hosts:"
+      else
+        echo -e "  This project's .cleat holds a list. Its boxes open only these:"
+        while IFS= read -r h; do
+          [[ -n "$h" ]] && echo "    $(_sanitize_repo_str "$h")"
+        done <<< "$_CFG_BOX_HOSTS"
+        echo -e "  ${DIM}and Anthropic's own sign-in hosts, always:${RESET}"
+      fi
       for h in $_BROWSER_ORIGINS_ANTHROPIC; do
         echo "    $h"
       done
@@ -19765,7 +19783,11 @@ _config_list_browser() {                 # <project>
     no)  echo -e "  ${BOLD}Browser${RESET}"
          echo -e "    no   ${DIM}nothing auto-opens${RESET}" ;;
     list) echo -e "  ${BOLD}Browser${RESET}"
-          echo -e "    only $(_cfg_list "$_CFG_BOX_HOSTS") ${DIM}(and Anthropic's)${RESET}" ;;
+          if [[ -z "$_CFG_BOX_HOSTS" ]]; then
+            echo -e "    only Anthropic's sign-in hosts"
+          else
+            echo -e "    only $(_cfg_list "$_CFG_BOX_HOSTS") ${DIM}(and Anthropic's)${RESET}"
+          fi ;;
     *) return 0 ;;
   esac
   echo ""

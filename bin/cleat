@@ -889,8 +889,8 @@ _EGRESS_CLASS_UNKNOWN="unaudited"
 # The egress gateway image (8.0), pinned by multi-arch index digest and never
 # by tag. Published by .github/workflows/publish-gateway.yml. A rebuild for a
 # base security advisory moves this digest and leaves _GATEWAY_SPEC_VERSION
-# alone, so it recreates no box. A caged box keeps the image it was created
-# with until it is next created.
+# alone, so it recreates no box. A caged box keeps its gateway's image until
+# the box is next created or cleat egress restart replaces the gateway.
 _GATEWAY_IMAGE="ghcr.io/cleatdev/cleat-gw@sha256:9baf52feff25cf3772ee037918f67eef9c504f27d5211ab7d580ba014cbecd44"
 # The gateway's spec integer (8.0), one of the five create-time facts in a
 # caged box's hash. It moves when the gateway's contract with the box changes

@@ -35726,7 +35726,7 @@ try "rb71_empty_list_loses" "round B: a list whose every host is dropped is a li
 # The canonical body of an empty list does not read back as a list.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_browser_of()/,/^}$/{
-  /^          only) lst=1; continue ;;$/d
+  /^          \[Oo\]\[Nn\]\[Ll\]\[Yy\]) lst=1; continue ;;$/d
 }
 SED
 try "rb71_only_not_read_back" "round B: a list whose every host is dropped is a list of Anthropic's own alone" "$CLI" "$TRUST_BATS"

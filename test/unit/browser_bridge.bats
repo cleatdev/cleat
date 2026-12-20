@@ -496,9 +496,11 @@ EOF
     assert_failure
   done
   # A plain dotted quad outside the ranges is still just a host the list decides.
+  # (203.0.113.255 stood here until round U of v1.7.1 refused the documentation
+  # networks, so the public address beside that one stands in its place.)
   run _bridge_host_is_local "8.8.8.8"
   assert_failure
-  run _bridge_host_is_local "203.0.113.255"
+  run _bridge_host_is_local "203.0.114.0"
   assert_failure
 }
 

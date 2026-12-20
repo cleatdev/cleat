@@ -35690,6 +35690,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rb71_report_allow_under_list" "round B: the real watcher under a list opens a listed sign-in" "$CLI" "$BROWSER_BRIDGE_BATS"
 
+# A session's watcher started with the default in place of the project's state.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^    _browser_watcher "[$]_CLIP_DIR" @    _CFG_BROWSER_STATE=safe _browser_watcher "$_CLIP_DIR" @
+}
+SED
+try "rb71_session_watcher_safe" "round B: a session's browser watcher runs under the project's approved list" "$CLI" "$DOCKER_COMMANDS_BATS"
+
+# A shell's watcher started with the default in place of the project's state.
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell()/,/^}$/{
+  s@^    _browser_watcher "[$]_shell_clip_dir" @    _CFG_BROWSER_STATE=safe _browser_watcher "$_shell_clip_dir" @
+}
+SED
+try "rb71_shell_watcher_safe" "round B: a shell's browser watcher runs under the project's approved allow = no" "$CLI" "$DOCKER_COMMANDS_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

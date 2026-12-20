@@ -815,6 +815,61 @@ _hist_fixture() {
   assert_output --partial "auto"
 }
 
+# A project whose [browser] a person approved at a terminal. Then no terminal:
+# what runs is the approved copy with its record.
+_dc_browser_approved() {                 # <project> <section lines>
+  mkdir -p "$1"
+  printf '[browser]\n%s' "$2" > "$1/.cleat"
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
+  _term_size() { printf '30 80'; }
+  run resolve_caps "$1" <<< "y"
+  _is_interactive() { return 1; }
+  _is_tty() { return 1; }
+  _CFG_DONE=""
+  _CFG_COPY_SEEN=""
+}
+
+# The watcher records the project's state it was started with. The next step
+# after its start waits for that record, so nothing tears it down first.
+_dc_browser_rec() {
+  _host_open_cmd() { echo "fake-open"; }
+  _browser_watcher() {
+    printf '%s|%s' "${_CFG_BROWSER_STATE-unset}" "${_CFG_BROWSER_HOSTS-unset}" > "$TEST_TEMP/bw_state.part"
+    mv "$TEST_TEMP/bw_state.part" "$TEST_TEMP/bw_state"
+  }
+  _older_session_helpers_live() {
+    local i=0
+    while [ "$i" -lt 100 ] && [ ! -f "$TEST_TEMP/bw_state" ]; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    return 1
+  }
+}
+
+@test "round B: a session's browser watcher runs under the project's approved list" {
+  local p="$TEST_TEMP/bproj"
+  _dc_browser_approved "$p" $'origin = docs.example.com\n'
+  _dc_browser_rec
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run cat "$TEST_TEMP/bw_state"
+  assert_output "list|docs.example.com"
+}
+
+@test "round B: a shell's browser watcher runs under the project's approved allow = no" {
+  local p="$TEST_TEMP/bproj" cname
+  _dc_browser_approved "$p" $'allow = no\norigin = docs.example.com\n'
+  cname="$(container_name_for "$p")"
+  mock_docker_ps "$cname"
+  _dc_browser_rec
+  run cmd_shell "$p"
+  assert_success
+  run cat "$TEST_TEMP/bw_state"
+  assert_output "no|"
+}
+
 @test "shell: passes resolved env args to docker exec" {
   mkdir -p "$TEST_TEMP/project"
   local cname

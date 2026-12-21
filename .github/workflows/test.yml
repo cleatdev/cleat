@@ -68,11 +68,17 @@ jobs:
     # the first half took 57 minutes here, 68 on 22.04 and was cancelled at 60
     # on arm64. So they run as four shards each, the way macOS and WSL2 shard,
     # every fourth file of test/unit in each. The cap stays.
-    timeout-minutes: 75
+    # 2026-12-21: door.bats stands in a shard of its own and took 47 minutes
+    # here on the second run of the release week (2829 s, 2147 the run
+    # before), the shard with the gateway corpus 49 of the step's 65 and a
+    # shard of 29 files 49 too. Six shards since: door alone, the heaviest of
+    # the rest about 28 minutes by that run's seconds. The step's cap is 75,
+    # so the heaviest shard needs at most two thirds of it. The job's is 85.
+    timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -100,7 +106,7 @@ jobs:
       - name: What this runner is
         if: matrix.shard == 0
         run: bash test/ci-probe.sh
-      - name: Run suite shard ${{ matrix.shard }}/4
+      - name: Run suite shard ${{ matrix.shard }}/6
         # TEST_MAX_SKIPPED: a skipped test reads as green, and most skips here
         # are tool-gated (jq alone gates 52 of them). With every tool installed
         # above, this leg must skip NOTHING, so losing a tool fails the job
@@ -110,12 +116,12 @@ jobs:
         # runs it after the files of whatever shard it has, so only shard 0
         # sets it. Empty reads as unset there.
         env:
-          TEST_SHARD_TOTAL: '4'
+          TEST_SHARD_TOTAL: '6'
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
           CLEAT_GATEWAY_TESTS: ${{ matrix.shard == 0 && '1' || '' }}
           TEST_SHOW_TIMES: '1'
-        timeout-minutes: 65
+        timeout-minutes: 75
         run: |
           rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
@@ -151,11 +157,14 @@ jobs:
     runs-on: ubuntu-22.04
     # This leg took 63 minutes whole on 2026-10-03 with 4343 tests and the
     # first of two shards 68 on 2026-11-29. Four shards since, see test-linux.
-    timeout-minutes: 75
+    # 2026-12-21: door.bats alone took 44 minutes here (2610 s) against a
+    # step cap of 65. Six shards since, as test-linux, the heaviest of the
+    # rest about 25 minutes. The caps are those of test-linux.
+    timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -170,13 +179,13 @@ jobs:
         run: sudo locale-gen en_US.UTF-8 || echo "could not generate en_US.UTF-8, the collation tests skip"
       - name: Bash and coreutils versions
         run: bash --version | head -1; cp --version | head -1
-      - name: Run suite shard ${{ matrix.shard }}/4
+      - name: Run suite shard ${{ matrix.shard }}/6
         env:
-          TEST_SHARD_TOTAL: '4'
+          TEST_SHARD_TOTAL: '6'
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
           TEST_SHOW_TIMES: '1'
-        timeout-minutes: 65
+        timeout-minutes: 75
         run: |
           rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
@@ -299,13 +308,16 @@ jobs:
   # Pinning keeps the bash-3.2 leg deterministic; macos-15 is supported for ~a
   # year. The 3.2.x assertion below is the backstop either way.
   #
-  # SHARDED across 4 parallel runners. GitHub's macOS runners are extremely
-  # variable: the whole suite finishes in ~15 min on a fresh runner but ran past
-  # 90 min on a contended one on 2026-08-21 (~12-18x the ~5-min local time,
+  # SHARDED across 6 runners, at most four at a time. GitHub's macOS
+  # runners are extremely variable: the whole suite finishes in ~15 min on a
+  # fresh runner but ran past 90 min on a contended one on 2026-08-21
+  # (~12-18x the ~5-min local time,
   # process-spawn bound: ~2181 tests, most spawning the CLI). One job could not
   # reliably finish under any sane cap, so it cancelled at the timeout instead of
-  # going green. Each shard runs ~1/4 of the files (test.sh TEST_SHARD_*), so even
-  # a slow runner's shard clears the 45-min cap and the four run in parallel;
+  # going green. The files are dealt by weight (test.sh TEST_SHARD_*,
+  # test/lib/shard.sh), door.bats alone in one shard, so a slow runner's shard
+  # clears its cap (the caps and their history are on the job). They run in
+  # parallel.
   # `fail-fast: false` lets one shard's real failure surface the others. No
   # mutation harness on macOS (see the note below); the GNU-on-Darwin fork
   # profile is its own advisory job.
@@ -328,7 +340,10 @@ jobs:
     # dealt as a light file into a shard that was cut at 90. It stands in a
     # shard of its own since (its factor in test/lib/shard.sh), about 68
     # minutes, so the caps are 95 for the step and 105 for the job.
-    timeout-minutes: 105
+    # The second run that day: door.bats 4013 s (67 minutes), 70 percent of
+    # the step. The step's cap is 110 so that it needs at most two thirds of
+    # it. The job's is 120. The heaviest of the other five shards took 42.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       # At most four of the six shards at a time. With six the workflow asked
@@ -373,7 +388,7 @@ jobs:
           # and the macOS leg exists to cover the polling fallback instead.
           TEST_MAX_SKIPPED: '1'
           TEST_SHOW_TIMES: '1'
-        timeout-minutes: 95
+        timeout-minutes: 110
         run: |
           rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" /bin/bash ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
@@ -542,11 +557,17 @@ jobs:
     # afterwards.
     # 2026-12-21: shard 0 holds door.bats alone (34 minutes here on the
     # release commit) and then the integration suite, so the job's cap is 75.
-    timeout-minutes: 75
+    # The second run that day cut door.bats at the step's 50 minutes with 10
+    # of its 17 tests done (about 56 minutes whole) and a shard of 26 files
+    # at 50 too. Six shards since: door alone, the heaviest of the rest about
+    # 32 minutes. The step's cap is 90, so door needs at most two thirds of
+    # it. The job's 120 holds door, the image build and the integration
+    # suite of shard 0.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -561,19 +582,20 @@ jobs:
       - name: Generate en_US.UTF-8 (the collation tests)
         continue-on-error: true
         run: sudo locale-gen en_US.UTF-8 || echo "could not generate en_US.UTF-8, the collation tests skip"
-      - name: Run suite shard ${{ matrix.shard }}/4
+      - name: Run suite shard ${{ matrix.shard }}/6
         env:
-          TEST_SHARD_TOTAL: '4'
+          TEST_SHARD_TOTAL: '6'
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
           TEST_SHOW_TIMES: '1'
-        timeout-minutes: 50
+        timeout-minutes: 90
         run: |
           rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
       # The suite writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open. A killed step prints
-      # nothing: its own limit sits ten minutes under the job's, so the job
+      # nothing: its own limit sits under the job's (thirty minutes under it here,
+      # for the integration suite of shard 0), so the job
       # lives on and this prints the tail. A step that printed its log left
       # the marker and this stays quiet.
       - name: Suite log (only when the step above did not print it)
@@ -621,7 +643,11 @@ jobs:
     # larger, so both went up by twenty.
     # 2026-11-30: shard 0 of 4 ran 64 minutes where shard 3 ran 26, dealt by
     # place in the list. Six shards now, dealt by weight (test/lib/shard.sh).
-    timeout-minutes: 80
+    # 2026-12-21: door.bats alone took 54 minutes here (3213 s) against a
+    # step cap of 70. The step's cap is 85 so that it needs at most two
+    # thirds of it. The job's is 95. The heaviest of the other shards took
+    # 45 by that run's seconds.
+    timeout-minutes: 95
     strategy:
       fail-fast: false
       matrix:
@@ -708,7 +734,7 @@ jobs:
           rc=0; TEST_PROGRESS_FILE=/tmp/suite.progress bash ./test.sh > /tmp/suite.log 2>&1 < /dev/null || rc=$?
           cat /tmp/suite.log; : > /tmp/suite.printed; exit "$rc"
         # 25 cancelled a shard mid regressions.bats on 2026-09-26.
-        timeout-minutes: 70
+        timeout-minutes: 85
       # Same reason as the mutation job: the suite writes to a file, so a killed
       # step prints nothing. This runs whatever the step above did and prints
       # only when it never reached its own cat.

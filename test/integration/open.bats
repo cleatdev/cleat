@@ -159,7 +159,7 @@ _int_no_state() { [ ! -e "$INT_RUN/forwards/$1.fwd" ]; }
 # terminal. Writes what the terminal showed to <out>.
 _int_shell_driver() {
   cat > "$TEST_TEMP/drive.py" <<'PY'
-import os, pty, select, signal, sys, time
+import os, pty, re, select, signal, sys, time
 mode, port, go, out = sys.argv[1:5]
 argv = sys.argv[5:]
 pid, fd = pty.fork()
@@ -181,15 +181,38 @@ def pump(secs):
                 return False
             buf += d
     return True
-def until(pat, secs):
+def bare(b):
+    # The bytes without the escape sequences of a terminal.
+    t = re.sub(rb"\x1b\[[0-9;?]*[ -/]*[@-~]", b"", b)
+    t = re.sub(rb"\x1b\][^\x07\x1b]*(\x07|\x1b\\)?", b"", t)
+    return re.sub(rb"\x1b.?", b"", t)
+def at_prompt():
+    # The prompt of the box's shell: "$ " as ever, or "# " as the last
+    # thing on the screen, where the shell runs as uid 0. Under a rootless
+    # engine the box's user is remapped to the uid the engine shows the
+    # host user as, which is 0.
+    return b"$ " in buf or bare(buf[-4096:]).endswith(b"# ")
+def prompt(secs):
     end = time.time() + secs
     while time.time() < end:
-        if pat in buf:
+        if at_prompt():
             return True
         if not pump(0.2):
-            return pat in buf
-    return pat in buf
-ok = until(b"$ ", 60)
+            break
+    return at_prompt()
+def seen(n):
+    # The last n lines of the terminal, made safe for a log: no escape
+    # sequence, no control byte, no byte that is not UTF-8.
+    t = bare(buf).replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    s = t.decode("utf-8", "replace")
+    s = "".join(c if c == "\n" or c.isprintable() else "?" for c in s)
+    return s.split("\n")[-n:]
+ok = prompt(60)
+if not ok:
+    sys.stderr.write("no prompt of a shell within 60 s, the terminal showed:\n")
+    for line in seen(30):
+        sys.stderr.write("| %s\n" % line)
+    sys.stderr.flush()
 os.write(fd, ("python3 -m http.server %s --bind 127.0.0.1 > /dev/null 2>&1 &\n" % port).encode())
 end = time.time() + 120
 while not os.path.exists(go) and time.time() < end:
@@ -216,11 +239,18 @@ sys.exit(0 if ok else 3)
 PY
 }
 
+# What the driver wrote when it gave up (status <rc> not 0), each line under
+# "# ", so a red run says what the terminal showed.
+_int_driver_said() {                     # <rc>
+  [ "$1" != 0 ] || return 0
+  sed 's/^/# /' "$TEST_TEMP/drive.err" 2>/dev/null || true
+}
+
 @test "integration open: the last session ends, its terminal says the forward closed and a dev server it started is measured (I-7)" {
   local drv hp rc=0
   _int_shell_driver
   python3 "$TEST_TEMP/drive.py" exit 3002 "$TEST_TEMP/go" "$TEST_TEMP/shell.out" "$CLI" shell \
-    > /dev/null 2>&1 < /dev/null 3>&- &
+    > /dev/null 2> "$TEST_TEMP/drive.err" < /dev/null 3>&- &
   drv=$!
   echo "$drv" >> "$KILLS"
   run _int_poll 60 _int_listens 3002
@@ -234,6 +264,7 @@ PY
   assert_success
   : > "$TEST_TEMP/go"
   wait "$drv" || rc=$?
+  _int_driver_said "$rc"
   assert_equal "$rc" 0
   if _int_poll 5 _int_quiet 3002; then :; fi
   run grep -c "Closed http://localhost:$hp → port 3002 with the session." "$TEST_TEMP/shell.out"
@@ -251,13 +282,14 @@ PY
   rm -f "$TEST_TEMP/go"
   rc=0
   python3 "$TEST_TEMP/drive.py" hangup 3003 "$TEST_TEMP/go" "$TEST_TEMP/shell2.out" "$CLI" shell \
-    > /dev/null 2>&1 < /dev/null 3>&- &
+    > /dev/null 2> "$TEST_TEMP/drive.err" < /dev/null 3>&- &
   drv=$!
   echo "$drv" >> "$KILLS"
   run _int_poll 60 _int_listens 3003
   assert_success
   : > "$TEST_TEMP/go"
   wait "$drv" || rc=$?
+  _int_driver_said "$rc"
   assert_equal "$rc" 0
   # The hangup reaches the processes of the exec in the box as the engine
   # delivers it: a server that goes is gone within 5 s.

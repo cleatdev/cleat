@@ -2583,31 +2583,77 @@ _open_ended_by_flag() {
   assert_failure
 }
 
-@test "open: a stop with forwards that never answer their flags waits the close bound once for all, then kills them (K13, A1-40)" {
-  local t0 a b
-  _open_box
-  _OPEN_CLOSE_SECS=10
-  _open_fake_fwd "$OPEN_CN" 5001 "$(printf '%032x' 601)"
-  a="$(sed -n 's/^pid=//p' "$OPEN_RUN/forwards/5001.fwd")"
-  _open_fake_fwd "$OPEN_CN" 5002 "$(printf '%032x' 602)"
-  b="$(sed -n 's/^pid=//p' "$OPEN_RUN/forwards/5002.fwd")"
+# Milliseconds by the clock of this host, in the form of trust.bats: bash 5
+# has EPOCHREALTIME, the /bin/bash 3.2 of a Mac has perl, python3 else.
+_open_ms() {
+  local t
+  if [[ -n "${EPOCHREALTIME:-}" ]]; then
+    t="${EPOCHREALTIME/[.,]/}"
+    printf '%s' "${t:0:$(( ${#t} - 3 ))}"
+  elif command -v perl > /dev/null 2>&1; then
+    perl -MTime::HiRes=time -e 'printf "%d", time * 1000'
+  else
+    python3 -c 'import time; print(int(time.time() * 1000))'
+  fi
+}
+
+# A line of numbers into the file LIN_TIMES names, when it names one, as the
+# tests of cost in trust.bats write theirs: a run of CI prints the file.
+_open_times() {                          # <words>...
+  [ -n "${LIN_TIMES:-}" ] || return 0
+  printf '%s %s\n' "${BASH_VERSION%%(*}" "$*" >> "$LIN_TIMES"
+}
+
+# <count> fake forwards that never answer their flags (box ports 5001 on,
+# nonces from <base> on), then cmd_stop. Its milliseconds into OPEN_MS, the
+# pids of the forwards into OPEN_FAKES.
+_open_stop_fakes() {                     # <count> <base>
+  local i=1 t0
+  OPEN_FAKES=""
+  while [ "$i" -le "$1" ]; do
+    _open_fake_fwd "$OPEN_CN" "500$i" "$(printf '%032x' $(($2 + i)))"
+    OPEN_FAKES="$OPEN_FAKES $(sed -n 's/^pid=//p' "$OPEN_RUN/forwards/500$i.fwd")"
+    i=$((i + 1))
+  done
   mock_docker_ps "$OPEN_CN"
-  t0=$SECONDS
+  t0="$(_open_ms)"
   run cmd_stop
-  t0=$((SECONDS - t0))
+  OPEN_MS=$(( $(_open_ms) - t0 ))
+}
+
+@test "open: a stop with forwards that never answer their flags waits the close bound once for all, then kills them (K13, A1-40)" {
+  local one two p
+  _open_box
+  _OPEN_CLOSE_SECS=4
+  # The product counts its wait in polls of 0.1 s, so a bound of 4 s lasts
+  # longer where a poll costs more (6 to 7 s on a macOS runner). The stop
+  # of one forward is the measure of that wait on this host.
+  _open_stop_fakes 1 610
+  one="$OPEN_MS"
+  assert_success
+  assert_line --index 0 "  ✔ Closed http://localhost:5001 → port 5001 of box \"main\"."
+  for p in $OPEN_FAKES; do
+    run _open_poll 2 _open_dead_or_zombie "$p"
+    assert_success
+  done
+  _open_stop_fakes 2 620
+  two="$OPEN_MS"
   assert_success
   assert_line --index 0 "  ✔ Closed http://localhost:5001 → port 5001 of box \"main\"."
   assert_line --index 1 "  ✔ Closed http://localhost:5002 → port 5002 of box \"main\"."
-  # One wait of 10 s for both, not one each (20 s). The 6 s above the bound
-  # are for a slow host: with a bound of 4 s a macOS runner took 7, 6 and
-  # 6 s (2026-12-21) and this machine 4. One wait passes at up to 16 s and
-  # two waits take 20 s or more on any host.
-  run test "$t0" -le $((_OPEN_CLOSE_SECS + 6))
+  _open_times "open-close-together one $one two $two"
+  # One wait for both: two may take a quarter more than one and a second.
+  # One wait a forward takes twice one. Here (a second of the product lasts
+  # a second) one takes about 4 s, two may take 6 and one wait a forward
+  # takes 8, a third over. On a host where it lasts 1.6 s (the macOS runner
+  # of the probes) one takes 6.4 s, two may take 9 and one wait a forward
+  # takes 12.8, two fifths over.
+  run test "$two" -le $(( one + one / 4 + 1000 ))
   assert_success
-  run _open_poll 2 _open_dead_or_zombie "$a"
-  assert_success
-  run _open_poll 2 _open_dead_or_zombie "$b"
-  assert_success
+  for p in $OPEN_FAKES; do
+    run _open_poll 2 _open_dead_or_zombie "$p"
+    assert_success
+  done
   run ls -A "$OPEN_RUN/forwards"
   assert_output ""
 }
@@ -2776,26 +2822,52 @@ time.sleep(60)' "$OPEN_HP" ) > /dev/null 2>&1 < /dev/null 3>&- &
 }
 
 @test "open: cleat stop and rm with no lock to be had go on as before and wait for it no longer than the close bound (F8 of the check of round 2)" {
-  local t0 t1 owner verb
+  local t0 w free held owner verb
   _open_box
   _open_box_port
-  _OPEN_CLOSE_SECS=6
+  _OPEN_CLOSE_SECS=4
   owner="pid $OPEN_SESS at $(date +%s)"
   for verb in cmd_stop cmd_rm; do
     _open_up
-    # A lock held by a live pid of this user that never lets go.
+    if [ -z "${w:-}" ]; then
+      # The product's own wait for a held lock at the bound the verb hands
+      # it, on this host: it counts polls of 0.1 s, so a slow poll makes it
+      # longer (10 to 11 s for a bound of 6 on a macOS runner).
+      mkdir "$OPEN_RUN/forwards/.lock"
+      echo "$owner" > "$OPEN_RUN/forwards/.lock/owner"
+      t0="$(_open_ms)"
+      run _open_lock_take "$OPEN_RUN/forwards/.lock" "$_OPEN_CLOSE_SECS"
+      w=$(( $(_open_ms) - t0 ))
+      assert_failure 1
+      rm -rf "$OPEN_RUN/forwards/.lock"
+    fi
+    # The verb with the lock free.
+    mock_docker_ps "$OPEN_CN"
+    t0="$(_open_ms)"
+    run "$verb"
+    free=$(( $(_open_ms) - t0 ))
+    assert_success
+    assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+    # The verb with a lock held by a live pid of this user that never lets go.
+    _open_up
     mkdir "$OPEN_RUN/forwards/.lock"
     echo "$owner" > "$OPEN_RUN/forwards/.lock/owner"
     mock_docker_ps "$OPEN_CN"
-    t0="$(date +%s)"
+    t0="$(_open_ms)"
     run "$verb"
-    t1="$(date +%s)"
+    held=$(( $(_open_ms) - t0 ))
     assert_success
     assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
-    # The bound of the lock (6 s), the control loop's poll of its stop flag
-    # (1 s), the relay's read of its lifeline (0.5 s) and room for a slow
-    # host (11 s in all). A wait of twice the bound (12 s) is red.
-    run test $((t1 - t0)) -le $((_OPEN_CLOSE_SECS + 5))
+    _open_times "open-stop-lock $verb wait $w free $free held $held"
+    # The verb free, the wait, a quarter of it and a second. Here (a second
+    # of the product lasts a second) the wait takes about 4 s, so held may
+    # take 6 s over free. A wait of twice the bound is 8 s over (a third
+    # more) and the open's own lock wait (_OPEN_LOCK_WAIT_SECS, 10 s) 10 s
+    # over (two thirds more). Where a second lasts 1.6 s (the macOS runner
+    # of the probes): the wait 6.4 s, held may take 9 s over, twice the
+    # bound is 12.8 s over (two fifths more) and the lock wait of an open
+    # 16 s (three quarters more).
+    run test "$held" -le $(( free + w + w / 4 + 1000 ))
     assert_success
     # The lock of another is left as it was.
     run cat "$OPEN_RUN/forwards/.lock/owner"

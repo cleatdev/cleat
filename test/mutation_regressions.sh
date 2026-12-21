@@ -30155,7 +30155,8 @@ try "open_status_named_box_rows" "with Docker down cleat status shows the forwar
 
 # U2 f of round 4 (F8 of the check of round 2): cleat stop and rm take the
 # lock of the box while they close its forwards, never past the close bound.
-# The second mutant waits 12 s, twice the bound of 6 s the test sets.
+# The second mutant waits twice the close bound (round M3 of v1.7.0: the
+# test measures the product's own wait of the bound on its host).
 cat > "$SED_TMP" << 'SED'
 /^_open_close_boxes()/,/^}$/{
   s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& false; then/
@@ -30164,7 +30165,7 @@ SED
 try "open_stop_takes_box_lock" "cleat stop beside an open in flight waits for the lock of the box" "$CLI" "$OPEN_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_open_close_boxes()/,/^}$/{
-  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& _open_lock_take "$d\/.lock" 12; then/
+  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& _open_lock_take "$d\/.lock" $((_OPEN_CLOSE_SECS * 2)); then/
 }
 SED
 try "open_stop_lock_bounded" "cleat stop and rm with no lock to be had go on as before" "$CLI" "$OPEN_BATS"
@@ -31080,10 +31081,11 @@ SED
 try "open_nuke_ends_forward" "cleat nuke ends every forward" "$CLI" "$OPEN_BATS"
 
 # T2 (K13): a closer waits for all its forwards together, once: the break
-# is the wait of two forwards one after the other.
+# is one wait a forward, the bound times the count of forwards. The test
+# compares the stop of two with the stop of one (round M3 of v1.7.0).
 cat > "$SED_TMP" << 'SED'
 /^_open_close_finish()/,/^}$/{
-  s/^  max=[$]((_OPEN_CLOSE_SECS \* 10))$/  max=$((_OPEN_CLOSE_SECS * 20))/
+  s/^  max=[$]((_OPEN_CLOSE_SECS \* 10))$/  max=$((_OPEN_CLOSE_SECS * 10 * $(grep -c . <<< "$_OPEN_CL")))/
 }
 SED
 try "open_close_together" "a stop with forwards that never answer their flags waits the close bound once" "$CLI" "$OPEN_BATS"

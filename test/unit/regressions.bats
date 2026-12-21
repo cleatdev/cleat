@@ -7802,10 +7802,29 @@ REG
   # Past the cap before the bridge starts, so its start pass claims it.
   head -c 250 /dev/zero | tr '\0' 'x' > "$spool"
   mv() { command mv "$@"; local rc=$?; case "$*" in *hookclaim/.spool.*) : > "$TEST_TEMP/moved"; command sleep 2 ;; esac; return $rc; }
-  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" >/dev/null 2>&1 &
+  # The bridge runs traced into a file of the test, each command with the
+  # second it ran at, so a run where the claim never comes says how far the
+  # bridge got. Under bats it runs under bats' own DEBUG trap, several times
+  # slower than in the product: a loaded runner took more than 10 seconds to
+  # reach the claim, so the wait for the marker is up to 60 seconds and ends
+  # as soon as the marker is there.
+  ( PS4='+${SECONDS}s ${FUNCNAME[0]:-}: '; set -x; _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" ) >/dev/null 2>"$TEST_TEMP/bridge.trace" &
   bpid=$!
   i=0
-  while [ ! -e "$TEST_TEMP/moved" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+  while [ ! -e "$TEST_TEMP/moved" ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i+1)); done
+  if [ ! -e "$TEST_TEMP/moved" ]; then
+    echo "== no claim within $i polls of 0.1 s, at ${SECONDS}s of the test's shell"
+    # The lines of bats' own DEBUG trap are left out.
+    grep -v -E '^[+]+[0123456789]+s (bats_|test_)|: bats_' "$TEST_TEMP/bridge.trace" > "$TEST_TEMP/bridge.trace.own" 2>/dev/null || true
+    echo "== the first commands of the bridge, with the second each ran at"
+    sed -n '1,5p' "$TEST_TEMP/bridge.trace.own"
+    echo "== its last commands"
+    tail -n 40 "$TEST_TEMP/bridge.trace.own" || true
+    echo "== ${spool%/*}"
+    ls -la "${spool%/*}" 2>&1 || true
+    echo "== $CLEAT_RUN_DIR/box-a/hookclaim"
+    ls -la "$CLEAT_RUN_DIR/box-a/hookclaim" 2>&1 || true
+  fi
   run test -e "$TEST_TEMP/moved"
   assert_success
   kill "$bpid" 2>/dev/null || true

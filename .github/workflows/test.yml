@@ -123,7 +123,7 @@ jobs:
           TEST_SHOW_TIMES: '1'
         timeout-minutes: 75
         run: |
-          rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
+          rc=0; LIN_TIMES="$RUNNER_TEMP/lin-times.txt" TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
       # The suite writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open. A killed step prints
@@ -141,6 +141,14 @@ jobs:
           tail -n 15 "$RUNNER_TEMP/suite.progress" 2>/dev/null || echo "no progress file was written"
           echo "--- the processes still there"
           ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
+      # The numbers each test that judges a cost by this host's clock wrote
+      # (LIN_TIMES: trust.bats and open.bats), so that one run gives the
+      # measure of every allowance on every leg.
+      - name: Measures of the tests of cost
+        if: always()
+        run: |
+          echo "--- measures of the tests of cost: test (ubuntu, bash 5.x) shard ${{ matrix.shard }}"
+          if [ -s "$RUNNER_TEMP/lin-times.txt" ]; then cat "$RUNNER_TEMP/lin-times.txt"; else echo "empty: no such test ran here"; fi
 
   # ── Full test suite on the OLDER Ubuntu (bash 5.1 / GNU coreutils 8.x) ──────
   # ubuntu-latest is Ubuntu 26.04 with bash 5.3 since December 2026. lint,
@@ -187,7 +195,7 @@ jobs:
           TEST_SHOW_TIMES: '1'
         timeout-minutes: 75
         run: |
-          rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
+          rc=0; LIN_TIMES="$RUNNER_TEMP/lin-times.txt" TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
       # The suite writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open. A killed step prints
@@ -205,6 +213,14 @@ jobs:
           tail -n 15 "$RUNNER_TEMP/suite.progress" 2>/dev/null || echo "no progress file was written"
           echo "--- the processes still there"
           ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
+      # The numbers each test that judges a cost by this host's clock wrote
+      # (LIN_TIMES: trust.bats and open.bats), so that one run gives the
+      # measure of every allowance on every leg.
+      - name: Measures of the tests of cost
+        if: always()
+        run: |
+          echo "--- measures of the tests of cost: test (ubuntu 22.04, bash 5.1) shard ${{ matrix.shard }}"
+          if [ -s "$RUNNER_TEMP/lin-times.txt" ]; then cat "$RUNNER_TEMP/lin-times.txt"; else echo "empty: no such test ran here"; fi
 
   # ── Mutation harness, its OWN job on purpose ────────────────────────────────
   # It used to run as a second step inside test-linux. The suite alone reached
@@ -284,7 +300,7 @@ jobs:
           # A sed that matches nothing proves nothing. Fail the shard on one.
           MUTATION_MAX_SKIPPED: '0'
         run: |
-          rc=0; ./test/mutation_regressions.sh > "$RUNNER_TEMP/mutation.log" 2>&1 < /dev/null || rc=$?
+          rc=0; LIN_TIMES="$RUNNER_TEMP/lin-times.txt" ./test/mutation_regressions.sh > "$RUNNER_TEMP/mutation.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/mutation.log"; : > "$RUNNER_TEMP/mutation.printed"; exit "$rc"
       # The run above writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open (3b2fb57). The price is that
@@ -295,6 +311,14 @@ jobs:
         if: failure()
         run: |
           [ -e "$RUNNER_TEMP/mutation.printed" ] || tail -n 400 "$RUNNER_TEMP/mutation.log" 2>/dev/null || echo "no mutation log was written"
+      # The numbers each test that judges a cost by this host's clock wrote
+      # (LIN_TIMES: trust.bats and open.bats), so that one run gives the
+      # measure of every allowance on every leg.
+      - name: Measures of the tests of cost
+        if: always()
+        run: |
+          echo "--- measures of the tests of cost: mutation (ubuntu) shard ${{ matrix.shard }}"
+          if [ -s "$RUNNER_TEMP/lin-times.txt" ]; then cat "$RUNNER_TEMP/lin-times.txt"; else echo "empty: no such test ran here"; fi
 
   # ── Full test suite on macOS via /bin/bash (bash 3.2, catches bash 4+ bugs) ─
   # macOS ships both /bin/bash (Apple's 3.2.57, unchanged since 2009 due to the
@@ -390,7 +414,7 @@ jobs:
           TEST_SHOW_TIMES: '1'
         timeout-minutes: 110
         run: |
-          rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" /bin/bash ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
+          rc=0; LIN_TIMES="$RUNNER_TEMP/lin-times.txt" TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" /bin/bash ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
       # The suite writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open. A killed step prints
@@ -408,6 +432,14 @@ jobs:
           tail -n 15 "$RUNNER_TEMP/suite.progress" 2>/dev/null || echo "no progress file was written"
           echo "--- the processes still there"
           ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
+      # The numbers each test that judges a cost by this host's clock wrote
+      # (LIN_TIMES: trust.bats and open.bats), so that one run gives the
+      # measure of every allowance on every leg.
+      - name: Measures of the tests of cost
+        if: always()
+        run: |
+          echo "--- measures of the tests of cost: test (macos, bash 3.2) shard ${{ matrix.shard }}"
+          if [ -s "$RUNNER_TEMP/lin-times.txt" ]; then cat "$RUNNER_TEMP/lin-times.txt"; else echo "empty: no such test ran here"; fi
 
   # ── GNU-coreutils-on-Darwin profile (ADVISORY) ──────────────────────────────
   # Plenty of macOS developers put GNU coreutils ahead of the system tools
@@ -590,7 +622,7 @@ jobs:
           TEST_SHOW_TIMES: '1'
         timeout-minutes: 90
         run: |
-          rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
+          rc=0; LIN_TIMES="$RUNNER_TEMP/lin-times.txt" TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
       # The suite writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open. A killed step prints
@@ -617,6 +649,14 @@ jobs:
         env:
           CLEAT_INT_EXPECT_ENGINE: engine-linux
         run: ./test/integration/run.sh
+      # The numbers each test that judges a cost by this host's clock wrote
+      # (LIN_TIMES: trust.bats and open.bats), so that one run gives the
+      # measure of every allowance on every leg.
+      - name: Measures of the tests of cost
+        if: always()
+        run: |
+          echo "--- measures of the tests of cost: test (ubuntu arm64, bash 5.x) shard ${{ matrix.shard }}"
+          if [ -s "$RUNNER_TEMP/lin-times.txt" ]; then cat "$RUNNER_TEMP/lin-times.txt"; else echo "empty: no such test ran here"; fi
 
   # ── Windows + WSL2 (Ubuntu) ─────────────────────────────────────────────────
   # WSL2 is a documented supported host (the CLAUDE.md matrix) yet nothing else
@@ -731,7 +771,7 @@ jobs:
         run: |
           export TEST_MAX_SKIPPED=0 TEST_SHARD_TOTAL=6 TEST_SHARD_INDEX=${{ matrix.shard }} TEST_SHOW_TIMES=1
           cd "$(wslpath '${{ github.workspace }}')"
-          rc=0; TEST_PROGRESS_FILE=/tmp/suite.progress bash ./test.sh > /tmp/suite.log 2>&1 < /dev/null || rc=$?
+          rc=0; LIN_TIMES=/tmp/lin-times.txt TEST_PROGRESS_FILE=/tmp/suite.progress bash ./test.sh > /tmp/suite.log 2>&1 < /dev/null || rc=$?
           cat /tmp/suite.log; : > /tmp/suite.printed; exit "$rc"
         # 25 cancelled a shard mid regressions.bats on 2026-09-26.
         timeout-minutes: 85
@@ -748,6 +788,15 @@ jobs:
           tail -n 15 /tmp/suite.progress 2>/dev/null || echo "no progress file was written"
           echo "--- the processes still there"
           ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
+      # The numbers each test that judges a cost by this host's clock wrote
+      # (LIN_TIMES: trust.bats and open.bats), so that one run gives the
+      # measure of every allowance on every leg.
+      - name: Measures of the tests of cost
+        if: always()
+        shell: wsl-bash {0}
+        run: |
+          echo "--- measures of the tests of cost: test (windows, wsl2 ubuntu) shard ${{ matrix.shard }}"
+          if [ -s /tmp/lin-times.txt ]; then cat /tmp/lin-times.txt; else echo "empty: no such test ran here"; fi
 
   # ── Colima on macOS (alternate Docker engine, real integration) ─────────────
   # docker-autopilot targets Docker Desktop, OrbStack, Colima and rootless, but CI

@@ -7801,14 +7801,24 @@ REG
   mkdir -p "${spool%/*}"
   # Past the cap before the bridge starts, so its start pass claims it.
   head -c 250 /dev/zero | tr '\0' 'x' > "$spool"
-  mv() { command mv "$@"; local rc=$?; case "$*" in *hookclaim/.spool.*) : > "$TEST_TEMP/moved"; command sleep 2 ;; esac; return $rc; }
+  # The move is a program first on the PATH of the bridge alone, never a
+  # function of the test: under the /bin/bash 3.2 of a Mac the bridge made
+  # its claim inside such a function (mv, which called command mv) and the
+  # function never came back. Why is not known. The program runs the real
+  # mv, says a claim happened and then takes two seconds.
+  local real_mv
+  real_mv="$(command -v mv)"
+  mkdir -p "$TEST_TEMP/mv-bin"
+  printf '#!/bin/sh\n"%s" "$@"\nrc=$?\ncase "$*" in *hookclaim/.spool.*) : > "%s/moved"; sleep 2 ;; esac\nexit $rc\n' \
+    "$real_mv" "$TEST_TEMP" > "$TEST_TEMP/mv-bin/mv"
+  chmod +x "$TEST_TEMP/mv-bin/mv"
   # The bridge runs traced into a file of the test, each command with the
   # second it ran at, so a run where the claim never comes says how far the
   # bridge got. Under bats it runs under bats' own DEBUG trap, several times
   # slower than in the product: a loaded runner took more than 10 seconds to
   # reach the claim, so the wait for the marker is up to 60 seconds and ends
   # as soon as the marker is there.
-  ( PS4='+${SECONDS}s ${FUNCNAME[0]:-}: '; set -x; _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" ) >/dev/null 2>"$TEST_TEMP/bridge.trace" &
+  ( PATH="$TEST_TEMP/mv-bin:$PATH"; PS4='+${SECONDS}s ${FUNCNAME[0]:-}: '; set -x; _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" ) >/dev/null 2>"$TEST_TEMP/bridge.trace" &
   bpid=$!
   i=0
   while [ ! -e "$TEST_TEMP/moved" ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i+1)); done
@@ -7829,7 +7839,6 @@ REG
   assert_success
   kill "$bpid" 2>/dev/null || true
   wait "$bpid" 2>/dev/null || true
-  unset -f mv
   run ls -A "$CLEAT_RUN_DIR/box-a/hookclaim"
   assert_output ""
 }

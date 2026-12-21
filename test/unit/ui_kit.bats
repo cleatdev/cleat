@@ -379,6 +379,11 @@ _run_of() {                              # <n> <character>
   # so when an interrupt ends that read. Every call of stty is written down
   # in its order, with a word between the steps.
   _is_tty() { return 0; }
+  # The terminal device is a file of the test, so the session's own read of
+  # the modes (_restore_terminal save, made by the opener) is written down on
+  # every host, with a controlling terminal or none.
+  _TERM_DEV="$TEST_TEMP/tty"
+  : > "$_TERM_DEV"
   stty() {
     echo "stty $*" >> "$TEST_TEMP/stty.log"
     case "$1" in -g) echo "SAVED-STATE" ;; esac
@@ -402,17 +407,18 @@ _run_of() {                              # <n> <character>
   run _probe
   run cat "$TEST_TEMP/stty.log"
   assert_line --index 0 "stty -g"
-  assert_line --index 1 "stty -echo"
-  assert_line --index 2 "stty SAVED-STATE"
-  assert_line --index 3 "under printed lines the region holds [SAVED-STATE]"
-  assert_line --index 4 "stty SAVED-STATE"
-  assert_line --index 5 "after the way out [0] []"
-  assert_line --index 6 "stty -echo"
-  assert_line --index 7 "printed lines again, then the close"
-  assert_line --index 8 "stty SAVED-STATE"
+  assert_line --index 1 "stty -g"
+  assert_line --index 2 "stty -echo"
+  assert_line --index 3 "stty SAVED-STATE"
+  assert_line --index 4 "under printed lines the region holds [SAVED-STATE]"
+  assert_line --index 5 "stty SAVED-STATE"
+  assert_line --index 6 "after the way out [0] []"
+  assert_line --index 7 "stty -echo"
+  assert_line --index 8 "printed lines again, then the close"
   assert_line --index 9 "stty SAVED-STATE"
-  assert_line --index 10 "closed with []"
-  assert_equal "${#lines[@]}" 11
+  assert_line --index 10 "stty SAVED-STATE"
+  assert_line --index 11 "closed with []"
+  assert_equal "${#lines[@]}" 12
 }
 
 @test "screen kit: a screen is drawn only for a person at a terminal that takes escape sequences, told its size and is large enough" {

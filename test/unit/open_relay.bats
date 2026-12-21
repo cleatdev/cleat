@@ -45,6 +45,7 @@ load "open_common"
   # The log counts it under a word of its own.
   _open_cut
   run _open_poll 10 _open_end_is lifeline
+  if [ "$status" != 0 ]; then _open_say_relay; fi
   assert_success
   run grep -c "counts .* stalled=1\$" "$TEST_TEMP/fw/open.log"
   assert_output "1"
@@ -62,6 +63,7 @@ load "open_common"
   assert_output "late"
   _open_cut
   run _open_poll 10 _open_end_is lifeline
+  if [ "$status" != 0 ]; then _open_say_relay; fi
   assert_success
   run grep -c "counts .* stalled=0\$" "$TEST_TEMP/fw/open.log"
   assert_output "1"

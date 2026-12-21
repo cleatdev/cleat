@@ -1620,9 +1620,15 @@ _list_one() {                            # <file of the lines> <rows>
 # The list of <file> made safe for a launch of <rows> rows (0 for cleat
 # trust), judged by _lin_ref_within: at most 60 times the floor of this
 # host. The fault this is for is a cost a line, a subshell for each, which
-# is no growth: it is linear and a hundred times slower.
+# is no growth: it is linear and a hundred times slower. A launch of 30
+# rows stops building the list early and may take 3 times the floor (round
+# M4 of v1.7.0): the right code read 0.2 to 0.5 on every leg of the fourth
+# CI run, the mutant that builds the whole list 14.0 on an x86 runner. 3
+# is near the root of their product, so each side has room of four or more.
 _list_within() {                         # <file> <rows>
-  _lin_ref_within _list_one "$1" 60 "$2" || return 1
+  local m=60
+  [[ "$2" == 0 ]] || m=3
+  _lin_ref_within _list_one "$1" "$m" "$2" || return 1
   printf 'built\n'
 }
 
@@ -1702,6 +1708,26 @@ _long_line_project() {                   # <project> <head> <unit> <count> <tail
   { printf '[setup]\n%s' "$2"; head -c "$4" /dev/zero | tr '\0' "$3"; printf '%s\n' "$5"; } > "$1/.cleat"
 }
 
+# The reader of .cleat alone, a line of 250,000 characters against one a
+# hundredth as long (round M4 of v1.7.0). The fourth CI run timed the
+# mutant of the strip at 43.9 times on an x86 runner against the launch's
+# 25. A macOS runner timed the right launch at 11.2 in the third: 3.9
+# apart, so no allowance of the whole launch keeps twice the room on both
+# sides. Alone the reader has no fixed cost. Its smaller counts as the floor
+# of the host. On the machine of the rounds the right reader read 0.8 (bash
+# 5.2) and 4.6 (bash 3.2.57) times the floor, the mutant 100 and 128. A
+# macOS runner's bash 3.2 is estimated at about 5, an x86 mutant at about
+# 44. 15 stands three times from both. LIN_TIMES prints its numbers as
+# longread.rd.
+_section_one() {                         # <file>
+  _cleat_section_present "$1" caps > /dev/null || true
+}
+_read_within() {                         # <larger> <smaller>
+  local _LIN_RATIO=15
+  _lin_within _section_one "$1" "$2" || return 1
+  printf 'read\n'
+}
+
 @test "question: a long line of .cleat holds no launch" {
   local p="$TEST_TEMP/longlaunch"
   _door_lift
@@ -1709,6 +1735,10 @@ _long_line_project() {                   # <project> <head> <unit> <count> <tail
   mkdir -p "$p"
   { printf '[setup]\necho '; head -c 250000 /dev/zero | tr '\0' 'a'; printf '\n'; } > "$p/.cleat"
   _long_line_project "$p-s" 'echo ' a 2500 ''
+  cp "$p/.cleat" "$TEST_TEMP/longread.rd"
+  cp "$p-s/.cleat" "$TEST_TEMP/longread-s.rd"
+  run _read_within "$TEST_TEMP/longread.rd" "$TEST_TEMP/longread-s.rd"
+  assert_output "read"
   run _launch_within "$p" "$p-s"
   assert_output "started"
   run cat "$p.out"

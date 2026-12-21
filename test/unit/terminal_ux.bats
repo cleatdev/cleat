@@ -1611,14 +1611,16 @@ stty_modes_standin() {
 # sets PENDIN in the local flags by itself and keeps it until the terminal is
 # next read. No program can clear it and cleat never writes it, so the walk
 # compares the modes a person can set without that bit, two ways. stty -a
-# names every flag and control character a person sets, with the words
-# pendin and -pendin left out. stty -g carries every bit, also those stty
-# names nowhere, with the PENDIN bit of the local flags cleared (0x20000000
-# in the gfmt1 form of a BSD, 0x4000 in the fourth field of GNU stty).
+# names every flag and control character a person sets, one word a line
+# (a BSD stty folds its lines by their length, which pendin changes) with
+# the words pendin and -pendin left out. stty -g carries every bit, also
+# those stty names nowhere, with the PENDIN bit of the local flags cleared
+# (0x20000000 in the gfmt1 form of a BSD, 0x4000 in the fourth field of GNU
+# stty).
 @test "terminal pty: modes a person set survive the hold of the release news and a session" {
   _pty_setup
   PTY_CLI=bash
-  run pty_walk 24x80 -c 'g() { n=0; for f in $(stty -g | tr ":" " "); do n=$((n + 1)); case "$f" in lflag=*) f="lflag=$(printf "%x" $((0x${f#lflag=} & ~0x20000000)))" ;; esac; if [ "$n" = 4 ] && [ "$f" = "${f#*=}" ]; then f="$(printf "%x" $((0x$f & ~0x4000)))"; fi; echo "$f"; done; }; m() { stty -a | tr " ;" "\n\n" | grep -v -x -e pendin -e -pendin; g; }; o="$(stty -g)"; stty -ixon erase "^H"; a="$(m)"; "$0" start; b="$(m)"; if [ "$a" = "$b" ]; then echo "MODES KEPT"; else echo "MODES CHANGED"; diff <(echo "$a") <(echo "$b") | grep "^[<>]" | tr "\n" " "; echo; fi; case " $(stty -a | tr ";" " ") " in *" -echo "*) echo "ECHO OFF" ;; *) echo "ECHO ON" ;; esac; case " $(stty -a | tr ";" " ") " in *" -ixon "*) echo "FLOW CONTROL OFF" ;; *) echo "FLOW CONTROL ON" ;; esac; stty "$o"' "$CLI" -- 'wait:any key' 'key:x' 'wait:FLOW CONTROL' exit
+  run pty_walk 24x80 -c 'g() { n=0; for f in $(stty -g | tr ":" " "); do n=$((n + 1)); case "$f" in lflag=*) f="lflag=$(printf "%x" $((0x${f#lflag=} & ~0x20000000)))" ;; esac; if [ "$n" = 4 ] && [ "$f" = "${f#*=}" ]; then f="$(printf "%x" $((0x$f & ~0x4000)))"; fi; echo "$f"; done; }; m() { stty -a | tr " ;\t" "\n\n\n" | grep -v -x -e pendin -e -pendin -e ""; g; }; o="$(stty -g)"; stty -ixon erase "^H"; a="$(m)"; "$0" start; b="$(m)"; if [ "$a" = "$b" ]; then echo "MODES KEPT"; else echo "MODES CHANGED"; diff <(echo "$a") <(echo "$b") | grep "^[<>]" | tr "\n" " "; echo; fi; case " $(stty -a | tr ";" " ") " in *" -echo "*) echo "ECHO OFF" ;; *) echo "ECHO ON" ;; esac; case " $(stty -a | tr ";" " ") " in *" -ixon "*) echo "FLOW CONTROL OFF" ;; *) echo "FLOW CONTROL ON" ;; esac; stty "$o"' "$CLI" -- 'wait:any key' 'key:x' 'wait:FLOW CONTROL' exit
   assert_success
   # The hold was met (its step waited for it) and took its line away again.
   run pty_frame end

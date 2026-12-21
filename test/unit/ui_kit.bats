@@ -2289,7 +2289,7 @@ _drain_cli() {
 _drain_walk() {                          # <ostype> <tool> [<regions>]
   : > "$TEST_TEMP/words"
   _drain_cli
-  PERL5OPT=-MNoSuchModule PERL5LIB=/nowhere _portable_timeout 120 bash -c '
+  _portable_timeout 120 env PERL5OPT=-MNoSuchModule PERL5LIB=/nowhere bash -c '
     source "$1"
     OSTYPE="$2"
     _UI_SETTLE_TOOL="$3"

@@ -1816,12 +1816,22 @@ _open_more_box() {                       # <box>
 # buffer behind when the process ended under it. The next line read of the
 # shell returned it: the owner of the lock read as Gid: and the lock stayed.
 # Each process here ends while its owner is read again and again. A line
-# read of another file follows every read. About one process in two hit it
-# before the mend, on bash 5 and on bash 3.2.
+# read of another file follows every read. Only a race shows it: the rest
+# stays where the process is reaped between the read of the status and the
+# seek back. No stand-in of the status file does that (a fifo is read byte
+# by byte, a plain file always takes the seek). Measured with the mutant
+# (round M4 of v1.7.0): 0.30 of the processes showed it on bash 5.2 and 0.28
+# on bash 3.2.57 on the machine of the rounds. 40 processes missed it once on
+# an x86 runner, about 0.034 a process there. A miss stays under one in a
+# million while a process shows it at 0.023 or more with 600 of them, a
+# sixth of the rate where 241 would do on a host five times faster. About
+# 14 s on that machine. Where no /proc gives the owner (a Mac) ps reads it,
+# no buffer is left behind and 40 processes walk that path.
 @test "open: the owner of a pid that ends while it is read leaves nothing for the next read of the shell (U1)" {
-  local i=0 p n=0 bad=0 o k
+  local i=0 p n=0 bad=0 o k tries=40
+  if [ -r "$_OPEN_PROC/$$/status" ]; then tries=600; fi
   printf 'pid 1 at 2\n' > "$TEST_TEMP/owner"
-  while [ "$i" -lt 40 ]; do
+  while [ "$i" -lt "$tries" ]; do
     i=$((i + 1))
     sleep 0.02 &
     p=$!
@@ -1838,10 +1848,11 @@ _open_more_box() {                       # <box>
     done
     kill -9 "$p" 2>/dev/null || true
     wait "$p" 2>/dev/null || true
+    if [ "$bad" != 0 ]; then break; fi
   done
   assert_equal "$bad" 0
   # The owner was read while each process ran.
-  run test "$n" -ge 40
+  run test "$n" -ge "$tries"
   assert_success
 }
 

@@ -30163,7 +30163,7 @@ SED
 try "open_stop_takes_box_lock" "cleat stop beside an open in flight waits for the lock of the box" "$CLI" "$OPEN_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_open_close_boxes()/,/^}$/{
-  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& _open_lock_take "$d\/.lock" 6; then/
+  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& _open_lock_take "$d\/.lock" 12; then/
 }
 SED
 try "open_stop_lock_bounded" "cleat stop and rm with no lock to be had go on as before" "$CLI" "$OPEN_BATS"

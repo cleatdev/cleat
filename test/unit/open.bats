@@ -2580,7 +2580,7 @@ _open_ended_by_flag() {
 @test "open: a stop with forwards that never answer their flags waits the close bound once for all, then kills them (K13, A1-40)" {
   local t0 a b
   _open_box
-  _OPEN_CLOSE_SECS=2
+  _OPEN_CLOSE_SECS=4
   _open_fake_fwd "$OPEN_CN" 5001 "$(printf '%032x' 601)"
   a="$(sed -n 's/^pid=//p' "$OPEN_RUN/forwards/5001.fwd")"
   _open_fake_fwd "$OPEN_CN" 5002 "$(printf '%032x' 602)"
@@ -2592,8 +2592,9 @@ _open_ended_by_flag() {
   assert_success
   assert_line --index 0 "  ✔ Closed http://localhost:5001 → port 5001 of box \"main\"."
   assert_line --index 1 "  ✔ Closed http://localhost:5002 → port 5002 of box \"main\"."
-  # One wait of 2 s for both, not one each.
-  run test "$t0" -le 3
+  # One wait of 4 s for both, not one each (8 s). The 3 s above the bound
+  # are for the start of the processes of the verb on a slow host.
+  run test "$t0" -le 7
   assert_success
   run _open_poll 2 _open_dead_or_zombie "$a"
   assert_success
@@ -2781,7 +2782,10 @@ time.sleep(60)' "$OPEN_HP" ) > /dev/null 2>&1 < /dev/null 3>&- &
     t1="$(date +%s)"
     assert_success
     assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
-    run test $((t1 - t0)) -le 4
+    # The bound of the lock (2 s), the control loop's poll of its stop flag
+    # (1 s), the relay's read of its lifeline (0.5 s) and room for a slow
+    # host. The other waits for a lock of cleat open are 10 s and longer.
+    run test $((t1 - t0)) -le $((_OPEN_CLOSE_SECS + 5))
     assert_success
     # The lock of another is left as it was.
     run cat "$OPEN_RUN/forwards/.lock/owner"

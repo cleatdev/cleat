@@ -2586,7 +2586,7 @@ _open_ended_by_flag() {
 @test "open: a stop with forwards that never answer their flags waits the close bound once for all, then kills them (K13, A1-40)" {
   local t0 a b
   _open_box
-  _OPEN_CLOSE_SECS=4
+  _OPEN_CLOSE_SECS=10
   _open_fake_fwd "$OPEN_CN" 5001 "$(printf '%032x' 601)"
   a="$(sed -n 's/^pid=//p' "$OPEN_RUN/forwards/5001.fwd")"
   _open_fake_fwd "$OPEN_CN" 5002 "$(printf '%032x' 602)"
@@ -2598,9 +2598,11 @@ _open_ended_by_flag() {
   assert_success
   assert_line --index 0 "  ✔ Closed http://localhost:5001 → port 5001 of box \"main\"."
   assert_line --index 1 "  ✔ Closed http://localhost:5002 → port 5002 of box \"main\"."
-  # One wait of 4 s for both, not one each (8 s). The 3 s above the bound
-  # are for the start of the processes of the verb on a slow host.
-  run test "$t0" -le 7
+  # One wait of 10 s for both, not one each (20 s). The 6 s above the bound
+  # are for a slow host: with a bound of 4 s a macOS runner took 7, 6 and
+  # 6 s (2026-12-21) and this machine 4. One wait passes at up to 16 s and
+  # two waits take 20 s or more on any host.
+  run test "$t0" -le $((_OPEN_CLOSE_SECS + 6))
   assert_success
   run _open_poll 2 _open_dead_or_zombie "$a"
   assert_success
@@ -2698,7 +2700,9 @@ time.sleep(60)' "$OPEN_HP" ) > /dev/null 2>&1 < /dev/null 3>&- &
   t0=$((SECONDS - t0))
   assert_success
   assert_output "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
-  run test "$t0" -le $((_OPEN_CLOSE_SECS + 1))
+  # The 6 s above the bound are for a slow host, as in the stop of forwards
+  # that never answer their flags.
+  run test "$t0" -le $((_OPEN_CLOSE_SECS + 6))
   assert_success
   # The data plane ended by itself after its kill grace, not by the TERM of
   # a closer that ran out of its bound first.

@@ -806,6 +806,7 @@ _ask() {                                 # <prop> <first|changed> [<copy>] [<env
 # and the box starts with the copy as it was.
 @test "question: a yes the store cannot keep says so in one line" {
   local p="$TEST_TEMP/rostore"
+  [ "$(id -u)" -ne 0 ] || skip "root writes anywhere"
   mkdir -p "$p"
   printf '[caps]\ngit\n' > "$p/.cleat"
   approve_cleat "$p"
@@ -4754,6 +4755,9 @@ _h_forward_standin() {
 # machine was refused that long. A lock of another process stays.
 @test "round F: a forward of the copy ended past the bound leaves no lock of cleat open" {
   local fw
+  # The forward wants a docker client on PATH before its probe: the stub's,
+  # never whatever the host has or lacks (a WSL2 runner has none).
+  use_docker_stub
   CLEAT_RUN_DIR="$TEST_TEMP/run"
   mkdir -p "$CLEAT_RUN_DIR"
   _RESOLVED_PROJECT="$TEST_TEMP/proj"
@@ -4800,6 +4804,9 @@ _h_forward_standin() {
 # real _open_probe runs, its exec stood in by a box that answers late.
 @test "closing round: a forward of the copy killed past the bound leaves no probe file in the forwards folder" {
   local fw n=0
+  # The forward wants a docker client on PATH before its probe: the stub's,
+  # never whatever the host has or lacks (a WSL2 runner has none).
+  use_docker_stub
   CLEAT_RUN_DIR="$TEST_TEMP/run"
   mkdir -p "$CLEAT_RUN_DIR"
   _RESOLVED_PROJECT="$TEST_TEMP/proj"

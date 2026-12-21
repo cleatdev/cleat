@@ -23,13 +23,19 @@
 # factor, its seconds per test over 0.224, rounded to a tenth. A file added
 # later weighs 10 until it is timed. Run the timing again when a file grows
 # a slow kind of test (a real terminal, a fixture tree, a bottle stand-in).
+# door and open came later and were dealt at 10 until the CI run of the
+# release commit on 2026-12-21 cut two legs. Their factors are their seconds
+# a test on those legs over the seconds a test of the rest there: door 3204
+# (Linux arm64), 3230 (Linux) and 3491 (macOS), open 51 to 55.
 _shard_factor() {                        # <name of the file without .bats>
   case "$1" in
+    door) _SHARD_F=3300 ;;
     e2e_check) _SHARD_F=115 ;;
     pty_screens) _SHARD_F=93 ;;
     egress_ui) _SHARD_F=91 ;;
     egress_pty) _SHARD_F=78 ;;
     clipboard_bridge) _SHARD_F=57 ;;
+    open) _SHARD_F=53 ;;
     egress_catalogue) _SHARD_F=45 ;;
     ui_kit) _SHARD_F=30 ;;
     browser_bridge) _SHARD_F=29 ;;

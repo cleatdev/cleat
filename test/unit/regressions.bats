@@ -3096,22 +3096,24 @@ EOF
         load=$(( load + w * _SHARD_F ))
       done <<< "$(_shard_deal "$total" "$i" "${files[@]}")"
       # A file heavier than an even share stands in a shard of its own,
-      # which no deal can make lighter: egress_ui is a fifth of the suite's
-      # seconds and six shards share a sixth each. Such a shard is left out
-      # of the comparison.
+      # which no deal can make lighter: door is more than a quarter of the
+      # suite's seconds and egress_ui more than a seventh. Such a shard is
+      # left out of the comparison.
       n="$(_shard_deal "$total" "$i" "${files[@]}" | grep -c .)"
       if [ "$n" -gt 1 ]; then
         if [ -z "$min" ] || [ "$load" -lt "$min" ]; then min="$load"; fi
         if [ "$load" -gt "$max" ]; then max="$load"; fi
       else
-        alone="$alone $i"
+        alone="$alone $load"
       fi
       i=$((i + 1))
     done
     assert_equal "$total: $(( max * 10 <= min * 13 ))" "$total: 1"
-    # At most one shard holds a file alone.
-    run bash -c 'set -- $1; echo $#' _ "$alone"
-    assert [ "$output" -le 1 ]
+    # A shard holds a file alone only when that file outweighs every shard
+    # of several files, so no deal could have given it another file.
+    for load in $alone; do
+      assert_equal "$total: $(( load >= max ))" "$total: 1"
+    done
     alone=""
   done
 }

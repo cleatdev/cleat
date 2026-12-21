@@ -324,7 +324,11 @@ jobs:
     # with one test to go the day after (run 49423722877). No number of shards
     # helps a single file, so the caps rise to 90 for the step and 100 for
     # the job until the file is split or made faster under bash 3.2.
-    timeout-minutes: 100
+    # 2026-12-21: door.bats took 4093 s here (run of the release commit),
+    # dealt as a light file into a shard that was cut at 90. It stands in a
+    # shard of its own since (its factor in test/lib/shard.sh), about 68
+    # minutes, so the caps are 95 for the step and 105 for the job.
+    timeout-minutes: 105
     strategy:
       fail-fast: false
       # At most four of the six shards at a time. With six the workflow asked
@@ -369,7 +373,7 @@ jobs:
           # and the macOS leg exists to cover the polling fallback instead.
           TEST_MAX_SKIPPED: '1'
           TEST_SHOW_TIMES: '1'
-        timeout-minutes: 90
+        timeout-minutes: 95
         run: |
           rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" /bin/bash ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
@@ -536,7 +540,9 @@ jobs:
     # first of two shards was cancelled at 60 on 2026-11-29. Four shards
     # since, see test-linux. Shard 0 alone builds and runs the arm64 image
     # afterwards.
-    timeout-minutes: 60
+    # 2026-12-21: shard 0 holds door.bats alone (34 minutes here on the
+    # release commit) and then the integration suite, so the job's cap is 75.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:

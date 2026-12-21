@@ -171,3 +171,119 @@ $(sed -n "/^setup() {/,/^}/p" "$5")"
   assert_success
   assert_output ""
 }
+
+# The functions of open-owned.sh that run a case, taken out of the script and
+# run with cases of the test's own: no engine and no cleat are asked.
+_open_cases_fns() {
+  local f="$PROJECT_ROOT/test/e2e/open-owned.sh" n
+  printf '%s\n' "say() { printf '%s\\n' \"\$*\"; }"
+  for n in fail not_run standin_end standin_session markers sessions_clean run_case; do
+    sed -n "/^$n() {/,/^}/p" "$f"
+  done
+}
+_open_cases_env() {
+  OC_ENV="$TEST_TEMP/oc"
+  mkdir -p "$OC_ENV/logs" "$OC_ENV/run/box-a" "$OC_ENV/bin"
+  printf '#!/bin/sh\nexit 0\n' > "$OC_ENV/bin/cleat"
+  chmod +x "$OC_ENV/bin/cleat"
+  _open_cases_fns > "$OC_ENV/fns.sh"
+}
+
+# Round M4 of v1.7.0: OP03 failed on a hosted runner before its stand-in
+# session ended, so its marker stood and OP06 and OP07 then failed on a box
+# the product rightly kept a forward for.
+@test "open cases: a case that leaves early ends its stand-in and the next case starts with no session of the script" {
+  _open_cases_env
+  run bash -c '
+    D="$1"
+    source "$D/fns.sh"
+    LOGS="$D/logs"; RUN_DIR="$D/run"; C_PLAIN=box-a; C_CAGED=""; CLEAT_COPY="$D/bin/cleat"
+    BG_PIDS=""; N_OK=0 N_FAIL=0 N_RUN=0 N_NOTRUN=0 FAILED_IDS="" NOTRUN_IDS="" CASE_NOTRUN=""
+    IDS=(OPA OPB); TITLES=("leaves early" "counts the sessions")
+    c_OPA() { standin_session box-a; echo "$STANDIN" > "$D/standin.pid"; fail "its first check"; return 0; }
+    c_OPB() { markers box-a > "$D/seen.b"; }
+    run_case 0 > "$1/out.a"
+    p="$(cat "$1/standin.pid")"
+    if kill -0 "$p" 2>/dev/null; then echo "the stand-in still runs"; fi
+    echo "after OPA: [$(ls -A "$1/run/box-a")]"
+    # A cleat shell an earlier case left running beside a session of
+    # somebody else: the first is ended, the second stays.
+    ( exec -a "bash $CLEAT_COPY shell" sleep 300 ) > /dev/null 2>&1 &
+    left=$!
+    : > "$1/run/box-a/.attached.$left"
+    sleep 300 > /dev/null 2>&1 &
+    other=$!
+    : > "$1/run/box-a/.attached.$other"
+    run_case 1 > "$1/out.b"
+    echo "seen by OPB: $(cat "$1/seen.b")"
+    if kill -0 "$left" 2>/dev/null; then echo "the left shell still runs"; kill "$left"; fi
+    if kill -0 "$other" 2>/dev/null; then echo "the other session runs"; kill "$other"; fi
+    if [ -e "$1/run/box-a/.attached.$left" ]; then echo "the marker of the left shell stands"; fi
+    if [ -e "$1/run/box-a/.attached.$other" ]; then echo "the marker of the other session stands"; fi
+    echo "logged: $(grep -c "ended a session an earlier case left: pid $left " "$1/logs/OPB.log")"
+    echo "N_FAIL=$N_FAIL N_OK=$N_OK"' _ "$OC_ENV"
+  assert_success
+  refute_line "the stand-in still runs"
+  assert_line "after OPA: []"
+  refute_line "the left shell still runs"
+  refute_line "the marker of the left shell stands"
+  assert_line "the other session runs"
+  assert_line "the marker of the other session stands"
+  assert_line "seen by OPB: 1"
+  assert_line "logged: 1"
+  assert_line "N_FAIL=1 N_OK=1"
+  run cat "$OC_ENV/out.a"
+  assert_line --index 0 --regexp "^FAIL +OPA +leaves early"
+}
+
+# A case this host cannot make prints "not run" with its reason and is
+# counted apart. A failure seen before wins.
+@test "open cases: a case the host cannot make reads not run, counts apart and a failure before it still fails" {
+  _open_cases_env
+  run bash -c '
+    D="$1"
+    source "$D/fns.sh"
+    LOGS="$D/logs"; RUN_DIR="$D/run"; C_PLAIN=box-a; C_CAGED=""; CLEAT_COPY="$D/bin/cleat"
+    BG_PIDS=""; N_OK=0 N_FAIL=0 N_RUN=0 N_NOTRUN=0 FAILED_IDS="" NOTRUN_IDS="" CASE_NOTRUN=""
+    IDS=(OPC OPD); TITLES=("cannot here" "failed first")
+    c_OPC() { not_run "the engine of this host cannot be stopped for good"; }
+    c_OPD() { fail "a check before"; not_run "the engine of this host cannot be frozen"; }
+    run_case 0
+    run_case 1
+    echo "N_RUN=$N_RUN N_OK=$N_OK N_FAIL=$N_FAIL N_NOTRUN=$N_NOTRUN NOTRUN_IDS=$NOTRUN_IDS FAILED_IDS=$FAILED_IDS"' _ "$OC_ENV"
+  assert_success
+  assert_line --index 0 --regexp "^- +OPC +cannot here"
+  assert_line --index 1 "      not run: the engine of this host cannot be stopped for good"
+  assert_line --index 2 --regexp "^FAIL +OPD +failed first"
+  refute_line --partial "not run: the engine of this host cannot be frozen"
+  assert_line "N_RUN=1 N_OK=0 N_FAIL=1 N_NOTRUN=1 NOTRUN_IDS= OPC FAILED_IDS= OPD"
+}
+
+# The bite script reads a case that was not run as not run on this host,
+# never as a bite and never as a break that got through.
+@test "open bites: a case not run on this host is counted apart, a FAIL on the named text bites and anything else does not" {
+  local f="$PROJECT_ROOT/test/e2e/prove-open-bites.sh" o="$TEST_TEMP/bites"
+  mkdir -p "$o"
+  printf '%s\n' "-     OP03  the engine stops under a live forward    8s" \
+    "      not run: the engine of this host cannot be stopped for good: the next command found it up again" > "$o/notrun"
+  printf '%s\n' "FAIL  OP03  the engine stops under a live forward    8s" \
+    "      - the forward still stands 25 s after the engine stopped" "      full evidence: x" > "$o/bit"
+  printf '%s\n' "FAIL  OP03  the engine stops under a live forward    8s" \
+    "      - the next command did not say the forward ended with the engine" > "$o/other"
+  printf '%s\n' "ok    OP03  the engine stops under a live forward    8s" > "$o/ok"
+  run bash -c '
+    die() { echo "die: $*"; exit 2; }
+    prog="/^fail_lines() {/,/^}/p;/^judge_case() {/,/^}/p"
+    code="$(sed -n "$prog" "$1")"
+    eval "$code"
+    for k in notrun bit other ok; do
+      rc=0
+      judge_case "$2/$k" OP03 FAIL engine-gone "the forward still stands 25 s after the engine stopped" > "$2/$k.out" || rc=$?
+      echo "$k $rc $(head -n 1 "$2/$k.out")"
+    done' _ "$f" "$o"
+  assert_success
+  assert_line --index 0 --regexp "^notrun 3 not run engine-gone +OP03 the engine of this host cannot be stopped for good: the next command"
+  assert_line --index 1 --regexp "^bit 0 bites  engine-gone +FAIL  OP03"
+  assert_line --index 2 --regexp "^other 1 NO BITE engine-gone +OP03 ended FAIL, but on no line that holds"
+  assert_line --index 3 --regexp "^ok 1 NO BITE engine-gone +OP03 must end FAIL and ended: ok"
+}

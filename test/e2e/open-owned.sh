@@ -33,7 +33,10 @@
 # is the marker of a live process of the script, as test/integration does.
 #
 # Written for bash 3.2 and BSD coreutils like its siblings. The engine verbs of
-# OP03 and OP04 are lib/engine-bottle.sh, so those two run in a bottle only.
+# OP03 and OP04 are lib/engine-bottle.sh, which takes a bottle's engine away
+# and a daemon of systemd's with its socket unit. A host whose engine cannot be
+# stopped for good, or frozen, prints those cases as not run with the reason
+# and never counts them as failed.
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
 # Every range of a pattern here reads ASCII in every locale, as in bin/cleat:
@@ -385,6 +388,13 @@ fail() {                                 # <what did not hold>
   printf '      - %s\n' "$1" >> "$LOGS/$CASE_ID.fail"
   printf 'FAIL: %s\n' "$1" >> "$CASE_LOG"
 }
+# A case this host cannot make. It prints "not run" with the reason and is
+# counted apart, never as ok and never as failed. A failure the case saw
+# before it knew wins.
+not_run() {                              # <why>
+  CASE_NOTRUN="$1"
+  printf 'not run: %s\n' "$1" >> "$CASE_LOG"
+}
 remark() { CASE_NOTES="$CASE_NOTES${CASE_NOTES:+, }$1"; printf 'note: %s\n' "$1" >> "$CASE_LOG"; }
 has() { case "$OUT" in *"$1"*) return 0 ;; esac; return 1; }
 want_has() { has "$1" || fail "${2:-expected to read: $1}"; }
@@ -439,6 +449,7 @@ srv_in_box() {                           # <cname> <port>
 # the next command read it.
 STANDIN="" STANDIN_BOX=""
 # The stand-in session of a case ends with the case, its marker with it.
+# run_case calls this after every case, whatever path the case left by.
 standin_end() {
   [ -n "$STANDIN" ] || return 0
   kill "$STANDIN" 2>/dev/null
@@ -475,6 +486,33 @@ shell_open() {                           # <name> <project dir> <cname>
   wait_for 120 more_markers "$3" "$before"
 }
 more_markers() { [ "$(markers "$1")" -gt "$2" ]; }
+# Before each case: no box of this run holds the marker of a live process of
+# this script, a stand-in or a cleat shell an earlier case left running. Each
+# is ended by its pid and its marker removed. The case log says so.
+sessions_clean() {
+  local cn m p args n
+  standin_end
+  for cn in "$C_PLAIN" "$C_CAGED"; do
+    [ -n "$cn" ] || continue
+    for m in "$RUN_DIR/$cn"/.attached.*; do
+      [ -e "$m" ] || continue
+      p="${m##*.attached.}"
+      case "$p" in ''|*[!0123456789]*) continue ;; esac
+      kill -0 "$p" 2>/dev/null || continue
+      args="$(ps -o args= -p "$p" 2>/dev/null || true)"
+      case " $BG_PIDS " in
+        *" $p "*) ;;
+        *) case "$args" in *"$CLEAT_COPY"*) ;; *) continue ;; esac ;;
+      esac
+      printf 'ended a session an earlier case left: pid %s (%s)\n' "$p" "$args" >> "$CASE_LOG"
+      kill "$p" 2>/dev/null
+      n=0
+      while kill -0 "$p" 2>/dev/null && [ "$n" -lt 50 ]; do sleep 0.2; n=$((n + 1)); done
+      kill -KILL "$p" 2>/dev/null
+      rm -f "$m"
+    done
+  done
+}
 shell_close() {                          # <name>
   printf 'exit\r' > "$LOGS/$1.keys" 2>/dev/null
   wait_for 60 test -s "$LOGS/$1.raw.status"
@@ -686,7 +724,6 @@ c_OP02() {
   want_has "Forward http://localhost:$hp of box \"main\" ended: the box stopped." "the next command did not say the forward ended with the box"
   xcl "$P_PLAIN" status
   want_not "ended: the box stopped." "the end of the forward was told twice"
-  standin_end
 }
 
 # ── Case: the engine stops under a live forward (L-4) ────────────────────────
@@ -707,15 +744,25 @@ c_OP03() {
     fail "the forward still stands 25 s after the engine stopped"
   fi
   want_eq "$(relay_procs)" 0 "processes of cleat open on the host with the engine down"
-  xcl "$P_PLAIN" status
-  want_has "Forward http://localhost:$hp of box \"main\" ended: Docker went away." "the next command did not say the forward ended with the engine"
+  # A daemon that comes back by itself (a unit that restarts it, a socket
+  # that starts it at the next question) meets the next command with the box
+  # stopped. The case is then not run on this host.
+  if [ "$("$ENGINE" state 2>/dev/null)" = up ]; then
+    not_run "the engine of this host cannot be stopped for good: it answered again before the next command"
+  else
+    xcl "$P_PLAIN" status
+    if ! has "ended: Docker went away." && [ "$("$ENGINE" state 2>/dev/null)" = up ]; then
+      not_run "the engine of this host cannot be stopped for good: the next command found it up again"
+    else
+      want_has "Forward http://localhost:$hp of box \"main\" ended: Docker went away." "the next command did not say the forward ended with the engine"
+    fi
+  fi
   engine_up || { fail "the engine did not start again"; return 0; }
-  standin_end
 }
 
 # ── Case: the engine frozen under a new connection (A1-52) ───────────────────
 c_OP04() {
-  local hp nonce fz t0 res ms
+  local hp nonce fz t0 res ms rc fzok
   [ -n "$HS_SECS" ] || { fail "the CLI under test has no handshake bound (_OPEN_HANDSHAKE_SECS)"; return 0; }
   engine_up || { fail "the engine is not up"; return 0; }
   box_up "$P_PLAIN" "$C_PLAIN" || { fail "the box did not come up"; return 0; }
@@ -729,8 +776,22 @@ c_OP04() {
   CLEAT_E2E_ENGINE_MINE="$(mine)" "$ENGINE" freeze 30 >> "$LOGS/engine.log" 2>&1 &
   fz=$!
   BG_PIDS="$BG_PIDS $fz"
-  # Frozen once the engine no longer answers.
-  wait_for 15 frozen || { fail "the engine never froze"; wait "$fz" 2>/dev/null; return 0; }
+  # Frozen once the engine no longer answers. A driver that cannot freeze
+  # the engine of this host ends at once with status 3 and says why.
+  fzok=0
+  wait_for 15 frozen_or_ended "$fz" && fzok=1
+  if ! kill -0 "$fz" 2>/dev/null; then
+    rc=0
+    wait "$fz" 2>/dev/null || rc=$?
+    if [ "$rc" = 3 ]; then
+      not_run "the engine of this host cannot be frozen: $(tail -n 1 "$LOGS/engine.log" 2>/dev/null | sed 's/^engine-bottle: //')"
+    else
+      fail "the engine never froze: the freeze ended with status $rc"
+    fi
+    xcl "$P_PLAIN" open --close 3030
+    return 0
+  fi
+  [ "$fzok" = 1 ] || { fail "the engine never froze"; wait "$fz" 2>/dev/null; return 0; }
   t0="$(now_ms)"
   res="$(python3 "$FX/open_cli.py" firstbyte 127.0.0.1 "$hp")"
   printf 'firstbyte: %s\n' "$res" >> "$CASE_LOG"
@@ -748,7 +809,6 @@ c_OP04() {
   wait_for 15 echo_after "$hp" || fail "the forward did not serve again after the engine went on"
   xcl "$P_PLAIN" open --close 3030
   wait_for 10 forward_ended "$C_PLAIN" 3030 "$hp" || fail "the forward did not end on --close"
-  standin_end
 }
 # Frozen: the engine takes a question and gives no answer for two seconds.
 frozen() {
@@ -764,6 +824,8 @@ frozen() {
   wait "$p" 2>/dev/null
   return 1
 }
+# Frozen, or the freeze <pid> ended before it froze anything.
+frozen_or_ended() { kill -0 "$1" 2>/dev/null || return 0; frozen; }
 engine_answers() { [ "$("$ENGINE" state 2>/dev/null)" = up ]; }
 echo_after() { [ "$(python3 "$FX/open_cli.py" echo 127.0.0.1 "$1" after)" = after ]; }
 
@@ -797,7 +859,6 @@ c_OP05() {
   xcl "$P_PLAIN" open --close 3040
   wait_for 10 forward_ended "$C_PLAIN" 3040 "$hp" || fail "the forward did not end on --close"
   grep " ${nonce:0:8}\] counts " "$RUN_DIR/$C_PLAIN/logs/open.log" 2>/dev/null | tail -n 1 >> "$CASE_LOG"
-  standin_end
 }
 
 # ── Case: two sessions, the last one closes (L-3, L-9) ───────────────────────
@@ -914,16 +975,26 @@ op08_body() {
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────
-N_OK=0 N_FAIL=0 N_RUN=0
-FAILED_IDS=""
+N_OK=0 N_FAIL=0 N_RUN=0 N_NOTRUN=0
+FAILED_IDS="" NOTRUN_IDS=""
+CASE_NOTRUN=""
 T_START=$SECONDS
 
 run_case() {                             # <index>
   local id="${IDS[$1]}" title="${TITLES[$1]}" t0=$SECONDS word tail=""
-  CASE_ID="$id"; CASE_LOG="$LOGS/$id.log"; CASE_FAIL=0; CASE_NOTES=""; OUT=""; RC=0
+  CASE_ID="$id"; CASE_LOG="$LOGS/$id.log"; CASE_FAIL=0; CASE_NOTES=""; CASE_NOTRUN=""; OUT=""; RC=0
   : > "$CASE_LOG"
   rm -f "$LOGS/$id.fail"
+  sessions_clean
   "c_$id"
+  # The stand-in of the case ends here, whatever path the case left by.
+  standin_end
+  if [ "$CASE_FAIL" = 0 ] && [ -n "$CASE_NOTRUN" ]; then
+    N_NOTRUN=$((N_NOTRUN + 1)); NOTRUN_IDS="$NOTRUN_IDS $id"
+    printf '%-5s %-5s %-76s %3ss\n' "-" "$id" "$title" "$((SECONDS - t0))"
+    say "      not run: $CASE_NOTRUN"
+    return 0
+  fi
   N_RUN=$((N_RUN + 1))
   if [ "$CASE_FAIL" -gt 0 ]; then
     word="FAIL"; N_FAIL=$((N_FAIL + 1)); FAILED_IDS="$FAILED_IDS $id"
@@ -963,7 +1034,8 @@ verdict="PASS"
 rc=0
 if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
 if [ "$LEFT" -gt 0 ]; then verdict="FAIL (left behind)"; rc=1; fi
-say "$verdict: $N_OK ok, $N_FAIL failed. Cases run: $N_RUN, in $((SECONDS - T_START))s, on $KIND"
+say "$verdict: $N_OK ok, $N_FAIL failed, $N_NOTRUN not run on this host. Cases run: $N_RUN, in $((SECONDS - T_START))s, on $KIND"
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
+if [ -n "$NOTRUN_IDS" ]; then say "  not run on this host:$NOTRUN_IDS"; fi
 say "  logs: $LOGS"
 exit "$rc"

@@ -31243,6 +31243,35 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "a2_m0_open_owned_news_seen" "open cases: the sandbox counts the release news of the CLI under test as seen" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
 
+# Round M4 of v1.7.0: a case of the open cases that leaves early left its
+# stand-in session running. OP06 and OP07 then failed on a box whose
+# marker said a session ran. run_case ends the stand-in after every case and
+# ends a session an earlier case left before the next. Take out the end, then
+# the clean before the case.
+cat > "$SED_TMP" << 'SED'
+/^run_case()/,/^}$/{
+  /^  standin_end$/d
+}
+SED
+try "m4_open_owned_case_ends_standin" "open cases: a case that leaves early ends its stand-in and the next case starts" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+cat > "$SED_TMP" << 'SED'
+/^run_case()/,/^}$/{
+  /^  sessions_clean$/d
+}
+SED
+try "m4_open_owned_case_cleans_sessions" "open cases: a case that leaves early ends its stand-in and the next case starts" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+# Round M4 of v1.7.0: a case this host cannot make (the engine of a hosted
+# runner cannot be stopped for good or frozen) reads not run and is counted
+# apart. The break counts it as ok.
+cat > "$SED_TMP" << 'SED'
+/^run_case()/,/^}$/{
+  s/^  if \[ "[$]CASE_FAIL" = 0 \] && \[ -n "[$]CASE_NOTRUN" \]; then$/  if false; then/
+}
+SED
+try "m4_open_owned_case_not_run" "open cases: a case the host cannot make reads not run" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
 # X1 of A2: with the capability on, the exec that starts claude for a session
 # carries Claude Code's switch of the rm prompt. Off, nothing of it. A value
 # the user gave the variable (an env file, --env, the box's own environment)

@@ -1005,7 +1005,15 @@ of a live process of the script, as `test/integration/open.bats` does. The box i
 labels is there (`bottle.sh seed` copies one in). The copy of the CLI is pointed at it, so cleat
 never pulls or builds an image. OP01 is a caged box, so it wants `--assume-validated` in a bottle
 and fetches the gateway image from ghcr.io the first time. OP03 and OP04 take the engine away with
-`lib/engine-bottle.sh`, so they run in a bottle only.
+`lib/engine-bottle.sh`. In a bottle it stops dockerd and freezes the cgroup of the containers. On a
+host whose dockerd is a unit of systemd (a hosted runner) it stops and starts `docker.socket` and
+`docker.service` together, so that no question starts the daemon again. It cannot freeze there: the
+cgroup of the cgroupfs driver is missing and the freeze ends with status 3. A case this host
+cannot make prints `-` and `not run:` with the reason. It is counted apart in the last line, never
+as ok and never as failed: OP03 when the engine answers again before or at the next command, OP04
+when the freeze says it cannot. `prove-open-bites.sh` counts a break whose case was not run as not
+run on this host, never as a bite. Every case ends its stand-in session when it returns, whatever
+path it leaves by. Before each case `run_case` ends a session an earlier case left behind.
 
 - **OP01** a caged box serves a page through `cleat open`: the body is the one written in the box
   and the amber line says the page runs outside the cage (I-1).

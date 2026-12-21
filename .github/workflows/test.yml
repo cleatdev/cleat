@@ -137,7 +137,11 @@ jobs:
           ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
 
   # ── Full test suite on the OLDER Ubuntu (bash 5.1 / GNU coreutils 8.x) ──────
-  # Every other Linux leg pins ubuntu-latest (24.04: bash 5.2, coreutils 9.4).
+  # ubuntu-latest is Ubuntu 26.04 with bash 5.3 since December 2026. lint,
+  # test-linux, test-integration, integration-rootless and e2e-egress-linux run
+  # on it. The suite leg "test (ubuntu, bash 5.x)" stays there on purpose: it is
+  # the Linux leg of the newest bash. mutation-linux pins ubuntu-24.04 (bash
+  # 5.2), see there. test-linux-arm64 runs on ubuntu-24.04-arm (bash 5.2).
   # coreutils 9 changed real behaviours in tools Cleat shells out to (cp, du,
   # stat, df), and a large share of hosts and self-hosted CI still run 22.04
   # (bash 5.1.16, coreutils 8.32, in standard support to Apr 2027). Gating: same
@@ -228,9 +232,22 @@ jobs:
   # elsewhere and a deal can gather them. So it runs as thirty, about 123
   # entries each, and the step cap rises to 50 so that one slow shard does not
   # cost a run again.
+  #
+  # 2026-12-21: pinned to ubuntu-24.04 (bash 5.2) by the maintainer's decision,
+  # until the harness can say per entry on which shell its mutant bites. On
+  # ubuntu-latest, Ubuntu 26.04 with bash 5.3, two entries read MISSED.
+  # f_f11_port_digits_spelled needs a range 0-9 of a case pattern that follows
+  # the collation and takes the digits of other scripts under a natural-language
+  # locale. The range of bash 5.3 does not take them, so there its mutant is no
+  # fault at all and no test can catch it.
+  # tf1_f1_reader_strip_guarded needs a strip of a pattern that is slow on a
+  # long line while its test holds a time of 30 seconds. Its miss on 26.04 is
+  # not explained: in an ubuntu:26.04 container on arm64 the strip of bash
+  # 5.3.9 was as slow as that of bash 5.2 and the entry read CAUGHT. A fast
+  # runner may finish the slow strip within the bound.
   mutation-linux:
     name: mutation (ubuntu) shard ${{ matrix.shard }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -796,7 +813,7 @@ jobs:
   # blocking once it has proven stable across a few runs.
   integration-rootless:
     name: integration (rootless docker)
-    runs-on: ubuntu-latest        # ubuntu-latest == ubuntu-24.04 (Aug 2026)
+    runs-on: ubuntu-latest        # Ubuntu 26.04, bash 5.3 (since Dec 2026)
     timeout-minutes: 20
     needs: test-linux             # mirror test-integration: don't burn the finicky
                                   # bring-up if the behavior layer is already red

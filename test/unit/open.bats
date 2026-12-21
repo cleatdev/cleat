@@ -1860,7 +1860,12 @@ _open_more_box() {                       # <box>
 # directory and the look for its owner read as a lock of another user. The
 # close then said its state could not be kept. Here another process makes and
 # removes the lock, holding it and leaving it free for a fraction of a
-# millisecond each, while it is taken 3000 times.
+# millisecond each, while it is taken up to 5000 times. Only a race shows
+# the mutant. Measured on the machine of the rounds (round M4 of v1.7.0):
+# 0.022 of the takes refused on bash 5.2 and 0.042 on bash 3.2.57. At a
+# fifth of the lower, as on a host five times faster, 3200 takes keep a
+# miss under one in a million. 5000 keep it under one in a billion and
+# take about 20 s there. The loop stops at the first refusal.
 @test "open: a lock let go while it is looked at is never taken for one of another user (U1)" {
   local d="$TEST_TEMP/lk" i=0 rc got=0 held=0 refused=0 ch n
   mkdir -p "$d"
@@ -1879,12 +1884,12 @@ while time.monotonic() < end:
         os.rmdir(p)
     except OSError:
         pass
-    time.sleep(0.0003)' "$d/.lock" "$d/churn.up" 60 &
+    time.sleep(0.0003)' "$d/.lock" "$d/churn.up" 120 &
   ch=$!
   echo "$ch" >> "$KILLS"
   run _open_poll 10 test -f "$d/churn.up"
   assert_success
-  while [ "$i" -lt 3000 ]; do
+  while [ "$i" -lt 5000 ]; do
     i=$((i + 1))
     rc=0
     _open_lock_take "$d/.lock" 0 || rc=$?
@@ -1899,6 +1904,7 @@ while time.monotonic() < end:
       1) held=$((held + 1)) ;;
       *) refused=$((refused + 1)) ;;
     esac
+    if [ "$refused" != 0 ]; then break; fi
   done
   kill "$ch" 2>/dev/null || true
   assert_equal "$refused" 0

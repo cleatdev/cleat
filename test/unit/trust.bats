@@ -1135,6 +1135,172 @@ _frame_rows_bad() {                      # <frame text> <cols>
   assert_success
 }
 
+# ── A host compared with itself ─────────────────────────────────────────────
+# A test that says "this does not grow faster than its input" no longer
+# trusts a number of seconds chosen on one machine. A bound of 25 s was too
+# tight for a macOS runner (68 s for a frame a Linux runner built in 10) and
+# too loose for a fast Linux runner, where two slow mutants ended inside
+# their bounds (the CI run of 2026-12-21). Each such test times on the host
+# it runs on and judges by a comparison the host's speed cancels out of.
+#
+# _lin_within: the same operation at a size and at k times that size. The
+# larger may take at most _LIN_RATIO times the smaller. Where k is 10 the
+# allowance is 30: linear work takes about ten times, less where a fixed
+# cost counts, so a slow or loaded run has room of three. The square of ten
+# times a size is a hundred times, the cube a thousand. A whole launch
+# has a fixed cost (a launch of an empty line), so it is timed against a
+# launch of a line a hundredth as long and may take 60 times that. The
+# fixed cost is most of the smaller and linear work stays near twenty. A
+# reader that costs the square or the cube of the line is still cheap at a
+# hundredth and far past it at the whole. A mutant must show at least twice
+# the allowance: the larger run is killed there, so a mutant never runs
+# long. A measure under a floor of this host (_LIN_REF, a fixed piece of
+# shell work timed first) counts as the floor, so a few milliseconds of
+# noise are never judged.
+#
+# _lin_ref_within: where the fault is a cost a line and not a growth (a
+# subshell for each line of a list), the operation may take at most a
+# multiple of _LIN_REF on this host.
+#
+# Every run has a ceiling of its own: the smaller 60 s, the larger twice
+# what it may take and never past 240 s, after which it is killed and the
+# test fails. A healthy macOS runner took 68 s for the longest of them.
+_LIN_RATIO=30
+
+# Milliseconds by the clock of this host.
+_lin_ms() {
+  local t
+  if [[ -n "${EPOCHREALTIME:-}" ]]; then
+    t="${EPOCHREALTIME/[.,]/}"
+    printf '%s' "${t:0:$(( ${#t} - 3 ))}"
+  elif command -v perl > /dev/null 2>&1; then
+    perl -MTime::HiRes=time -e 'printf "%d", time * 1000'
+  else
+    python3 -c 'import time; print(int(time.time() * 1000))'
+  fi
+}
+
+# The floor of this host into _LIN_REF, in milliseconds: a loop of 20000
+# passes of the shell, the least of three tries, never under 1.
+_lin_ref() {
+  local a b i k best=""
+  for k in 1 2 3; do
+    a="$(_lin_ms)"
+    i=0
+    while [[ $i -lt 20000 ]]; do i=$(( i + 1 )); done
+    b="$(_lin_ms)"
+    if [[ -z "$best" || $(( b - a )) -lt $best ]]; then best=$(( b - a )); fi
+  done
+  [[ $best -ge 1 ]] || best=1
+  _LIN_REF="$best"
+}
+
+# <command> in a child with the debug trap of bats off (it costs each
+# command of a walk fifty times over), its milliseconds in <mark>. Past
+# <ceiling> milliseconds, counted in polls of 0.1 s (a slow host only makes
+# them longer), the child and all under it are killed by process id and
+# the call fails.
+_lin_run() {                             # <ceiling ms> <mark> <command>...
+  local cap="$1" mark="$2" pid n=0 kids k
+  shift 2
+  rm -f "$mark" "$mark.tmp"
+  (
+    trap - DEBUG
+    set +T
+    _LIN_A="$(_lin_ms)"
+    "$@"
+    _LIN_B="$(_lin_ms)"
+    printf '%s\n' "$(( _LIN_B - _LIN_A ))" > "$mark.tmp"
+    mv "$mark.tmp" "$mark"
+  ) &
+  pid=$!
+  while [[ ! -f "$mark" && $n -lt $(( (cap + 99) / 100 )) ]]; do
+    sleep 0.1
+    n=$(( n + 1 ))
+  done
+  if [[ ! -f "$mark" ]]; then
+    kids="$(ps -A -o pid=,ppid= | awk -v root="$pid" '
+      { pp[$1] = $2 }
+      END { for (p in pp) { q = p; n = 0
+              while (q != root && q != "" && q > 1 && n < 50) { q = pp[q]; n++ }
+              if (q == root && p != root) print p } }')"
+    kill -KILL "$pid" 2>/dev/null || true
+    for k in $kids; do kill -KILL "$k" 2>/dev/null || true; done
+    wait "$pid" 2>/dev/null || true
+    return 1
+  fi
+  wait "$pid" 2>/dev/null || true
+}
+
+# The ceiling of a larger run: <allowed> milliseconds twice, at least 1 s,
+# at most 240 s.
+_lin_cap() {                             # <allowed ms>
+  local q=$(( 2 * $1 ))
+  [[ $q -ge 1000 ]] || q=1000
+  [[ $q -le 240000 ]] || q=240000
+  printf '%s' "$q"
+}
+
+# <runner> <input> [arg] at the smaller input and then at the larger, each
+# in a child of its own. Prints nothing and succeeds when the larger took
+# at most _LIN_RATIO times the smaller. Otherwise prints what grew how much
+# and fails. LIN_TIMES names a file each judgement appends its numbers to,
+# for a measurement.
+_lin_within() {                          # <runner> <larger> <smaller> [arg]
+  local s b q what="${2##*/}${4:+ $4}"
+  [[ -n "${_LIN_REF:-}" ]] || _lin_ref
+  if ! _lin_run 60000 "$3.lin" "$1" "$3" "${4:-}"; then
+    printf '%s: the smaller did not end within 60 s\n' "$what"
+    return 1
+  fi
+  s="$(cat "$3.lin")"
+  [[ $s -ge $_LIN_REF ]] || s="$_LIN_REF"
+  q="$(_lin_cap $(( _LIN_RATIO * s )))"
+  if ! _lin_run "$q" "$2.lin" "$1" "$2" "${4:-}"; then
+    if [[ -n "${LIN_TIMES:-}" ]]; then
+      printf '%s %s %s over %s\n' "${BASH_VERSION%%(*}" "$what" "$s" "$q" >> "$LIN_TIMES"
+    fi
+    printf '%s: larger past %s ms, %sx the smaller (%s ms) or more, max %s\n' \
+      "$what" "$q" $(( q / s )) "$s" "$_LIN_RATIO"
+    return 1
+  fi
+  b="$(cat "$2.lin")"
+  if [[ -n "${LIN_TIMES:-}" ]]; then
+    printf '%s %s %s %s %s.%s\n' "${BASH_VERSION%%(*}" "$what" "$s" "$b" $(( b / s )) $(( b * 10 / s % 10 )) >> "$LIN_TIMES"
+  fi
+  if [[ $b -gt $(( _LIN_RATIO * s )) ]]; then
+    printf '%s: larger %s ms, %s.%sx the smaller (%s ms), max %s\n' \
+      "$what" "$b" $(( b / s )) $(( b * 10 / s % 10 )) "$s" "$_LIN_RATIO"
+    return 1
+  fi
+}
+
+# <runner> <input> [arg] in a child, judged against the floor of this host:
+# at most <multiple> times _LIN_REF. Prints nothing and succeeds, or prints
+# how long it took and fails.
+_lin_ref_within() {                      # <runner> <input> <multiple> [arg]
+  local b q what="${2##*/}${4:+ $4}"
+  [[ -n "${_LIN_REF:-}" ]] || _lin_ref
+  q="$(_lin_cap $(( $3 * _LIN_REF )))"
+  if ! _lin_run "$q" "$2.lin" "$1" "$2" "${4:-}"; then
+    if [[ -n "${LIN_TIMES:-}" ]]; then
+      printf '%s %s ref %s over %s\n' "${BASH_VERSION%%(*}" "$what" "$_LIN_REF" "$q" >> "$LIN_TIMES"
+    fi
+    printf '%s: past %s ms, %sx the floor (%s ms) or more, max %s\n' \
+      "$what" "$q" $(( q / _LIN_REF )) "$_LIN_REF" "$3"
+    return 1
+  fi
+  b="$(cat "$2.lin")"
+  if [[ -n "${LIN_TIMES:-}" ]]; then
+    printf '%s %s ref %s %s %s.%s\n' "${BASH_VERSION%%(*}" "$what" "$_LIN_REF" "$b" $(( b / _LIN_REF )) $(( b * 10 / _LIN_REF % 10 )) >> "$LIN_TIMES"
+  fi
+  if [[ $b -gt $(( $3 * _LIN_REF )) ]]; then
+    printf '%s: took %s ms, %s.%sx the floor (%s ms), max %s\n' \
+      "$what" "$b" $(( b / _LIN_REF )) $(( b * 10 / _LIN_REF % 10 )) "$_LIN_REF" "$3"
+    return 1
+  fi
+}
+
 # T1 of round T: a setup line the box wrote holds no start. The fold of one
 # line is one walk, so its cost grows with the line and not with its square.
 # The frame is built in a child with the debug trap of bats off (it costs
@@ -1172,26 +1338,23 @@ _frame_timed() {                         # <file of the line> <out>
   mv "$2.tmp" "$2"
 }
 
-_fold_within() {                         # <file of the line> <seconds> [frame]
-  local out="$1.rows" pid n=0
+_fold_one() { _fold_timed "$1" "$1.rows"; }
+_frame_one() { _frame_timed "$1" "$1.frame"; }
+_boxes_one() { _cfg_boxes_of "$1" > "$1.boxes"; }
+
+# The fold of the line in <larger> against the fold of <smaller>, a tenth of
+# it, judged by _lin_within. With frame the whole frame of each, with an
+# allowance of 40: bash 3.2.57 builds the frame of ten times the line in
+# about 13 times the time, a little over linear. The reader that a mutant
+# makes square is timed alone before it.
+_fold_within() {                         # <larger> <smaller> [frame]
+  local out="$1.rows" run=_fold_one _LIN_RATIO="$_LIN_RATIO"
   if [[ "${3:-}" == frame ]]; then
     out="$1.frame"
-    _frame_timed "$1" "$out" &
-  else
-    _fold_timed "$1" "$out" &
+    run=_frame_one
+    _LIN_RATIO=40
   fi
-  pid=$!
-  while [[ ! -f "$out" && $n -lt $(( $2 * 10 )) ]]; do
-    sleep 0.1
-    n=$(( n + 1 ))
-  done
-  if [[ ! -f "$out" ]]; then
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    printf 'not folded within %s seconds\n' "$2"
-    return 1
-  fi
-  wait "$pid" 2>/dev/null || true
+  _lin_within "$run" "$1" "$2" || return 1
   # The rows put together, each without its column and its bold, are the
   # line: a row that ended at a space lost only that space.
   sed $'s/\033\\[[0-9;]*m//g; s/^                    //' "$out" > "$out.plain"
@@ -1203,13 +1366,15 @@ _fold_within() {                         # <file of the line> <seconds> [frame]
   ui_utf8
   mkdir -p "$d"
   head -c 200000 /dev/zero | tr '\0' 'a' > "$d/ascii"
+  head -c 20000 /dev/zero | tr '\0' 'a' > "$d/ascii-s"
   w="$(printf '\344\270\255%.0s' $(seq 1 32000))"
   printf 'echo %s' "$w" > "$d/wide"
-  run _fold_within "$d/ascii" 8
+  printf 'echo %s' "$(printf '\344\270\255%.0s' $(seq 1 3200))" > "$d/wide-s"
+  run _fold_within "$d/ascii" "$d/ascii-s"
   assert_output "folded"
   run awk '{ n += length($0) } END { print NR, n }' "$d/ascii.rows.plain"
   assert_output "3390 200000"
-  run _fold_within "$d/wide" 8
+  run _fold_within "$d/wide" "$d/wide-s"
   assert_output "folded"
   # "echo" alone, then 32000 wide characters of two columns, 29 a row of 59.
   run awk 'END { print NR }' "$d/wide.rows.plain"
@@ -1217,7 +1382,8 @@ _fold_within() {                         # <file of the line> <seconds> [frame]
   # 8,000 tabs (fix 1, F8): each is a space, by tr. A substitution of the
   # shell costs bash 3.2 the cube of the tabs, most of a minute here.
   { printf 'echo '; printf 'a\t%.0s' $(seq 1 8000); } > "$d/tabs"
-  run _fold_within "$d/tabs" 8
+  { printf 'echo '; printf 'a\t%.0s' $(seq 1 800); } > "$d/tabs-s"
+  run _fold_within "$d/tabs" "$d/tabs-s"
   assert_output "folded"
   run grep -c $'\t' "$d/tabs.rows.plain"
   assert_output "0"
@@ -1228,7 +1394,15 @@ _fold_within() {                         # <file of the line> <seconds> [frame]
   # seconds.
   mkdir -p "$TEST_TEMP/askp"
   head -c 900000 /dev/zero | tr '\0' 'a' > "$d/long"
-  run _fold_within "$d/long" 25 frame
+  head -c 90000 /dev/zero | tr '\0' 'a' > "$d/long-s"
+  # What reads the file for the frame, alone, first: the whole frame is
+  # mostly the fold of its rows, so a reader that costs the square of the
+  # line stands out most here.
+  { printf '[setup]\n'; cat "$d/long"; printf '\n'; } > "$d/long.rd"
+  { printf '[setup]\n'; cat "$d/long-s"; printf '\n'; } > "$d/long-s.rd"
+  run _lin_within _boxes_one "$d/long.rd" "$d/long-s.rd"
+  assert_success
+  run _fold_within "$d/long" "$d/long-s" frame
   assert_output "folded"
   # A blank line, the headline, the setup row, 15255 rows of the line and
   # the consequence.
@@ -1387,30 +1561,18 @@ _fold_sweep() {
 # the cube of the text and bash 5 its square. Counted in a child with the
 # debug trap of bats off, bounded by the test's own poll: the mutant is slow,
 # not wrong.
-_count_within() {                        # <file of the text> <seconds>
-  local out="$1.n" pid n=0
-  (
-    trap - DEBUG
-    set +T
-    _CFG_FRAME_N=0
-    _CFG_FRAME_MAXROWS=0
-    _cfg_rows_count "$(cat "$1")"
-    printf '%s' "$_CFG_FRAME_N" > "$out.tmp"
-    mv "$out.tmp" "$out"
-  ) &
-  pid=$!
-  while [[ ! -f "$out" && $n -lt $(( $2 * 10 )) ]]; do
-    sleep 0.1
-    n=$(( n + 1 ))
-  done
-  if [[ ! -f "$out" ]]; then
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    printf 'not counted within %s seconds\n' "$2"
-    return 1
-  fi
-  wait "$pid" 2>/dev/null || true
-  cat "$out"
+_count_one() {
+  _CFG_FRAME_N=0
+  _CFG_FRAME_MAXROWS=0
+  _cfg_rows_count "$(cat "$1")"
+  printf '%s' "$_CFG_FRAME_N" > "$1.n"
+}
+
+# The count of the rows of <larger> against <smaller>, a tenth of it,
+# judged by _lin_within. Prints the count of the larger.
+_count_within() {                        # <larger> <smaller>
+  _lin_within _count_one "$1" "$2" || return 1
+  cat "$1.n"
 }
 
 @test "question: the rows of a launch are counted in one walk" {
@@ -1418,10 +1580,12 @@ _count_within() {                        # <file of the text> <seconds>
   ui_utf8
   mkdir -p "$d"
   head -c 20000 /dev/zero | tr '\0' 'a' > "$d/row"
-  run _count_within "$d/row" 4
+  head -c 2000 /dev/zero | tr '\0' 'a' > "$d/row-s"
+  run _count_within "$d/row" "$d/row-s"
   assert_output "1"
   head -c 300000 /dev/zero | tr '\0' 'a' | fold -w 59 > "$d/rows"
-  run _count_within "$d/rows" 4
+  head -c 30000 /dev/zero | tr '\0' 'a' | fold -w 59 > "$d/rows-s"
+  run _count_within "$d/rows" "$d/rows-s"
   assert_output "5085"
   # A line longer than 256 characters is measured in blocks: 300 wide
   # characters take 604 columns, 8 rows at 80, so it and 23 short lines
@@ -1446,29 +1610,18 @@ _count_within() {                        # <file of the text> <seconds>
 # one call, never a subshell a line (10,000 lines took most of a minute), and
 # a launch stops building it once it is longer than the window holds. Built
 # in a child with the debug trap of bats off, bounded by the test's own poll.
-_list_within() {                         # <file of the lines> <seconds> <rows>
-  local out="$1.list" pid n=0
-  rm -f "$out"
-  (
-    trap - DEBUG
-    set +T
-    _CFG_FRAME_MAXROWS="$3"
-    _CFG_FRAME_COLS=80
-    _cfg_list "$(cat "$1")" > "$out.tmp"
-    mv "$out.tmp" "$out"
-  ) &
-  pid=$!
-  while [[ ! -f "$out" && $n -lt $(( $2 * 10 )) ]]; do
-    sleep 0.1
-    n=$(( n + 1 ))
-  done
-  if [[ ! -f "$out" ]]; then
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    printf 'not built within %s seconds\n' "$2"
-    return 1
-  fi
-  wait "$pid" 2>/dev/null || true
+_list_one() {                            # <file of the lines> <rows>
+  _CFG_FRAME_MAXROWS="$2"
+  _CFG_FRAME_COLS=80
+  _cfg_list "$(cat "$1")" > "$1.list"
+}
+
+# The list of <file> made safe for a launch of <rows> rows (0 for cleat
+# trust), judged by _lin_ref_within: at most 60 times the floor of this
+# host. The fault this is for is a cost a line, a subshell for each, which
+# is no growth: it is linear and a hundred times slower.
+_list_within() {                         # <file> <rows>
+  _lin_ref_within _list_one "$1" 60 "$2" || return 1
   printf 'built\n'
 }
 
@@ -1481,13 +1634,13 @@ _list_within() {                         # <file of the lines> <seconds> <rows>
   full="$(seq 1 9999 | sed 's/^/dir/' | paste -sd, - | sed 's/,/, /g'), a b[31m"
   # cleat trust: the whole list, every line made safe (the tab a space, the
   # escape gone).
-  run _list_within "$d/lines" 4 0
+  run _list_within "$d/lines" 0
   assert_output "built"
   run cat "$d/lines.list"
   assert_output "$full"
   # A launch at 30 rows of 80 stops past 2,400 characters, the list it
   # built the start of the whole one.
-  run _list_within "$d/lines" 4 30
+  run _list_within "$d/lines" 30
   assert_output "built"
   l="$(cat "$d/lines.list")"
   run test "${#l}" -gt 2400
@@ -1512,42 +1665,33 @@ _list_within() {                         # <file of the lines> <seconds> <rows>
 # pattern that finds nothing costs bash the square of the line. A launch
 # took over three minutes. In a child with the debug trap of bats off,
 # bounded by the test's own poll: the mutant is slow, not wrong.
-_launch_within() {                       # <project> <seconds> [show]
-  local out="$1.out" pid n=0 kids k
-  rm -f "$out"
-  (
-    trap - DEBUG
-    set +T
-    _person
-    _term_size() { printf '30 80'; }
-    if [[ "${3:-}" == show ]]; then
-      cmd_trust --show "$1" < /dev/null > "$out.tmp" 2>&1 || true
-    else
-      resolve_caps "$1" <<< "n" > "$out.tmp" 2>&1 || true
-    fi
-    mv "$out.tmp" "$out"
-  ) &
-  pid=$!
-  while [[ ! -f "$out" && $n -lt $(( $2 * 10 )) ]]; do
-    sleep 0.1
-    n=$(( n + 1 ))
-  done
-  if [[ ! -f "$out" ]]; then
-    # The launch and all under it, by pid: a substitution still at work
-    # would hold the output of the test open past the bound.
-    kids="$(ps -A -o pid=,ppid= | awk -v root="$pid" '
-      { pp[$1] = $2 }
-      END { for (p in pp) { q = p; n = 0
-              while (q != root && q != "" && q > 1 && n < 50) { q = pp[q]; n++ }
-              if (q == root && p != root) print p } }')"
-    kill -KILL "$pid" 2>/dev/null || true
-    for k in $kids; do kill -KILL "$k" 2>/dev/null || true; done
-    wait "$pid" 2>/dev/null || true
-    printf 'not started within %s seconds\n' "$2"
-    return 1
+_launch_one() {                          # <project> [show]
+  _person
+  _term_size() { printf '30 80'; }
+  if [[ "${2:-}" == show ]]; then
+    cmd_trust --show "$1" < /dev/null > "$1.out" 2>&1 || true
+  else
+    resolve_caps "$1" <<< "n" > "$1.out" 2>&1 || true
   fi
-  wait "$pid" 2>/dev/null || true
+}
+
+# A launch of <larger> against one of <smaller>, whose line is a hundredth
+# as long, judged by _lin_within with an allowance of 60 (see above). With
+# show cleat trust --show of each, which folds every row of the line, so it
+# has no fixed cost to speak of: there <smaller> is a tenth as long and the
+# allowance 40, as for the whole frame.
+_launch_within() {                       # <larger> <smaller> [show]
+  local _LIN_RATIO=60
+  [[ "${3:-}" != show ]] || _LIN_RATIO=40
+  _lin_within _launch_one "$1" "$2" "${3:-}" || return 1
   printf 'started\n'
+}
+
+# <project> with a .cleat of [setup] and one line: <head>, then <count>
+# bytes of the byte <unit> (as tr takes it), then <tail>.
+_long_line_project() {                   # <project> <head> <unit> <count> <tail>
+  mkdir -p "$1"
+  { printf '[setup]\n%s' "$2"; head -c "$4" /dev/zero | tr '\0' "$3"; printf '%s\n' "$5"; } > "$1/.cleat"
 }
 
 @test "question: a long line of .cleat holds no launch" {
@@ -1556,7 +1700,8 @@ _launch_within() {                       # <project> <seconds> [show]
   ui_utf8
   mkdir -p "$p"
   { printf '[setup]\necho '; head -c 250000 /dev/zero | tr '\0' 'a'; printf '\n'; } > "$p/.cleat"
-  run _launch_within "$p" 30
+  _long_line_project "$p-s" 'echo ' a 2500 ''
+  run _launch_within "$p" "$p-s"
   assert_output "started"
   run cat "$p.out"
   assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
@@ -1580,12 +1725,14 @@ _c1_pairs_file() {                       # <file> <pairs>
   ui_utf8
   mkdir -p "$p"
   { printf '[setup]\necho '; head -c 250000 /dev/zero | tr '\0' '\\'; printf '\n'; } > "$p/.cleat"
-  run _launch_within "$p" 30
+  _long_line_project "$p-s" 'echo ' '\\' 2500 ''
+  _long_line_project "$p-t" 'echo ' '\\' 25000 ''
+  run _launch_within "$p" "$p-s"
   assert_output "started"
   run cat "$p.out"
   assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
   refute_output --partial '\\\\\\\\\\'
-  run _launch_within "$p" 30 show
+  run _launch_within "$p" "$p-t" show
   assert_output "started"
   run cat "$p.out"
   assert_output --partial 'echo \\\\\\\\\\'
@@ -1597,12 +1744,16 @@ _c1_pairs_file() {                       # <file> <pairs>
   ui_utf8
   mkdir -p "$p"
   _c1_pairs_file "$p/.cleat" 120000
-  run _launch_within "$p" 30
+  mkdir -p "$p-s"
+  _c1_pairs_file "$p-s/.cleat" 1200
+  mkdir -p "$p-t"
+  _c1_pairs_file "$p-t/.cleat" 12000
+  run _launch_within "$p" "$p-s"
   assert_output "started"
   run cat "$p.out"
   assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
   refute_output --partial "$(printf '\302\233')"
-  run _launch_within "$p" 30 show
+  run _launch_within "$p" "$p-t" show
   assert_output "started"
   run cat "$p.out"
   assert_output --partial "echo ??????????"
@@ -1621,7 +1772,8 @@ _c1_pairs_file() {                       # <file> <pairs>
     p="$TEST_TEMP/blanks$(printf '%s' "$c" | od -An -tx1 | tr -d ' ')"
     mkdir -p "$p"
     { printf '[setup]\necho a'; head -c 250000 /dev/zero | tr '\0' "$(printf "$c")"; printf '\n'; } > "$p/.cleat"
-    run _launch_within "$p" 60
+    _long_line_project "$p-s" 'echo a' "$(printf "$c")" 2500 ''
+    run _launch_within "$p" "$p-s"
     assert_output "started"
     run cat "$p.out"
     assert_output --partial "echo a"
@@ -1630,7 +1782,8 @@ _c1_pairs_file() {                       # <file> <pairs>
   p="$TEST_TEMP/blanks-lead"
   mkdir -p "$p"
   { printf '[setup]\n'; head -c 250000 /dev/zero | tr '\0' ' '; printf 'echo b\n'; } > "$p/.cleat"
-  run _launch_within "$p" 60
+  _long_line_project "$p-s" '' ' ' 2500 'echo b'
+  run _launch_within "$p" "$p-s"
   assert_output "started"
   run cat "$p.out"
   assert_output --partial "echo b"
@@ -2368,26 +2521,23 @@ _COUNT10_STATS=11
 # of each line over the whole other list, which cost the square of a list
 # inside the door. 20000 lines against 20000 others took the old loop
 # over fifteen seconds on bash 5, the pass a tenth of one.
+# The lines of <dir>/a less those of <dir>/b, into <dir>/out.
+_nl_one() {                              # <dir>
+  _cfg_nl_minus "$(cat "$1/a")" "$(cat "$1/b")" > "$1/out"
+}
+
 @test "question: two long lists are compared in one pass" {
-  local a="" b="" i out="$TEST_TEMP/nl.out" pid n=0
-  for i in $(seq 1 20000); do a+="new_name_$i"$'\n'; b+="old_name_$i"$'\n'; done
-  a+="old_name_7"
-  (
-    trap - DEBUG
-    set +T
-    _cfg_nl_minus "$a" "$b" > "$out.tmp"
-    mv "$out.tmp" "$out"
-  ) &
-  pid=$!
-  while [[ ! -f "$out" && $n -lt 30 ]]; do
-    sleep 0.1
-    n=$(( n + 1 ))
+  local d="$TEST_TEMP/nl" n
+  for n in 20000 2000; do
+    mkdir -p "$d/$n"
+    { seq 1 "$n" | sed 's/^/new_name_/'; printf 'old_name_7'; } > "$d/$n/a"
+    seq 1 "$n" | sed 's/^/old_name_/' > "$d/$n/b"
   done
-  if [[ ! -f "$out" ]]; then kill -KILL "$pid" 2>/dev/null || true; fi
-  wait "$pid" 2>/dev/null || true
-  run grep -c new_name "$out"
+  run _lin_within _nl_one "$d/20000" "$d/2000"
+  assert_success
+  run grep -c new_name "$d/20000/out"
   assert_output "20000"
-  run grep -c old_name "$out"
+  run grep -c old_name "$d/20000/out"
   assert_output "0"
 }
 

@@ -1164,8 +1164,11 @@ _frame_rows_bad() {                      # <frame text> <cols>
 # multiple of _LIN_REF on this host.
 #
 # Every run has a ceiling of its own: the smaller 60 s, the larger twice
-# what it may take and never past 240 s, after which it is killed and the
-# test fails. A healthy macOS runner took 68 s for the longest of them.
+# what it may take (at least 3 s) and never past 240 s, after which it is
+# killed and the test fails. A healthy macOS runner took 68 s for the
+# longest of them. A stall of the host inside one short run must not move
+# the verdict: the smaller is the least of three runs and a larger over
+# its allowance but under its ceiling runs once more, the lesser judged.
 _LIN_RATIO=30
 
 # Milliseconds by the clock of this host.
@@ -1233,13 +1236,28 @@ _lin_run() {                             # <ceiling ms> <mark> <command>...
   wait "$pid" 2>/dev/null || true
 }
 
-# The ceiling of a larger run: <allowed> milliseconds twice, at least 1 s,
-# at most 240 s.
+# The ceiling of a larger run: <allowed> milliseconds twice, at least 3 s,
+# at most 240 s. At least 3 s so that a stall of the host of a second in a
+# healthy run ends under the ceiling and is run again (_lin_judged).
 _lin_cap() {                             # <allowed ms>
   local q=$(( 2 * $1 ))
-  [[ $q -ge 1000 ]] || q=1000
+  [[ $q -ge 3000 ]] || q=3000
   [[ $q -le 240000 ]] || q=240000
   printf '%s' "$q"
+}
+
+# A larger run by _lin_run under <ceiling>. When it ended over <allowed>
+# milliseconds but under its ceiling it runs once more and <mark> holds the
+# lesser of the two: a mutant is over twice the allowance in both, a stall
+# of the host seldom hits two runs. Fails as _lin_run does.
+_lin_judged() {                          # <ceiling> <allowed> <mark> <command>...
+  local cap="$1" allowed="$2" mark="$3" b
+  shift 3
+  _lin_run "$cap" "$mark" "$@" || return 1
+  b="$(cat "$mark")"
+  [[ $b -gt $allowed ]] || return 0
+  _lin_run "$cap" "$mark" "$@" || { printf '%s\n' "$b" > "$mark"; return 0; }
+  [[ $(cat "$mark") -le $b ]] || printf '%s\n' "$b" > "$mark"
 }
 
 # <runner> <input> [arg] at the smaller input and then at the larger, each
@@ -1248,16 +1266,23 @@ _lin_cap() {                             # <allowed ms>
 # and fails. LIN_TIMES names a file each judgement appends its numbers to,
 # for a measurement.
 _lin_within() {                          # <runner> <larger> <smaller> [arg]
-  local s b q what="${2##*/}${4:+ $4}"
+  local s b q k what="${2##*/}${4:+ $4}"
   [[ -n "${_LIN_REF:-}" ]] || _lin_ref
-  if ! _lin_run 60000 "$3.lin" "$1" "$3" "${4:-}"; then
-    printf '%s: the smaller did not end within 60 s\n' "$what"
-    return 1
-  fi
-  s="$(cat "$3.lin")"
+  # The smaller is the least of three runs: a stall of the host in one of
+  # them would raise the allowance of the larger and let a slow mutant
+  # through. It costs a tenth or a hundredth of the larger.
+  s=""
+  for k in 1 2 3; do
+    if ! _lin_run 60000 "$3.lin" "$1" "$3" "${4:-}"; then
+      printf '%s: the smaller did not end within 60 s\n' "$what"
+      return 1
+    fi
+    b="$(cat "$3.lin")"
+    if [[ -z "$s" || $b -lt $s ]]; then s="$b"; fi
+  done
   [[ $s -ge $_LIN_REF ]] || s="$_LIN_REF"
   q="$(_lin_cap $(( _LIN_RATIO * s )))"
-  if ! _lin_run "$q" "$2.lin" "$1" "$2" "${4:-}"; then
+  if ! _lin_judged "$q" $(( _LIN_RATIO * s )) "$2.lin" "$1" "$2" "${4:-}"; then
     if [[ -n "${LIN_TIMES:-}" ]]; then
       printf '%s %s %s over %s\n' "${BASH_VERSION%%(*}" "$what" "$s" "$q" >> "$LIN_TIMES"
     fi
@@ -1283,7 +1308,7 @@ _lin_ref_within() {                      # <runner> <input> <multiple> [arg]
   local b q what="${2##*/}${4:+ $4}"
   [[ -n "${_LIN_REF:-}" ]] || _lin_ref
   q="$(_lin_cap $(( $3 * _LIN_REF )))"
-  if ! _lin_run "$q" "$2.lin" "$1" "$2" "${4:-}"; then
+  if ! _lin_judged "$q" $(( $3 * _LIN_REF )) "$2.lin" "$1" "$2" "${4:-}"; then
     if [[ -n "${LIN_TIMES:-}" ]]; then
       printf '%s %s ref %s over %s\n' "${BASH_VERSION%%(*}" "$what" "$_LIN_REF" "$q" >> "$LIN_TIMES"
     fi

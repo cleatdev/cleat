@@ -2929,8 +2929,27 @@ _canon_of() {
   _cfg_snap_drop
 }
 
+# Until a folder made now has a birth time later than <second>: a folder
+# made, read by the product's own _cfg_folder_id and removed, every 0.1 s and
+# at most 30 times. Read by the clock of the disk, never by date.
+_birth_passes() {                        # <second>
+  local i=0 b
+  while [ "$i" -lt 30 ]; do
+    mkdir "$TEST_TEMP/birth-probe" || return 1
+    b="$(_cfg_folder_id "$TEST_TEMP/birth-probe/.")"
+    rmdir "$TEST_TEMP/birth-probe"
+    b="${b#*:}"
+    b="${b%%.*}"
+    if [ -n "$b" ] && [ "$b" -gt "$1" ]; then return 0; fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  echo "no folder was born after second $1 within 30 polls"
+  return 1
+}
+
 @test "approved copy: another folder at the project's path reads as no approval" {
-  local p="$TEST_TEMP/again" st
+  local p="$TEST_TEMP/again" st old
   mkdir -p "$p"
   st="$(_cfg_stage "$p")"
   printf '[caps]\ngit\n' > "$st/config"
@@ -2938,11 +2957,50 @@ _canon_of() {
   run _cfg_has_copy "$p"
   assert_success
   # Removed and made again at once: on Linux the new folder often gets the
-  # same inode number back. Its birth time differs.
+  # same inode number back. Its birth time differs where the host's stat
+  # gives a fraction of a second. The stat of uutils (Ubuntu 26.04) gives
+  # whole seconds: there two folders of one second and one inode are one
+  # folder by the product's rule (the next test), so the clock passes the
+  # second of the old folder first.
+  old="$(_cfg_folder_id "$p/.")"
+  old="${old#*:}"
+  [ -n "$old" ] || skip "this host's stat gives no birth time of a folder"
+  case "$old" in
+    *.*) ;;
+    *)
+      run _birth_passes "$old"
+      assert_success
+      ;;
+  esac
   rm -rf "$p"
   mkdir -p "$p"
   run _cfg_has_copy "$p"
   assert_failure
+}
+
+# The rule the test above steps around: a folder made again with the inode
+# and the birth time of the approved one reads as the same folder. A stat
+# that gives whole seconds (uutils, Ubuntu 26.04, measured on 2026-12-21)
+# meets it for a folder removed and made again within one second. stat is
+# a stand-in that answers the same for both folders.
+@test "approved copy: a folder made again with the same inode and the same birth time reads as the same folder" {
+  local p="$TEST_TEMP/again3" st
+  mkdir -p "$p"
+  stat() {
+    case "$*" in
+      *%i*) printf '4246:1796900000\n' ;;
+      *) command stat "$@" ;;
+    esac
+  }
+  st="$(_cfg_stage "$p")"
+  printf '[caps]\ngit\n' > "$st/config"
+  _cfg_commit "$p" "$st"
+  run cat "$_CFG_D/ino"
+  assert_output "4246:1796900000"
+  rm -rf "$p"
+  mkdir -p "$p"
+  run _cfg_has_copy "$p"
+  assert_success
 }
 
 # F2 of the check of round C: a folder with the inode of the approved one is

@@ -4415,7 +4415,9 @@ _BRW_WARN="  ! Section [browser] in .cleat is ignored (browser origins are globa
   assert_line "    Deletes         $(_cap_description even-more-dangerous)"
   refute_output --partial "Browser"
   refute_output --partial "example.com"
-  run awk 'length($0) > 78' <<< "$(sed $'s/\033\\[[0-9;]*m//g' <<< "$output")"
+  # The line that names the project prints its path, which is under TMPDIR
+  # and wider than 78 on a Mac. It is not what this holds.
+  run awk 'length($0) > 78' <<< "$(sed $'s/\033\\[[0-9;]*m//g' <<< "$output" | grep -v -F -e "$p" -e "$(cd "$p" && pwd -P)")"
   assert_output ""
 }
 

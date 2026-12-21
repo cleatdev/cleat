@@ -254,6 +254,7 @@ _int_driver_said() {                     # <rc>
   drv=$!
   echo "$drv" >> "$KILLS"
   run _int_poll 60 _int_listens 3002
+  if [ "$status" != 0 ]; then _int_driver_said 1; fi
   assert_success
   run "$CLI" open --no-browser 3002
   assert_success
@@ -286,6 +287,7 @@ _int_driver_said() {                     # <rc>
   drv=$!
   echo "$drv" >> "$KILLS"
   run _int_poll 60 _int_listens 3003
+  if [ "$status" != 0 ]; then _int_driver_said 1; fi
   assert_success
   : > "$TEST_TEMP/go"
   wait "$drv" || rc=$?

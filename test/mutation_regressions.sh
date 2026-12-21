@@ -30155,6 +30155,7 @@ try "open_status_named_box_rows" "with Docker down cleat status shows the forwar
 
 # U2 f of round 4 (F8 of the check of round 2): cleat stop and rm take the
 # lock of the box while they close its forwards, never past the close bound.
+# The second mutant waits 12 s, twice the bound of 6 s the test sets.
 cat > "$SED_TMP" << 'SED'
 /^_open_close_boxes()/,/^}$/{
   s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& false; then/

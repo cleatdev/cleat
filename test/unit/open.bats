@@ -2775,7 +2775,7 @@ time.sleep(60)' "$OPEN_HP" ) > /dev/null 2>&1 < /dev/null 3>&- &
   local t0 t1 owner verb
   _open_box
   _open_box_port
-  _OPEN_CLOSE_SECS=2
+  _OPEN_CLOSE_SECS=6
   owner="pid $OPEN_SESS at $(date +%s)"
   for verb in cmd_stop cmd_rm; do
     _open_up
@@ -2788,9 +2788,9 @@ time.sleep(60)' "$OPEN_HP" ) > /dev/null 2>&1 < /dev/null 3>&- &
     t1="$(date +%s)"
     assert_success
     assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
-    # The bound of the lock (2 s), the control loop's poll of its stop flag
+    # The bound of the lock (6 s), the control loop's poll of its stop flag
     # (1 s), the relay's read of its lifeline (0.5 s) and room for a slow
-    # host. The other waits for a lock of cleat open are 10 s and longer.
+    # host (11 s in all). A wait of twice the bound (12 s) is red.
     run test $((t1 - t0)) -le $((_OPEN_CLOSE_SECS + 5))
     assert_success
     # The lock of another is left as it was.

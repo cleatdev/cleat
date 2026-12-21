@@ -1149,10 +1149,11 @@ _frame_rows_bad() {                      # <frame text> <cols>
 # cost counts, so a slow or loaded run has room of three. The square of ten
 # times a size is a hundred times, the cube a thousand. A whole launch
 # has a fixed cost (a launch of an empty line), so it is timed against a
-# launch of a line a hundredth as long and may take 60 times that. The
-# fixed cost is most of the smaller and linear work stays near twenty. A
-# reader that costs the square or the cube of the line is still cheap at a
-# hundredth and far past it at the whole. A mutant must show at least twice
+# launch of a line a hundredth as long and may take 25 times that (see
+# _launch_within for the numbers of three hosts). The fixed cost is most
+# of the smaller and linear work stays under twenty. A reader that costs
+# the square or the cube of the line is still cheap at a hundredth and far
+# past it at the whole. A mutant must show at least twice
 # the allowance: the larger run is killed there, so a mutant never runs
 # long. A measure under a floor of this host (_LIN_REF, a fixed piece of
 # shell work timed first) counts as the floor, so a few milliseconds of
@@ -1676,12 +1677,19 @@ _launch_one() {                          # <project> [show]
 }
 
 # A launch of <larger> against one of <smaller>, whose line is a hundredth
-# as long, judged by _lin_within with an allowance of 60 (see above). With
-# show cleat trust --show of each, which folds every row of the line, so it
-# has no fixed cost to speak of: there <smaller> is a tenth as long and the
+# as long, judged by _lin_within with an allowance of 25. The numbers of
+# the long line on three CI runners (smaller ms, larger ms, ratio), right
+# code: x86 Linux bash 5.2 588, 2993, 5.0. arm64 Linux bash 5.2 590, 2268,
+# 3.8. macOS bash 3.2 611, 6881, 11.2. The mutant of the strip that finds
+# nothing: x86 576, 31936, 55.4. arm64 and macOS killed past 120 times.
+# An allowance of 60 let the x86 mutant through. 25 is near the root of
+# the product of 11.2 and 55.4: twice the room of the right code on the
+# slowest host measured, the fast mutant twice over it. With show cleat
+# trust --show of each, which folds every row of the line, so it has no
+# fixed cost to speak of: there <smaller> is a tenth as long and the
 # allowance 40, as for the whole frame.
 _launch_within() {                       # <larger> <smaller> [show]
-  local _LIN_RATIO=60
+  local _LIN_RATIO=25
   [[ "${3:-}" != show ]] || _LIN_RATIO=40
   _lin_within _launch_one "$1" "$2" "${3:-}" || return 1
   printf 'started\n'

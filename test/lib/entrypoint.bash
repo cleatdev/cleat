@@ -144,6 +144,12 @@ case "$start" in
   "$EP_ROOT"/*) start="${start#"$EP_ROOT"}" ;;
 esac
 echo "find $start" >> "$ORDER_LOG"
+# The box's find (GNU) runs -execdir for the folder a walk starts from in
+# that folder's parent. A Mac's find (BSD) runs it in the folder find itself
+# was started in, with the bare name. Started in the parent, both run there.
+case "$1" in
+  /*/*) cd "${1%/*}" || exit 1 ;;
+esac
 exec "$EP_REAL_FIND" "$@"
 SH
   printf '#!/bin/sh\necho 1000\nexit 0\n'                 > "$stubs/id"

@@ -24,12 +24,14 @@
 #      copy of others (lists compared in one pass). The kind of round H:
 #      a file of ports of the kind in [ports] and 31 box sections against
 #      an approved copy of ports and the rm capability.
-#   2. A file a bound over each limit is refused in under a second.
+#   2. A file a bound over each limit is refused in under a second, the
+#      largest at a tenth of a read of it on the host it runs on.
 #   3. The measure itself on hostile bytes: a NUL, a long line, no final
 #      newline, CRLF, a link, a FIFO.
 # ─────────────────────────────────────────────────────────────────────────────
 
 load "../setup"
+load "../lib/lin_common"
 
 setup() {
   _common_setup
@@ -429,6 +431,43 @@ _door_refused_within_a_second() {        # <project>
   cat "$out"
 }
 
+# Whether _cfg_snapshot of <project> refuses its config at a cost judged by
+# the host it runs on, never by seconds of one machine (lin_common.bash): a
+# read of the same file by _cfg_canon is timed first and the snapshot may
+# take at most a tenth of it. A door that measured after the shell read the
+# file takes that read and more, ten times the allowance on any host. A
+# snapshot over its allowance but under its ceiling runs once more (a
+# stall of the host). Prints the state, or what it took and fails.
+_door_canon_one() { _cfg_canon "$1/.cleat" "$1/.cleat" > /dev/null 2>&1 || true; }
+_door_snap_one() {
+  _cfg_snapshot "$1" || true
+  printf '%s\n' "$_CFG_SNAP_STATE" > "$1.state"
+  _cfg_snap_drop
+}
+_door_refused_by_host() {               # <project>
+  local r a b
+  if ! _lin_run 120000 "$1.canon.lin" _door_canon_one "$1"; then
+    printf 'the read of the file did not end within 120 s\n'
+    return 1
+  fi
+  r="$(cat "$1.canon.lin")"
+  a=$(( r / 10 ))
+  rm -f "$1.state"
+  if ! _lin_judged "$(_lin_cap "$a")" "$a" "$1.snap.lin" _door_snap_one "$1"; then
+    printf 'not refused within %s ms, a read took %s ms\n' "$(_lin_cap "$a")" "$r"
+    return 1
+  fi
+  b="$(cat "$1.snap.lin")"
+  if [[ -n "${LIN_TIMES:-}" ]]; then
+    printf '%s door read %s refusal %s allowed %s\n' "${BASH_VERSION%%(*}" "$r" "$b" "$a" >> "$LIN_TIMES"
+  fi
+  if [[ $b -gt $a ]]; then
+    printf 'refused in %s ms, more than a tenth of a read (%s ms)\n' "$b" "$r"
+    return 1
+  fi
+  cat "$1.state"
+}
+
 @test "door: a file a bound over each limit is refused in under a second" {
   local p="$TEST_TEMP/over" i
   mkdir -p "$p"
@@ -476,9 +515,10 @@ _door_refused_within_a_second() {        # <project>
   run _door_refused_within_a_second "$p"
   assert_output "ok"
   # The largest file the read takes, of many short lines: the shell would
-  # take seconds to read it, the door refuses it first.
+  # take seconds to read it, the door refuses it first. Judged by the host:
+  # the refusal at most a tenth of a read of the file.
   { printf '[setup]\n'; head -c 262000 /dev/zero | tr '\0' '\n' | sed 's/^/e/'; } > "$p/.cleat"
-  run _door_refused_within_a_second "$p"
+  run _door_refused_by_host "$p"
   assert_output "over"
 }
 

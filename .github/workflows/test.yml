@@ -31,7 +31,10 @@ jobs:
   lint:
     name: lint
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # shellcheck of bin/cleat took 4 min 6 s and 4 min 22 s of a whole job of
+    # 4 min 17 s and 4 min 33 s, then ran past the 5 minutes of the job (the
+    # fourth run of v1.7.0). 8 minutes keep a third of room over 5 min 12 s.
+    timeout-minutes: 8
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4

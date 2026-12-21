@@ -1576,11 +1576,15 @@ stty_modes_standin() {
 
 # The same in a real terminal: bin/cleat walked in a pseudo-terminal into a
 # session through the docker stub. The walk judges the terminal at the end
-# against the modes the pty had before the program started.
+# against the modes the pty had before the program started. The walk waits
+# for the end by polling it. Its bound is 60 s, not the driver's 20: the
+# whole walk takes about 1 s on the machine of the rounds, while a WSL2
+# runner of the fourth CI run of v1.7.0 still ran it 20 s on, stopped right
+# after the launch summary. A program that still runs at 60 s hangs.
 @test "terminal pty: a session walked in a terminal ends with the terminal as it found it" {
   _pty_setup
   pty_seed_news_seen
-  run pty_walk 24x80 start -- exit
+  PTYDRIVE_DEADLINE=60 run pty_walk 24x80 start -- exit
   assert_success
   run pty_verdict
   assert_output "exit 0, terminal sane"

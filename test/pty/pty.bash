@@ -107,9 +107,14 @@ pty_walk() {
   fi
   local te=()
   if [ -n "${PTY_TERM:-}" ]; then te=(--env "TERM=$PTY_TERM"); fi
+  # The check for a second install of cleat looks at PATH and at the places
+  # an installer writes, so on a machine with a checkout and a Homebrew
+  # install every walk met its notice (a Mac, 2026-12-21). It is off for a
+  # walk unless the test sets CLEAT_NO_INSTALL_CHECK itself.
   env PATH="$MOCK_BIN:$PATH" HOME="$HOME" LC_ALL="$PTY_LOCALE" LANG="$PTY_LOCALE" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     DOCKER_EXIT_CODE="${DOCKER_EXIT_CODE:-0}" \
+    CLEAT_NO_INSTALL_CHECK="${CLEAT_NO_INSTALL_CHECK-1}" \
     python3 "$PTYDRIVE" run --size "$size" --cwd "$PROJECT" --json "$PTY_JSON" --tape "$PTY_TAPE" \
     ${te[@]+"${te[@]}"} -- "$PTY_CLI" ${args[@]+"${args[@]}"} -- "$@" || rc=$?
   [ "$rc" = 0 ] || return "$rc"

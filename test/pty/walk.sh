@@ -100,7 +100,7 @@ rc=0
 env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME -u DOCKER_CONTEXT \
   DOCKER_HOST=unix:///nonexistent-cleat-test.sock \
   PATH="$ROOT/test/fixtures/mock_bin:$PATH" HOME="$scratch/home" \
-  LC_ALL="${utf8:-C}" LANG="${utf8:-C}" CLEAT_TRUST_PROJECT=1 \
+  LC_ALL="${utf8:-C}" LANG="${utf8:-C}" CLEAT_TRUST_PROJECT=1 CLEAT_NO_INSTALL_CHECK=1 \
   DOCKER_CALLS="$scratch/docker_calls" DOCKER_MOCK_DIR="$scratch/docker_mock" DOCKER_EXIT_CODE=0 \
   python3 "$HERE/ptydrive.py" run --size "$size" --cwd "$scratch/proj" ${tape[@]+"${tape[@]}"} \
   -- "${CLEAT_BIN:-$ROOT/bin/cleat}" ${args[@]+"${args[@]}"} -- "$@" || rc=$?

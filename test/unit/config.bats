@@ -3161,7 +3161,9 @@ cpus = 2"
   # Its row in the typed form, which no window folds, stays inside 78 columns.
   run _cfg_plain <<< "$output"
   assert_line "    [·] even-more-dangerous     No prompt on risky rm or Chrome actions"
-  run _cfg_widest <<< "$output"
+  # The Scope and Saved lines print the config's path, which is under
+  # TMPDIR and wider than 78 on a Mac. They are not what this holds.
+  run _cfg_widest <<< "$(grep -v -F "$CLEAT_CONFIG_DIR" <<< "$output")"
   assert [ "$output" -le 78 ]
   run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
   assert_output "git

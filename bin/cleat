@@ -16498,9 +16498,10 @@ def begin_end():
 #   end of the lifeline.
 # - Anything else (a terminal, a socket, a file, /dev/null, a fifo handed
 #   non-blocking, whose writer may not have come yet) is read only when a
-#   select of no time says it can be. A select reports those on every host
-#   and a fifo without a writer yet does not read as the end. A terminal or a
-#   socket is never made non-blocking, since others share it.
+#   select of no time says it can be. On Linux (measured) a select reports
+#   those and a fifo without a writer yet does not read as the end (bin/cleat
+#   never hands the relay such a lifeline). A terminal or a socket is never
+#   made non-blocking, since others share it.
 LIFE_SEL = [None]
 
 def life_start():

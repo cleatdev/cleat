@@ -16486,9 +16486,10 @@ def begin_end():
 # The lifeline is fd 0. It is read at every pass of the loop and never waited
 # on: no selector of the loop holds it. On a Mac on 2026-12-21 (Python 3.14.5,
 # macOS on Apple Silicon and the macos-15 runners) a kqueue did not report the
-# end of a lifeline that was a fifo whose writer had ended, after connections
-# that had all ended (tests 1 and 2 of open_relay.bats): the relay sat in
-# kevent for good. Linux reports it at once. One mechanism on every host, on
+# end of a lifeline that was a fifo whose writer had ended, both after
+# connections that had all ended (tests 1 and 2 of open_relay.bats) and in an
+# idle relay that never had one (test 23 of open.bats, A1-19): the relay sat
+# in kevent for good. Linux reports it at once. One mechanism on every host, on
 # purpose, so a test on Linux proves what a Mac runs. It costs two wakes a
 # second for each forward (LIFE_SECS).
 # - A fifo or a pipe handed blocking (the pipeline of the supervisor, a shell

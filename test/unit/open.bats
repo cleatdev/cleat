@@ -1851,7 +1851,7 @@ _open_more_box() {                       # <box>
 # removes the lock, holding it and leaving it free for a fraction of a
 # millisecond each, while it is taken 3000 times.
 @test "open: a lock let go while it is looked at is never taken for one of another user (U1)" {
-  local d="$TEST_TEMP/lk" i=0 rc got=0 held=0 refused=0 ch
+  local d="$TEST_TEMP/lk" i=0 rc got=0 held=0 refused=0 ch n
   mkdir -p "$d"
   python3 -I -S -c 'import os, sys, time
 p = sys.argv[1]
@@ -1878,7 +1878,13 @@ while time.monotonic() < end:
     rc=0
     _open_lock_take "$d/.lock" 0 || rc=$?
     case "$rc" in
-      0) got=$((got + 1)); rm -rf "$d/.lock" ;;
+      0)
+        got=$((got + 1))
+        # The churn makes the folder again at any moment. A path made again
+        # under rm -rf makes it say "Is a directory" (GNU rm 9.1 to 9.7), so
+        # it is tried again until the path is gone, at most 20 times.
+        n=0
+        until rm -rf "$d/.lock" 2>/dev/null || [ "$n" -ge 20 ]; do n=$((n + 1)); done ;;
       1) held=$((held + 1)) ;;
       *) refused=$((refused + 1)) ;;
     esac

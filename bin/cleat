@@ -15890,11 +15890,13 @@ while True:
 #   <id>.end    one line, its last act: one reason word, usage, busy, nofree,
 #               bindfail, lifeline (its stdin ended), term or error.
 # Its exit status: 0 after lifeline or term, 10 busy, 11 nofree, 12 bindfail,
-# 64 usage and 70 error. Its stdin is the lifeline: at its end the data plane
-# closes both listeners at once, closes the stdin of every exec, kills any
-# docker client still running a kill grace later and exits. TERM ends it at
-# once: it kills every docker client it still runs and exits (term). That is
-# what a closer past its bound sends it before a KILL (_open_end_relay).
+# 64 usage and 70 error. Its stdin is the lifeline, read at every pass of its
+# loop, which never waits longer than half a second (life). At its end the
+# data plane closes both listeners at once, closes the stdin of every exec,
+# kills any docker client still running a kill grace later and exits. TERM
+# ends it at once: it kills every docker client it still runs and exits
+# (term). That is what a closer past its bound sends it before a KILL
+# (_open_end_relay).
 #
 # The log holds fixed words and integers only: a start line, a line of
 # counters (accepted, refused_cap, refused_bucket, reset, killed, stalled) at
@@ -15902,7 +15904,7 @@ while True:
 # end line. stalled counts the connections reset by the handshake bound.
 # It stops writing once it has written 1 MiB. Never a byte of traffic, of the
 # box or of its stderr (F-2).
-_OPEN_RELAY_PY='import errno, os, selectors, signal, socket, struct, subprocess, sys, time
+_OPEN_RELAY_PY='import errno, os, selectors, signal, socket, stat, struct, subprocess, sys, time
 RC_END = 0
 RC_BUSY = 10
 RC_NOFREE = 11
@@ -15917,6 +15919,7 @@ LOG_EVERY = 60
 LOG_MAX = 1048576
 NOFILE = 1024
 ACCEPT_TURN = 64
+LIFE_SECS = 0.5
 NO_V6 = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
 NO_V6_PROBE = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT, errno.ENETUNREACH, errno.EHOSTUNREACH)
 READ = selectors.EVENT_READ
@@ -16400,7 +16403,11 @@ def next_wake(now):
         w = LAST_LOG[0] + LOG_EVERY - now
         if t is None or w < t:
             t = w
-    if t is not None and t < 0.01:
+    # Never longer than LIFE_SECS: the loop reads its lifeline at every pass
+    # (life), so its end is learned within that time with no event at all.
+    if t is None or t > LIFE_SECS:
+        t = LIFE_SECS
+    if t < 0.01:
         t = 0.01
     return t
 
@@ -16468,7 +16475,6 @@ def begin_end():
         return
     ENDING = True
     END_BY = time.monotonic() + GRACE + END_SLACK
-    setreg(0, 0, None)
     for s in LISTENERS:
         setreg(s.fileno(), 0, s)
         s.close()
@@ -16476,6 +16482,48 @@ def begin_end():
     for k in CONNS:
         close_in(k)
         sync(k)
+
+# The lifeline is fd 0. It is read at every pass of the loop and never waited
+# on: no selector of the loop holds it. On a Mac on 2026-12-21 (Python 3.14.5,
+# macOS on Apple Silicon and the macos-15 runners) a kqueue did not report the
+# end of a lifeline that was a fifo whose writer had ended, after connections
+# that had all ended (tests 1 and 2 of open_relay.bats): the relay sat in
+# kevent for good. Linux reports it at once. One mechanism on every host, on
+# purpose, so a test on Linux proves what a Mac runs. It costs two wakes a
+# second for each forward (LIFE_SECS).
+# - A fifo or a pipe handed blocking (the pipeline of the supervisor, a shell
+#   redirection, which opens a fifo only once its writer came) is made
+#   non-blocking and read: no bytes yet is nothing, the end of the file is the
+#   end of the lifeline.
+# - Anything else (a terminal, a socket, a file, /dev/null, a fifo handed
+#   non-blocking, whose writer may not have come yet) is read only when a
+#   select of no time says it can be. A select reports those on every host
+#   and a fifo without a writer yet does not read as the end. A terminal or a
+#   socket is never made non-blocking, since others share it.
+LIFE_SEL = [None]
+
+def life_start():
+    try:
+        fifo = stat.S_ISFIFO(os.fstat(0).st_mode) and os.get_blocking(0)
+    except OSError:
+        fifo = False
+    if fifo:
+        os.set_blocking(0, False)
+        return
+    LIFE_SEL[0] = selectors.SelectSelector()
+    LIFE_SEL[0].register(0, READ)
+
+def life():
+    if LIFE_SEL[0] is not None and not LIFE_SEL[0].select(0):
+        return
+    try:
+        b = os.read(0, 4096)
+    except (BlockingIOError, InterruptedError):
+        return
+    except OSError:
+        b = b""
+    if not b:
+        begin_end()
 
 def leave(word_, rc):
     for k in list(CONNS):
@@ -16526,7 +16574,7 @@ def main():
     signal.signal(signal.SIGCHLD, lambda n, f: None)
     signal.set_wakeup_fd(wfd, warn_on_full_buffer=False)
     setreg(rfd, READ, "chld")
-    setreg(0, READ, None)
+    life_start()
     TOKENS[0] = float(BURST)
     TOKENS[1] = time.monotonic()
     LAST_LOG[0] = time.monotonic()
@@ -16536,22 +16584,15 @@ def main():
         now = time.monotonic()
         if TERMED[0]:
             leave("term", RC_END)
+        if not ENDING:
+            life()
         if ENDING and (not CONNS or now >= END_BY):
             leave("lifeline", RC_END)
         events = SEL.select(next_wake(now))
         now = time.monotonic()
         for key, ev in events:
             d = key.data
-            if d is None:
-                try:
-                    b = os.read(0, 4096)
-                except (BlockingIOError, InterruptedError):
-                    continue
-                except OSError:
-                    b = b""
-                if not b:
-                    begin_end()
-            elif d == "chld":
+            if d == "chld":
                 try:
                     while os.read(rfd, 512):
                         pass

@@ -29630,7 +29630,7 @@ try "open_writes_nonblocking" "an in-box half that stops reading stalls only its
 # A1-19: the end of the lifeline ends the relay.
 cat > "$SED_TMP" << 'SED'
 /^_OPEN_RELAY_PY='/,/^'$/{
-  /^def main():$/,/^try:$/s/^                    begin_end()$/                    pass/
+  /^def life():$/,/^def leave/s/^        begin_end()$/        pass/
 }
 SED
 try "open_lifeline_ends_relay" "the end of the lifeline ends an idle relay" "$CLI" "$OPEN_BATS"
@@ -35492,6 +35492,28 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "x3g_attribute_unread" "the TERM=dumb bash gives itself where none was set keeps the colours" "$CLI" "$COLOURS_BATS"
+
+# R1 of the release day of v1.7.0: the data plane reads its lifeline at every
+# pass of its loop and waits half a second at most, so it learns the end with
+# no event of the kernel. On a Mac a kqueue did not report it. Linux does, so
+# only these two make the suite fail here without the read or the bound.
+# (a) The read taken out: no relay ends by its lifeline.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def main():$/,/^try:$/s/^            life()$/            pass/
+}
+SED
+try "r1_relay_reads_lifeline_each_pass" "ends within 3 s" "$CLI" "$OPEN_RELAY_BATS"
+# (b) The bound of the wait taken out: an idle relay waits for an event.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def next_wake(now):$/,/^    return t$/{
+    s/^    if t is None or t > LIFE_SECS:$/    if False:/
+    s/^    if t < 0.01:$/    if t is not None and t < 0.01:/
+  }
+}
+SED
+try "r1_relay_wait_bounded" "ends within 3 s" "$CLI" "$OPEN_RELAY_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

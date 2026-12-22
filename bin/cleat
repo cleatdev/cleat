@@ -17957,15 +17957,30 @@ _open_unlock_one() {                     # <lock> <owner record>
 # - unknown: the pid runs but its owner or its argv cannot be read. Never
 #   acted on.
 # A box cannot write here, but the reader is written as if it could
-# (concept/41 rule 6): read once, bounded, never through a link.
+# (concept/41 rule 6): judged from one read, bounded, never through a link.
+#
+# A read that printed nothing is not yet a bad state. The read is a child
+# under a bound of _BOX_FILE_READ_SECS, so a host that stood still or a fork
+# that failed gives nothing for the file of a live forward. An open that took
+# that for a bad state removed the file and made a second forward. The first
+# one saw its state gone and ended under the URL it had given. So while the
+# file has a size the read is made again, three in all with 0.2 seconds
+# between two. After three the state is judged by what was read, which is
+# nothing: a file nobody can read would hold its port for good otherwise. A
+# file of size 0 is read once.
 _open_fwd_state() {                      # <file>
-  local f="$1" t line k v
+  local f="$1" t line k v n=1
   _OPEN_F_STATE=bad
   _OPEN_F_V="" _OPEN_F_NONCE="" _OPEN_F_PID="" _OPEN_F_RELAY="" _OPEN_F_RPID=""
   _OPEN_F_BOX="" _OPEN_F_BPORT="" _OPEN_F_HOST="" _OPEN_F_FAM="" _OPEN_F_CID=""
   _OPEN_F_STARTED="" _OPEN_F_OPENED=""
   if [ -L "$f" ] || [ ! -f "$f" ]; then return 0; fi
   t="$(_read_unlinked_bounded "$f" 2048)"
+  while [ -z "$t" ] && [ "$n" -lt 3 ] && [ "$(_path_size "$f")" != 0 ]; do
+    n=$((n + 1))
+    sleep 0.2 || true
+    t="$(_read_unlinked_bounded "$f" 2048)"
+  done
   while IFS= read -r line; do
     k="${line%%=*}"
     v="${line#*=}"

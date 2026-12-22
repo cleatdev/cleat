@@ -1778,6 +1778,107 @@ _open_more_box() {                       # <box>
   assert_equal "$_OPEN_F_STATE" bad
 }
 
+# A stand-in for the bounded read of a file (_read_unlinked_bounded). It runs
+# in a command substitution, so it counts its calls in a file: one line for
+# each read of a state (*.fwd). The reads named in $1 (" 2 5 " or "every")
+# give nothing, as a read whose bound fired does. Every other is the real one.
+_open_reads_fail() {
+  OPEN_READS="$TEST_TEMP/reads"
+  OPEN_READS_FAIL="$1"
+  : > "$OPEN_READS"
+  eval "_open_real$(declare -f _read_unlinked_bounded)"
+  _read_unlinked_bounded() {
+    local i
+    case "$1" in
+      *.fwd)
+        printf 'read\n' >> "$OPEN_READS"
+        i="$(wc -l < "$OPEN_READS" | tr -d ' ')"
+        case " $OPEN_READS_FAIL " in *" every "* | *" $i "*) return 0 ;; esac ;;
+    esac
+    _open_real_read_unlinked_bounded "$@"
+  }
+}
+
+@test "open: a second open of a forwarded port reuses its forward when one read of its state gave nothing" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  cp "$OPEN_RUN/forwards/$OPEN_BP.fwd" "$TEST_TEMP/before.fwd"
+  # The first read of the command is the look for a forward that died, the
+  # second is the one the open reuses the forward by.
+  _open_reads_fail 2
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  assert_line --index 0 "  ▸ Port $OPEN_BP of box \"main\" is already forwarded."
+  assert_line --index 1 "http://localhost:$OPEN_HP"
+  run grep -c . "$OPEN_READS"
+  assert_output "3"
+  run grep -c " start pid=" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+  run _open_ours_alive "$OPEN_SUP"
+  assert_success
+  run cmp "$TEST_TEMP/before.fwd" "$OPEN_RUN/forwards/$OPEN_BP.fwd"
+  assert_success
+}
+
+@test "open: a state whose every read gives nothing is read three times and then judged bad" {
+  local f first
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  first="$OPEN_SUP"
+  f="$OPEN_RUN/forwards/$OPEN_BP.fwd"
+  _open_reads_fail every
+  _open_fwd_state "$f"
+  assert_equal "$_OPEN_F_STATE" bad
+  assert_equal "$_OPEN_F_NONCE" ""
+  run grep -c . "$OPEN_READS"
+  assert_output "3"
+  # A file nobody can read does not hold its port for good: the open takes
+  # the state away and makes a forward on the next free port. That is the
+  # first one's port again when the first ended before the new one bound.
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  assert_line --index 0 "  ! Port $OPEN_BP is taken on this machine. Using $OPEN_HP."
+  assert_line --index 1 "http://localhost:$OPEN_HP"
+  run grep -c " start pid=" "$OPEN_RUN/logs/open.log"
+  assert_output "2"
+  run test "$OPEN_SUP" != "$first"
+  assert_success
+  # The forward whose state went ends by itself.
+  run _open_poll 15 _open_dead_or_zombie "$first"
+  assert_success
+}
+
+@test "open: a state of 0 bytes is read once and a link, a FIFO and a directory not at all" {
+  local d
+  _open_box
+  _open_reads_fail none
+  d="$TEST_TEMP/states"
+  mkdir -p "$d/dir.fwd"
+  : > "$d/empty.fwd"
+  printf 'v=1\n' > "$d/real"
+  ln -s "$d/real" "$d/link.fwd"
+  mkfifo "$d/fifo.fwd"
+  _open_fwd_state "$d/empty.fwd"
+  assert_equal "$_OPEN_F_STATE" bad
+  run grep -c . "$OPEN_READS"
+  assert_output "1"
+  _open_fwd_state "$d/link.fwd"
+  assert_equal "$_OPEN_F_STATE" bad
+  _open_fwd_state "$d/fifo.fwd"
+  assert_equal "$_OPEN_F_STATE" bad
+  _open_fwd_state "$d/dir.fwd"
+  assert_equal "$_OPEN_F_STATE" bad
+  run grep -c . "$OPEN_READS"
+  assert_output "1"
+}
+
 @test "open: a state whose pid belongs to another user reads dead and one whose owner cannot be read reads unknown (L10)" {
   local n f
   _open_box

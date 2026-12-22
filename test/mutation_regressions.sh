@@ -36127,6 +36127,15 @@ try "u4_one_host_as_hosts" "round T: the egress fragment says the state of a pro
 
 # ── End of round T ─────────────────────────────────────────────────────────
 
+# Round Z of v1.7.1: a read of a forward's state that gave nothing is made
+# again. Put the single read back.
+cat > "$SED_TMP" << 'SED'
+/^_open_fwd_state()/,/^}$/{
+  s/^  while \[ -z "[$]t" \] && \[ "[$]n" -lt 3 \] && .*; do$/  while false; do/
+}
+SED
+try "z4_state_read_once" "a second open of a forwarded port made a second forward when one read" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

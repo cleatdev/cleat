@@ -20114,3 +20114,49 @@ _n5_amber_rows() {
   assert_output --partial "Unknown capability: $x64. Available:"
   refute_output --partial "${x64}x"
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# cleat open reads the state of a forward through a child under a bound of two
+# seconds. On a host that stood still the child printed nothing. The open took
+# that for a bad state, removed the file of a live forward and made a second
+# one on the next port, so the URL the user had stopped (CI, 2026-12-22).
+# ─────────────────────────────────────────────────────────────────────────────
+@test "regression vNEXT: a second open of a forwarded port made a second forward when one read of its state gave nothing" {
+  local p="$TEST_TEMP/proj" c d pid n nonce="0123456789abcdef0123456789abcdef"
+  local cid="${nonce}${nonce}" t0="2026-12-08T10:00:00.123456789Z"
+  mkdir -p "$p"
+  cd "$p"
+  c="$(container_name_for "$(resolve_project "")" main)"
+  d="$CLEAT_RUN_DIR/$c/forwards"
+  mkdir -p "$d"
+  mock_docker_inspect_field "$c" "$_OPEN_INSPECT_FMT" "true|$cid|$t0|"
+  _box_has_attached_session() { return 0; }
+  _OPEN_SELF="$CLI"
+  # A live forward: a process whose argv carries the nonce of its state.
+  ( exec -a "bash cleat __open-relay $nonce x" sleep 60 ) 3>&- > /dev/null 2>&1 &
+  pid=$!
+  n=0
+  while [ "$n" -lt 50 ]; do
+    _open_argv_of "$pid"
+    case "$_OPEN_ARGV" in *" __open-relay $nonce "*) break ;; esac
+    sleep 0.1
+    n=$((n + 1))
+  done
+  printf 'v=1\nnonce=%s\npid=%s\nrelay=python3\nrelay_pid=%s\nbox=main\nbox_port=4001\nhost_port=4002\nfamilies=4,6\ncontainer=%s\nstarted=%s\nopened=1\n' \
+    "$nonce" "$pid" "$pid" "$cid" "$t0" > "$d/4001.fwd"
+  cp "$d/4001.fwd" "$TEST_TEMP/before.fwd"
+  # The second read of the state is the one the open reuses its forward by.
+  : > "$TEST_TEMP/reads"
+  eval "_real$(declare -f _read_unlinked_bounded)"
+  _read_unlinked_bounded() {
+    printf 'read\n' >> "$TEST_TEMP/reads"
+    [ "$(wc -l < "$TEST_TEMP/reads" | tr -d ' ')" != 2 ] || return 0
+    _real_read_unlinked_bounded "$@"
+  }
+  run cmd_open --no-browser 4001
+  kill -9 "$pid" 2>/dev/null || true
+  assert_success
+  assert_line "http://localhost:4002"
+  run cmp "$TEST_TEMP/before.fwd" "$d/4001.fwd"
+  assert_success
+}

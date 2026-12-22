@@ -103,6 +103,11 @@ strip_ansi() { LC_ALL=C sed "s/${E2E_ESC}\[[0-9;?]*[A-Za-z]//g" | LC_ALL=C tr -d
 
 # A command under a bound of seconds. The watchdog looks each second whether
 # the command and the run are still there, then ends the command by its pid.
+# Nothing here waits for a child that only a signal can end: the command is
+# gone once it was waited for, the watchdog sees that by itself at its next
+# look and ends. The signal only ends it sooner. It is KILL, since a watchdog
+# forked a moment before is still a copy of this script with its traps and
+# would run the teardown of the EXIT trap on a TERM.
 bounded() {                              # <secs> <command...>
   local secs="$1" pid wd rc
   shift
@@ -123,7 +128,7 @@ bounded() {                              # <secs> <command...>
   wd=$!
   wait "$pid" 2>/dev/null
   rc=$?
-  kill -TERM "$wd" 2>/dev/null
+  kill -KILL "$wd" 2>/dev/null
   wait "$wd" 2>/dev/null
   return "$rc"
 }

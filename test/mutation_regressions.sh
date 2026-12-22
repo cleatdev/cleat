@@ -36144,6 +36144,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "z3_open_owned_not_run_folded" "open cases: every reason of a case not run fits 78 columns" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
 
+# Round Z of v1.7.1: the watchdog of a bounded command ends by itself once
+# the command is gone. Take its look away, so that only the signal ends it.
+cat > "$SED_TMP" << 'SED'
+/^bounded()/,/^}$/{
+  /^      kill -0 "[$]pid" 2>\/dev\/null || exit 0$/d
+}
+SED
+try "z3_open_owned_watchdog_looks" "open cases: a bounded command returns its status when the signal" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

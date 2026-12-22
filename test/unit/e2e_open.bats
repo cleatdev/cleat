@@ -334,6 +334,29 @@ _open_cases_env() {
   assert_equal "$n" 3
 }
 
+# A signal sent right after a fork can be lost on a Mac, so nothing waits for
+# a child that only a signal can end. Here every signal of the script is lost:
+# the watchdog of a command that has ended ends by itself. The signal is KILL,
+# since a watchdog forked a moment before still has the script's traps.
+@test "open cases: a bounded command returns its status when the signal to its watchdog is lost" {
+  local f="$PROJECT_ROOT/test/e2e/open-owned.sh"
+  sed -n '/^bounded() {/,/^}/p' "$f" > "$TEST_TEMP/bounded.sh"
+  run _portable_timeout 15 bash -c '
+    source "$1"
+    D="$2"
+    kill() {
+      if [ "$1" = -0 ]; then builtin kill "$@"; return $?; fi
+      echo "sent $1" >> "$D"
+    }
+    rc=0
+    bounded 60 sh -c "exit 7" || rc=$?
+    echo "rc $rc"' _ "$TEST_TEMP/bounded.sh" "$TEST_TEMP/kills"
+  assert_success
+  assert_output "rc 7"
+  run cat "$TEST_TEMP/kills"
+  assert_output "sent -KILL"
+}
+
 # The bite script reads a case that was not run as not run on this host,
 # never as a bite and never as a break that got through.
 @test "open bites: a case not run on this host is counted apart, a FAIL on the named text bites and anything else does not" {

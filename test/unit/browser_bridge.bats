@@ -1785,7 +1785,7 @@ PY
 @test "callback proxy: the socat wait stays bounded on a host with no timeout(1)" {
   # A stock macOS ships no timeout(1), and the bound was written as
   # `command -v timeout && ...`, so there the port the box named stayed bound
-  # until a connection came. perl's alarm is the fallback. The wait is 1s here
+  # until a connection came. perl is the fallback. The wait is 1s here
   # and the stand-in socat never exits, so only the bound can end it.
   local farm="$TEST_TEMP/notimeout"
   _bb_tool_farm "$farm" bash date cat sleep seq perl

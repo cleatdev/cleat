@@ -995,7 +995,7 @@ _hk_tool_farm() {
 
 @test "_execute_host_hooks: the per-event bound holds on a host with no timeout(1)" {
   # A stock macOS ships no timeout(1), and the hook ran bare there, so a hook
-  # given 2s ran for as long as it liked. perl's alarm is the fallback. The
+  # given 2s ran for as long as it liked. perl is the fallback. The
   # hook never exits on its own, so only the bound can end it in time.
   command -v jq >/dev/null 2>&1 || skip "the bridge needs jq on the host"
   local farm="$TEST_TEMP/notimeout"

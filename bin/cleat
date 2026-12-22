@@ -16131,12 +16131,12 @@ PYEOF
       # the port the BOX named stays bound until a connection arrives or
       # teardown runs, and the two backends disagree about how long that is.
       # The prefix comes from _bounded_argv, which also bounds a stock macOS
-      # with no timeout(1), and it execs, so $! below is still the process the
-      # TERM trap has to reach.
+      # with no timeout(1). $! below is the pid of that bound: the TERM of the
+      # trap goes through it to socat. It is gone as soon as socat is.
       #
       # From /, as the python backend above: the shell of SYSTEM: and every
       # tool it starts then run outside the project the box writes. The
-      # subshell execs, so $! stays the bounded socat.
+      # subshell execs, so $! is the bound and not a shell around it.
       #
       # Every docker exec of SYSTEM: sends its stderr to /dev/null
       # (2026-11-28). What the socat in the box writes there landed raw in the
@@ -16167,8 +16167,9 @@ PYEOF
         sleep 0.3
         kill -0 "$_acp_child" 2>/dev/null && : > "$ready_file" 2>/dev/null || true
       fi
-      # Quiet: a socat ended by the perl alarm makes `wait` print bash's
-      # "Alarm clock" job line, which would land in the watcher log as noise.
+      # Quiet: `wait` prints a job line for a bound that died of a signal,
+      # which would land in the watcher log as noise. The bound itself exits
+      # with a number when its time is up, so only a kill from outside does it.
       wait "$_acp_child" 2>/dev/null && socat_rc=0 || socat_rc=$?
       _acp_child=""
       [[ $socat_rc -eq 1 ]] || break

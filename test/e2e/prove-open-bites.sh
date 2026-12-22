@@ -17,7 +17,10 @@
 #
 # A break counts as caught only when the case ends FAIL and one of the lines
 # it failed on holds the text the row names. A case that fails for another
-# reason (no network, a slow engine) proves nothing about the break.
+# reason (no network, a slow engine) proves nothing about the break. A case
+# the host cannot make (open-owned.sh prints it as not run, such as OP03 and
+# OP04 where the engine cannot be stopped for good or frozen) counts as not
+# run on this host, apart from the bites and never as one.
 #
 # Written for bash 3.2 and BSD coreutils, like its neighbours.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -111,6 +114,31 @@ fail_lines() {                           # <output file> <case id>
     f && index($0, "      - ") == 1 { print }' "$1"
 }
 
+# How the case <id> ended in <output file> for the break <name>: one line,
+# then status 0 for a bite, 3 for a case not run on this host, 1 for no bite.
+judge_case() {                           # <output file> <id> <must> <name> <text>
+  local out="$1" c="$2" must="$3" name="$4" why="$5" line
+  line="$(grep -E "^(ok|FAIL|known|-) +$c " "$out" | head -n 1)"
+  [ "$must" = FAIL ] || die "the break table asks for an ending this script does not know: $must"
+  case "$line" in
+    "- "*)
+      printf 'not run %-45s %s %s\n' "$name" "$c" "$(grep -A1 -E "^- +$c " "$out" | sed -n 's/^ *not run: //p' | head -n 1 | cut -c1-160)"
+      return 3 ;;
+    FAIL*) ;;
+    *)
+      printf 'NO BITE %-45s %s must end %s and ended: %s\n' "$name" "$c" "$must" "${line:-with no line}"
+      return 1 ;;
+  esac
+  if ! fail_lines "$out" "$c" | grep -qF -- "$why"; then
+    printf 'NO BITE %-45s %s ended FAIL, but on no line that holds: %s\n' "$name" "$c" "$why"
+    fail_lines "$out" "$c" | cut -c1-220
+    return 1
+  fi
+  printf 'bites  %-46s %s\n' "$name" "$(printf '%s' "$line" | cut -c1-70)"
+  fail_lines "$out" "$c" | grep -F -- "$why" | head -n 1 | cut -c1-220
+  return 0
+}
+
 # --check: every break still applies to this tree's CLI and leaves a script
 # bash can read. No engine is asked and nothing outside a temporary directory
 # is written, so it runs anywhere, the unit suite included. It proves the
@@ -146,7 +174,7 @@ case "$WORK" in /*) ;; *) die "the work directory must be absolute: $WORK" ;; es
 rm -rf "$WORK"
 mkdir -p "$WORK" || die "cannot create $WORK"
 
-N=0 N_BAD=0
+N=0 N_BAD=0 N_BIT=0 N_NOTRUN=0
 while IFS='~' read -r name cases must fn old new why; do
   [ -n "$name" ] || continue
   if [ -n "${OPT_ONLY// /}" ]; then case " $OPT_ONLY " in *" $name "*) ;; *) continue ;; esac; fi
@@ -158,25 +186,19 @@ while IFS='~' read -r name cases must fn old new why; do
   cp -R "$REPO/docker" "$WORK/$name/docker" || die "cannot copy docker/ beside the broken copy"
   break_line "$CLI" "$WORK/$name/bin/cleat" "$fn" "$old" "$new"
   bash "$OWNED" ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} --only "$cases" --cleat "$WORK/$name/bin/cleat" > "$out" 2>&1 </dev/null
-  ok=1
+  ok=1 notrun=0
   for c in $(printf '%s' "$cases" | tr ',' ' '); do
-    line="$(grep -E "^(ok|FAIL|known) +$c " "$out" | head -n 1)"
-    case "$must" in
-      FAIL) case "$line" in FAIL*) ;; *) ok=0 ;; esac ;;
-      *) die "the break table asks for an ending this script does not know: $must" ;;
-    esac
-    if [ "$ok" = 1 ] && ! fail_lines "$out" "$c" | grep -qF -- "$why"; then
-      ok=0
-      printf 'NO BITE %-45s %s ended FAIL, but on no line that holds: %s\n' "$name" "$c" "$why"
-      fail_lines "$out" "$c" | cut -c1-220
-    elif [ "$ok" = 1 ]; then
-      printf 'bites  %-46s %s\n' "$name" "$(printf '%s' "$line" | cut -c1-70)"
-      fail_lines "$out" "$c" | grep -F -- "$why" | head -n 1 | cut -c1-220
-    else
-      printf 'NO BITE %-45s %s must end %s and ended: %s\n' "$name" "$c" "$must" "${line:-with no line}"
-    fi
+    jrc=0
+    judge_case "$out" "$c" "$must" "$name" "$why" || jrc=$?
+    case "$jrc" in 0) ;; 3) notrun=1 ;; *) ok=0 ;; esac
   done
-  [ "$ok" = 1 ] || N_BAD=$((N_BAD + 1))
+  if [ "$ok" != 1 ]; then
+    N_BAD=$((N_BAD + 1))
+  elif [ "$notrun" = 1 ]; then
+    N_NOTRUN=$((N_NOTRUN + 1))
+  else
+    N_BIT=$((N_BIT + 1))
+  fi
   rm -rf "${WORK:?}/$name"
 done <<EOF
 $BREAKS
@@ -184,7 +206,7 @@ EOF
 
 say ""
 if [ "$N_BAD" = 0 ] && [ "$N" -gt 0 ]; then
-  say "PASS: $N breaks, each caught by the case it was made for"
+  say "PASS: $N_BIT breaks, each caught by the case it was made for. $N_NOTRUN not run on this host"
   say "  logs: $WORK"
   exit 0
 fi

@@ -45,6 +45,7 @@ load "open_common"
   # The log counts it under a word of its own.
   _open_cut
   run _open_poll 10 _open_end_is lifeline
+  if [ "$status" != 0 ]; then _open_say_relay; fi
   assert_success
   run grep -c "counts .* stalled=1\$" "$TEST_TEMP/fw/open.log"
   assert_output "1"
@@ -62,6 +63,7 @@ load "open_common"
   assert_output "late"
   _open_cut
   run _open_poll 10 _open_end_is lifeline
+  if [ "$status" != 0 ]; then _open_say_relay; fi
   assert_success
   run grep -c "counts .* stalled=0\$" "$TEST_TEMP/fw/open.log"
   assert_output "1"
@@ -131,4 +133,54 @@ _open_left_now() { _open_left; }
   sleep $((_OPEN_HALF_CLOSE_SECS + 2))
   run _open_left_now
   assert_output "0"
+}
+
+# ── the lifeline read at every pass (R1 of the release day) ─────────────────
+#
+# The data plane reads its lifeline at every pass of its loop and waits half a
+# second at most, so it learns the end with no event of the kernel. On a Mac a
+# kqueue did not report the end of the fifo of tests 1 and 2 above: the relay
+# sat in kevent for good. Linux reports it at once, so here these two hold the
+# bound and the registry entries of the read and of the wait make them fail.
+# The relay that never had a connection is open.bats (A1-19).
+
+@test "open: a forward whose one connection had ended ends within 3 s of the end of its lifeline, its listeners closed (R1)" {
+  local p b rc=0
+  b="$(_open_free 1)"
+  _open_srv 127.0.0.1 "$b"
+  p="$(_open_free 5)"
+  _open_relay "$p" $((p + 4)) "$b"
+  run _cli echo 127.0.0.1 "$OPEN_HP" once
+  assert_output "once"
+  run _open_poll 5 _open_none_left
+  assert_success
+  # The page was served and the tab sits idle. The session ends.
+  _open_cut
+  run _open_poll 3 _open_end_is lifeline
+  assert_success
+  run _open_poll 2 _open_gone "$OPEN_RPID"
+  assert_success
+  wait "$OPEN_RWRAP" || rc=$?
+  assert_equal "$rc" 0
+  run _cli state 127.0.0.1 "$OPEN_HP"
+  assert_output "refused"
+  run grep -c "counts accepted=1 .*stalled=0\$" "$TEST_TEMP/fw/open.log"
+  assert_output "1"
+}
+
+@test "open: a relay whose lifeline's writer is killed ends within 3 s, its listeners closed (R1)" {
+  local p rc=0
+  p="$(_open_free 3)"
+  _open_relay "$p" $((p + 2)) 1
+  # A terminal closed under the supervisor: its writer of the lifeline gets
+  # no chance to close anything.
+  kill -9 "$OPEN_LW"
+  run _open_poll 3 _open_end_is lifeline
+  assert_success
+  run _open_poll 2 _open_gone "$OPEN_RPID"
+  assert_success
+  wait "$OPEN_RWRAP" || rc=$?
+  assert_equal "$rc" 0
+  run _cli state 127.0.0.1 "$OPEN_HP"
+  assert_output "refused"
 }

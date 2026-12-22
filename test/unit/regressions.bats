@@ -3096,22 +3096,24 @@ EOF
         load=$(( load + w * _SHARD_F ))
       done <<< "$(_shard_deal "$total" "$i" "${files[@]}")"
       # A file heavier than an even share stands in a shard of its own,
-      # which no deal can make lighter: egress_ui is a fifth of the suite's
-      # seconds and six shards share a sixth each. Such a shard is left out
-      # of the comparison.
+      # which no deal can make lighter: door is more than a quarter of the
+      # suite's seconds and egress_ui more than a seventh. Such a shard is
+      # left out of the comparison.
       n="$(_shard_deal "$total" "$i" "${files[@]}" | grep -c .)"
       if [ "$n" -gt 1 ]; then
         if [ -z "$min" ] || [ "$load" -lt "$min" ]; then min="$load"; fi
         if [ "$load" -gt "$max" ]; then max="$load"; fi
       else
-        alone="$alone $i"
+        alone="$alone $load"
       fi
       i=$((i + 1))
     done
     assert_equal "$total: $(( max * 10 <= min * 13 ))" "$total: 1"
-    # At most one shard holds a file alone.
-    run bash -c 'set -- $1; echo $#' _ "$alone"
-    assert [ "$output" -le 1 ]
+    # A shard holds a file alone only when that file outweighs every shard
+    # of several files, so no deal could have given it another file.
+    for load in $alone; do
+      assert_equal "$total: $(( load >= max ))" "$total: 1"
+    done
     alone=""
   done
 }
@@ -7801,16 +7803,44 @@ REG
   mkdir -p "${spool%/*}"
   # Past the cap before the bridge starts, so its start pass claims it.
   head -c 250 /dev/zero | tr '\0' 'x' > "$spool"
-  mv() { command mv "$@"; local rc=$?; case "$*" in *hookclaim/.spool.*) : > "$TEST_TEMP/moved"; command sleep 2 ;; esac; return $rc; }
-  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" >/dev/null 2>&1 &
+  # The move is a program first on the PATH of the bridge alone, never a
+  # function of the test: under the /bin/bash 3.2 of a Mac the bridge made
+  # its claim inside such a function (mv, which called command mv) and the
+  # function never came back. Why is not known. The program runs the real
+  # mv, says a claim happened and then takes two seconds.
+  local real_mv
+  real_mv="$(command -v mv)"
+  mkdir -p "$TEST_TEMP/mv-bin"
+  printf '#!/bin/sh\n"%s" "$@"\nrc=$?\ncase "$*" in *hookclaim/.spool.*) : > "%s/moved"; sleep 2 ;; esac\nexit $rc\n' \
+    "$real_mv" "$TEST_TEMP" > "$TEST_TEMP/mv-bin/mv"
+  chmod +x "$TEST_TEMP/mv-bin/mv"
+  # The bridge runs traced into a file of the test, each command with the
+  # second it ran at, so a run where the claim never comes says how far the
+  # bridge got. Under bats it runs under bats' own DEBUG trap, several times
+  # slower than in the product: a loaded runner took more than 10 seconds to
+  # reach the claim, so the wait for the marker is up to 60 seconds and ends
+  # as soon as the marker is there.
+  ( PATH="$TEST_TEMP/mv-bin:$PATH"; PS4='+${SECONDS}s ${FUNCNAME[0]:-}: '; set -x; _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" ) >/dev/null 2>"$TEST_TEMP/bridge.trace" &
   bpid=$!
   i=0
-  while [ ! -e "$TEST_TEMP/moved" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+  while [ ! -e "$TEST_TEMP/moved" ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i+1)); done
+  if [ ! -e "$TEST_TEMP/moved" ]; then
+    echo "== no claim within $i polls of 0.1 s, at ${SECONDS}s of the test's shell"
+    # The lines of bats' own DEBUG trap are left out.
+    grep -v -E '^[+]+[0123456789]+s (bats_|test_)|: bats_' "$TEST_TEMP/bridge.trace" > "$TEST_TEMP/bridge.trace.own" 2>/dev/null || true
+    echo "== the first commands of the bridge, with the second each ran at"
+    sed -n '1,5p' "$TEST_TEMP/bridge.trace.own"
+    echo "== its last commands"
+    tail -n 40 "$TEST_TEMP/bridge.trace.own" || true
+    echo "== ${spool%/*}"
+    ls -la "${spool%/*}" 2>&1 || true
+    echo "== $CLEAT_RUN_DIR/box-a/hookclaim"
+    ls -la "$CLEAT_RUN_DIR/box-a/hookclaim" 2>&1 || true
+  fi
   run test -e "$TEST_TEMP/moved"
   assert_success
   kill "$bpid" 2>/dev/null || true
   wait "$bpid" 2>/dev/null || true
-  unset -f mv
   run ls -A "$CLEAT_RUN_DIR/box-a/hookclaim"
   assert_output ""
 }
@@ -18483,10 +18513,11 @@ _exit_rows_above() {                     # <screen> <row>: the rows above <row>
 # Claude Code's sonnet alias, on which the kit's worker and scout float,
 # resolves to Sonnet 5.5 (read in the 2.1.322 and 2.1.336 builds). The kit's
 # description said Sonnet 5. The maintainer ruled on 2026-12-07 that the copy
-# names the exact model.
+# names the exact model. The alias moved to Sonnet 5.6 in the 2.1.355 build
+# and the copy moved with it on 2026-12-22.
 @test "regression vNEXT: the kit description named Sonnet 5 where the alias resolves to Sonnet 5.5" {
   run _kit_description plan-big-execute-small
-  assert_output --partial "(Sonnet 5.5 by default)"
+  assert_output --partial "(Sonnet 5.6 by default)"
   assert_output --partial "Run your session on Fable 5.2:"
 }
 

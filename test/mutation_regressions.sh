@@ -29422,18 +29422,18 @@ SED
 try "vnext_require_running_login_hint" "cleat login on a stopped box sent the user to a start of another box" "$CLI" "$REGRESSIONS"
 
 # vNEXT: the kit description named Sonnet 5 where the alias resolves to
-# Sonnet 5.5. Putting the old name back fails the test that holds the
-# description and README.md to one name.
+# Sonnet 5.5, Sonnet 5.6 since 2026-12-22. Putting the old name back fails
+# the test that holds the description and README.md to one name.
 cat > "$SED_TMP" << 'SED'
 /^_kit_description()/,/^}$/{
-  s/(Sonnet 5\.5 by default)/(Sonnet 5 by default)/
+  s/(Sonnet 5\.6 by default)/(Sonnet 5 by default)/
 }
 SED
 try "vnext_kit_copy_sonnet_5_5" "the kit description named Sonnet 5 where the alias resolves to Sonnet 5.5" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_description()/,/^}$/{
-  s/(Sonnet 5\.5 by default)/(Sonnet 5 by default)/
+  s/(Sonnet 5\.6 by default)/(Sonnet 5 by default)/
 }
 SED
 try "vnext_kit_copy_one_name" "the description and README.md name the same worker model" "$CLI" "$KITS_BATS"
@@ -29630,7 +29630,7 @@ try "open_writes_nonblocking" "an in-box half that stops reading stalls only its
 # A1-19: the end of the lifeline ends the relay.
 cat > "$SED_TMP" << 'SED'
 /^_OPEN_RELAY_PY='/,/^'$/{
-  /^def main():$/,/^try:$/s/^                    begin_end()$/                    pass/
+  /^def life():$/,/^def leave/s/^        begin_end()$/        pass/
 }
 SED
 try "open_lifeline_ends_relay" "the end of the lifeline ends an idle relay" "$CLI" "$OPEN_BATS"
@@ -30155,6 +30155,8 @@ try "open_status_named_box_rows" "with Docker down cleat status shows the forwar
 
 # U2 f of round 4 (F8 of the check of round 2): cleat stop and rm take the
 # lock of the box while they close its forwards, never past the close bound.
+# The second mutant waits twice the close bound (round M3 of v1.7.0: the
+# test measures the product's own wait of the bound on its host).
 cat > "$SED_TMP" << 'SED'
 /^_open_close_boxes()/,/^}$/{
   s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& false; then/
@@ -30163,7 +30165,7 @@ SED
 try "open_stop_takes_box_lock" "cleat stop beside an open in flight waits for the lock of the box" "$CLI" "$OPEN_BATS"
 cat > "$SED_TMP" << 'SED'
 /^_open_close_boxes()/,/^}$/{
-  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& _open_lock_take "$d\/.lock" 6; then/
+  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& _open_lock_take "$d\/.lock" $((_OPEN_CLOSE_SECS * 2)); then/
 }
 SED
 try "open_stop_lock_bounded" "cleat stop and rm with no lock to be had go on as before" "$CLI" "$OPEN_BATS"
@@ -31079,10 +31081,11 @@ SED
 try "open_nuke_ends_forward" "cleat nuke ends every forward" "$CLI" "$OPEN_BATS"
 
 # T2 (K13): a closer waits for all its forwards together, once: the break
-# is the wait of two forwards one after the other.
+# is one wait a forward, the bound times the count of forwards. The test
+# compares the stop of two with the stop of one (round M3 of v1.7.0).
 cat > "$SED_TMP" << 'SED'
 /^_open_close_finish()/,/^}$/{
-  s/^  max=[$]((_OPEN_CLOSE_SECS \* 10))$/  max=$((_OPEN_CLOSE_SECS * 20))/
+  s/^  max=[$]((_OPEN_CLOSE_SECS \* 10))$/  max=$((_OPEN_CLOSE_SECS * 10 * $(grep -c . <<< "$_OPEN_CL")))/
 }
 SED
 try "open_close_together" "a stop with forwards that never answer their flags waits the close bound once" "$CLI" "$OPEN_BATS"
@@ -31239,6 +31242,46 @@ cat > "$SED_TMP" << 'SED'
 /^seed_news_seen "/d
 SED
 try "a2_m0_open_owned_news_seen" "open cases: the sandbox counts the release news of the CLI under test as seen" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+# Round M4 of v1.7.0: a case of the open cases that leaves early left its
+# stand-in session running. OP06 and OP07 then failed on a box whose
+# marker said a session ran. run_case ends the stand-in after every case and
+# ends a session an earlier case left before the next. Take out the end, then
+# the clean before the case.
+cat > "$SED_TMP" << 'SED'
+/^run_case()/,/^}$/{
+  /^  standin_end$/d
+}
+SED
+try "m4_open_owned_case_ends_standin" "open cases: a case that leaves early ends its stand-in and the next case starts" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+cat > "$SED_TMP" << 'SED'
+/^run_case()/,/^}$/{
+  /^  sessions_clean$/d
+}
+SED
+try "m4_open_owned_case_cleans_sessions" "open cases: a case that leaves early ends its stand-in and the next case starts" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+# Round M4 of v1.7.0: a case this host cannot make (the engine of a hosted
+# runner cannot be stopped for good or frozen) reads not run and is counted
+# apart. The break counts it as ok.
+cat > "$SED_TMP" << 'SED'
+/^run_case()/,/^}$/{
+  s/^  if \[ "[$]CASE_FAIL" = 0 \] && \[ -n "[$]CASE_NOTRUN" \]; then$/  if false; then/
+}
+SED
+try "m4_open_owned_case_not_run" "open cases: a case the host cannot make reads not run" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+# Round M4 of v1.7.0, its bottle run: a stand-in ended by TERM a moment
+# after its fork ran the script's EXIT trap in the copy, whose teardown
+# removed the boxes under the next cases. It is ended by KILL. The break
+# sends TERM again.
+cat > "$SED_TMP" << 'SED'
+/^standin_end()/,/^}$/{
+  s/^  kill -KILL "[$]STANDIN" 2>\/dev\/null$/  kill "$STANDIN" 2>\/dev\/null/
+}
+SED
+try "m4_open_owned_standin_by_kill" "open cases: the stand-in of a case that leaves at once is ended without the script" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
 
 # X1 of A2: with the capability on, the exec that starts claude for a session
 # carries Claude Code's switch of the rm prompt. Off, nothing of it. A value
@@ -35503,6 +35546,27 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "x3g_attribute_unread" "the TERM=dumb bash gives itself where none was set keeps the colours" "$CLI" "$COLOURS_BATS"
 
+# R1 of the release day of v1.7.0: the data plane reads its lifeline at every
+# pass of its loop and waits half a second at most, so it learns the end with
+# no event of the kernel. On a Mac a kqueue did not report it. Linux does, so
+# only these two make the suite fail here without the read or the bound.
+# (a) The read taken out: no relay ends by its lifeline.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def main():$/,/^try:$/s/^            life()$/            pass/
+}
+SED
+try "r1_relay_reads_lifeline_each_pass" "ends within 3 s" "$CLI" "$OPEN_RELAY_BATS"
+# (b) The bound of the wait taken out: an idle relay waits for an event.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def next_wake(now):$/,/^    return t$/{
+    s/^    if t is None or t > LIFE_SECS:$/    if False:/
+    s/^    if t < 0.01:$/    if t is not None and t < 0.01:/
+  }
+}
+SED
+try "r1_relay_wait_bounded" "ends within 3 s" "$CLI" "$OPEN_RELAY_BATS"
 # Round G of the gateway's new base: the harness reads the interpreter in the
 # gateway from the container's Entrypoint. Put the path with a version back.
 cat > "$SED_TMP" << 'SED'

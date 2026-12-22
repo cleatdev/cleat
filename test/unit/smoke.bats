@@ -1518,9 +1518,12 @@ even-more-dangerous"
   unset CLEAT_TRUST_PROJECT CLEAT_TRUST_SETUP
   cd "$TEST_TEMP/proj"
   for verb in start resume run claude shell login setup; do
-    # cleat claude, shell, login and setup need the box running.
+    # cleat claude, shell, login and setup need the box running. Its name is
+    # the hash of the folder as the caller typed it (the logical PWD), as the
+    # CLI makes it. On a Mac TMPDIR goes through the link /var, so the hash
+    # of pwd -P would name a box the CLI never looks for.
     case "$verb" in
-      claude|shell|login|setup) printf 'cleat-proj-%s\n' "$(printf '%s' "$(pwd -P)" | _md5 | head -c 8)" > "$DOCKER_MOCK_DIR/ps_output" ;;
+      claude|shell|login|setup) printf 'cleat-proj-%s\n' "$(printf '%s' "$PWD" | _md5 | head -c 8)" > "$DOCKER_MOCK_DIR/ps_output" ;;
       *) printf '' > "$DOCKER_MOCK_DIR/ps_output" ;;
     esac
     run cleat_bin_timeout 20 "$verb" < /dev/null

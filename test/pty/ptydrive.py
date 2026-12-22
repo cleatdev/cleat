@@ -689,6 +689,7 @@ class Session:
         self.out_bytes = 0
         self.frames_at_send = 0
         self.out_at_send = None
+        self.sent_len = 0
         self.cur_at_send = None
         self.esc_at = None
         self.esc_out = 0
@@ -894,6 +895,23 @@ class Session:
                 raise WalkError("the program did not ask for a key within %g seconds: %s\n%s"
                                 % (self.deadline, why, self._stuck_words(seen, out0)))
             self.pump(0.005)
+        # Where nothing shows that the program sleeps (macOS, PTYDRIVE_BLIND=1)
+        # line mode with echo on is a typed line prompt or a shell on its way
+        # to a read of one key that starts a child first (the drain of
+        # _ui_settle on a Mac). A key sent there is echoed by the terminal.
+        # So wait for the read of one key, or for a moment of quiet, which a
+        # typed line prompt gives. A program that never goes quiet gets its
+        # key at the deadline of the step, as before. Only after the program
+        # wrote more than the echo of the last key can be: the keys of a
+        # typed line go out one after the other at once, as before.
+        wrote = self.out_bytes - (self.out_at_send or 0)
+        if not self._proc_tells() and wrote > 2 * self.sent_len + 8:
+            still = time.monotonic()
+            while self.rc is None and not self._reads_a_key() and time.monotonic() < end:
+                if self.pump(0.01):
+                    still = time.monotonic()
+                elif time.monotonic() - still >= QUIET_BLIND:
+                    break
 
     def _stuck_words(self, seen, out0):
         """What the driver saw while it waited: the modes of the terminal as
@@ -1019,6 +1037,7 @@ class Session:
             raise WalkError("the program had ended with status %s before a key was sent" % self.rc)
         self.frames_at_send = self.emu.frames
         self.out_at_send = self.out_bytes
+        self.sent_len = len(data)
         self.cur_at_send = (self.emu.on_alt, self.emu.grid.r, self.emu.grid.c)
         # The screen as it stands here is one the program stopped on: it asked
         # for a key. ptycheck.py judges every such screen.

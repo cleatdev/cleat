@@ -40,6 +40,13 @@
 # freeze, the model. A machine asleep runs nothing. The verb freezes every
 # container through the cgroup freezer and stops the daemon, containerd and
 # the shims with SIGSTOP, waits, then lets all of it go on.
+#
+# A daemon that systemd owns (a hosted CI runner) comes back by itself: its
+# unit restarts it and its socket unit starts it at the next question. There
+# stop and start act on docker.socket and docker.service together. freeze
+# needs the containers under the cgroup of the cgroupfs driver, which such a
+# host does not use: it ends with status 3 and says it cannot, so that a case
+# reads as not run on this host and never as a failure.
 set -u
 # Every range of a pattern here reads ASCII in every locale, as in bin/cleat:
 # a LC_ALL that names a locale gives its value to LANG and the other
@@ -53,6 +60,8 @@ PIDFILE=/run/engine.pid
 CG=/sys/fs/cgroup/docker
 
 die() { printf 'engine-bottle: %s\n' "$*" >&2; exit 2; }
+# What this driver cannot do on this host, as against a fault: status 3.
+cannot() { printf 'engine-bottle: cannot on this host: %s\n' "$*" >&2; exit 3; }
 
 verb="${1:-}"
 case "$verb" in
@@ -67,6 +76,7 @@ stop:   SIGTERM to dockerd. It stops every container, then ends. A Docker Deskto
 crash:  SIGKILL to dockerd, containerd and every shim, then every container process through cgroup.kill, then the mounts, /run state and bridges are removed. Models a VM that dies.
 freeze: the cgroup freezer on every container and SIGSTOP on dockerd, containerd and the shims. Models a machine asleep.
 not shown by crash: writes the dead machine had not flushed to disk, packet filter rules a reboot would have emptied, anything Docker Desktop does around its VM (its own restart of the engine, its error window).
+on a daemon of systemd: stop and start act on docker.socket and docker.service together, freeze ends with status 3 (no cgroup of the cgroupfs driver).
 not shown by freeze: the kernel keeps running, so the clocks do not stop, open TCP connections stay answered and no network goes away. A real sleep stops the monotonic clock, lets the far ends of open connections give up and can bring the machine back on another network.
 EOF
   exit 0
@@ -117,6 +127,12 @@ if [ "$(id -u)" != 0 ]; then
 fi
 
 daemon_pids() { pgrep -x dockerd; pgrep -x containerd; }
+# The daemon is a unit of systemd: systemd runs here and knows docker.service.
+systemd_owned() {
+  [ -d /run/systemd/system ] || return 1
+  command -v systemctl >/dev/null 2>&1 || return 1
+  systemctl cat docker.service >/dev/null 2>&1
+}
 # The comm of containerd-shim-runc-v2 is cut to fifteen characters by the kernel.
 shim_pids() { pgrep -x containerd-shim; }
 
@@ -144,6 +160,13 @@ container_procs() {
 case "$verb" in
   stop)
     p="$(pgrep -x dockerd | head -n 1)"
+    if systemd_owned; then
+      # Its socket first, so that no question starts the daemon again.
+      systemctl stop docker.socket docker.service || die "systemctl could not stop docker.socket and docker.service"
+      wait_gone 90 || die "dockerd did not end within 90 s of systemctl stop"
+      echo "stopped: systemctl stopped docker.socket and docker.service, ${p:-no} dockerd ran before"
+      exit 0
+    fi
     [ -n "$p" ] || { echo "the engine was already down"; exit 0; }
     kill -TERM "$p" 2>/dev/null
     wait_gone 90 || die "dockerd did not end within 90 s of SIGTERM"
@@ -188,6 +211,8 @@ case "$verb" in
     [ ! -e "$CG/cgroup.freeze" ] || echo 0 > "$CG/cgroup.freeze" 2>/dev/null
     if pgrep -x dockerd >/dev/null 2>&1; then
       engine_answers && { echo "the engine was already up"; exit 0; }
+    elif systemd_owned; then
+      systemctl start docker.socket docker.service || die "systemctl could not start docker.socket and docker.service"
     else
       rm -f /var/run/docker.pid /var/run/docker.sock /run/containerd/containerd.pid 2>/dev/null
       # Its own session and no descriptor of the caller, so it outlives the
@@ -206,7 +231,7 @@ case "$verb" in
   freeze)
     secs="${2:-}"
     case "$secs" in ""|*[!0-9]*) die "freeze needs a number of seconds" ;; esac
-    [ -e "$CG/cgroup.freeze" ] || die "no $CG/cgroup.freeze: no container was ever made, or the cgroup driver is not cgroupfs"
+    [ -e "$CG/cgroup.freeze" ] || cannot "no $CG/cgroup.freeze: no container was ever made, or the cgroup driver is not cgroupfs"
     stopped=""
     sp=""
     thaw() {

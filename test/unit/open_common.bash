@@ -192,8 +192,80 @@ _open_relay() {
   return 0
 }
 
-# End the lifeline of the last relay.
-_open_cut() { kill "$OPEN_LW" 2>/dev/null || true; }
+# End the lifeline of the last relay. The second of the cut is kept for
+# _open_say_relay.
+_open_cut() {
+  OPEN_CUT_AT="$SECONDS"
+  kill "$OPEN_LW" 2>/dev/null || true
+}
+
+# What a person needs to judge a relay that did not end after the cut of its
+# lifeline, printed on the test's output, which bats shows for a failing test
+# only. Called only where the wait for the end failed, so a passing test pays
+# nothing. Every command here runs on a Mac with /bin/bash 3.2 and BSD tools
+# as on Linux: ps -o with -p and -A, lsof where the host has it and /proc
+# where it has that.
+_open_say_relay() {
+  local fifo="$TEST_TEMP/life.$OPEN_N" pid fd p n=0 found=0
+  echo "== the relay did not write its end in time"
+  echo "seconds since the cut of its lifeline: $(( SECONDS - ${OPEN_CUT_AT:-$SECONDS} ))"
+  echo "host: $(uname -s) $(uname -r) $(uname -m), bash $BASH_VERSION"
+  echo "python: $OPEN_PYTHON, $("$OPEN_PYTHON" -V 2>&1)"
+  echo "bounded by: ${_BOUNDED_ARGV[*]:-nothing}"
+  echo "relay pid (from its bound file): ${OPEN_RPID:-none}, started as: $OPEN_RWRAP"
+  echo "lifeline writer: $OPEN_LW, $(if kill -0 "$OPEN_LW" 2>/dev/null; then echo alive; else echo gone; fi)"
+  echo "== its bound file and its end file"
+  cat "$TEST_TEMP/fw/$OPEN_NONCE.bound" 2>&1
+  if [ -f "$TEST_TEMP/fw/$OPEN_NONCE.end" ]; then
+    echo "end: $(cat "$TEST_TEMP/fw/$OPEN_NONCE.end")"
+  else
+    echo "no end file"
+  fi
+  echo "== the relay's log"
+  cat "$TEST_TEMP/fw/open.log" 2>&1
+  echo "== the relay's stderr"
+  cat "$TEST_TEMP/relay.$OPEN_N.err" 2>&1
+  echo "== the relay's stdout"
+  cat "$TEST_TEMP/relay.$OPEN_N.out" 2>&1
+  for pid in "$OPEN_RWRAP" "$OPEN_RPID"; do
+    [ -n "$pid" ] || continue
+    echo "== process $pid and its children"
+    ps -ww -o pid,ppid,stat,etime,command -p "$pid" 2>&1 | cut -c1-150
+    ps -A -ww -o pid=,ppid=,stat=,etime=,command= 2>/dev/null | awk -v p="$pid" '$2 == p' | cut -c1-150
+  done
+  echo "== who holds the lifeline $fifo"
+  if command -v lsof > /dev/null 2>&1; then
+    lsof "$fifo" 2>&1 || echo "lsof names nobody"
+  elif [ -d /proc/self/fd ]; then
+    for p in /proc/[0123456789]*; do
+      for fd in "$p"/fd/*; do
+        [ "$fd" -ef "$fifo" ] 2>/dev/null || continue
+        found=1
+        echo "pid ${p#/proc/} fd ${fd##*/} $(sed -n 's/^flags:[[:space:]]*/flags /p' "$p/fdinfo/${fd##*/}" 2>/dev/null) $(cat "$p/comm" 2>/dev/null)"
+      done
+    done
+    [ "$found" = 1 ] || echo "nobody"
+  else
+    echo "no lsof and no /proc on this host"
+  fi
+  [ -n "$OPEN_RPID" ] || return 0
+  echo "== the files the relay holds open"
+  if command -v lsof > /dev/null 2>&1; then
+    lsof -p "$OPEN_RPID" 2>&1 | cut -c1-150
+  elif [ -d "/proc/$OPEN_RPID/fd" ]; then
+    ls -l "/proc/$OPEN_RPID/fd" 2>&1
+  fi
+  echo "== where the relay waits"
+  if [ -r "/proc/$OPEN_RPID/wchan" ]; then
+    echo "wchan: $(cat "/proc/$OPEN_RPID/wchan" 2>/dev/null)"
+  fi
+  if command -v sample > /dev/null 2>&1; then
+    _portable_timeout 20 sample "$OPEN_RPID" 1 -file "$TEST_TEMP/relay.sample" > /dev/null 2>&1 || true
+    grep -E "kevent|select|poll|read|wait4" "$TEST_TEMP/relay.sample" 2>/dev/null > "$TEST_TEMP/relay.sample.hits" || true
+    sed -n '1,15p' "$TEST_TEMP/relay.sample.hits"
+  fi
+  return 0
+}
 
 _open_end_is() {
   [ -f "$TEST_TEMP/fw/$OPEN_NONCE.end" ] && [ "$(cat "$TEST_TEMP/fw/$OPEN_NONCE.end")" = "$1" ]

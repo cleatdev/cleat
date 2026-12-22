@@ -966,17 +966,32 @@ status_rows_over() {                     # <n>
   # two lines): a start 8, a resume 9, cleat claude 7 and cleat shell 4,
   # each off a terminal with a running box. cleat status made 7 there and
   # makes one inspect of the box more for its row.
+  # Those are the counts of a Linux host, which reads the docker context once
+  # for the box's uid. A Mac host keeps its own ids (the gate of
+  # _box_identity) and makes one call fewer in each verb that asks for the
+  # uid. Both hosts are pinned and counted here, on every runner.
   spec_wrapper
   check_for_update() { true; }
   _host_clip_cmd() { echo ""; }
-  local v n want
-  for v in start:8 resume:9 claude:7 shell:4 status:8; do
-    : > "$DOCKER_CALLS"
-    ( "cmd_${v%%:*}" "$P" <<< "n" ) > /dev/null 2>&1 || true
-    n="$(grep -c '^docker' "$DOCKER_CALLS")"
-    want="${v#*:}"
-    run printf '%s %s' "${v%%:*}" "$n"
-    assert_output "${v%%:*} $want"
+  local host v n want
+  for host in linux:start:8:resume:9:claude:7:shell:4:status:8 mac:start:7:resume:8:claude:6:shell:3:status:8; do
+    case "$host" in
+      linux:*) _is_macos() { return 1; } ;;
+      mac:*) _is_macos() { return 0; } ;;
+    esac
+    set -- ${host//:/ }
+    host="$1"
+    shift
+    while [ "$#" -ge 2 ]; do
+      v="$1"
+      want="$2"
+      shift 2
+      : > "$DOCKER_CALLS"
+      ( "cmd_$v" "$P" <<< "n" ) > /dev/null 2>&1 || true
+      n="$(grep -c '^docker' "$DOCKER_CALLS")"
+      run printf '%s %s %s' "$host" "$v" "$n"
+      assert_output "$host $v $want"
+    done
   done
 }
 
@@ -985,14 +1000,25 @@ status_rows_over() {                     # <n>
   check_for_update() { true; }
   _host_clip_cmd() { echo ""; }
   WRAP_BOX_SPEC=4
-  : > "$DOCKER_CALLS"
-  run cmd_start "$P"
-  plain_output
-  assert_line "  ▸ $PCN runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat"
-  run grep -c '^docker' "$DOCKER_CALLS"
-  assert_output "9"
-  run grep -c '^docker inspect cleat --format {{index .Config.Labels "sh.cleat.image-spec"}}' "$DOCKER_CALLS"
-  assert_output "1"
+  # 9 calls on a Linux host, 8 on a Mac host, which never reads the docker
+  # context for the box's uid. Both are pinned and counted on every runner.
+  local host want
+  for host in linux:9 mac:8; do
+    case "$host" in
+      linux:*) _is_macos() { return 1; } ;;
+      mac:*) _is_macos() { return 0; } ;;
+    esac
+    want="${host#*:}"
+    host="${host%%:*}"
+    : > "$DOCKER_CALLS"
+    run cmd_start "$P"
+    plain_output
+    assert_line "  ▸ $PCN runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat"
+    run printf '%s %s' "$host" "$(grep -c '^docker' "$DOCKER_CALLS")"
+    assert_output "$host $want"
+    run grep -c '^docker inspect cleat --format {{index .Config.Labels "sh.cleat.image-spec"}}' "$DOCKER_CALLS"
+    assert_output "1"
+  done
 }
 
 @test "box image: cleat claude of an older box names it, asks nothing and execs the session" {

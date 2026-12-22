@@ -229,7 +229,13 @@ def bucket(addr, port, burst):
             c.sendall(b"ECHO w" + str(i).encode() + b"\n")
             got.append(read_all(c).decode().strip() or "eof")
         except OSError as e:
-            got.append("ERR " + errno.errorcode.get(e.errno or 0, "x"))
+            # A send on a socket the relay reset raises ECONNRESET on Linux
+            # and EPIPE on a Mac, as in cap(). The same reset, so the same
+            # word on every host.
+            n = e.errno
+            if n == errno.EPIPE:
+                n = errno.ECONNRESET
+            got.append("ERR " + errno.errorcode.get(n or 0, "x"))
         c.close()
     print("first " + " ".join(got[:burst]))
     print("over " + got[burst])

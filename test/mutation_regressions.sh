@@ -1950,7 +1950,7 @@ try "vnext_browser_debounce_window" "repeat of the same URL inside the window is
 # vnext: the watcher must actually consult the debounce before opening.
 # Bypass the consult: the watcher-consults test fails.
 cat > "$SED_TMP" << 'SED'
-s|if _browser_recently_opened "\$clip_dir" "\$url"; then|if false; then|
+s|if _browser_recently_opened "\$_bw_claim_dir" "\$url"; then|if false; then|
 SED
 try "vnext_browser_debounce_callsite" "watcher consults the debounce before opening" "$CLI" "$BROWSER_BRIDGE_BATS"
 
@@ -36250,6 +36250,22 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "z4_site_browser" "two watchers open one URL once where mkdir" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# Round Z of v1.7.1: the claim of a browser window stands where no box writes.
+cat > "$SED_TMP" << 'SED'
+/^_browser_watcher()/,/^}$/{
+  s/_browser_recently_opened "[$]_bw_claim_dir"/_browser_recently_opened "$clip_dir"/
+}
+SED
+try "z4_browser_claim_outside_mount" "the watcher claims a window outside the folder the box writes" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# Round Z of v1.7.1: a watcher sweeps the old claims of that place at its start.
+cat > "$SED_TMP" << 'SED'
+/^_browser_watcher()/,/^}$/{
+  /^  _browser_sweep_stale_markers "[$]_bw_claim_dir"$/d
+}
+SED
+try "z4_browser_claim_swept_at_start" "watcher start clears markers a dead session left behind" "$CLI" "$BROWSER_BRIDGE_BATS"
 
 # Round Z of v1.7.1: the entry of a deleted session.
 cat > "$SED_TMP" << 'SED'

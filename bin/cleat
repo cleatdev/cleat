@@ -19384,6 +19384,10 @@ _path_mtime() {
 # 3000 of 3000 rounds on every runner. It runs in a subshell, so the option
 # never reaches the caller.
 #
+# Only for a parent directory no box can write: between the two steps a box
+# could swap the new directory for a link or put a FIFO at the marker's name,
+# which bash opens without O_EXCL and waits on for good.
+#
 # False with the directory left as it is: the marker is there, so another
 # made it. False too when the marker cannot be made for another reason. The
 # directory went away: its holder let go in that moment. The disk is full or
@@ -19418,8 +19422,8 @@ _path_ino() {
   printf '%s' "$i"
 }
 
-# Same-URL debounce, shared across watchers via per-URL marker dirs in the clip
-# dir. The atomic claim above makes each WRITE open exactly once, but one user
+# Same-URL debounce, shared across watchers via per-URL marker dirs in the claim
+# dir (_host_claim_dir), which no box can write. The atomic claim above makes each WRITE open exactly once, but one user
 # action can produce SEVERAL writes: a TUI link click fires the open shim on both
 # press and release, and tools retry. With a single watcher the 0.5s poll
 # collapses rapid rewrites (the second write lands before the first is claimed);
@@ -19444,9 +19448,9 @@ _BROWSER_DEBOUNCE_SECS=2
 # claim and once at watcher start: a box whose last session never claims again
 # would otherwise keep its final markers forever.
 _browser_sweep_stale_markers() {
-  local clip_dir="$1" now d
+  local dir="$1" now d
   now="$(date +%s)"
-  for d in "$clip_dir"/.open.*; do
+  for d in "$dir"/.open.*; do
     [ -d "$d" ] || continue
     if [ $(( now - $(_path_mtime "$d") )) -gt "$_BROWSER_DEBOUNCE_SECS" ]; then
       rm -rf "$d" 2>/dev/null || true
@@ -19455,17 +19459,17 @@ _browser_sweep_stale_markers() {
   return 0
 }
 _browser_recently_opened() {
-  local clip_dir="$1" url="$2"
+  local claim_dir="$1" url="$2"
   local now hash lock
   now="$(date +%s)"
   # Sweep markers past the window (runs only when a URL was actually claimed, over
   # a handful of recent markers, so the cost is negligible).
-  _browser_sweep_stale_markers "$clip_dir"
+  _browser_sweep_stale_markers "$claim_dir"
   # Filesystem-safe per-URL key. cksum is POSIX (present on macOS and Linux); a
   # collision would only over-dedupe two URLs fired within the same 2s, which
   # never happens in practice.
   hash="$(printf '%s' "$url" | cksum 2>/dev/null)"; hash="${hash// /_}"
-  lock="$clip_dir/.open.$hash"
+  lock="$claim_dir/.open.$hash"
   if _claim_dir "$lock"; then
     return 1   # we won the atomic claim → open it
   fi
@@ -19734,6 +19738,8 @@ _browser_watcher() {
   fi
   # The per-box minute ledger for the rate cap, and this session's open count.
   local _bw_ledger="$_bw_claim_dir/.opens" _bw_opens=0
+  _browser_sweep_stale_markers "$_bw_claim_dir"
+  # An older Cleat kept the debounce markers in the clip dir itself.
   _browser_sweep_stale_markers "$clip_dir"
   while true; do
     # If the session's run dir was removed (cleat rm/clean/nuke), this watcher is
@@ -19753,7 +19759,7 @@ _browser_watcher() {
     # returns 1 when the file is absent.
     local url=""
     if { [ -f "$bridge_file" ] || [ -L "$bridge_file" ]; } && url="$(_browser_claim_url "$bridge_file" "$_bw_claim_dir")"; then
-      if _browser_recently_opened "$clip_dir" "$url"; then
+      if _browser_recently_opened "$_bw_claim_dir" "$url"; then
         url=""   # duplicate of a just-opened URL; drop it
       fi
       if [[ "$url" == http://* ]] || [[ "$url" == https://* ]]; then

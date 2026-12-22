@@ -180,6 +180,52 @@ teardown() { _common_teardown; }
   assert_output ""
 }
 
+@test "browser bridge: the watcher claims a window outside the folder the box writes" {
+  # The box writes the clip folder. A claim made there could be met between its
+  # two steps: a FIFO at the marker's name held the watcher for good and a link
+  # in the claim's place made the host write a file behind it. The stand-in
+  # mkdir is a box that wins that race every time, in the folder it can write.
+  local dir="$TEST_TEMP/clip" real f i
+  mkdir -p "$dir"
+  real="$(command -v mkdir)"
+  rm -f "$MOCK_BIN/mkdir"
+  cat > "$MOCK_BIN/mkdir" <<EOF
+#!/bin/sh
+'$real' "\$@" || exit 1
+case "\$1" in "$dir"/.open.*) mkfifo "\$1/.claimed" ;; esac
+exit 0
+EOF
+  chmod +x "$MOCK_BIN/mkdir"
+  use_docker_stub
+  hash -r
+  cat > "$TEST_TEMP/fake_open" <<EOF
+#!/usr/bin/env bash
+echo "\$1" >> "$TEST_TEMP/opened.log"
+EOF
+  chmod +x "$TEST_TEMP/fake_open"
+  # Whole and fresh before the watcher starts, so nothing waits for its start.
+  printf '%s' "https://claude.ai/oauth/authorize?redirect_uri=https%3A%2F%2Fconsole.anthropic.com%2Fcb" > "$dir/.browser-open"
+  _browser_watcher "$dir" "$TEST_TEMP/fake_open" "" >/dev/null 2>&1 &
+  local wpid=$!
+  for i in $(seq 1 100); do
+    [ -s "$TEST_TEMP/opened.log" ] && break
+    sleep 0.1
+  done
+  kill "$wpid" 2>/dev/null || true
+  # Let a watcher go that stands at the FIFO, or the wait never ends.
+  for f in "$dir"/.open.*/.claimed; do
+    [ -p "$f" ] && : <> "$f"
+  done
+  wait "$wpid" 2>/dev/null || true
+  run ls -A "$dir"
+  assert_output ""
+  run cat "$TEST_TEMP/opened.log"
+  assert_output --partial "https://claude.ai/oauth/authorize"
+  # The claim is there, so the next watcher of the box sees it.
+  run ls -A "$TEST_TEMP"/clipclaim/.open.*
+  assert_output ".claimed"
+}
+
 @test "browser bridge: the same URL opens again once the window has passed" {
   local dir="$TEST_TEMP/clip"; mkdir -p "$dir"
   run _browser_recently_opened "$dir" "https://example.com/x"
@@ -1301,6 +1347,9 @@ _bw_run_once() {
   local dir="$TEST_TEMP/clip"; mkdir -p "$dir"
   mkdir "$dir/.open.leftover_3"
   touch -t 202001010000 "$dir/.open.leftover_3"
+  # The first is where an older Cleat kept them, the second where they are.
+  mkdir -p "$TEST_TEMP/clipclaim/.open.leftover_4"
+  touch -t 202001010000 "$TEST_TEMP/clipclaim/.open.leftover_4"
   cat > "$TEST_TEMP/fake_open" <<EOF
 #!/usr/bin/env bash
 EOF
@@ -1311,6 +1360,7 @@ EOF
   kill "$wpid" 2>/dev/null || true
   wait "$wpid" 2>/dev/null || true
   [ ! -d "$dir/.open.leftover_3" ] || { echo "watcher start did not sweep a stale marker"; return 1; }
+  [ ! -d "$TEST_TEMP/clipclaim/.open.leftover_4" ] || { echo "watcher start did not sweep a stale claim"; return 1; }
 }
 
 @test "browser bridge: watcher startup keeps a FRESH pending URL (no sibling swallow)" {

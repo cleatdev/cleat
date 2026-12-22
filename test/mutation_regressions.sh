@@ -12544,11 +12544,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v154_session_trash_legacy_link" "the old in-mount trash was unpacked through a link the box planted"
 
-# The trash entry is created with a plain mkdir. mkdir -p walks through a link
+# The trash entry is created by _claim_dir. mkdir -p walks through a link
 # already at the entry name and the delete moves the transcript through it.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_trash()/,/^}$/{
-  s@^  mkdir "[$]dest" 2>/dev/null || return 2$@  mkdir -p "$dest" 2>/dev/null || return 2@
+  s@^  _claim_dir "[$]dest" || return 2$@  mkdir -p "$dest" 2>/dev/null || return 2@
 }
 SED
 try "v154_session_trash_entry_exclusive" "a session delete wrote through a link already at its trash entry name"

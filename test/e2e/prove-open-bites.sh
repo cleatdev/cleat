@@ -114,6 +114,14 @@ fail_lines() {                           # <output file> <case id>
     f && index($0, "      - ") == 1 { print }' "$1"
 }
 
+# The reason under the row of a case that was not run, its folded rows joined.
+not_run_why() {                          # <output file> <case id>
+  E_C="$2" awk '
+    $1 == "-" && $2 == ENVIRON["E_C"] { f = 1; next }
+    f && index($0, "      ") != 1 { f = 0 }
+    f { sub(/^ +/, ""); sub(/^not run: /, ""); t = t (t == "" ? "" : " ") $0 }
+    END { print t }' "$1"
+}
 # How the case <id> ended in <output file> for the break <name>: one line,
 # then status 0 for a bite, 3 for a case not run on this host, 1 for no bite.
 judge_case() {                           # <output file> <id> <must> <name> <text>
@@ -122,7 +130,7 @@ judge_case() {                           # <output file> <id> <must> <name> <tex
   [ "$must" = FAIL ] || die "the break table asks for an ending this script does not know: $must"
   case "$line" in
     "- "*)
-      printf 'not run %-45s %s %s\n' "$name" "$c" "$(grep -A1 -E "^- +$c " "$out" | sed -n 's/^ *not run: //p' | head -n 1 | cut -c1-160)"
+      printf 'not run %-45s %s %s\n' "$name" "$c" "$(not_run_why "$out" "$c" | cut -c1-160)"
       return 3 ;;
     FAIL*) ;;
     *)

@@ -177,7 +177,7 @@ $(sed -n "/^setup() {/,/^}/p" "$5")"
 _open_cases_fns() {
   local f="$PROJECT_ROOT/test/e2e/open-owned.sh" n
   printf '%s\n' "say() { printf '%s\\n' \"\$*\"; }"
-  for n in fail not_run standin_end standin_session markers sessions_clean run_case; do
+  for n in fail not_run say_not_run standin_end standin_session markers sessions_clean run_case; do
     sed -n "/^$n() {/,/^}/p" "$f"
   done
 }
@@ -300,17 +300,38 @@ _open_cases_env() {
     LOGS="$D/logs"; RUN_DIR="$D/run"; C_PLAIN=box-a; C_CAGED=""; CLEAT_COPY="$D/bin/cleat"
     BG_PIDS=""; N_OK=0 N_FAIL=0 N_RUN=0 N_NOTRUN=0 FAILED_IDS="" NOTRUN_IDS="" CASE_NOTRUN=""
     IDS=(OPC OPD); TITLES=("cannot here" "failed first")
-    c_OPC() { not_run "the engine of this host cannot be stopped for good"; }
+    c_OPC() { not_run "the engine of this host cannot be stopped for good: it answered again before the next command"; }
     c_OPD() { fail "a check before"; not_run "the engine of this host cannot be frozen"; }
     run_case 0
     run_case 1
     echo "N_RUN=$N_RUN N_OK=$N_OK N_FAIL=$N_FAIL N_NOTRUN=$N_NOTRUN NOTRUN_IDS=$NOTRUN_IDS FAILED_IDS=$FAILED_IDS"' _ "$OC_ENV"
   assert_success
   assert_line --index 0 --regexp "^- +OPC +cannot here"
-  assert_line --index 1 "      not run: the engine of this host cannot be stopped for good"
-  assert_line --index 2 --regexp "^FAIL +OPD +failed first"
+  assert_line --index 1 "      not run: the engine of this host cannot be stopped for good: it"
+  assert_line --index 2 "        answered again before the next command"
+  assert_line --index 3 --regexp "^FAIL +OPD +failed first"
   refute_line --partial "not run: the engine of this host cannot be frozen"
   assert_line "N_RUN=1 N_OK=0 N_FAIL=1 N_NOTRUN=1 NOTRUN_IDS= OPC FAILED_IDS= OPD"
+}
+
+# The reasons the script holds, each as it prints it: no line of one is wider
+# than 78 columns and no word of it is lost in the fold.
+@test "open cases: every reason of a case not run fits 78 columns and keeps its words" {
+  local f="$PROJECT_ROOT/test/e2e/open-owned.sh" why n=0
+  _open_cases_env
+  source "$OC_ENV/fns.sh"
+  while IFS= read -r why; do
+    n=$((n + 1))
+    # The one reason with a part of its own ends in the driver's longest.
+    case "$why" in *'$('*) why="${why%%\$(*}no /sys/fs/cgroup/docker/cgroup.freeze: no container was ever made, or the cgroup driver is not cgroupfs" ;; esac
+    run say_not_run "$why"
+    assert_line --index 0 --regexp "^      not run: the engine of this host "
+    refute_line --regexp "^.{79}"
+    run sed -e 's/^ *//' <<< "$output"
+    run tr '\n' ' ' <<< "$output"
+    assert_output "not run: $why "
+  done < <(sed -n 's/^ *not_run "\(.*\)"$/\1/p' "$f")
+  assert_equal "$n" 3
 }
 
 # The bite script reads a case that was not run as not run on this host,
@@ -319,7 +340,8 @@ _open_cases_env() {
   local f="$PROJECT_ROOT/test/e2e/prove-open-bites.sh" o="$TEST_TEMP/bites"
   mkdir -p "$o"
   printf '%s\n' "-     OP03  the engine stops under a live forward    8s" \
-    "      not run: the engine of this host cannot be stopped for good: the next command found it up again" > "$o/notrun"
+    "      not run: the engine of this host cannot be stopped for good: the next" \
+    "        command found it up again" "ok    OP04  the engine frozen    9s" > "$o/notrun"
   printf '%s\n' "FAIL  OP03  the engine stops under a live forward    8s" \
     "      - the forward still stands 25 s after the engine stopped" "      full evidence: x" > "$o/bit"
   printf '%s\n' "FAIL  OP03  the engine stops under a live forward    8s" \
@@ -327,7 +349,7 @@ _open_cases_env() {
   printf '%s\n' "ok    OP03  the engine stops under a live forward    8s" > "$o/ok"
   run bash -c '
     die() { echo "die: $*"; exit 2; }
-    prog="/^fail_lines() {/,/^}/p;/^judge_case() {/,/^}/p"
+    prog="/^fail_lines() {/,/^}/p;/^not_run_why() {/,/^}/p;/^judge_case() {/,/^}/p"
     code="$(sed -n "$prog" "$1")"
     eval "$code"
     for k in notrun bit other ok; do
@@ -336,7 +358,7 @@ _open_cases_env() {
       echo "$k $rc $(head -n 1 "$2/$k.out")"
     done' _ "$f" "$o"
   assert_success
-  assert_line --index 0 --regexp "^notrun 3 not run engine-gone +OP03 the engine of this host cannot be stopped for good: the next command"
+  assert_line --index 0 --regexp "^notrun 3 not run engine-gone +OP03 the engine of this host cannot be stopped for good: the next command found it up again$"
   assert_line --index 1 --regexp "^bit 0 bites  engine-gone +FAIL  OP03"
   assert_line --index 2 --regexp "^other 1 NO BITE engine-gone +OP03 ended FAIL, but on no line that holds"
   assert_line --index 3 --regexp "^ok 1 NO BITE engine-gone +OP03 must end FAIL and ended: ok"

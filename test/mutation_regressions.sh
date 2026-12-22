@@ -36136,6 +36136,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "z4_state_read_once" "a second open of a forwarded port made a second forward when one read" "$CLI" "$REGRESSIONS"
 
+# Round Z of v1.7.1: the reason of a case not run is folded under its row.
+cat > "$SED_TMP" << 'SED'
+/^say_not_run()/,/^}$/{
+  s/ | fold -s -w 70 \\$/ \\/
+}
+SED
+try "z3_open_owned_not_run_folded" "open cases: every reason of a case not run fits 78 columns" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

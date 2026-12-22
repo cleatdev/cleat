@@ -395,6 +395,12 @@ not_run() {                              # <why>
   CASE_NOTRUN="$1"
   printf 'not run: %s\n' "$1" >> "$CASE_LOG"
 }
+# The reason under the row of its case, folded at a word so that no line is
+# wider than 78. A row after the first is indented by two more.
+say_not_run() {                          # <why>
+  printf 'not run: %s\n' "$1" | fold -s -w 70 \
+    | sed -e 's/ *$//' -e '1s/^/      /' -e '2,$s/^/        /'
+}
 remark() { CASE_NOTES="$CASE_NOTES${CASE_NOTES:+, }$1"; printf 'note: %s\n' "$1" >> "$CASE_LOG"; }
 has() { case "$OUT" in *"$1"*) return 0 ;; esac; return 1; }
 want_has() { has "$1" || fail "${2:-expected to read: $1}"; }
@@ -995,7 +1001,7 @@ run_case() {                             # <index>
   if [ "$CASE_FAIL" = 0 ] && [ -n "$CASE_NOTRUN" ]; then
     N_NOTRUN=$((N_NOTRUN + 1)); NOTRUN_IDS="$NOTRUN_IDS $id"
     printf '%-5s %-5s %-76s %3ss\n' "-" "$id" "$title" "$((SECONDS - t0))"
-    say "      not run: $CASE_NOTRUN"
+    say_not_run "$CASE_NOTRUN"
     return 0
   fi
   N_RUN=$((N_RUN + 1))

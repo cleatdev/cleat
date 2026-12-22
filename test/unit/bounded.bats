@@ -94,8 +94,9 @@ _bd_drive() {
 @test "a time limit without timeout: a signal the caller ignored stays ignored for the command" {
   # A shell script starts a background command with INT ignored, so a Ctrl-C
   # at the terminal passes the helpers of a session by. The TERM that follows
-  # is what ends this one.
-  run _bd_drive 60 ignore=INT signals=INT,TERM ready=1 -- sh -c 'echo up; exec sleep 30'
+  # is what ends this one. The command is one program from its first line to
+  # its end: a shell that is just about to exec can take the two out of order.
+  run _bd_drive 60 ignore=INT signals=INT,TERM ready=1 -- perl -e '$| = 1; print "up\n"; sleep 30'
   assert_success
   assert_output "$(printf 'status 143\nup')"
 }

@@ -804,6 +804,13 @@ rl_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo 
   _TERM_DEV="$TEST_TEMP/tty"
   : > "$_TERM_DEV"
   _is_tty() { return 0; }
+  # The drain before the reopen opens the controlling terminal by itself.
+  # Under the stand-in above no mode of it changes, so on a host that has
+  # one (WSL2 through wsl.exe, a developer's own terminal) its read waited
+  # for a line for good and its own stty -g counted as a second read. Four
+  # CI runs cut the WSL2 shard at this test. The stand-in keeps the drain's
+  # save and leaves the terminal alone.
+  _ui_drain() { _UI_DRAIN=0; _restore_terminal save; }
   _TERM_MODES=""
   _TERM_MODES_READ=0
   printf '143 ready\n0\n' > "$HB_PLAN"

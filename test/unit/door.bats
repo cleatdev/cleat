@@ -356,11 +356,11 @@ _door_ends() {                           # <project> <how> <project of the yard>
         return 0
       fi
     else
-      b="killed past $(_lin_cap "$a")"
+      b="over $(_lin_cap "$a")"
     fi
   done
   if [[ -n "${LIN_TIMES:-}" ]]; then
-    printf '%s door worst %s %s yard %s over: %s\n' "${BASH_VERSION%%(*}" "${1##*/}" "$2" "$r" "$b" >> "$LIN_TIMES"
+    printf '%s door worst %s %s yard %s not within: %s\n' "${BASH_VERSION%%(*}" "${1##*/}" "$2" "$r" "$b" >> "$LIN_TIMES"
   fi
   printf '%s took %s ms, more than %s times a read of %s ms\n' "$2" "$b" "$_DOOR_RATIO" "$r"
   return 1

@@ -1553,10 +1553,11 @@ _long_line_project() {                   # <project> <head> <unit> <count> <tail
 # 25. A macOS runner timed the right launch at 11.2 in the third: 3.9
 # apart, so no allowance of the whole launch keeps twice the room on both
 # sides. Alone the reader has no fixed cost. Its smaller counts as the floor
-# of the host. On the machine of the rounds the right reader read 0.8 (bash
-# 5.2) and 4.6 (bash 3.2.57) times the floor, the mutant 100 and 128. A
-# macOS runner's bash 3.2 is estimated at about 5, an x86 mutant at about
-# 44. 15 stands three times from both. LIN_TIMES prints its numbers as
+# of the host. On the machine of the rounds the right reader took 0.4 to 0.6
+# (bash 5.2) and 2.1 to 3.2 (bash 3.2.57) times the floor in 33 runs, the
+# mutant 100 and 128. Not measured but estimated: about 5 for the right
+# reader on a macOS runner's bash 3.2 and about 44 for the mutant on x86.
+# 15 stands three times from both. LIN_TIMES prints its numbers as
 # longread.rd.
 _section_one() {                         # <file>
   _cleat_section_present "$1" caps > /dev/null || true

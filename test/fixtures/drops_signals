@@ -1,0 +1,17 @@
+#!/bin/sh
+# drops_signals SECS PIDFILE SIGNAL...: a program on which each SIGNAL has no
+# effect. It lives for SECS seconds, then ends with status 0. PIDFILE gets its
+# pid once the signals are dropped.
+#
+# It stands for the docker client in the tests of a time limit. The client is
+# a Go program, whose runtime takes SIGALRM and does nothing with it. A shell
+# script as the stand-in dies of the alarm, which is how a limit that never
+# ended docker passed every test. A signal ignored here stays ignored across
+# the exec, so the sleep that is left is one process, the one that was
+# started. The alarm changes nothing in it. Only the shell and sleep.
+s=$1
+f=$2
+shift 2
+trap '' "$@"
+printf '%s\n' "$$" > "$f"
+exec sleep "$s"

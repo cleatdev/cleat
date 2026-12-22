@@ -748,6 +748,30 @@ EOF
   assert_output --partial "STILL_HELD"
 }
 
+@test "lock: a second taker is refused where mkdir tells both yes, and has the lock after the release" {
+  export _CLEAT_TEST_LOCK_DIR="$TEST_TEMP/lock"
+  yes_mkdir
+  run bash -c '
+    source "$1"
+    _take_test_lock "the first run"
+    ls -A "$_CLEAT_TEST_LOCK_DIR"
+    bash -c "source \"\$1\"; _take_test_lock \"the second run\"; echo BOTH" _ "$1" 2>&1
+    cat "$_CLEAT_TEST_LOCK_DIR/owner"
+    _drop_test_lock
+    [ -e "$_CLEAT_TEST_LOCK_DIR" ] || echo gone
+    bash -c "source \"\$1\"; _take_test_lock \"the third run\"; _drop_test_lock; echo third" _ "$1" 2>&1
+    [ -e "$_CLEAT_TEST_LOCK_DIR" ] || echo gone' _ "$(_lock_lib)"
+  assert_success
+  assert_line --index 0 ".claimed"
+  assert_line --index 1 "owner"
+  refute_line "BOTH"
+  assert_line --partial "Refusing to start: the first run host"
+  assert_line --regexp "^the first run host "
+  assert_line "third"
+  run grep -c '^gone$' <<< "$output"
+  assert_output "2"
+}
+
 @test "lock: concurrent takers never both win" {
   # The regression that made the first implementation useless: rm -rf followed
   # by mkdir has no atomicity, so every racer removed and every racer recreated.

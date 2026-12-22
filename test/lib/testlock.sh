@@ -83,10 +83,23 @@ _tl_owner_is_stale() {   # owner-record
   return 1
 }
 
+# Make the lock directory and be the only one who did. The mkdir of uutils
+# coreutils (Ubuntu from 25.10 on) can tell two makers of one directory yes, so
+# the shell itself decides by an exclusive create inside it. The same rule as
+# _claim_dir of bin/cleat, which this file cannot read. A maker killed before
+# its owner record leaves a lock with no record: it is refused and named, as
+# ever.
+_tl_claim() {   # path
+  mkdir "$1" 2>/dev/null || return 1
+  if ( set -C; : > "$1/.claimed" ) 2>/dev/null; then return 0; fi
+  if [ ! -e "$1/.claimed" ]; then rmdir "$1" 2>/dev/null || true; fi
+  return 1
+}
+
 _take_test_lock() {   # label
   local label="$1" owner="" tries=0
   while (( tries < 3 )); do
-    if mkdir "$_CLEAT_TEST_LOCK" 2>/dev/null; then
+    if _tl_claim "$_CLEAT_TEST_LOCK"; then
       echo "${label} host $(_tl_host) pid $$ at $(_tl_now)" \
         > "$_CLEAT_TEST_LOCK/owner" 2>/dev/null || true
       return 0
@@ -126,6 +139,7 @@ _drop_test_lock() {
   # Match the whole triple, not a bare pid: pid 42 must not release pid 4242's
   # lock, and a foreign host's identical pid must not release ours.
   case "$(cat "$_CLEAT_TEST_LOCK/owner" 2>/dev/null || true)" in
-    *" host $(_tl_host) pid $$ at "*) rm -rf "$_CLEAT_TEST_LOCK" 2>/dev/null || true ;;
+    # The owner record goes first, the marker of the claim after it.
+    *" host $(_tl_host) pid $$ at "*) rm -rf "$_CLEAT_TEST_LOCK/owner" "$_CLEAT_TEST_LOCK" 2>/dev/null || true ;;
   esac
 }

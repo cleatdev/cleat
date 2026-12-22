@@ -202,21 +202,39 @@ _open_cases_env() {
     IDS=(OPA OPB); TITLES=("leaves early" "counts the sessions")
     c_OPA() { standin_session box-a; echo "$STANDIN" > "$D/standin.pid"; fail "its first check"; return 0; }
     c_OPB() { markers box-a > "$D/seen.b"; }
+    # A process sent KILL a moment ago can still answer kill -0 on a busy
+    # host, so it has 5 s to be gone.
+    runs_on() {
+      local i=0
+      while kill -0 "$1" 2>/dev/null; do
+        [ "$i" -lt 50 ] || return 0
+        sleep 0.1
+        i=$((i + 1))
+      done
+      return 1
+    }
     run_case 0 > "$1/out.a"
     p="$(cat "$1/standin.pid")"
-    if kill -0 "$p" 2>/dev/null; then echo "the stand-in still runs"; fi
+    if runs_on "$p"; then echo "the stand-in still runs"; fi
     echo "after OPA: [$(ls -A "$1/run/box-a")]"
     # A cleat shell an earlier case left running beside a session of
     # somebody else: the first is ended, the second stays.
     ( exec -a "bash $CLEAT_COPY shell" sleep 300 ) > /dev/null 2>&1 &
     left=$!
     : > "$1/run/box-a/.attached.$left"
+    # It is known by its argv, which it has once it became its program.
+    n=0
+    while [ "$n" -lt 100 ]; do
+      case "$(ps -ww -o args= -p "$left" 2>/dev/null)" in "bash $CLEAT_COPY shell"*) break ;; esac
+      sleep 0.05
+      n=$((n + 1))
+    done
     sleep 300 > /dev/null 2>&1 &
     other=$!
     : > "$1/run/box-a/.attached.$other"
     run_case 1 > "$1/out.b"
     echo "seen by OPB: $(cat "$1/seen.b")"
-    if kill -0 "$left" 2>/dev/null; then echo "the left shell still runs"; kill "$left"; fi
+    if runs_on "$left"; then echo "the left shell still runs"; kill "$left"; fi
     if kill -0 "$other" 2>/dev/null; then echo "the other session runs"; kill "$other"; fi
     if [ -e "$1/run/box-a/.attached.$left" ]; then echo "the marker of the left shell stands"; fi
     if [ -e "$1/run/box-a/.attached.$other" ]; then echo "the marker of the other session stands"; fi

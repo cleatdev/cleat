@@ -10667,7 +10667,7 @@ try "vnext_hook_oversize_skip_rewind" "a spool rewritten while an oversized line
 
 # ── the host matrix: no timeout(1), and both loopbacks ──────────────────────
 
-# F26: a stock macOS has no timeout(1). perl's alarm is the arm that bounds it,
+# F26: a stock macOS has no timeout(1). perl is the arm that bounds it,
 # so without that arm the socat wait and the hook both run bare there. One
 # entry per call site, each against its own test.
 cat > "$SED_TMP" << 'SED'
@@ -10686,14 +10686,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_bounded_perl_arm_hook" "the per-event bound holds on a host with no timeout" "$CLI" "$HOOKS_BATS"
 
-# perl has to EXEC the command. Waiting on it as a child leaves the pid the
-# proxy holds on perl, so the alarm ends perl and orphans socat on the port.
+# perl stays as the parent, so it has to end the socat at the bound itself. One
+# that only leaves orphans socat on the port.
 cat > "$SED_TMP" << 'SED'
 /^_bounded_argv()/,/^}$/{
-  s|exec { [$]ARGV\[0\] } @ARGV or exit 127|system { $ARGV[0] } @ARGV; exit 127|
+  s|kill "TERM", [$]pid; alarm 1|POSIX::_exit(142)|
 }
 SED
-try "vnext_bounded_perl_execs" "the socat wait stays bounded on a host with no timeout" "$CLI" "$BROWSER_BRIDGE_BATS"
+try "vnext_bounded_perl_ends_socat" "the socat wait stays bounded on a host with no timeout" "$CLI" "$BROWSER_BRIDGE_BATS"
 
 # Homebrew's coreutils names it gtimeout.
 cat > "$SED_TMP" << 'SED'
@@ -36314,6 +36314,179 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "z4_guard_plain_mkdir" "no mkdir is read as a claim outside _claim_dir" "$CLI" "$REGRESSIONS"
+
+# ── Round XB of v1.7.1: a time limit where the host has no timeout tool ─────
+# The perl arm of _bounded_argv, one entry for each thing it has to do. A
+# command a mutant never ends is ended by the test, which polls with a bound.
+BOUNDED_BATS="$REPO_ROOT/test/unit/bounded.bats"
+
+# The alarm that perl set before it exec'd the command, which docker drops.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|(perl -e "[$]_src" "[$]1")|(perl -e 'alarm shift @ARGV; exec { $ARGV[0] } @ARGV or exit 127' "$1")|
+}
+SED
+try "xb_old_alarm" "held cleat past its time limit on a host with no timeout" "$CLI" "$REGRESSIONS"
+
+# A command that drops TERM too is ended by the KILL alone.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|{ kill "KILL", [$]pid }|{ }|
+}
+SED
+try "xb_kill_dropped" "a time limit without timeout: a command that drops TERM too" "$CLI" "$BOUNDED_BATS"
+
+# KILL at once gives the command no chance to clean up.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|kill "TERM", [$]pid; alarm 1|kill "KILL", $pid|
+}
+SED
+try "xb_term_first" "a time limit without timeout: a command is asked to end by TERM first" "$CLI" "$BOUNDED_BATS"
+
+# The status of the bound is its own, however the command ended.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  /^      POSIX::_exit(142) if [$]fired;$/d
+}
+SED
+try "xb_status_of_the_bound" "a time limit without timeout: a command is asked to end by TERM first" "$CLI" "$BOUNDED_BATS"
+
+# The command starts with the signals held back, so TERM never reaches it.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  /^        POSIX::sigprocmask(POSIX::SIG_SETMASK(), [$]was);$/d
+}
+SED
+try "xb_child_mask" "a time limit without timeout: a TERM to the pid the caller holds ends the command" "$CLI" "$BOUNDED_BATS"
+
+# The signals stay held back in the parent, the alarm with them.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  /^      POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), [$]held);$/d
+}
+SED
+try "xb_never_released" "a time limit without timeout: a command that drops TERM too" "$CLI" "$BOUNDED_BATS"
+
+# A TERM to the pid the caller holds has to go on to the command.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|{ kill [$]_\[0\], [$]pid }|{ }|
+}
+SED
+try "xb_term_not_passed" "a time limit without timeout: a TERM to the pid the caller holds ends the command" "$CLI" "$BOUNDED_BATS"
+
+# The same for INT and HUP.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|if ([$]_\[0\] ne "ALRM") { kill|if ($_[0] eq "INT" \|\| $_[0] eq "HUP") { }\n        elsif ($_[0] ne "ALRM") { kill|
+}
+SED
+try "xb_signals_not_passed" "a time limit without timeout: TERM, INT and HUP each reach a command" "$CLI" "$BOUNDED_BATS"
+
+# Nothing held back over the fork: a signal in that gap ends perl alone.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  /^      POSIX::sigprocmask(POSIX::SIG_BLOCK(), [$]held, [$]was);$/d
+}
+SED
+try "xb_not_held_back" "a time limit without timeout: a TERM that comes between the fork" "$CLI" "$BOUNDED_BATS"
+
+# A command that gets the default handlers dies of a Ctrl-C its caller ignores.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|^        exec { |        $SIG{INT} = "DEFAULT"; exec { |
+}
+SED
+try "xb_ignored_reset" "a time limit without timeout: a signal the caller ignored stays ignored" "$CLI" "$BOUNDED_BATS"
+
+# perl that only exits 130 lets the script go on after a Ctrl-C.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  /^        kill [$]sig, [$][$];$/d
+}
+SED
+try "xb_dies_of_int" "a time limit without timeout: a Ctrl-C at a bounded command ends the script" "$CLI" "$BOUNDED_BATS"
+
+# The status of the command comes back.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|^      POSIX::_exit([$]sig ? 128 + [$]sig : [$]code);|      POSIX::_exit(0);|
+}
+SED
+try "xb_status_zero" "a time limit without timeout: the status of the command comes back" "$CLI" "$BOUNDED_BATS"
+
+# A command that is not there is 127.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|@ARGV or POSIX::_exit(127);|@ARGV or POSIX::_exit(1);|
+}
+SED
+try "xb_not_started" "a time limit without timeout: the status of the command comes back" "$CLI" "$BOUNDED_BATS"
+
+# stdin is the command's own.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|^        exec { |        close STDIN; exec { |
+}
+SED
+try "xb_stdin_closed" "a time limit without timeout: stdin, stdout and stderr are the command" "$CLI" "$BOUNDED_BATS"
+
+# The TERM of the bound sent to the group ends cleat with it.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|kill "TERM", [$]pid; alarm 1|kill "TERM", 0; alarm 1|
+}
+SED
+try "xb_term_to_the_group" "a time limit without timeout: no signal goes to the process group" "$CLI" "$BOUNDED_BATS"
+
+# The same for the KILL.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|{ kill "KILL", [$]pid }|{ kill "KILL", 0 }|
+}
+SED
+try "xb_kill_to_the_group" "a time limit without timeout: no signal goes to the process group" "$CLI" "$BOUNDED_BATS"
+
+# The sign-in forward: a TERM that stops at perl leaves socat on the port.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|{ kill [$]_\[0\], [$]pid }|{ }|
+}
+SED
+try "xb_proxy_term" "a time limit without timeout: a TERM to the sign-in forward ends its socat" "$CLI" "$BOUNDED_BATS"
+
+# The sign-in forward: a perl that outlives its socat reads as a port taken.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|^      my ([$]code, [$]sig) = |      select(undef, undef, undef, 6);\n      my ($code, $sig) = |
+}
+SED
+try "xb_proxy_settle" "a time limit without timeout: a socat that could not take its port reads as gone" "$CLI" "$BOUNDED_BATS"
+
+# A host hook reads its event from stdin.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|^        exec { |        close STDIN; exec { |
+}
+SED
+try "xb_hook_stdin" "a time limit without timeout: a host hook gets its event whole" "$CLI" "$BOUNDED_BATS"
+
+# A host hook that drops the alarm ran on past its limit.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|(perl -e "[$]_src" "[$]1")|(perl -e 'alarm shift @ARGV; exec { $ARGV[0] } @ARGV or exit 127' "$1")|
+}
+SED
+try "xb_hook_old_alarm" "a time limit without timeout: a host hook gets its event whole" "$CLI" "$BOUNDED_BATS"
+
+# The read of the project settings tells a refusal by the child's status.
+cat > "$SED_TMP" << 'SED'
+/^_bounded_argv()/,/^}$/{
+  s|^      POSIX::_exit([$]sig ? 128 + [$]sig : [$]code);|      POSIX::_exit(0);|
+}
+SED
+try "xb_settings_status" "a time limit without timeout: the read of the project settings takes the file" "$CLI" "$BOUNDED_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

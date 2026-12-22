@@ -15665,12 +15665,36 @@ _ACP_NO_BACKEND_RC=3
 
 # The argv prefix that bounds a command to $1 seconds of wall clock, left in
 # _BOUNDED_ARGV. timeout(1) where it exists, then Homebrew coreutils' gtimeout,
-# then perl's alarm. A stock macOS has no timeout(1), and every bound written as
-# `command -v timeout && ...` silently disappeared there. perl ships with macOS.
-# It sets the alarm and EXECS the command, so the pid a caller holds is the
-# command's own pid and a TERM sent to it lands on the command. The alarm
-# survives exec, and SIGALRM's default action ends the process. With none of
-# the three the prefix is empty and the command runs unbounded.
+# then a perl that stays as the parent of the command. A stock macOS has no
+# timeout(1). Every bound written as `command -v timeout && ...` silently
+# disappeared there. perl ships with macOS. With none of the three the prefix
+# is empty and the command runs unbounded.
+#
+# Until 2026-12-22 the perl set its alarm and exec'd the command, on the word
+# that SIGALRM's default action ends a process. A Go program drops that alarm:
+# its runtime takes the signal and does nothing with it. The docker client is
+# one. Measured on a Mac with neither tool, under a bound of 2 seconds: docker
+# events ran for 1 hour 45 minutes until a Ctrl-C, docker exec of a sleep ran
+# on past it and docker cp from a pipe left at the third Ctrl-C. So on such a
+# host no docker call had a bound at all. No unit test saw it, because its
+# docker is a shell script, which the alarm does end.
+#
+# What the perl does. At the bound it sends the command TERM and one second
+# later KILL, since docker cp drops a TERM too. Its status is then 142,
+# whichever of the two ended the command. A TERM, INT or HUP it gets goes on
+# to the command. The four signals are held back from before the fork until
+# the pid is known and the handlers stand, so none is lost in between. The
+# command is forked before the handlers are set, so it has every signal as the
+# caller left it: one that was ignored stays ignored. No signal goes to the
+# process group, which cleat is in. No group is made and no descriptor
+# touched, so stdin and a terminal reach the command. A command that dies of
+# INT takes the perl with it the same way: bash ends a script at a Ctrl-C only
+# when the command it waited for died of it.
+#
+# What a caller may rest on. The pid it holds is that of the bound (timeout,
+# gtimeout or perl), never the command's own. A TERM sent to it ends the
+# command, unless the command drops TERM: then the bound does. A KILL sent to
+# it orphans the command, which then runs on with no bound.
 #
 # A prefix and not only a wrapper, because a backgrounded shell FUNCTION is a
 # subshell of its own: `_run_bounded 300 socat ... &` hands $! the subshell,
@@ -15683,13 +15707,42 @@ _bounded_argv() {
   elif command -v gtimeout >/dev/null 2>&1; then
     _BOUNDED_ARGV=(gtimeout "$1")
   elif command -v perl >/dev/null 2>&1; then
-    _BOUNDED_ARGV=(perl -e 'alarm shift @ARGV; exec { $ARGV[0] } @ARGV or exit 127' "$1")
+    local _src='use POSIX ();
+      my ($secs, $fired) = (shift @ARGV, 0);
+      my @sigs = (POSIX::SIGTERM(), POSIX::SIGINT(), POSIX::SIGHUP(), POSIX::SIGALRM());
+      my ($held, $was) = (POSIX::SigSet->new(@sigs), POSIX::SigSet->new);
+      POSIX::sigprocmask(POSIX::SIG_BLOCK(), $held, $was);
+      my $pid = fork;
+      POSIX::_exit(127) if !defined $pid;
+      if (!$pid) {
+        POSIX::sigprocmask(POSIX::SIG_SETMASK(), $was);
+        exec { $ARGV[0] } @ARGV or POSIX::_exit(127);
+      }
+      my $take = sub {
+        local $!;
+        if ($_[0] ne "ALRM") { kill $_[0], $pid }
+        elsif ($fired++) { kill "KILL", $pid }
+        else { kill "TERM", $pid; alarm 1 }
+      };
+      POSIX::sigaction($_, POSIX::SigAction->new($take, $held, 0)) for @sigs;
+      alarm $secs;
+      POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), $held);
+      1 while waitpid($pid, 0) < 0 && $! == POSIX::EINTR();
+      my ($code, $sig) = ($? >> 8, $? & 127);
+      POSIX::_exit(142) if $fired;
+      if ($sig == POSIX::SIGINT()) {
+        POSIX::sigaction($sig, POSIX::SigAction->new("DEFAULT"));
+        kill $sig, $$;
+      }
+      POSIX::_exit($sig ? 128 + $sig : $code);'
+    _BOUNDED_ARGV=(perl -e "$_src" "$1")
   fi
 }
 
-# Run a command in the foreground under _bounded_argv's bound. Exit status is
-# the command's own, or 124 (timeout, gtimeout) or 142 (perl, SIGALRM) when the
-# bound fires.
+# Run a command in the foreground under _bounded_argv's bound. The status is
+# the command's own, 128 and the signal when it died of one, 127 when it could
+# not be started. When the bound fired it is 124 (timeout, gtimeout) or 142
+# (perl, whose number is that of SIGALRM), however the command ended then.
 _run_bounded() {
   _bounded_argv "$1"
   shift

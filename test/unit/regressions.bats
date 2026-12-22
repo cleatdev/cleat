@@ -20176,3 +20176,30 @@ _plain_mkdirs() {                        # <file>
   run _plain_mkdirs "$copy"
   assert_output "$(printf '%s\n' _one _two)"
 }
+
+# The bound of a host with neither timeout nor gtimeout, a stock Mac, was an
+# alarm that perl set before it exec'd the command. The docker client is a Go
+# program and drops that signal. Every unit test had a shell script for its
+# docker, which the alarm does end.
+@test "regression vNEXT: a docker that did not answer held cleat past its time limit on a host with no timeout" {
+  local farm i=0 rc=0 pid
+  source_cli
+  farm="$(standin_farm timeout gtimeout docker)"
+  # A docker on which the alarm has no effect and which answers nothing.
+  printf '#!/bin/sh\nexec "%s" 60 "%s" ALRM\n' "$BATS_TEST_DIRNAME/../fixtures/drops_signals" "$TEST_TEMP/docker.pid" > "$farm/docker"
+  chmod +x "$farm/docker"
+  PATH="$farm" _bounded_argv 1
+  assert_equal "${_BOUNDED_ARGV[0]-none}" perl
+  # The limit is polled for from here, since a broken one never ends.
+  PATH="$farm" "${_BOUNDED_ARGV[@]}" docker events > /dev/null 2>&1 3>&- &
+  pid=$!
+  while [ "$i" -lt 100 ] && kill -0 "$pid" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -9 "$pid" "$(cat "$TEST_TEMP/docker.pid")" 2>/dev/null || true
+    fail "docker ran on for 10 seconds under a limit of 1"
+  fi
+  wait "$pid" || rc=$?
+  assert_equal "$rc" 142
+  run process_exited "$(cat "$TEST_TEMP/docker.pid")"
+  assert_success
+}

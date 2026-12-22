@@ -18513,10 +18513,11 @@ _exit_rows_above() {                     # <screen> <row>: the rows above <row>
 # Claude Code's sonnet alias, on which the kit's worker and scout float,
 # resolves to Sonnet 5.5 (read in the 2.1.322 and 2.1.336 builds). The kit's
 # description said Sonnet 5. The maintainer ruled on 2026-12-07 that the copy
-# names the exact model.
+# names the exact model. The alias moved to Sonnet 5.6 in the 2.1.355 build
+# and the copy moved with it on 2026-12-22.
 @test "regression vNEXT: the kit description named Sonnet 5 where the alias resolves to Sonnet 5.5" {
   run _kit_description plan-big-execute-small
-  assert_output --partial "(Sonnet 5.5 by default)"
+  assert_output --partial "(Sonnet 5.6 by default)"
   assert_output --partial "Run your session on Fable 5.2:"
 }
 

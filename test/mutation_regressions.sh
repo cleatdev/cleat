@@ -29422,18 +29422,18 @@ SED
 try "vnext_require_running_login_hint" "cleat login on a stopped box sent the user to a start of another box" "$CLI" "$REGRESSIONS"
 
 # vNEXT: the kit description named Sonnet 5 where the alias resolves to
-# Sonnet 5.5. Putting the old name back fails the test that holds the
-# description and README.md to one name.
+# Sonnet 5.5, Sonnet 5.6 since 2026-12-22. Putting the old name back fails
+# the test that holds the description and README.md to one name.
 cat > "$SED_TMP" << 'SED'
 /^_kit_description()/,/^}$/{
-  s/(Sonnet 5\.5 by default)/(Sonnet 5 by default)/
+  s/(Sonnet 5\.6 by default)/(Sonnet 5 by default)/
 }
 SED
 try "vnext_kit_copy_sonnet_5_5" "the kit description named Sonnet 5 where the alias resolves to Sonnet 5.5" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_description()/,/^}$/{
-  s/(Sonnet 5\.5 by default)/(Sonnet 5 by default)/
+  s/(Sonnet 5\.6 by default)/(Sonnet 5 by default)/
 }
 SED
 try "vnext_kit_copy_one_name" "the description and README.md name the same worker model" "$CLI" "$KITS_BATS"

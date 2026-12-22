@@ -1900,7 +1900,7 @@ _kit_widest_wide() {
   d="$(_kit_description plan-big-execute-small)"
   m="$(printf '%s' "$d" | grep -oE 'Sonnet [0-9][0-9.]* by default' || true)"
   run printf '%s' "$m"
-  assert_output "Sonnet 5.5 by default"
+  assert_output "Sonnet 5.6 by default"
   while IFS= read -r r; do
     [ -n "$r" ] || continue
     n=$((n + 1))

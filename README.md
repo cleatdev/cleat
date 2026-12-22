@@ -82,7 +82,7 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 
 - **One command**: `cleat` starts the box for the project you are in. `cleat resume` picks the last conversation back up, even after `cleat rm`. Every session ends with the command that reopens that very conversation.
 - **Account switching**: `cleat account` keeps two or more Claude logins under names. Hit a usage limit and move a box to another login you signed in to before. No browser.
-- **Kits**: add one with `cleat kit` and the session plans while `worker` and `scout` subagents do the bulk on Sonnet 5.5 by default.
+- **Kits**: add one with `cleat kit` and the session plans while `worker` and `scout` subagents do the bulk on Sonnet 5.6 by default.
 - **Screenshots in, text out**: ctrl+v pastes an image from your host clipboard into Claude Code in the box. `pbcopy`, `xclip` and `xsel` in the box copy to your host clipboard.
 - **See the app**: `cleat open 3000` puts a dev server of the box at `localhost` on your machine and opens your browser. It answers on this machine only and lasts while a session runs in the box.
 - **Session management**: `cleat session` lists a box's conversations with their real sizes and deletes the one you pick. It stays restorable for 30 days.
@@ -437,7 +437,7 @@ subagents) that you enable for one box with one command. The flagship kit,
 [Anthropic's cookbook](https://github.com/anthropics/claude-cookbooks/blob/main/managed_agents/CMA_plan_big_execute_small.ipynb)
 (big models for planning, small models for execution):
 run your session on Fable 5.2 (set once with `/model` inside the session) and
-it plans and reviews while `worker` and `scout` subagents (Sonnet 5.5 by
+it plans and reviews while `worker` and `scout` subagents (Sonnet 5.6 by
 default) execute and explore, each in its own context window so the main
 session stays lean. Flagship judgment on the plan
 and every review, the mechanical bulk billed at the worker model's rate.

@@ -449,10 +449,13 @@ srv_in_box() {                           # <cname> <port>
 # the next command read it.
 STANDIN="" STANDIN_BOX=""
 # The stand-in session of a case ends with the case, its marker with it.
-# run_case calls this after every case, whatever path the case left by.
+# run_case calls this after every case, whatever path the case left by. By
+# KILL: a stand-in forked a moment before is still a copy of this script
+# with its traps. A TERM there ran the EXIT trap and its teardown in
+# the copy, under the cases that came next.
 standin_end() {
   [ -n "$STANDIN" ] || return 0
-  kill "$STANDIN" 2>/dev/null
+  kill -KILL "$STANDIN" 2>/dev/null
   rm -f "$RUN_DIR/$STANDIN_BOX/.attached.$STANDIN"
   STANDIN=""
 }

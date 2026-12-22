@@ -31272,6 +31272,17 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "m4_open_owned_case_not_run" "open cases: a case the host cannot make reads not run" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
 
+# Round M4 of v1.7.0, its bottle run: a stand-in ended by TERM a moment
+# after its fork ran the script's EXIT trap in the copy, whose teardown
+# removed the boxes under the next cases. It is ended by KILL. The break
+# sends TERM again.
+cat > "$SED_TMP" << 'SED'
+/^standin_end()/,/^}$/{
+  s/^  kill -KILL "[$]STANDIN" 2>\/dev\/null$/  kill "$STANDIN" 2>\/dev\/null/
+}
+SED
+try "m4_open_owned_standin_by_kill" "open cases: the stand-in of a case that leaves at once is ended without the script" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
 # X1 of A2: with the capability on, the exec that starts claude for a session
 # carries Claude Code's switch of the rm prompt. Off, nothing of it. A value
 # the user gave the variable (an env file, --env, the box's own environment)

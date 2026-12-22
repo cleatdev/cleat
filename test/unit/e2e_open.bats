@@ -236,6 +236,42 @@ _open_cases_env() {
   assert_line --index 0 --regexp "^FAIL +OPA +leaves early"
 }
 
+# The stand-in is a child forked a moment before a case that leaves at its
+# first check ends it. Until it has made itself sleep it is a copy of the
+# script with the script's traps: a TERM there ran the EXIT trap of the
+# script in the child, whose teardown removed the boxes and the sandbox
+# under the next cases (the bottle run of round M4 of v1.7.0). It is ended
+# by KILL, which runs no trap. Here the stand-in is such a copy: a shell
+# whose TERM runs a trap.
+@test "open cases: the stand-in of a case that leaves at once is ended without the script's traps" {
+  _open_cases_env
+  run bash -c '
+    D="$1"
+    source "$D/fns.sh"
+    LOGS="$D/logs"; RUN_DIR="$D/run"; C_PLAIN=box-a; C_CAGED=""; CLEAT_COPY="$D/bin/cleat"
+    BG_PIDS=""; N_OK=0 N_FAIL=0 N_RUN=0 N_NOTRUN=0 FAILED_IDS="" NOTRUN_IDS="" CASE_NOTRUN=""
+    IDS=(OPE); TITLES=("leaves at once")
+    c_OPE() {
+      standin_session box-a
+      kill -KILL "$STANDIN"
+      bash -c "trap \"echo the trap of the copy ran >> $D/copy.trap; exit 143\" TERM; : > $D/copy.up; while :; do sleep 0.1; done" &
+      STANDIN=$!
+      echo "$STANDIN" > "$D/copy.pid"
+      n=0
+      while [ ! -e "$D/copy.up" ] && [ "$n" -lt 100 ]; do sleep 0.05; n=$((n + 1)); done
+      return 0
+    }
+    run_case 0 > /dev/null
+    p="$(cat "$D/copy.pid")"
+    n=0
+    while kill -0 "$p" 2>/dev/null && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+    if kill -0 "$p" 2>/dev/null; then echo "the copy still runs"; kill -KILL "$p"; fi
+    echo "trap lines: $(cat "$D/copy.trap" 2>/dev/null | wc -l | tr -d " ")"' _ "$OC_ENV"
+  assert_success
+  refute_line "the copy still runs"
+  assert_line "trap lines: 0"
+}
+
 # A case this host cannot make prints "not run" with its reason and is
 # counted apart. A failure seen before wins.
 @test "open cases: a case the host cannot make reads not run, counts apart and a failure before it still fails" {

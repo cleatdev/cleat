@@ -10,8 +10,8 @@
 #      of a script) with each hostile kind of byte, in each kind of section,
 #      against an approved copy whose box sections the file drops and keeps.
 #      A launch of a person at 30x80, a launch off a terminal, a readonly
-#      resolve, cleat trust and cleat trust --show each end inside the
-#      ceiling.
+#      resolve, cleat trust and cleat trust --show each end inside what
+#      the host they run on allows (_door_ends).
 #      Each worst file is also laid by cleat trust and --show in a window
 #      of 10x20 and of 60x200. A launch asks in one of 60x200. Four
 #      more shapes of each kind: 32 lines that name a script, one in
@@ -50,13 +50,15 @@ setup() {
 
 teardown() { _common_teardown; }
 
-# The ceiling of one command, in tenths of a second: four times the slowest
-# one measured on bash 5 and bash 3.2.57 (4.9 s, a cleat trust of the shape
-# ownscripts of combining marks on bash 3.2.57, the record of round H),
-# never more than 20 s.
-# DOOR_CEILING overrides it for a measurement, DOOR_TIMES names a file each
-# run appends its time to.
-_DOOR_CEILING="${DOOR_CEILING:-196}"
+# What a command over a worst file may take on this host: 28 times a read of
+# the kind's largest file (_door_yard, _door_ends). A ceiling of 19.6 s for
+# every host stood here before. A healthy command went over it once on a
+# loaded host. On the machine of the rounds at
+# a load of 33 the slowest command was 12.3 times that read on bash 5.2 and
+# 14.8 on bash 3.2.57 (cleat trust of ownscripts). A cleat trust that lays the
+# payload again for each dropped box (t2f1_b1_payload_laid_again) took 57 and
+# 90 times it. A read of 0.7 s allows what the fixed ceiling did.
+_DOOR_RATIO=28
 
 # One unit of each hostile kind of byte, as bytes.
 _door_unit() {                           # <kind>
@@ -297,60 +299,88 @@ _door_more() {                           # <project> <kind> <scripts|ownscripts|
   esac
 }
 
-# One command of <project> in a child with the debug trap of bats off,
-# bounded by the test's own poll, killed by process id past <tenths> of a
-# second.
+# One command of <project>, its output in <project>.<how>.out.
 # <how> is launch (a person at 30x80), offterm, readonly, trust (a person
 # who answers no) or show.
-_door_run() {                            # <project> <tenths> <how>
-  local out="$1.$3.out" pid n=0 kids k
+_door_command() {                        # <project> <how>
+  local out="$1.$2.out"
   rm -f "$out"
-  (
-    trap - DEBUG
-    set +T
-    _term_size() { printf '%s' "${DOOR_SIZE:-30 80}"; }
-    case "$3" in
-      launch) _is_interactive() { return 0; }; _is_tty() { return 0; }
-        resolve_caps "$1" <<< "n" > "$out.tmp" 2>&1 || true ;;
-      offterm) _is_interactive() { return 1; }; _is_tty() { return 1; }
-        resolve_caps "$1" < /dev/null > "$out.tmp" 2>&1 || true ;;
-      readonly) resolve_caps "$1" readonly < /dev/null > "$out.tmp" 2>&1 || true ;;
-      trust) _is_interactive() { return 0; }; _is_tty() { return 0; }
-        ( cmd_trust "$1" ) <<< "n" > "$out.tmp" 2>&1 || true ;;
-      show) _is_interactive() { return 0; }; _is_tty() { return 0; }
-        ( cmd_trust --show "$1" ) < /dev/null > "$out.tmp" 2>&1 || true ;;
-    esac
-    mv "$out.tmp" "$out"
-  ) &
-  pid=$!
-  while [[ ! -f "$out" && $n -lt $2 ]]; do
-    sleep 0.1
-    n=$(( n + 1 ))
-  done
-  if [[ ! -f "$out" ]]; then
-    kids="$(ps -A -o pid=,ppid= | awk -v root="$pid" '
-      { pp[$1] = $2 }
-      END { for (p in pp) { q = p; n = 0
-              while (q != root && q != "" && q > 1 && n < 50) { q = pp[q]; n++ }
-              if (q == root && p != root) print p } }')"
-    kill -KILL "$pid" 2>/dev/null || true
-    for k in $kids; do kill -KILL "$k" 2>/dev/null || true; done
-    wait "$pid" 2>/dev/null || true
-    printf 'not ended within %s tenths of a second\n' "$2"
-    return 1
-  fi
-  wait "$pid" 2>/dev/null || true
-  if [[ -n "${DOOR_TIMES:-}" ]]; then
-    printf '%s %s %s %s.%s\n' "${1##*/}" "$3" "${DOOR_SIZE:-30 80}" $(( n / 10 )) $(( n % 10 )) >> "$DOOR_TIMES"
-  fi
-  printf 'ended\n'
+  _term_size() { printf '%s' "${DOOR_SIZE:-30 80}"; }
+  case "$2" in
+    launch) _is_interactive() { return 0; }; _is_tty() { return 0; }
+      resolve_caps "$1" <<< "n" > "$out" 2>&1 || true ;;
+    offterm) _is_interactive() { return 1; }; _is_tty() { return 1; }
+      resolve_caps "$1" < /dev/null > "$out" 2>&1 || true ;;
+    readonly) resolve_caps "$1" readonly < /dev/null > "$out" 2>&1 || true ;;
+    trust) _is_interactive() { return 0; }; _is_tty() { return 0; }
+      ( cmd_trust "$1" ) <<< "n" > "$out" 2>&1 || true ;;
+    show) _is_interactive() { return 0; }; _is_tty() { return 0; }
+      ( cmd_trust --show "$1" ) < /dev/null > "$out" 2>&1 || true ;;
+  esac
 }
 
-# The five commands of one worst file, each inside the ceiling.
+# The yard of the worst files of a kind: a read by _cfg_canon of its largest
+# file, the project of the shape many (1000 lines and 65536 bytes), its
+# milliseconds and the floor of the host into <project>.yard. As in
+# _door_refused_by_host. What the read itself may cost is held by trust.bats
+# (longread). Prints nothing and succeeds, or says what it did not do.
+_door_yard() {                           # <project>
+  [[ -n "${_LIN_REF:-}" ]] || _lin_ref
+  if ! _lin_run 120000 "$1.canon.lin" _door_canon_one "$1"; then
+    printf 'the read of the file did not end within 120 s\n'
+    return 1
+  fi
+  printf '%s %s\n' "$(cat "$1.canon.lin")" "$_LIN_REF" > "$1.yard"
+}
+
+# Whether one command of <project> ends within what the host allows: at most
+# _DOOR_RATIO times the yard, killed at twice that. The load of the host can
+# change after the yard was timed, so a command over it is judged once more
+# beside a yard timed anew. A slow product is over both times. The slowest
+# command of the test, by its share of the allowance, goes into
+# $TEST_TEMP/door.slow for _door_say_measure.
+_door_ends() {                           # <project> <how> <project of the yard>
+  local r a b="" m="$1.$2.lin" try s=0
+  for try in 1 2; do
+    if [[ $try -eq 2 ]]; then _door_yard "$3" || return 1; fi
+    read -r r _ < "$3.yard"
+    a=$(( _DOOR_RATIO * r ))
+    if _lin_run "$(_lin_cap "$a")" "$m" _door_command "$1" "$2"; then
+      b="$(cat "$m")"
+      if [[ $b -le $a ]]; then
+        if [[ -f "$TEST_TEMP/door.slow" ]]; then read -r s _ < "$TEST_TEMP/door.slow"; fi
+        if [[ $(( b * 1000 / a )) -ge $s ]]; then
+          printf '%s %s %s %s %s\n' $(( b * 1000 / a )) "$b" "$r" "${1##*/}" "$2" > "$TEST_TEMP/door.slow"
+        fi
+        printf 'ended\n'
+        return 0
+      fi
+    else
+      b="killed past $(_lin_cap "$a")"
+    fi
+  done
+  if [[ -n "${LIN_TIMES:-}" ]]; then
+    printf '%s door worst %s %s yard %s over: %s\n' "${BASH_VERSION%%(*}" "${1##*/}" "$2" "$r" "$b" >> "$LIN_TIMES"
+  fi
+  printf '%s took %s ms, more than %s times a read of %s ms\n' "$2" "$b" "$_DOOR_RATIO" "$r"
+  return 1
+}
+
+# One line for LIN_TIMES: the slowest command of the test and its share.
+_door_say_measure() {                    # <project of the yard>
+  local s b r p how ref
+  [[ -n "${LIN_TIMES:-}" ]] || return 0
+  read -r s b r p how < "$TEST_TEMP/door.slow"
+  read -r _ ref < "$1.yard"
+  printf '%s door worst %s %s yard %s ref %s took %s %s.%s of %s\n' "${BASH_VERSION%%(*}" "$p" "$how" \
+    "$r" "$ref" "$b" $(( b / r )) $(( b * 10 / r % 10 )) "$_DOOR_RATIO" >> "$LIN_TIMES"
+}
+
+# The five commands of one worst file, each inside what the host allows.
 _door_worst() {                          # <kind>
-  local shape p how
+  local shape p how yard="$TEST_TEMP/$1-many"
   ui_utf8
-  for shape in long many; do
+  for shape in many long; do
     p="$TEST_TEMP/$1-$shape"
     mkdir -p "$p"
     _door_copy "$p"
@@ -364,8 +394,12 @@ _door_worst() {                          # <kind>
     assert_success
     run _door_within "$p/s.sh" 65536 script
     assert_success
+    if [[ "$shape" == many ]]; then
+      run _door_yard "$yard"
+      assert_output ""
+    fi
     for how in launch offterm readonly trust show; do
-      run _door_run "$p" "$_DOOR_CEILING" "$how"
+      run _door_ends "$p" "$how" "$yard"
       assert_output "ended"
     done
     # The launch read the file: it asked or named cleat trust, it did not
@@ -375,9 +409,9 @@ _door_worst() {                          # <kind>
     assert_output --regexp "Apply the changes|Review it: cleat trust"
     # A narrow window and a wide one.
     for how in launch trust show; do
-      DOOR_SIZE="10 20" run _door_run "$p" "$_DOOR_CEILING" "$how"
+      DOOR_SIZE="10 20" run _door_ends "$p" "$how" "$yard"
       assert_output "ended"
-      DOOR_SIZE="60 200" run _door_run "$p" "$_DOOR_CEILING" "$how"
+      DOOR_SIZE="60 200" run _door_ends "$p" "$how" "$yard"
       assert_output "ended"
     done
   done
@@ -392,7 +426,7 @@ _door_worst() {                          # <kind>
       assert_success
     fi
     for how in launch offterm readonly trust show; do
-      run _door_run "$p" "$_DOOR_CEILING" "$how"
+      run _door_ends "$p" "$how" "$yard"
       assert_output "ended"
     done
     run cat "$p.launch.out"
@@ -400,6 +434,7 @@ _door_worst() {                          # <kind>
     run cat "$p.trust.out"
     refute_output --partial "not read"
   done
+  _door_say_measure "$yard"
 }
 
 @test "door: the worst files of spaces pass and end inside the ceiling" { _door_worst spaces; }
@@ -446,9 +481,11 @@ _door_refused_within_a_second() {        # <project>
 # the host it runs on, never by seconds of one machine (lin_common.bash): a
 # read of the same file by _cfg_canon is timed first and the snapshot may
 # take at most a tenth of it. A door that measured after the shell read the
-# file takes that read and more, ten times the allowance on any host. A
-# snapshot over its allowance but under its ceiling runs once more (a
-# stall of the host). Prints the state, or what it took and fails.
+# file (x3_measure_after_read) takes about six times that allowance, not ten:
+# the snapshot's copy is cut at the read bound of 262144 bytes, which is half
+# of this file. The copy and the count make the rest. A snapshot over its
+# allowance but under its ceiling runs once more (a stall of the host).
+# Prints the state, or what it took and fails.
 _door_canon_one() { _cfg_canon "$1/.cleat" "$1/.cleat" > /dev/null 2>&1 || true; }
 _door_snap_one() {
   _cfg_snapshot "$1" || true

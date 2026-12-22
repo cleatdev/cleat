@@ -317,13 +317,16 @@ _open_cases_env() {
 # The reasons the script holds, each as it prints it: no line of one is wider
 # than 78 columns and no word of it is lost in the fold.
 @test "open cases: every reason of a case not run fits 78 columns and keeps its words" {
-  local f="$PROJECT_ROOT/test/e2e/open-owned.sh" why n=0
+  local f="$PROJECT_ROOT/test/e2e/open-owned.sh" why n=0 cg
+  cg="$(printf '/%s' sys fs cgroup docker)"
   _open_cases_env
   source "$OC_ENV/fns.sh"
   while IFS= read -r why; do
     n=$((n + 1))
     # The one reason with a part of its own ends in the driver's longest.
-    case "$why" in *'$('*) why="${why%%\$(*}no /sys/fs/cgroup/docker/cgroup.freeze: no container was ever made, or the cgroup driver is not cgroupfs" ;; esac
+    # Its folder is the default CG of lib/engine-bottle.sh, held as words:
+    # nothing here opens it.
+    case "$why" in *'$('*) why="${why%%\$(*}no $cg/cgroup.freeze: no container was ever made, or the cgroup driver is not cgroupfs" ;; esac
     run say_not_run "$why"
     assert_line --index 0 --regexp "^      not run: the engine of this host "
     refute_line --regexp "^.{79}"

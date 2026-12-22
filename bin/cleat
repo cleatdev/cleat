@@ -19423,7 +19423,8 @@ _path_ino() {
 }
 
 # Same-URL debounce, shared across watchers via per-URL marker dirs in the claim
-# dir (_host_claim_dir), which no box can write. The atomic claim above makes each WRITE open exactly once, but one user
+# dir (_host_claim_dir), which no box can write. The atomic claim above makes
+# each WRITE open exactly once, but one user
 # action can produce SEVERAL writes: a TUI link click fires the open shim on both
 # press and release, and tools retry. With a single watcher the 0.5s poll
 # collapses rapid rewrites (the second write lands before the first is claimed);

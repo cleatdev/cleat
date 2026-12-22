@@ -1954,12 +1954,14 @@ s|if _browser_recently_opened "\$clip_dir" "\$url"; then|if false; then|
 SED
 try "vnext_browser_debounce_callsite" "watcher consults the debounce before opening" "$CLI" "$BROWSER_BRIDGE_BATS"
 
-# vnext: the debounce claim must be ATOMIC. mkdir fails (EEXIST) for all but one
+# vnext: the debounce claim must be ATOMIC. _claim_dir is false for all but one
 # racer; mkdir -p succeeds for every racer, so concurrent watchers would each
 # "win" and open the same URL N times (the one-click-two-tabs bug). Swap in -p:
 # the concurrent-open test fails.
 cat > "$SED_TMP" << 'SED'
-s|mkdir "\$lock" 2>/dev/null|mkdir -p "\$lock" 2>/dev/null|
+/^_browser_recently_opened()/,/^}$/{
+  s|_claim_dir "\$lock"|mkdir -p "\$lock" 2>/dev/null|
+}
 SED
 try "vnext_browser_debounce_atomic" "open one URL exactly once" "$CLI" "$BROWSER_BRIDGE_BATS"
 
@@ -3508,7 +3510,7 @@ try "fork_dest_outside_guard" "refuses a destination outside the forks dir" "$CL
 # FORK COPY LOCK: two concurrent --fork runs must not both rm -rf and copy into
 # the same destination.
 cat > "$SED_TMP" << 'SED'
-s@  if ! mkdir "$lock" 2>/dev/null; then@  if false; then@
+s@  if ! _claim_dir "$lock"; then@  if false; then@
 SED
 try "fork_copy_lock" "second concurrent copy is refused" "$CLI" "$FORK_BATS"
 
@@ -36143,6 +36145,159 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "z3_open_owned_watchdog_looks" "open cases: a bounded command returns its status when the signal" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+# Round Z of v1.7.1: two makers of one directory. Take the word of mkdir again,
+# in the helper and then at each site.
+cat > "$SED_TMP" << 'SED'
+/^_claim_dir()/,/^}$/{
+  s/^  if ( set -C; .*$/  return 0/
+}
+SED
+try "z4_claim_word_of_mkdir" "_claim_dir: one caller alone made the directory" "$CLI" "$REPO_ROOT/test/unit/helpers.bats"
+
+# Round Z of v1.7.1: the marker is made by an exclusive create.
+cat > "$SED_TMP" << 'SED'
+/^_claim_dir()/,/^}$/{
+  s/^  if ( set -C; /  if ( /
+}
+SED
+try "z4_claim_exclusive" "_claim_dir: many callers at once make one winner" "$CLI" "$REPO_ROOT/test/unit/helpers.bats"
+
+# Round Z of v1.7.1: the option stays in the subshell.
+cat > "$SED_TMP" << 'SED'
+/^_claim_dir()/,/^}$/{
+  s/^  if ( \(set -C; .*\) ) 2>\/dev\/null; then return 0; fi$/  if { \1; } 2>\/dev\/null; then return 0; fi/
+}
+SED
+try "z4_claim_option_kept_in" "_claim_dir: the caller's noclobber is what it was" "$CLI" "$REPO_ROOT/test/unit/helpers.bats"
+
+# Round Z of v1.7.1: a link to a directory is a name that is there.
+cat > "$SED_TMP" << 'SED'
+/^_claim_dir()/,/^}$/{
+  s/^  \[ ! -L "[$]1" \] || return 1$/  :/
+}
+SED
+try "z4_claim_link" "_claim_dir: one caller alone made the directory" "$CLI" "$REPO_ROOT/test/unit/helpers.bats"
+
+# Round Z of v1.7.1: a directory whose marker could not be made goes again.
+cat > "$SED_TMP" << 'SED'
+/^_claim_dir()/,/^}$/{
+  s/^  if \[ ! -e .* rmdir .*$/  :/
+}
+SED
+try "z4_claim_unmarked_goes" "_claim_dir: a marker that cannot be made leaves no directory" "$CLI" "$REPO_ROOT/test/unit/helpers.bats"
+
+# Round Z of v1.7.1: the lock of a fork copy.
+cat > "$SED_TMP" << 'SED'
+/^_fork_copy_tree()/,/^}$/{
+  s/_claim_dir "[$]lock"/mkdir "$lock" 2>\/dev\/null/
+}
+SED
+try "z4_site_fork" "a second copy is refused while the first runs where mkdir" "$CLI" "$FORK_BATS"
+
+# Round Z of v1.7.1: the lock of a fork copy goes with its marker.
+cat > "$SED_TMP" << 'SED'
+/^_fork_copy_tree()/,/^}$/{
+  s/^  rm -rf "[$]lock"/  rmdir "$lock"/
+}
+SED
+try "z4_fork_lock_released" "a second copy is refused while the first runs where mkdir" "$CLI" "$FORK_BATS"
+
+# Round Z of v1.7.1: the locks of cleat open and of the approvals.
+cat > "$SED_TMP" << 'SED'
+/^_open_lock_take()/,/^}$/{
+  s/_claim_dir "[$]lock"/mkdir "$lock" 2>\/dev\/null/
+}
+SED
+try "z4_site_open" "two opens of one box port at once make one forward where mkdir" "$CLI" "$OPEN_BATS"
+
+# Round Z of v1.7.1: the same site by the regression test.
+cat > "$SED_TMP" << 'SED'
+/^_open_lock_take()/,/^}$/{
+  s/_claim_dir "[$]lock"/mkdir "$lock" 2>\/dev\/null/
+}
+SED
+try "z4_site_open_regression" "two commands held one lock where mkdir tells both" "$CLI" "$REGRESSIONS"
+
+# Round Z of v1.7.1: a second command waits for the lock.
+cat > "$SED_TMP" << 'SED'
+/^_open_lock_take()/,/^}$/{
+  s/_claim_dir "[$]lock"/mkdir "$lock" 2>\/dev\/null/
+}
+SED
+try "z4_site_open_waits" "a second command waits for the lock of the box and of the host" "$CLI" "$OPEN_BATS"
+
+# Round Z of v1.7.1: the owner record goes before the marker.
+cat > "$SED_TMP" << 'SED'
+/^_open_unlock_one()/,/^}$/{
+  s/rm -rf "[$]1\/owner" "[$]1"/rm -rf "$1"/
+}
+SED
+try "z4_open_release_order" "a second command waits for the lock of the box and of the host" "$CLI" "$OPEN_BATS"
+
+# Round Z of v1.7.1: a lock left without a record ages out.
+cat > "$SED_TMP" << 'SED'
+/^_open_lock_stale()/,/^}$/{
+  s/^  \[ [$]((_OPEN_NOW - m)) -gt 10 \]$/  return 1/
+}
+SED
+try "z4_open_no_record_ages" "a lock its maker left without a record is taken over" "$CLI" "$OPEN_BATS"
+
+# Round Z of v1.7.1: the claim of a browser window.
+cat > "$SED_TMP" << 'SED'
+/^_browser_recently_opened()/,/^}$/{
+  s/_claim_dir "[$]lock"/mkdir "$lock" 2>\/dev\/null/
+}
+SED
+try "z4_site_browser" "two watchers open one URL once where mkdir" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# Round Z of v1.7.1: the entry of a deleted session.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_trash()/,/^}$/{
+  s/_claim_dir "[$]dest"/mkdir "$dest" 2>\/dev\/null/
+}
+SED
+try "z4_site_trash" "a second delete into the entry of the first is refused" "$CLI" "$SESSIONS_BATS"
+
+# Round Z of v1.7.1: an entry nothing was moved into goes with its marker.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_trash()/,/^}$/{
+  /^    rm -f "[$]dest\/[$]_CLAIM_MARK"/d
+}
+SED
+try "z4_trash_nothing_moved" "an entry leaves nothing behind once it is empty" "$CLI" "$SESSIONS_BATS"
+
+# Round Z of v1.7.1: a restored entry goes with its marker.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_restore()/,/^}$/{
+  /^  rm -f "[$]found\/[$]_CLAIM_MARK"/d
+}
+SED
+try "z4_trash_restored" "an entry leaves nothing behind once it is empty" "$CLI" "$SESSIONS_BATS"
+
+# Round Z of v1.7.1: the lock of the account store.
+cat > "$SED_TMP" << 'SED'
+/^_account_lock()/,/^}$/{
+  s/_claim_dir "[$]lock"/mkdir "$lock" 2>\/dev\/null/
+}
+SED
+try "z4_site_account" "a second command waits and is refused where mkdir" "$CLI" "$ACCOUNTS_BATS"
+
+# Round Z of v1.7.1: the owner record goes before the marker.
+cat > "$SED_TMP" << 'SED'
+/^_account_unlock()/,/^}$/{
+  s/rm -rf "[$]lock\/owner" "[$]lock"/rm -rf "$lock"/
+}
+SED
+try "z4_account_release_order" "a second command waits and is refused where mkdir" "$CLI" "$ACCOUNTS_BATS"
+
+# Round Z of v1.7.1: a new plain mkdir is named by the guard.
+cat > "$SED_TMP" << 'SED'
+/^_open_lock_host()/,/^}$/{
+  s/ && mkdir -p "[$]d" ) / \&\& mkdir "$d" ) /
+}
+SED
+try "z4_guard_plain_mkdir" "no mkdir is read as a claim outside _claim_dir" "$CLI" "$REGRESSIONS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -577,6 +577,21 @@ use_docker_stub() {
   export PATH="$MOCK_BIN:$PATH"
 }
 
+# A mkdir on the PATH that answers yes without a word for a directory that is
+# there and is the real one otherwise. It is the answer a maker who came second
+# gets from the mkdir of uutils coreutils (Ubuntu from 25.10 on) when two make
+# one directory at once: with it every second maker is such a one.
+yes_mkdir() {
+  local real
+  real="$(command -v mkdir)"
+  rm -f "$MOCK_BIN/mkdir"
+  printf '%s\n' '#!/bin/sh' "if [ \$# = 1 ] && [ -d \"\$1\" ]; then exit 0; fi" \
+    "exec '$real' \"\$@\"" > "$MOCK_BIN/mkdir"
+  chmod +x "$MOCK_BIN/mkdir"
+  use_docker_stub
+  hash -r
+}
+
 # Set mock docker responses by overriding the CLI's check functions directly.
 # This avoids all file/env/subshell race conditions.
 _MOCK_PS_MATCH=""

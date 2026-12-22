@@ -4464,6 +4464,59 @@ _lock_absent() {   # $1 = what just ran
   assert_output "a"
 }
 
+# A command of its own, not a call nested in the shell that holds the lock.
+_lock_second() { ( _ACCOUNT_LOCK_DEPTH=0; "$@" ); }
+
+@test "account: a second command waits and is refused where mkdir tells both yes, and has the lock after the release" {
+  local rec
+  _lock_pinned_pair
+  yes_mkdir
+  _account_lock_pause() { echo waited >> "$TEST_TEMP/pauses"; }
+  _ACCOUNT_LOCK_WAIT_S=1
+  _account_lock
+  rec="$(cat "$(_lock_dir)/owner")"
+  run _lock_second _account_do_switch b main "$CN" "$TEST_TEMP/proj"
+  assert_failure
+  assert_output --partial "Another cleat command is changing accounts right now."
+  run grep -c waited "$TEST_TEMP/pauses"
+  assert_output "10"
+  run cat "$(_lock_dir)/owner"
+  assert_output "$rec"
+  run _box_account_read "$CN"
+  assert_output "a"
+  # The owner record goes before the marker, so nobody can claim a directory
+  # whose old record is about to go.
+  rm() { printf '%s\n' "$*" >> "$TEST_TEMP/rm.log"; command rm "$@"; }
+  _account_unlock
+  unset -f rm
+  run cat "$TEST_TEMP/rm.log"
+  assert_output "-rf $(_lock_dir)/owner $(_lock_dir)"
+  _lock_absent unlock
+  run _lock_second _account_do_switch b main "$CN" "$TEST_TEMP/proj"
+  assert_success
+  _lock_absent switch
+  run _box_account_read "$CN"
+  assert_output "b"
+}
+
+@test "account: what a holder killed before its record left is taken over once past the grace period, with a marker or without" {
+  local kind
+  _lock_pinned_pair
+  _ACCOUNT_LOCK_WAIT_S=0
+  for kind in bare marked; do
+    _lock_plant ""
+    if [ "$kind" = marked ]; then : > "$(_lock_dir)/.claimed"; fi
+    run _account_lock
+    assert_equal "$kind $status" "$kind $_ACCOUNT_LOCK_BUSY"
+    touch -t 200001010000 "$(_lock_dir)"
+    _account_lock
+    run _account_lock_owned
+    assert_success
+    _account_unlock
+    _lock_absent "$kind"
+  done
+}
+
 @test "account: a steal gives back a lock that changed hands after it was judged stale" {
   # Two takers can judge the same dead lock stale. The second one's rename then
   # captures the FIRST one's fresh lock, which must go straight back.

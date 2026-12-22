@@ -8468,8 +8468,8 @@ _fork_cp_flags() {
 #     have real key bytes materialised into the cage. Never add -L or -H.
 #
 # Copies into a temp dir inside CLEAT_FORKS_DIR and renames, so an interrupted
-# copy never presents a half tree as a workspace, and takes a mkdir lock so two
-# concurrent --fork runs cannot both rm -rf and copy into the same target.
+# copy never presents a half tree as a workspace, and takes a lock (_claim_dir)
+# so two concurrent --fork runs cannot both rm -rf and copy into the same target.
 #
 # And it copies a tree nothing is writing. cp is path based on both BSD and GNU:
 # it checks an entry, then opens it again by its full path. A running box on
@@ -8496,13 +8496,13 @@ _fork_copy_tree() {
   fi
   [[ -d "$src" ]] || { error "Fork source is not a directory: $src"; return 1; }
   lock="$root/.lock.$(basename "$dst")"
-  if ! mkdir "$lock" 2>/dev/null; then
+  if ! _claim_dir "$lock"; then
     error "Another cleat is already copying this workspace."
     echo -e "    ${DIM}If nothing else is running, remove ${BOLD}${lock/#${HOME}/~}${RESET}${DIM} and retry.${RESET}"
     return 1
   fi
   _fork_copy_quiesced "$src" "$dst" || rc=$?
-  rmdir "$lock" 2>/dev/null || true
+  rm -rf "$lock" 2>/dev/null || true
   # 75 is _fork_copy_quiesced refusing: a box that can write the folder could
   # not be paused, or the running boxes could not be listed at all.
   if [[ "$rc" -eq 75 ]]; then
@@ -17626,7 +17626,7 @@ _cfg_ports_let_go() {                    # <box> <pid>
     [[ -d "$l" && ! -L "$l" ]] || continue
     o=""
     { IFS= read -r o < "$l/owner"; } 2>/dev/null || true
-    case "$o" in "pid $$ at "*) rm -rf "$l" 2>/dev/null || true ;; esac
+    case "$o" in "pid $$ at "*) rm -rf "$l/owner" "$l" 2>/dev/null || true ;; esac
   done
   return 0
 }
@@ -17788,7 +17788,7 @@ _open_box_flag() {
   if [ "$1" = main ]; then printf ''; else printf -- '--box %s ' "$1"; fi
 }
 
-# The lock of a box's forwards (A1-22): a directory made by mkdir, an owner
+# The lock of a box's forwards (A1-22): a directory of _claim_dir, an owner
 # record `pid <pid> at <epoch>`, stale when that pid is gone or the record is
 # older than _OPEN_LOCK_STALE_SECS. Held from the look for a live forward
 # until the ready file is read, so two opens of one box create one forward
@@ -17868,7 +17868,7 @@ _open_lock_take() {                      # <path> <seconds>
       continue
     fi
     foreign=0
-    if mkdir "$lock" 2>/dev/null; then
+    if _claim_dir "$lock"; then
       _open_now
       _OPEN_TAKEN_OWNER="pid $$ at $_OPEN_NOW"
       printf '%s\n' "$_OPEN_TAKEN_OWNER" > "$lock/owner" 2>/dev/null || true
@@ -17942,7 +17942,7 @@ _open_unlock_one() {                     # <lock> <owner record>
   [ -n "$1" ] || return 0
   if [ -d "$1" ] && [ ! -L "$1" ]; then
     { IFS= read -r owner < "$1/owner"; } 2>/dev/null || true
-    if [ "$owner" = "$2" ]; then rm -rf "$1" 2>/dev/null || true; fi
+    if [ "$owner" = "$2" ]; then rm -rf "$1/owner" "$1" 2>/dev/null || true; fi
   fi
   return 0
 }
@@ -19369,6 +19369,45 @@ _path_mtime() {
   printf '%s' "$m"
 }
 
+# Make the directory <path> and be the only one who made it. True for one
+# caller alone, however many ask at once. Every directory of the host that
+# says "this is mine" (a lock, a claim) is made here.
+#
+# The word of mkdir is not enough for that. A plain mkdir must fail for
+# whoever came second and the mkdir of GNU and of macOS does. The one of uutils
+# coreutils, the mkdir of Ubuntu from 25.10 on, told two makers of one new
+# directory yes in 253 of 3000 rounds (0.10.0, measured 2026-12-22). GNU 8.32
+# and 9.4 and macOS did in none. Two opens of one port held one lock that way
+# and made two forwards. So no program of the host decides. The shell itself
+# makes the marker inside the directory by an exclusive create: a redirection
+# under noclobber opens with O_EXCL in every bash from 3.2 on, which held in
+# 3000 of 3000 rounds on every runner. It runs in a subshell, so the option
+# never reaches the caller.
+#
+# False with the directory left as it is: the marker is there, so another
+# made it. False too when the marker cannot be made for another reason. The
+# directory went away: its holder let go in that moment. The disk is full or
+# the directory cannot be written: it is taken away again if it is empty,
+# which leaves the path as a mkdir that failed leaves it. So a waiter asks
+# again until its own time is over (_open_lock_take, _account_lock, which
+# calls such a folder not writable), a fork copy and a delete of a session
+# refuse and a second browser window is not opened.
+#
+# A maker killed before the marker leaves an empty directory. It is one with
+# no owner record, which each stale rule clears by the age of the directory.
+# The lock of a fork copy has no such rule: its refusal names the path.
+# A release removes the owner record first and the marker after it, so nobody
+# can claim a directory whose old record is about to go.
+_CLAIM_MARK=".claimed"
+_claim_dir() {                           # <path>
+  mkdir "$1" 2>/dev/null || return 1
+  # A link to a directory was never made by that mkdir.
+  [ ! -L "$1" ] || return 1
+  if ( set -C; : > "$1/$_CLAIM_MARK" ) 2>/dev/null; then return 0; fi
+  if [ ! -e "$1/$_CLAIM_MARK" ]; then rmdir "$1" 2>/dev/null || true; fi
+  return 1
+}
+
 # Inode number of a path, without following a link, or empty when it can't be
 # read. `ls -di` is the reader _fd_holds_path uses: GNU and BSD print the same
 # first column, where the two stat format flags differ.
@@ -19392,9 +19431,9 @@ _path_ino() {
 # decided "not seen", then wrote it: two watchers could both read "not seen"
 # before either wrote, and both opened (the one-click-two-tabs bug that the
 # atomic claim alone did not fix, seen with concurrent sessions). Here the
-# test-and-set is a single `mkdir`: it succeeds for exactly ONE racer and fails
-# with EEXIST for the rest, so only the winner opens, no matter how many watchers
-# are live. The marker's own mtime (set atomically by mkdir, so there is no
+# test-and-set is a single `_claim_dir`: it is true for exactly ONE racer and
+# false for the rest, so only the winner opens, no matter how many watchers
+# are live. The marker's own mtime (set as it is made, so there is no
 # create-then-stamp gap a concurrent sweep could misread) is the clock; markers
 # older than the window are swept on each claim, so the same URL opens again
 # later and stale markers can't accumulate. Different URLs hash to different
@@ -19427,7 +19466,7 @@ _browser_recently_opened() {
   # never happens in practice.
   hash="$(printf '%s' "$url" | cksum 2>/dev/null)"; hash="${hash// /_}"
   lock="$clip_dir/.open.$hash"
-  if mkdir "$lock" 2>/dev/null; then
+  if _claim_dir "$lock"; then
     return 1   # we won the atomic claim → open it
   fi
   return 0     # a fresh marker exists → another watcher already opened this URL
@@ -39260,14 +39299,14 @@ _sessions_trash() {
   # has to tell them apart or a poisoned trash directory reads as a success.
   tdir="$(_sessions_trash_dir "$sdir")" || return 2
   dest="${tdir}/${now}-${uuid}"
-  # The entry is created here and never reused. Plain mkdir fails on any name
+  # The entry is created here and never reused. _claim_dir fails on any name
   # that already exists, a link included, where -p would walk through a link
   # to a directory. The box cannot write in the host-only trash, but the
   # carry-out of an old in-mount trash renames whatever that tree held at the
   # time, so a link can still arrive under an entry name. Refusing is the only
   # check it cannot race.
   mkdir -p "$tdir" 2>/dev/null || return 2
-  mkdir "$dest" 2>/dev/null || return 2
+  _claim_dir "$dest" || return 2
   local idx=0 target moved=0
   while IFS= read -r p; do
     idx=$(( idx + 1 ))
@@ -39307,6 +39346,7 @@ _sessions_trash() {
   # would report success, put a row in the trash view that restores nothing,
   # and hold that lie for thirty days. Exit 3 is "there was nothing to move".
   if [[ $moved -eq 0 ]]; then
+    rm -f "$dest/$_CLAIM_MARK" 2>/dev/null || true
     rmdir "$dest" 2>/dev/null || true
     return 3
   fi
@@ -39339,6 +39379,7 @@ _sessions_restore() {
         mv -n "$p" "${sdir}/" 2>/dev/null || true ;;
     esac
   done
+  rm -f "$found/$_CLAIM_MARK" 2>/dev/null || true
   rmdir "$found" 2>/dev/null || true
   [[ -f "${sdir}/${uuid}.jsonl" ]]
 }
@@ -40719,7 +40760,7 @@ _account_pinned_boxes() {
 #
 # The primitive is test/lib/testlock.sh's with its TOCTOU-fixed steal, changed
 # in three ways. It waits instead of refusing. A directory with no owner record
-# yet (mkdir comes first, the record a moment later) is honoured for a grace
+# yet (the directory comes first, the record a moment later) is honoured for a grace
 # period rather than stolen at once or honoured forever. And a record older than
 # an age bound is stale whatever its pid says, so a pid recycled after a reboot
 # cannot wedge every account command.
@@ -40768,7 +40809,7 @@ _account_lock_is_stale() {
   now="$(_account_lock_now)"
   case "$now" in ''|*[!0-9]*|0) return 1 ;; esac
   if [[ ! "$owner" =~ $re ]]; then
-    # mkdir precedes the record write, so a record-less lock is usually a
+    # The make precedes the record write, so a record-less lock is usually a
     # winner a moment from writing it. One that stays record-less was killed in
     # that moment.
     mtime="$(_path_mtime "$(_account_lock_path)")"
@@ -40809,7 +40850,7 @@ _account_lock() {
       # It is never followed, cleared or waited on.
       return "$_ACCOUNT_LOCK_BUSY"
     fi
-    if mkdir "$lock" 2>/dev/null; then
+    if _claim_dir "$lock"; then
       _ACCOUNT_LOCK_OWNER="host ${HOSTNAME:-unknown} pid $$ at $(_account_lock_now)"
       ( umask 077; printf '%s\n' "$_ACCOUNT_LOCK_OWNER" > "$lock/owner" ) 2>/dev/null || true
       _ACCOUNT_LOCK_DEPTH=1
@@ -40877,7 +40918,7 @@ _account_unlock() {
   [[ -d "$lock" && ! -L "$lock" ]] || return 0
   IFS= read -r owner 2>/dev/null < "$lock/owner" || true
   [[ -n "$_ACCOUNT_LOCK_OWNER" && "$owner" == "$_ACCOUNT_LOCK_OWNER" ]] || return 0
-  rm -rf "$lock" 2>/dev/null || true
+  rm -rf "$lock/owner" "$lock" 2>/dev/null || true
   return 0
 }
 

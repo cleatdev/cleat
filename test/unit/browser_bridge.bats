@@ -151,6 +151,35 @@ teardown() { _common_teardown; }
   [ "$wins" -eq 1 ] || { echo "expected exactly 1 opener across $n racers, got $wins"; return 1; }
 }
 
+@test "browser bridge: two watchers open one URL once where mkdir tells both yes" {
+  local dir="$TEST_TEMP/clip" m
+  mkdir -p "$dir"
+  yes_mkdir
+  run _browser_recently_opened "$dir" "https://example.com/x"
+  assert_failure   # the first claims it and opens
+  run _browser_recently_opened "$dir" "https://example.com/x"
+  assert_success   # the second does not
+  # Past the window the claim goes with its marker and the URL opens again,
+  # also where a watcher killed in between left no marker.
+  for m in "$dir"/.open.*; do
+    touch -t 200001010000 "$m"
+  done
+  run _browser_recently_opened "$dir" "https://example.com/x"
+  assert_failure
+  for m in "$dir"/.open.*; do
+    rm -f "$m/.claimed"
+    touch -t 200001010000 "$m"
+  done
+  run _browser_recently_opened "$dir" "https://example.com/x"
+  assert_failure
+  for m in "$dir"/.open.*; do
+    touch -t 200001010000 "$m"
+  done
+  _browser_sweep_stale_markers "$dir"
+  run ls -A "$dir"
+  assert_output ""
+}
+
 @test "browser bridge: the same URL opens again once the window has passed" {
   local dir="$TEST_TEMP/clip"; mkdir -p "$dir"
   run _browser_recently_opened "$dir" "https://example.com/x"

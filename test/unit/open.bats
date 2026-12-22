@@ -1265,6 +1265,89 @@ _open_refused_as() {
   assert_output "1"
 }
 
+# The same two on a host whose mkdir tells the maker who came second yes.
+@test "open: two opens of one box port at once make one forward where mkdir tells both that they made the lock" {
+  local one two rc1=0 rc2=0
+  _open_box
+  _open_box_port
+  yes_mkdir
+  ( cmd_open --no-browser "$OPEN_BP" > "$TEST_TEMP/one.out" 2>&1 ) &
+  one=$!
+  ( cmd_open --no-browser "$OPEN_BP" > "$TEST_TEMP/two.out" 2>&1 ) &
+  two=$!
+  wait "$one" || rc1=$?
+  wait "$two" || rc2=$?
+  run grep -c " start pid=" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+  assert_equal "$rc1" 0
+  assert_equal "$rc2" 0
+  _open_fwd_port "$OPEN_BP"
+  run grep -h '^http://' "$TEST_TEMP/one.out" "$TEST_TEMP/two.out"
+  assert_line --index 0 "http://localhost:$OPEN_HP"
+  assert_line --index 1 "http://localhost:$OPEN_HP"
+}
+
+@test "open: a second command waits for the lock of the box and of the host and is refused where mkdir tells both yes" {
+  local d owner hd="$CLEAT_RUN_DIR/.open"
+  _open_box
+  mkdir -p "$OPEN_RUN/forwards" "$hd"
+  yes_mkdir
+  for d in "$OPEN_RUN/forwards" "$hd"; do
+    _open_lock_take "$d/.lock" 0
+    owner="$_OPEN_TAKEN_OWNER"
+    run ls -A "$d/.lock"
+    assert_output "$(printf '.claimed\nowner')"
+    : > "$TEST_TEMP/polls"
+    sleep() { echo "$1" >> "$TEST_TEMP/polls"; }
+    run _open_lock_take "$d/.lock" 1
+    unset -f sleep
+    assert_failure 1
+    assert_output ""
+    run grep -c '^0\.1$' "$TEST_TEMP/polls"
+    assert_output "10"
+    run cat "$d/.lock/owner"
+    assert_output "$owner"
+    # The owner record goes before the marker, so nobody can claim a
+    # directory whose old record is about to go.
+    : > "$TEST_TEMP/rm.log"
+    rm() { printf '%s\n' "$*" >> "$TEST_TEMP/rm.log"; command rm "$@"; }
+    _open_unlock_one "$d/.lock" "$owner"
+    unset -f rm
+    run cat "$TEST_TEMP/rm.log"
+    assert_output "-rf $d/.lock/owner $d/.lock"
+    run ls -A "$d"
+    assert_output ""
+    run _open_lock_take "$d/.lock" 0
+    assert_success
+    rm -rf "$d/.lock"
+  done
+  # What a person reads is what it was.
+  _OPEN_LOCK_WAIT_SECS=0
+  _open_lock_take "$OPEN_RUN/forwards/.lock" 0
+  run cmd_open --no-browser 3000
+  assert_failure
+  assert_output "  ✖ Another cleat open of box \"main\" is running. Try again in a moment."
+}
+
+@test "open: a lock its maker left without a record is taken over after ten seconds, with a marker or without" {
+  local d="$TEST_TEMP/dead" kind
+  mkdir -p "$d"
+  for kind in bare marked; do
+    mkdir "$d/.lock"
+    if [ "$kind" = marked ]; then : > "$d/.lock/.claimed"; fi
+    run _open_lock_take "$d/.lock" 0
+    assert_equal "$kind $status" "$kind 1"
+    touch -t 200001010000 "$d/.lock"
+    run _open_lock_take "$d/.lock" 0
+    assert_equal "$kind $status" "$kind 0"
+    run ls -A "$d/.lock"
+    assert_output "$(printf '.claimed\nowner')"
+    run ls -A "$d"
+    assert_output ".lock"
+    rm -rf "$d/.lock"
+  done
+}
+
 # A fake live forward of box <box> port <port>: a state file whose
 # supervisor pid is a process whose argv carries __open-relay and the nonce.
 _open_fake_fwd() {                       # <cname> <box port> <nonce>

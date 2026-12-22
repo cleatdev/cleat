@@ -20114,3 +20114,65 @@ _n5_amber_rows() {
   assert_output --partial "Unknown capability: $x64. Available:"
   refute_output --partial "${x64}x"
 }
+
+# vNEXT (round Z, Z4): a plain mkdir was read as "I alone made this". The mkdir
+# of uutils coreutils (Ubuntu from 25.10 on) can tell two makers of one
+# directory yes at once, so two commands held one lock: two cleat open of one
+# port made two forwards. The stand-in mkdir gives that answer every time.
+@test "regression vNEXT: two commands held one lock where mkdir tells both that they made it" {
+  local d="$TEST_TEMP/locks"
+  mkdir -p "$d"
+  yes_mkdir
+  _open_lock_take "$d/.lock" 0
+  run _open_lock_take "$d/.lock" 0
+  assert_failure 1
+  _ACCOUNT_LOCK_WAIT_S=0
+  _account_lock
+  run _regr_account_lock_again
+  assert_failure "$_ACCOUNT_LOCK_BUSY"
+  _account_unlock
+  run _browser_recently_opened "$d" "https://example.com/x"
+  assert_failure
+  run _browser_recently_opened "$d" "https://example.com/x"
+  assert_success
+}
+_regr_account_lock_again() { _ACCOUNT_LOCK_DEPTH=0; _account_lock; }
+
+# Each line of bin/cleat that makes a directory without -p, as its function.
+# Such a mkdir is the one that says "it was there already", so it is the one
+# that gets read as a claim.
+_plain_mkdirs() {                        # <file>
+  awk '
+    /^[A-Za-z_][A-Za-z0-9_]*[(][)] *[{(]/ { fn = $1; sub(/[(].*/, "", fn) }
+    /^[ \t]*#/ { next }
+    {
+      t = $0
+      while (match(t, /(^|[^A-Za-z0-9_.\/-])mkdir[ \t]+/)) {
+        t = substr(t, RSTART + RLENGTH)
+        if (t !~ /^(-m[ \t]*[0-7]+[ \t]+)?-[A-Za-z]*p/) print fn
+      }
+    }' "$1"
+}
+
+@test "regression vNEXT: no mkdir is read as a claim outside _claim_dir" {
+  local root="$BATS_TEST_DIRNAME/../.." copy="$TEST_TEMP/cleat.copy"
+  # Let through, each with its reason:
+  # _clipimg_emit writes the paste shim of the box. It runs on the tools of
+  #   the image, which are GNU.
+  # _hb_lock_take (two) runs inside the box too (_handoff_box_script), on the
+  #   lock directory of Claude Code itself. Claude Code removes a stale one
+  #   with rmdir, so a marker inside would keep it for good.
+  run _plain_mkdirs "$root/bin/cleat"
+  assert_output "$(printf '%s\n' _clipimg_emit _claim_dir _hb_lock_take _hb_lock_take)"
+  # The installer runs on the host and has none.
+  run _plain_mkdirs "$root/install.sh"
+  assert_output ""
+  # The reader names a new one by its function, in each form.
+  {
+    printf '%s\n' '_one() {' '  if ! mkdir "$lock" 2>/dev/null; then return 1; fi' '}'
+    printf '%s\n' '_two() {' '  mkdir -p "$d" && mkdir -m 700 "$d/x" || return 1' '}'
+    printf '%s\n' '_three() {' '  # mkdir "$d"' '  ( umask 077 && mkdir -p "$d" )' '  mkdir -m 0755 -p "$d"' '}'
+  } > "$copy"
+  run _plain_mkdirs "$copy"
+  assert_output "$(printf '%s\n' _one _two)"
+}

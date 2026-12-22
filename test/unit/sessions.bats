@@ -1045,6 +1045,39 @@ _pass_gates() {
   assert_output --partial "new"
 }
 
+# Two deletes of one session in one second name one entry. The second is
+# refused as a name that is there, also where mkdir tells its maker yes.
+@test "sessions: a second delete into the entry of the first is refused where mkdir tells both yes" {
+  yes_mkdir
+  date() { if [ "$*" = +%s ]; then echo 1789000000; else command date "$@"; fi; }
+  _mk_session "$U1" "first"
+  run _sessions_trash "$SDIR" "$U1" "$TEST_TEMP/proj" "cleat-x"
+  assert_success
+  _mk_session "$U1" "second"
+  run _sessions_trash "$SDIR" "$U1" "$TEST_TEMP/proj" "cleat-x"
+  assert_failure 2
+  run cat "$SDIR/$U1.jsonl"
+  assert_output --partial "second"
+  run cat "$TRASH/1789000000-$U1/$U1.jsonl"
+  assert_output --partial "first"
+}
+
+@test "sessions: an entry leaves nothing behind once it is empty: a delete that moved nothing and a restore" {
+  run _sessions_trash "$SDIR" "$U1" "$TEST_TEMP/proj" "cleat-x"
+  assert_failure 3
+  run ls -A "$TRASH"
+  assert_output ""
+  _mk_session "$U1" "back"
+  run _sessions_trash "$SDIR" "$U1" "$TEST_TEMP/proj" "cleat-x"
+  assert_success
+  run ls -A "$TRASH"
+  assert_output --regexp "^[0-9]+-$U1\$"
+  run _sessions_restore "$SDIR" "$U1"
+  assert_success
+  run ls -A "$TRASH"
+  assert_output ""
+}
+
 @test "sessions: restore fails when there is nothing in the trash" {
   run _sessions_restore "$SDIR" "$U1"
   assert_failure

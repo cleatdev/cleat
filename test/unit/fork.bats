@@ -346,6 +346,40 @@ teardown() { _common_teardown; }
   assert_output --partial "already copying this workspace"
 }
 
+# A second copy of the workspace begins while the first holds the lock, on a
+# host whose mkdir tells the second maker yes.
+@test "fork: a second copy is refused while the first runs where mkdir tells both yes, and the lock goes with the first" {
+  local dst="$CLEAT_FORKS_DIR/box2"
+  yes_mkdir
+  eval "_real_quiesced() $(declare -f _fork_copy_quiesced | sed 1d)"
+  _fork_copy_quiesced() {
+    ls -A "$CLEAT_FORKS_DIR/.lock.box2" > "$TEST_TEMP/held"
+    _fork_copy_quiesced() { echo "a second copy ran" >> "$TEST_TEMP/second"; }
+    ( _fork_copy_tree "$TEST_TEMP/project" "$dst" ) >> "$TEST_TEMP/second" 2>&1
+    echo "rc $?" >> "$TEST_TEMP/second"
+    eval "_fork_copy_quiesced() $(declare -f _real_quiesced | sed 1d)"
+    _real_quiesced "$@"
+  }
+  run _fork_copy_tree "$TEST_TEMP/project" "$dst"
+  assert_success
+  assert_output ""
+  run cat "$TEST_TEMP/held"
+  assert_output ".claimed"
+  run cat "$TEST_TEMP/second"
+  assert_line --index 0 --partial "Another cleat is already copying this workspace."
+  assert_line --index 1 --partial "If nothing else is running, remove"
+  assert_line --index 2 "rc 1"
+  refute_line "a second copy ran"
+  # The first let go of the lock and its marker: the next copy runs.
+  run test -e "$CLEAT_FORKS_DIR/.lock.box2"
+  assert_failure
+  eval "_fork_copy_quiesced() $(declare -f _real_quiesced | sed 1d)"
+  run _fork_copy_tree "$TEST_TEMP/project" "$dst"
+  assert_success
+  run test -e "$CLEAT_FORKS_DIR/.lock.box2"
+  assert_failure
+}
+
 # ── cp flag selection ───────────────────────────────────────────────────────
 #
 # _fork_cp_flags must key off the cp BINARY, never off `uname`: a macOS host

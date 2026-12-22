@@ -170,6 +170,78 @@ teardown() { _common_teardown; }
   assert_output $'head=0\ntail=0'
 }
 
+@test "_claim_dir: one caller alone made the directory, also where mkdir tells the second yes" {
+  local d how
+  for how in real yes; do
+    [ "$how" = real ] || yes_mkdir
+    for d in "$TEST_TEMP/$how" "$TEST_TEMP/$how with a space"; do
+      run _claim_dir "$d"
+      assert_success
+      assert_output ""
+      run ls -A "$d"
+      assert_output "$_CLAIM_MARK"
+      printf 'first\n' > "$d/$_CLAIM_MARK"
+      run _claim_dir "$d"
+      assert_failure
+      assert_output ""
+      run cat "$d/$_CLAIM_MARK"
+      assert_output "first"
+    done
+  done
+  # A link to a directory is a name that is there: nothing lands behind it.
+  mkdir -p "$TEST_TEMP/behind"
+  ln -s "$TEST_TEMP/behind" "$TEST_TEMP/link"
+  run _claim_dir "$TEST_TEMP/link"
+  assert_failure
+  run ls -A "$TEST_TEMP/behind"
+  assert_output ""
+}
+
+@test "_claim_dir: many callers at once make one winner where mkdir tells every one yes" {
+  local i
+  yes_mkdir
+  : > "$TEST_TEMP/wins"
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    (
+      while [ ! -e "$TEST_TEMP/go" ]; do sleep 0.01; done
+      if _claim_dir "$TEST_TEMP/one"; then echo "$i" >> "$TEST_TEMP/wins"; fi
+    ) &
+  done
+  : > "$TEST_TEMP/go"
+  wait
+  run grep -c . "$TEST_TEMP/wins"
+  assert_output "1"
+}
+
+@test "_claim_dir: the caller's noclobber is what it was" {
+  run bash -c '
+    eval "$1"
+    _CLAIM_MARK=.claimed
+    before="$(set +o)"
+    _claim_dir "$2/a"
+    _claim_dir "$2/a" || echo second
+    [ "$before" = "$(set +o)" ] && echo same
+    set -C
+    _claim_dir "$2/b"
+    case "$-" in *C*) echo kept ;; esac' _ "$(declare -f _claim_dir)" "$TEST_TEMP"
+  assert_success
+  assert_output "$(printf 'second\nsame\nkept')"
+}
+
+@test "_claim_dir: a marker that cannot be made leaves no directory behind" {
+  # As on a disk that takes the directory and no file more: the marker's own
+  # folder is not there.
+  _CLAIM_MARK=no/such
+  run _claim_dir "$TEST_TEMP/full"
+  assert_failure
+  assert_output ""
+  run test -e "$TEST_TEMP/full"
+  assert_failure
+  _CLAIM_MARK=.claimed
+  run _claim_dir "$TEST_TEMP/full"
+  assert_success
+}
+
 @test "_path_size: sizes a regular file and reads a FIFO, a device link or a missing path as 0" {
   printf 'hello' > "$TEST_TEMP/reg"
   mkfifo "$TEST_TEMP/fifo"

@@ -1264,3 +1264,25 @@ $cname-b2|running" "${_BH_FILTER[@]}"
   run _old_box_exists
   assert_failure
 }
+
+@test "box home: how a box gets its Claude folder is asked of the host once a process and of no variable" {
+  # A value of the caller's environment decides nothing.
+  export _BOX_CLAUDE_OWN=yes
+  source_cli
+  _is_macos() { echo asked >> "$TEST_TEMP/asked"; return 1; }
+  run _box_claude_home_own
+  assert_failure
+  : > "$TEST_TEMP/asked"
+  _box_claude_home_own || true
+  _box_claude_home_own || true
+  run _box_claude_home_own
+  assert_failure
+  run cat "$TEST_TEMP/asked"
+  assert_output "asked"
+  _BOX_CLAUDE_OWN=""
+  _is_macos() { return 0; }
+  _box_claude_home_own
+  _is_macos() { return 1; }
+  run _box_claude_home_own
+  assert_success
+}

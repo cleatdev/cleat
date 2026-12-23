@@ -8127,7 +8127,14 @@ _CLAUDE_PRIVATE_DIRS="file-history paste-cache uploads backups shell-snapshots s
 # session folder of its project. Every file under its Claude folder comes from
 # Cleat's run folder and lies on the box's own disk. Linux and WSL2 keep the
 # mount of the whole folder with the masks over it.
-_box_claude_home_own() { _is_macos; }
+# The answer is kept for the process: off a Mac _is_macos starts a tool.
+_BOX_CLAUDE_OWN=""
+_box_claude_home_own() {
+  if [[ -z "$_BOX_CLAUDE_OWN" ]]; then
+    if _is_macos; then _BOX_CLAUDE_OWN=yes; else _BOX_CLAUDE_OWN=no; fi
+  fi
+  [[ "$_BOX_CLAUDE_OWN" == yes ]]
+}
 
 # More folders of a box's own, bound from its run folder like the private ones
 # above, for a box with a Claude folder of its own. Plans are written there and

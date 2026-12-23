@@ -37131,6 +37131,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ob_note_own_files" "own home: the note about the settings leaves out the four folders the box has" "$CLI" "$TERMINAL_UX_BATS"
 
+# The host is asked at every look: a start of a tool each time off a Mac.
+cat > "$SED_TMP" << 'SED'
+/^_box_claude_home_own() {/,/^}$/{
+  s/^  if \[\[ -z "[$]_BOX_CLAUDE_OWN" \]\]; then$/  if true; then/
+}
+SED
+try "ob_shape_asked_once" "box home: how a box gets its Claude folder is asked of the host once a process and of no variable" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

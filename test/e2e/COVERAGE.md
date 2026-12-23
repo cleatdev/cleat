@@ -1065,3 +1065,8 @@ nobody signed in. The box with no cage and the box with the docker capability ar
 | Case | What it proves on a real engine | Left to a person |
 |---|---|---|
 | `test/integration/claude_home.bats` | On a macOS runner, under Docker Desktop in `e2e-egress-macos` and under Colima in `colima-macos`: the host's Claude folder is no mount of the box, its login goes into the folder the boxes share, the box finds no file of the root of the host's folder and what it writes in its own leaves every name and every sum on the host as it was, before and after a stop and a start of the same container. The tag waits for the step of Docker Desktop, read by its name | OrbStack, which no leg of CI has. The sign-in with a real account |
+
+A box of the release before is met by unit tests alone: `start_resume.bats` ("old box", "old boxes elsewhere"),
+`hooks.bats` ("hook bar"), `terminal_ux.bats` ("old box marks") and `smoke.bats` run against a stand-in that remembers what a box
+mounts. `old-box-*` in `test/pty/golden` hold the question. Left to a person at the Mac sitting: a stopped box of the
+last release made again once, a running one named and asked about and the hooks while one runs.

@@ -881,7 +881,7 @@ Containers run with these protections by default:
 
 Images are published multi-arch (amd64 + arm64): Apple Silicon runs natively, never under emulation. `cleat prune` clears cleat's own stale images (cleat also offers this automatically when they pile up). Boxes and other projects' images are never touched.
 
-Closing a terminal ends the session but leaves the box running, still reserving its memory ceiling. On every interactive start, Cleat stops other idle boxes that are safe to stop (detached, no agent running, idle past a 30-minute grace) and tells you what it freed. A box working unattended (terminal left open, agent still running) is never touched. Disable with `CLEAT_NO_IDLE_SWEEP=1`. Tune the grace with `CLEAT_IDLE_GRACE_MINS`.
+Closing a terminal ends the session but leaves the box running, still reserving its memory ceiling. On every interactive start, Cleat stops other idle boxes that are safe to stop (detached, no agent running, idle past a 30-minute grace) and tells you what it freed. A box working unattended (terminal left open, agent still running) is never touched. A stopped box comes right back with `cleat` in its project. On a Mac a box of a Cleat before its boxes had a Claude folder of their own is made again there and the line of the sweep says so. Disable with `CLEAT_NO_IDLE_SWEEP=1`. Tune the grace with `CLEAT_IDLE_GRACE_MINS`.
 
 If your Docker VM memory is set too low, or swap is left at the default, Cleat **holds the launch** on a prominent amber banner and waits for you to press Enter, instead of letting the warning scroll past unread into Claude's TUI. It fires only on a genuine config problem (never the transient overload notice) and only on a real interactive terminal, so cron, pipes and CI never block. Press Enter to launch anyway, Ctrl-C to go fix Docker or set `CLEAT_NO_DOCKER_GATE=1` to keep the advisory but skip the hold.
 
@@ -950,6 +950,23 @@ A box created before this move is recreated once, with no prompt, the next time
 Cleat starts or resumes it: its old history mount cannot be changed any other
 way. The recreate keeps conversations, logins and trust, then runs `[setup]`
 again. Anything you installed inside the box outside `[setup]` is gone.
+
+**A box an older Cleat made on a Mac** still has your whole Claude folder, since a mount is
+fixed when a box is made. When it is stopped its next start makes it again, once, with one line and
+no question. When it runs and nobody is in it, a start on a terminal asks:
+
+```
+  ! Box main needs a recreate: its mounts are old.
+    The project, the login and the conversations stay.
+    What was installed in the box goes.
+    Recreate box main now? [Y/n]
+```
+
+With a session in the box, or off a terminal, it is named and nothing is stopped. `cleat ps` and
+`cleat status` mark every such box and a launch says how many others still run.
+
+When `~/.claude/CLAUDE.md` or `~/.claude/settings.json` is a link, a box gets the text of the file
+it leads to. A launch that makes a box on a Mac names that file.
 
 On Linux and WSL2 creating a box seeds inert placeholders in your `~/.claude`
 when missing: an empty `CLAUDE.md`, empty directories for every masked or per-box path,
@@ -1524,11 +1541,19 @@ cleat --cap hooks start        # enable for one session
 
 1. Cleat creates a settings overlay that replaces hook commands with an event forwarder inside the container
 2. Project settings files that exist when the box is created get an overlay too, so their hooks do not run in the container either. Cleat reads each one once and only from a regular file of at most 1 MB inside the project. A link, a file inside a linked `.claude` or a larger file gets no overlay and a warning at start. A fork box's overlays are refreshed from its own copy
-3. A host-side bridge reads forwarded events, looks the event up in `~/.claude/settings.json` and runs the matching commands on the host
+3. When the session starts Cleat copies `~/.claude/settings.json` into a folder no box can see. A host-side bridge reads forwarded events, looks the event up in that copy and runs the matching commands on the host
 4. Before anything runs, the event is validated and its path fields are rewritten from `/workspace/...` to your real project path (the fork's copy for a fork box). A path has to land inside the project on disk, symlinks included. An event that fails a check is dropped and logged to `~/.config/cleat/state/hook-drops.log`. When the session ends it tells you how many were dropped. Every event handed to your hooks gets a row in `hook-runs.log` beside it
 5. Event JSON is piped to stdin and matchers are respected. The hook runs in the event's working directory, translated the same way. Each command is bounded per event (15s for PreToolUse and PostToolUse, 120s for Stop and SubagentStop, 30s for UserPromptSubmit and anything else), through `timeout`, `gtimeout` or `perl`. A host with none of the three runs it unbounded
-6. An edit to an existing hook's command applies from the next event with no restart. A hook for a new event type or a new matcher needs `cleat resume`, because the box forwards only the events its overlay names
+6. A hook you add, change or remove counts from the next session. A second terminal of the same box shares the copy of the first one
 7. Commands like `osascript`, local scripts and anything host-specific work transparently
+
+**On a Mac no hook runs while a box of an older Cleat runs**, whichever project it belongs to. Such a box still has your whole Claude folder. The same holds when Docker does not say whether one runs. The session starts and says so:
+
+```
+  ! Hooks stay off in this session: a box of an older Cleat still runs.
+    Stop every box that needs a recreate, then start again. Find them with:
+    cleat ps
+```
 
 Validation narrows what the box controls from any host path and any argv to any in-project path plus free text. It does not make `hooks` a boundary. A hook that pastes a field such as `message` or `prompt` into a shell or `osascript` still runs text the box chose. A hook that reads nothing from stdin is not affected by validation at all.
 

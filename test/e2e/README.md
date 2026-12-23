@@ -1199,6 +1199,8 @@ run in every CI run of the release branch from the second on.
   and the PATH of the cases. In the sixth run the harness read 76 ok of 80 there, with E84 the
   one failure and 3 known gaps. On that day both were mended and E84 and the eight lifecycle
   cases passed on the runner. E84 had passed on the Docker Desktop of a Mac and on Linux before.
+  No leg of CI holds a box of the release before. The steps for one are done by hand at the Mac sitting
+  (`COVERAGE.md`, "The box's own Claude folder on a Mac").
   The step `Claude folder of a box on Docker Desktop` runs `test/integration/claude_home.bats`
   there: one box on the real share, which must find none of the host's files, before and after a
   stop and a start. **The tag waits for that step.** The job carries `continue-on-error`,

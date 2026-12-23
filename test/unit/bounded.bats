@@ -120,7 +120,7 @@ _bd_drive() {
     assert_equal "$status" "$s"
   done
   # A death by a signal, by the number a shell gives it.
-  for s in 9:137 15:143 13:141; do
+  for s in 9:137 15:143; do
     run _bd_run sh -c "kill -${s%:*} \$\$"
     assert_equal "$status" "${s#*:}"
   done

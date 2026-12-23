@@ -4,44 +4,77 @@
 # to STAT_REAL. For busybox and chimera the inode is the real one of the path
 # it was given, read by ls -di. The other three answer a fixed number.
 #
-#   STAT_HOST  busybox  Alpine Linux with busybox 1.38, measured on 2026-12-23.
-#                       It takes -c alone and knows no birth time: it prints
-#                       the letter W for %W, with status 0. Its answer
-#                       to %.9W was not written down, only that no digits of a
-#                       birth time came: it is taken to be the same.
-#                       Taken and not measured too: that it refuses -f with
-#                       a format and that %i alone prints the inode alone
-#                       (it was measured with a colon behind it)
-#              chimera  Chimera Linux with chimerautils (FreeBSD's stat on a
-#                       Linux kernel), measured on 2026-12-23. It refuses -c
-#                       and has no %B. The inode alone it gives. The words
-#                       of its refusals are taken and not measured
+#   STAT_HOST  busybox  Alpine Linux with busybox 1.38.0. It takes -c and
+#                       knows no birth time: it prints the letter W for %W
+#                       and for %.9W, with status 0. With -f it asks about
+#                       the file system: it takes the format for a path and
+#                       fails on it, prints five lines about the folder on
+#                       its output all the same and ends with 1
+#              chimera  Chimera Linux with chimerautils 15.1.2 (FreeBSD's stat
+#                       on a Linux kernel). It refuses -c. It has no %B: it
+#                       prints what stands before that, the inode and a
+#                       colon. Then it refuses with 1. The inode alone it
+#                       gives
 #              gnu      GNU coreutils: -c, a birth time with its fraction
 #              gnu-old  GNU coreutils before 8.31: -c, no birth time
 #              mac      the stat of a Mac: -f, a birth time with its fraction
 #   STAT_LOG   when set, a file that gets one line a start, its arguments
 #              without the path
 #   STAT_REAL  the stat behind this one
+#
+# What busybox and chimera answer here, on their output, in their words and
+# by their status, was measured on the two real images on 2026-12-23, for a
+# folder that is there and for one that is not. The five lines of busybox are
+# given in their shape, with numbers of no machine.
 if [ -n "${STAT_LOG:-}" ]; then printf '%s %s\n' "$1" "$2" >> "$STAT_LOG"; fi
 case "$*" in *%i*) ;; *) exec "$STAT_REAL" "$@" ;; esac
 ino=""
 case "$STAT_HOST" in
   busybox|chimera)
-    ino="$(ls -di -- "$3" 2>/dev/null | awk 'NR == 1 { print $1 }')"
-    if [ -z "$ino" ]; then echo "stat: no such file" >&2; exit 1; fi ;;
+    ino="$(ls -di -- "$3" 2>/dev/null | awk 'NR == 1 { print $1 }')" ;;
 esac
 case "$STAT_HOST:$1" in
   busybox:-c)
+    if [ -z "$ino" ]; then
+      echo "stat: can't stat '$3': No such file or directory" >&2
+      exit 1
+    fi
     printf '%s\n' "$2" | sed -e "s/%i/$ino/" -e 's/%\.9W/W/' -e 's/%W/W/' ;;
+  busybox:-f)
+    echo "stat: can't read file system information for '$2': No such file or directory" >&2
+    if [ -z "$ino" ]; then
+      echo "stat: can't read file system information for '$3': No such file or directory" >&2
+      exit 1
+    fi
+    printf '  File: "%s"\n' "$3"
+    echo "    ID: 0123456789abcdef Namelen: 255     Type: UNKNOWN"
+    echo "Block size: 4096"
+    echo "Blocks: Total: 1000000  Free: 600000  Available: 500000"
+    echo "Inodes: Total: 200000  Free: 150000"
+    exit 1 ;;
   chimera:-c)
     echo "stat: unrecognized option: c" >&2
+    echo "usage: stat [-FHhLnq] [-f format | -l | -r | -s | -x] [-t timefmt] [file|handle ...]" >&2
     exit 1 ;;
   chimera:-f)
+    if [ -z "$ino" ]; then
+      echo "stat: $3: No such file or directory" >&2
+      exit 1
+    fi
     case "$2" in
-      *%B*) echo "stat: %B: bad format" >&2; exit 1 ;;
-      *%.9FB*) echo "stat: %.9FB: bad format" >&2; exit 1 ;;
+      *%.9FB*) bad='%.9FB' ;;
+      *%B*) bad='%B' ;;
+      *) bad="" ;;
     esac
-    printf '%s\n' "$2" | sed -e "s/%i/$ino/" ;;
+    out="$2"
+    if [ -n "$bad" ]; then out="${2%%"$bad"*}"; fi
+    case "$out" in *%i*) out="${out%%%i*}$ino${out#*%i}" ;; esac
+    if [ -n "$bad" ]; then
+      printf '%s' "$out"
+      echo "stat: $bad: bad format" >&2
+      exit 1
+    fi
+    printf '%s\n' "$out" ;;
   gnu:-c)
     printf '%s\n' "$2" | sed -e 's/%i/4251/' -e 's/%\.9W/1796900000.100000000/' -e 's/%W/1796900000/' ;;
   gnu-old:-c)

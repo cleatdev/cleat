@@ -3155,8 +3155,8 @@ _y3_approve() {                          # <project>
 
 # A stat that takes none of the four forms can still give the inode. The two
 # stand-ins answer as the stat of busybox (Alpine Linux) and of chimerautils
-# (Chimera Linux) did when they were measured. The header of the fixture names
-# the answers that are taken and not measured.
+# (Chimera Linux) do, on their output, in their words and by their status. The
+# header of the fixture says where that was measured.
 @test "approved copy: the identity is the inode alone where stat takes no form with a birth time" {
   local ino
   ino="$(_id_inode "$TEST_TEMP")"

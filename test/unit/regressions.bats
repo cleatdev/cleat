@@ -20524,7 +20524,10 @@ _ob_release_before() {                   # <root>
 # conversation are no difference.
 _ob_linux_calls() {                      # <cli> <verb> <state> <file>
   rm -rf "${BOX_ENGINE:?}/boxes" "${CLEAT_CONFIG_DIR:?}"
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nhooks\n' > "$CLEAT_CONFIG_DIR/config"
   engine_box "$cname" "$3" old
+  engine_box cleat-other-0a0a0a0a running old
   mkdir -p "$CLEAT_RUN_DIR/$cname/settings"
   echo '{}' > "$CLEAT_RUN_DIR/$cname/settings/settings.json"
   : > "$DOCKER_CALLS"
@@ -20539,6 +20542,7 @@ _ob_linux_calls() {                      # <cli> <verb> <state> <file>
   use_box_engine
   mkdir -p "$TEST_TEMP/project" "$HOME/.claude"
   printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
   mock_docker_top "UID PID CMD" "501 1 bash"
   export CLEAT_NO_CLIPBOARD_IMAGE=1
   local cname rel v st
@@ -20557,7 +20561,11 @@ _ob_linux_calls() {                      # <cli> <verb> <state> <file>
     assert_output ""
     run cat "$TEST_TEMP/calls.now.out"
     refute_output --partial "needs a recreate"
+    refute_output --partial "need a recreate"
     refute_output --partial "is made again"
+    refute_output --partial "makes it again"
+    refute_output --partial "Hooks stay off"
+    refute_output --partial "Docker did not"
     refute_output --partial "unbound variable"
   done << 'ROWS'
 start exited

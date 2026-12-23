@@ -12639,6 +12639,54 @@ _old_boxes_running() {                   # [<cname to leave out>]
   done <<< "$_OLD_BOXES"
 }
 
+# True when <cname> is in the list of old boxes.
+_old_box_listed() {                      # <cname>
+  _old_boxes_read
+  case $'\n'"$_OLD_BOXES" in *$'\n'"$1|"*) return 0 ;; esac
+  return 1
+}
+
+# How many other boxes of an older Cleat run while this one is launched, of any
+# project and of this one. None of them met the gate of this launch. It names
+# the verb that marks them and stops nothing: no launch waits for another box.
+_note_old_boxes_elsewhere() {            # <cname of the launch>
+  _box_claude_home_own || return 0
+  _old_boxes_read
+  if [[ "$_OLD_BOXES_READ" != 1 ]]; then
+    _ui_say warn "Docker did not say whether other boxes need a recreate."
+    return 0
+  fi
+  _old_boxes_running "$1"
+  [[ $_OLD_RUNNING -gt 0 ]] || return 0
+  if [[ $_OLD_RUNNING -eq 1 ]]; then
+    _ui_say warn "1 other running box needs a recreate. List it with:"
+  else
+    _ui_say warn "${_OLD_RUNNING} other running boxes need a recreate. List them with:"
+  fi
+  _ui_say echo -e "    ${AMBER}cleat ps${RESET}"
+}
+
+# The rows of cleat status for its own box when an older Cleat made it, on a
+# Mac alone. Never for one with a Claude folder of its own.
+_status_old_box_row() {                  # <cname> <running|stopped>
+  _box_claude_home_own || return 0
+  local b=""
+  _box_home_state "$1"
+  case "$_BOX_HOME" in
+    unread) echo -e "  ${BOLD}Mounts:${RESET}    ○ unknown: Docker did not answer"; return 0 ;;
+    old) ;;
+    *) return 0 ;;
+  esac
+  echo -e "  ${BOLD}Mounts:${RESET}    ${AMBER}●${RESET} old: this box needs a recreate"
+  if [[ "$2" == running ]]; then
+    if [[ "${_BOX:-main}" != main ]]; then b=" $_BOX"; fi
+    echo -e "             ${DIM}End its sessions and stop it. Its next start makes it again:${RESET}"
+    echo -e "             ${BOLD}cleat stop${b}${RESET}"
+  else
+    echo -e "             ${DIM}Its next start makes it again.${RESET}"
+  fi
+}
+
 # True when the box <cname> runs, paused or restarting ones too, as docker ps
 # lists them. rc 1 when Docker answered and it does not, rc 2 when it did not
 # answer. is_running reads no answer as "not running", which must never let a
@@ -31031,6 +31079,39 @@ _hook_settings_copy_take() {             # <cname>
   return 2
 }
 
+# True when this session must start no hook bridge: a box of an older Cleat
+# still runs, of any project, or nobody can say whether one does. Such a box
+# has the host's whole Claude folder, the hooks in it among them. _HOOK_BAR
+# says why. It asks nothing about the host: where every box is made that way
+# the list is read and empty without a docker call (_old_boxes_read).
+_HOOK_BAR=""
+_hook_bridge_barred() {                  # <cname>
+  _HOOK_BAR=""
+  _old_boxes_read
+  if [[ "$_OLD_BOXES_READ" != 1 ]]; then _HOOK_BAR=unread; return 0; fi
+  _old_boxes_running
+  if [[ $_OLD_RUNNING -gt 0 ]]; then _HOOK_BAR=old; return 0; fi
+  # What the gate of this launch read of its own box.
+  if [[ -n "$_BOX_HOME_OF" && "$_BOX_HOME_OF" == "$1" ]]; then
+    case "$_BOX_HOME" in old|unread) _HOOK_BAR="$_BOX_HOME"; return 0 ;; esac
+  fi
+  return 1
+}
+
+# The copy for a bridge that is about to start, or the lines that say why no
+# hook runs in this session.
+_hook_bridge_ready() {                   # <cname>
+  if ! _hook_bridge_barred "$1"; then _hook_settings_copy_take "$1"; return; fi
+  if [[ "$_HOOK_BAR" == old ]]; then
+    _ui_say warn "Hooks stay off in this session: a box of an older Cleat still runs."
+  else
+    _ui_say warn "Hooks stay off in this session: Docker did not say if an old box runs."
+  fi
+  _ui_say echo -e "    ${AMBER}Stop every box that needs a recreate, then start again. Find them with:${RESET}"
+  _ui_say echo -e "    ${AMBER}cleat ps${RESET}"
+  return 2
+}
+
 # Whether a host hook will run for this session, asked once the host's own
 # file is known to hold one: it takes the copy and looks for a hook in it, so
 # what decides and what every event reads are the same bytes. Where another
@@ -31038,7 +31119,7 @@ _hook_settings_copy_take() {             # <cname>
 _hook_bridge_may_start() {               # <cname>
   local rc=0
   if _box_hook_bridge_live "$1"; then return 0; fi
-  _hook_settings_copy_take "$1" || rc=$?
+  _hook_bridge_ready "$1" || rc=$?
   if [[ $rc -eq 0 ]] && _has_host_hooks "$_HOOK_SETTINGS_COPY"; then return 0; fi
   if [[ $rc -eq 2 ]]; then _ec_pre_notice=1; fi
   _hook_settings_copy_drop
@@ -33422,7 +33503,7 @@ exec_claude() {
       # bridge would run every host hook a second time.
       _HOOK_BRIDGE_PID=""
       _hook_settings_copy_drop
-    elif [[ -n "$_HOOK_SETTINGS_COPY" ]] || _hook_settings_copy_take "$cname"; then
+    elif [[ -n "$_HOOK_SETTINGS_COPY" ]] || _hook_bridge_ready "$cname"; then
       # The copy is taken here when the terminal that served this box ended
       # since the look above.
       # The marker lives beside hooks/, never in it. hooks/ is the box's own
@@ -36320,6 +36401,7 @@ cmd_run() {
   # Before anything of a user runs in the box, [setup] too.
   if _box_claude_home_own; then _claude_home_chown "$cname" "$_bx_uid" "$_bx_gid"; fi
   _note_settings_home_paths
+  _note_linked_claude_files
 
   # A --desc set at creation time (host-side, keyed by cname; never recreates).
   if [[ "${_CLI_DESC_SET:-0}" == "1" ]]; then
@@ -36390,6 +36472,29 @@ _note_settings_home_paths() {
   printf '%b' "$rows"
   if [[ $n -gt 3 ]]; then echo -e "    ${DIM}and $((n - 3)) more${RESET}"; fi
   return 0
+}
+
+# The single files of the host's Claude folder whose text a launch hands to a
+# box (the memory file in _generate_kit_overlay, the settings with jq). Either
+# can be a link: into a dotfiles repository, or to a file the user never meant
+# for a box. A launch on a Mac that makes a box names the link and says that the
+# box gets the text. Nothing is refused and nothing is remembered. The words
+# are here alone.
+_CLAUDE_HANDED_FILES="CLAUDE.md settings.json"
+_note_linked_claude_files() {
+  _box_claude_home_own || return 0
+  local n f to
+  for n in $_CLAUDE_HANDED_FILES; do
+    f="${HOME}/.claude/$n"
+    [[ -L "$f" && -f "$f" ]] || continue
+    to="$(readlink "$f" 2>/dev/null)" || to=""
+    case "$to" in /*) ;; *) to="${HOME}/.claude/$to" ;; esac
+    _ui_path "$to"
+    _ui_cut "$(_sessions_safe_str "$_UI_T")" 72
+    to="$_UI_T"
+    warn "~/.claude/$n is a link. This box gets the text of its target:"
+    echo -e "    ${AMBER}${to}${RESET}"
+  done
 }
 
 # Re-create the nested mount targets inside the base ~/.claude bind source
@@ -36739,6 +36844,7 @@ cmd_start() {
   # container carries every mask. Asked earlier, the note told the user to
   # recreate a box this very start was about to recreate.
   _maybe_note_missing_kit_masks "$cname"
+  _note_old_boxes_elsewhere "$cname"
 
   _print_auth_line "$(container_name_for "$project" "${_BOX:-main}")"
 
@@ -36901,6 +37007,7 @@ $(_handoff_reopening_sids "$cname")"
   # container carries every mask. Asked earlier, the note told the user to
   # recreate a box this very start was about to recreate.
   _maybe_note_missing_kit_masks "$cname"
+  _note_old_boxes_elsewhere "$cname"
 
   # The docker cap breaks the sandbox outright: loud warning. The hooks cap's
   # matching line prints from exec_claude, only when a host hook will run.
@@ -37381,6 +37488,7 @@ cmd_claude() {
   # execs into the box and before the summary.
   _egress_require "$cname" claude || exit 1
   _maybe_note_missing_kit_masks "$cname"
+  _note_old_boxes_elsewhere "$cname"
   # This verb composes at every launch, like start and resume: the section
   # for Claude of this launch, then a caged box's network paragraph (9.4) as
   # its policy stands now. After the note, which read the box's mounts.
@@ -37475,6 +37583,14 @@ cmd_ps() {
       if [[ -n "$box_desc" ]]; then printf '      %b%s%b\n' "$DIM" "$box_desc" "$RESET"; fi
       if [[ -n "$project_path" ]]; then
         echo -e "      ${DIM}${project_path}${RESET}"
+      fi
+      # A box of an older Cleat, on a Mac.
+      if _old_box_listed "$name"; then
+        if [[ "$running" == "true" ]]; then
+          echo -e "      ${AMBER}needs a recreate: stop it and its next start makes it again${RESET}"
+        else
+          echo -e "      ${DIM}its next start makes it again${RESET}"
+        fi
       fi
     fi
   done < <(docker ps -a --filter "name=^cleat-" --format "{{.Names}}\t{{.Status}}" 2>/dev/null)
@@ -37577,9 +37693,11 @@ cmd_status() {
       echo -e "  ${BOLD}Zombies:${RESET}   ${AMBER}● ${_zombies} unreaped${RESET} ${DIM}(recreate the box to get the --init reaper: cleat rm && cleat)${RESET}"
     fi
     _status_box_image_row "$cname"
+    _status_old_box_row "$cname" running
   elif container_exists "$cname"; then
     echo -e "  ${BOLD}Status:${RESET}    ${YELLOW}● stopped${RESET}"
     _status_box_image_row "$cname"
+    _status_old_box_row "$cname" stopped
   elif [[ -n "$_CLEAT_DOCKER_LOST" ]]; then
     # Installed, out of reach: main has said where.
     echo -e "  ${BOLD}Status:${RESET}    ${AMBER}● Docker out of reach${RESET}"
@@ -37706,15 +37824,17 @@ cmd_status() {
   # passes it here to skip the is_running + container_exists docker calls. The
   # main row passes nothing and falls back to probing (it may not exist yet).
   _status_box_row() {
-    local _bx="$1" _cn="$2" _known="${3:-}"
+    local _bx="$1" _cn="$2" _known="${3:-}" _mark=""
+    # A box of an older Cleat, on a Mac. The list is one call for every row.
+    if _old_box_listed "$_cn"; then _mark=" ${AMBER}needs a recreate${RESET}"; fi
     if [[ "$_known" == "true" ]]; then
-      echo -e "    ${GREEN}●${RESET} ${BOLD}${_bx}${RESET} ${DIM}running${RESET}"
+      echo -e "    ${GREEN}●${RESET} ${BOLD}${_bx}${RESET} ${DIM}running${RESET}${_mark}"
     elif [[ "$_known" == "false" ]]; then
-      echo -e "    ${YELLOW}●${RESET} ${BOLD}${_bx}${RESET} ${DIM}stopped${RESET}"
+      echo -e "    ${YELLOW}●${RESET} ${BOLD}${_bx}${RESET} ${DIM}stopped${RESET}${_mark}"
     elif is_running "$_cn"; then
-      echo -e "    ${GREEN}●${RESET} ${BOLD}${_bx}${RESET} ${DIM}running${RESET}"
+      echo -e "    ${GREEN}●${RESET} ${BOLD}${_bx}${RESET} ${DIM}running${RESET}${_mark}"
     elif container_exists "$_cn"; then
-      echo -e "    ${YELLOW}●${RESET} ${BOLD}${_bx}${RESET} ${DIM}stopped${RESET}"
+      echo -e "    ${YELLOW}●${RESET} ${BOLD}${_bx}${RESET} ${DIM}stopped${RESET}${_mark}"
     elif ! _daemon_up; then
       # Same honesty rule as the Status line above: against a down daemon the
       # probes are blind, so "not created" would lie about every box.
@@ -38395,7 +38515,7 @@ _sweep_old_row() {                       # <1 when docker stop answered well> <c
   _old_boxes_read
   [[ "$_OLD_BOXES_READ" == 1 ]] || return 0
   for v in "$@"; do
-    case $'\n'"$_OLD_BOXES" in *$'\n'"$v|"*) ;; *) continue ;; esac
+    _old_box_listed "$v" || continue
     o=$((o + 1))
     if [[ "$ok" == 1 ]]; then _old_boxes_set "$v" exited; fi
   done

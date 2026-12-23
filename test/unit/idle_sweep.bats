@@ -510,12 +510,21 @@ ROWS
   _old_boxes_running
   assert_equal "$_OLD_RUNNING" 0
   assert_equal "$_OLD_BOXES" "cleat-idle1-11111111|exited"$'\n'
+  # So neither the count of the launch nor the hooks hold it against anyone.
+  run _note_old_boxes_elsewhere cleat-launch-22222222
+  assert_output ""
+  run _hook_bridge_barred cleat-launch-22222222
+  assert_failure
   _swo_boxes 1 1
   : > "$BOX_ENGINE/fail-stop"
   _old_boxes_read
   _sweep_idle_boxes "" 1800 > "$TEST_TEMP/said"
   _old_boxes_running
   assert_equal "$_OLD_RUNNING" 1
+  run _note_old_boxes_elsewhere cleat-launch-22222222
+  assert_output --partial "1 other running box needs a recreate."
+  run _hook_bridge_barred cleat-launch-22222222
+  assert_success
 }
 
 @test "sweep: on a Linux host no box is old and nothing is asked about it" {

@@ -1928,3 +1928,92 @@ SETUP"
   run _hp_plain "$output"
   assert_line "  ✔ Auth saved to ~/.claude, the shared login of every box not pinned to an account."
 }
+
+# ── The marks of a box of an older Cleat ────────────────────────────────────
+
+# The box main of the project in <state>, made <old|own>, a box named side
+# that is old and runs and one of another project that is old and stopped.
+_mk_setup() {                            # <state> <old|own>
+  pin_host_mac
+  use_box_engine
+  mkdir -p "$TEST_TEMP/project"
+  main="$(container_name_for "$TEST_TEMP/project" main)"
+  side="$(container_name_for "$TEST_TEMP/project" side)"
+  rm -rf "${BOX_ENGINE:?}/boxes"
+  engine_box "$main" "$1" "$2"
+  engine_box "$side" running old
+  echo side > "$BOX_ENGINE/boxes/$side/box"
+  engine_box cleat-other-0a0a0a0a exited old
+  printf '%s\n' "$TEST_TEMP/project" | tee "$BOX_ENGINE/boxes/$main/project" > "$BOX_ENGINE/boxes/$side/project"
+  _BOX=main
+  _OLD_BOXES_READ=""
+  _BOX_HOME_OF=""
+  _daemon_up() { return 0; }
+  : > "$DOCKER_CALLS"
+}
+
+_mk_plain() { sed $'s/\033\\[[0-9;]*m//g' <<< "$output"; }
+
+@test "old box marks: cleat status names the box and every row of the list" {
+  local main side
+  _mk_setup running old
+  run cmd_status "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "$(printf '%b' "${AMBER}●${RESET} old: this box needs a recreate")"
+  assert_output --partial "$(printf '%b' "${DIM}running${RESET} ${AMBER}needs a recreate${RESET}")"
+  run _mk_plain
+  assert_output --partial "  Mounts:    ● old: this box needs a recreate
+             End its sessions and stop it. Its next start makes it again:
+             cleat stop"
+  assert_line "    ● main running needs a recreate"
+  assert_line "    ● side running needs a recreate"
+  # The command names a box that is not main.
+  _BOX=side
+  _BOX_HOME_OF=""
+  run cmd_status "$TEST_TEMP/project"
+  run _mk_plain
+  assert_line "             cleat stop side"
+  _mk_setup exited old
+  run cmd_status "$TEST_TEMP/project"
+  run _mk_plain
+  assert_output --partial "  Mounts:    ● old: this box needs a recreate
+             Its next start makes it again."
+  refute_output --partial "End its sessions"
+  assert_line "    ● main stopped needs a recreate"
+  _mk_setup running own
+  run cmd_status "$TEST_TEMP/project"
+  run _mk_plain
+  refute_output --partial "Mounts:"
+  assert_line "    ● main running"
+  assert_line "    ● side running needs a recreate"
+}
+
+@test "old box marks: cleat status says so when Docker does not say how the box was made" {
+  local main side
+  _mk_setup running old
+  : > "$BOX_ENGINE/fail-inspect"
+  run cmd_status "$TEST_TEMP/project"
+  assert_success
+  run _mk_plain
+  assert_line "  Mounts:    ○ unknown: Docker did not answer"
+  refute_output --partial "old: this box"
+}
+
+@test "old box marks: cleat ps says under each row what an old box needs" {
+  local main side
+  _mk_setup running own
+  run cmd_ps
+  assert_success
+  run _mk_plain
+  assert_output --partial "    ● $side  [box: side]
+      Up 2 hours
+      $TEST_TEMP/project
+      needs a recreate: stop it and its next start makes it again"
+  assert_output --partial "    ● cleat-other-0a0a0a0a
+      Exited (0) 2 hours ago
+      its next start makes it again"
+  run grep -c "makes it again" <<< "$output"
+  assert_output "2"
+  run grep -c "volume=/home/coder/.claude" "$DOCKER_CALLS"
+  assert_output "1"
+}

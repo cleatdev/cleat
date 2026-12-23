@@ -4281,11 +4281,146 @@ find "$RD/hooks" -name "*settings*" > "$T/in-mount"'
 @test "hook copy: a terminal that ended between the two looks leaves this session its bridge" {
   command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
   _hb_host_hook "$TEST_TEMP/ran"
-  : > "$TEST_TEMP/first-look"
-  _box_hook_bridge_live() { rm "$TEST_TEMP/first-look" 2>/dev/null; }
+  # Yes to the look that decides whether a copy is taken, no to the next.
+  _box_hook_bridge_live() { [[ "${FUNCNAME[1]}" == _hook_bridge_may_start ]]; }
   _hb_play box-c '
 i=0
 while [ ! -e "$T/ran" ] && [ "$i" -lt 60 ]; do event; sleep 0.25; i=$((i + 1)); done'
   run test -e "$TEST_TEMP/ran"
   assert_success
+}
+
+# ── No hook runs while a box of an older Cleat runs ─────────────────────────
+
+# A session of box-c on a Mac, in a docker that remembers its boxes. The
+# stand-in of the bridge leaves a file, the script lists what lies in the
+# folder of the bridge while the session runs.
+_hbar_setup() {
+  pin_host_mac
+  use_box_engine
+  rm -rf "${BOX_ENGINE:?}/boxes" "$CLEAT_RUN_DIR/box-c"
+  rm -f "$BOX_ENGINE/list" "$BOX_ENGINE/fail-list" "$TEST_TEMP/bridge-started" "$TEST_TEMP/names"
+  _OLD_BOXES_READ=""
+  _BOX_HOME=""
+  _BOX_HOME_OF=""
+  : > "$DOCKER_CALLS"
+  _hb_host_hook "$TEST_TEMP/ran"
+}
+
+_hbar_list='mkdir -p "$RD/hookbridge"; ls -A "$RD/hookbridge" > "$T/names"'
+_hbar_plain() { sed $'s/\033\\[[0-9;]*m//g' <<< "$output"; }
+
+# The session ran without a bridge and said why.
+_hbar_held() {                           # <the first line>
+  assert_success
+  refute_output --partial "Host hooks enabled."
+  run _hbar_plain
+  assert_output --partial "  ! $1
+    Stop every box that needs a recreate, then start again. Find them with:
+    cleat ps"
+  run cat "$TEST_TEMP/names"
+  assert_output ""
+  run test -e "$TEST_TEMP/bridge-started"
+  assert_failure
+}
+
+@test "hook bar: no hook runs while a box of an older Cleat runs, whose ever it is. The session starts" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
+  _hook_bridge_watcher() { : > "$TEST_TEMP/bridge-started"; }
+  local why="Hooks stay off in this session: a box of an older Cleat still runs." box
+  for box in "cleat-other-0a0a0a0a running" "cleat-other-0a0a0a0a paused" "cleat-other-0a0a0a0a restarting"; do
+    _hbar_setup
+    engine_box $box old
+    _hb_play box-c "$_hbar_list"
+    _hbar_held "$why"
+  done
+  # The box of the session itself after a no, though the list is empty.
+  _hbar_setup
+  : > "$BOX_ENGINE/list"
+  _BOX_HOME=old
+  _BOX_HOME_OF=box-c
+  _hb_play box-c "$_hbar_list"
+  _hbar_held "$why"
+  # With no hook in the host's file there is nothing to say.
+  _hbar_setup
+  engine_box cleat-other-0a0a0a0a running old
+  printf '{}\n' > "$HOME/.claude/settings.json"
+  _hb_play box-c "$_hbar_list"
+  assert_success
+  refute_output --partial "Hooks stay off"
+}
+
+@test "hook bar: an old box that is stopped holds no hook back" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
+  _hbar_setup
+  engine_box cleat-a-0a0a0a0a exited old
+  engine_box cleat-b-0b0b0b0b created old
+  engine_box cleat-c-0c0c0c0c dead old
+  engine_box cleat-d-0d0d0d0d running own
+  _hb_play box-c '
+i=0
+while [ ! -e "$T/ran" ] && [ "$i" -lt 60 ]; do event; sleep 0.25; i=$((i + 1)); done'
+  assert_output --partial "Host hooks enabled."
+  refute_output --partial "Hooks stay off"
+  run test -e "$TEST_TEMP/ran"
+  assert_success
+  run grep -c "volume=/home/coder/.claude" "$DOCKER_CALLS"
+  assert_output "1"
+}
+
+@test "hook bar: no hook runs when Docker does not say whether an old box runs" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
+  _hook_bridge_watcher() { : > "$TEST_TEMP/bridge-started"; }
+  local why="Hooks stay off in this session: Docker did not say if an old box runs."
+  _hbar_setup
+  : > "$BOX_ENGINE/fail-list"
+  _hb_play box-c "$_hbar_list"
+  _hbar_held "$why"
+  _hbar_setup
+  echo "no answer of this kind" > "$BOX_ENGINE/list"
+  _hb_play box-c "$_hbar_list"
+  _hbar_held "$why"
+  # The list is read and the box of the session is the one nobody could read.
+  _hbar_setup
+  _BOX_HOME=unread
+  _BOX_HOME_OF=box-c
+  _hb_play box-c "$_hbar_list"
+  _hbar_held "$why"
+}
+
+@test "hook bar: on a Linux host a box beside it holds no hook back" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
+  _hbar_setup
+  pin_box_linux
+  engine_box cleat-other-0a0a0a0a running old
+  _hb_play box-c '
+ls -A "$RD/hookbridge" > "$T/names"
+i=0
+while [ ! -e "$T/ran" ] && [ "$i" -lt 60 ]; do event; sleep 0.25; i=$((i + 1)); done'
+  assert_output --partial "Host hooks enabled."
+  run test -e "$TEST_TEMP/ran"
+  assert_success
+  run cat "$TEST_TEMP/names"
+  assert_line --partial ".bridge."
+  run grep -F "volume=" "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "hook bar: the hooks of a box another terminal serves are not said to be off" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
+  _hook_bridge_watcher() { : > "$TEST_TEMP/bridge-started"; }
+  _hbar_setup
+  engine_box cleat-other-0a0a0a0a running old
+  sleep 60 >/dev/null 2>&1 3>&- &
+  HB_PID=$!
+  mkdir -p "$CLEAT_RUN_DIR/box-c/hookbridge"
+  printf 'gen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/box-c/hookbridge/.bridge.$HB_PID"
+  _hb_play box-c "$_hbar_list"
+  assert_success
+  assert_output --partial "Host hooks enabled."
+  refute_output --partial "Hooks stay off"
+  run cat "$TEST_TEMP/names"
+  assert_output ".bridge.$HB_PID"
+  run test -e "$TEST_TEMP/bridge-started"
+  assert_failure
 }

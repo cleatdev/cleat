@@ -8,6 +8,8 @@
 #
 #   $BOX_ENGINE/boxes/<name>/state    running, exited, paused, created, dead
 #   $BOX_ENGINE/boxes/<name>/mounts   one destination a line
+#   $BOX_ENGINE/boxes/<name>/box      its box label, none for main
+#   $BOX_ENGINE/boxes/<name>/project  the folder of the host it has as workspace
 #   $BOX_ENGINE/fail-inspect          the mounts of a box cannot be read
 #   $BOX_ENGINE/empty-inspect         they come back empty
 #   $BOX_ENGINE/fail-ps               no docker ps answers
@@ -86,6 +88,16 @@ engine_inspect() {
     echo
     exit 0
   fi
+  # One row of cleat ps and of the list of cleat status.
+  case "$fmt" in
+    *'"sh.cleat.box"}}|{{.State.Running}}|{{range .Mounts}}'*)
+      record_only "$@"
+      [[ -d "$boxes/$n" ]] || exit 1
+      a=false
+      case "$(cat "$boxes/$n/state")" in running|paused|restarting) a=true ;; esac
+      printf '|%s|%s|%s\n' "$(cat "$boxes/$n/box" 2>/dev/null)" "$a" "$(cat "$boxes/$n/project" 2>/dev/null)"
+      exit 0 ;;
+  esac
   if [[ ! -d "$boxes/$n" ]]; then record_only "$@"; exit 1; fi
   exec "$BOX_ENGINE_STUB" "$@"
 }

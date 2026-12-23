@@ -37187,7 +37187,7 @@ try "ob_hook_copy_failed_bars" "hook copy: none is left when another terminal se
 
 # The session is left without a bridge when the other terminal has just ended.
 cat > "$SED_TMP" << 'SED'
-s@^    elif \[\[ -n "[$]_HOOK_SETTINGS_COPY" \]\] || _hook_settings_copy_take "[$]cname"; then$@    elif [[ -n "$_HOOK_SETTINGS_COPY" ]]; then@
+s@^    elif \[\[ -n "[$]_HOOK_SETTINGS_COPY" \]\] || _hook_bridge_ready "[$]cname"; then$@    elif [[ -n "$_HOOK_SETTINGS_COPY" ]]; then@
 SED
 try "ob_hook_copy_retaken" "hook copy: a terminal that ended between the two looks leaves this session its bridge" "$CLI" "$HOOKS_BATS"
 
@@ -37355,6 +37355,144 @@ cat > "$SED_TMP" << 'SED'
 s/^  if \[\[ "[$]_OLD_BOX_REMADE" == 1 \]\]; then resolve_env_args/  if ! container_exists "$cname"; then resolve_env_args/
 SED
 try "ob_linux_calls_shell_login" "the docker calls of a box of a Linux host were not those of the release before" "$CLI" "$REGRESSIONS"
+
+# The count of other old boxes leaves out those of this project.
+cat > "$SED_TMP" << 'SED'
+/^_old_boxes_running() {/,/^}$/{
+  s/^      "[$]{1:-\/}|"\*) continue ;;$/      cleat-*"${1##*-}"*) continue ;;/
+}
+SED
+try "ob_count_sibling" "old boxes elsewhere: a launch counts every running one but its own" "$CLI" "$START_RESUME_BATS"
+
+# It counts the box of the launch too.
+cat > "$SED_TMP" << 'SED'
+/^_note_old_boxes_elsewhere() {/,/^}$/{
+  s/^  _old_boxes_running "[$]1"$/  _old_boxes_running/
+}
+SED
+try "ob_count_own" "old boxes elsewhere: a launch counts every running one but its own" "$CLI" "$START_RESUME_BATS"
+
+# An unread list is said by nobody.
+cat > "$SED_TMP" << 'SED'
+/^_note_old_boxes_elsewhere() {/,/^}$/{
+  s/^  if \[\[ "[$]_OLD_BOXES_READ" != 1 \]\]; then$/  if false; then/
+}
+SED
+try "ob_count_unread" "old boxes elsewhere: a launch counts every running one but its own" "$CLI" "$START_RESUME_BATS"
+
+# The hooks run whatever box runs beside the session.
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_ready() {/,/^}$/{
+  s/^  if ! _hook_bridge_barred "[$]1"; then/  if true; then/
+}
+SED
+try "ob_bar_off" "hook bar: no hook runs while a box of an older Cleat runs, whose ever it is" "$CLI" "$HOOKS_BATS"
+
+# A paused box does not count as one that runs.
+cat > "$SED_TMP" << 'SED'
+/^_old_boxes_running() {/,/^}$/{
+  s/^      ''|\*'|created'|\*'|exited'|\*'|dead') continue ;;$/      ''|*[!g]) continue ;;/
+}
+SED
+try "ob_bar_states" "hook bar: no hook runs while a box of an older Cleat runs, whose ever it is" "$CLI" "$HOOKS_BATS"
+
+# The box of the session itself is asked nothing after a no.
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_barred() {/,/^}$/{
+  s/in old|unread) _HOOK_BAR/in unread) _HOOK_BAR/
+}
+SED
+try "ob_bar_after_a_no" "hook bar: no hook runs while a box of an older Cleat runs, whose ever it is" "$CLI" "$HOOKS_BATS"
+
+# A stopped one counts as running.
+cat > "$SED_TMP" << 'SED'
+/^_old_boxes_running() {/,/^}$/{
+  s/|\*'|exited'|/|/
+}
+SED
+try "ob_bar_stopped" "hook bar: an old box that is stopped holds no hook back" "$CLI" "$HOOKS_BATS"
+
+# A list nobody could read counts as none.
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_barred() {/,/^}$/{
+  /^  if \[\[ "[$]_OLD_BOXES_READ" != 1 \]\]; then/d
+}
+SED
+try "ob_bar_unread_list" "hook bar: no hook runs when Docker does not say whether an old box runs" "$CLI" "$HOOKS_BATS"
+
+# A box of the session nobody could read counts as one of its own.
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_barred() {/,/^}$/{
+  s/in old|unread) _HOOK_BAR/in old) _HOOK_BAR/
+}
+SED
+try "ob_bar_unread_box" "hook bar: no hook runs when Docker does not say whether an old box runs" "$CLI" "$HOOKS_BATS"
+
+# On Linux every box reads as old.
+cat > "$SED_TMP" << 'SED'
+/^_old_boxes_read() {/,/^}$/{
+  /^  if ! _box_claude_home_own; then _OLD_BOXES_READ=1/d
+}
+SED
+try "ob_bar_linux" "hook bar: on a Linux host a box beside it holds no hook back" "$CLI" "$HOOKS_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_old_boxes_read() {/,/^}$/{
+  /^  if ! _box_claude_home_own; then _OLD_BOXES_READ=1/d
+}
+SED
+try "ob_linux_calls_list" "the docker calls of a box of a Linux host were not those of the release before" "$CLI" "$REGRESSIONS"
+
+# cleat status asks a Linux box how it was made.
+cat > "$SED_TMP" << 'SED'
+/^_status_old_box_row() {/,/^}$/{
+  /^  _box_claude_home_own || return 0$/d
+}
+SED
+try "ob_linux_calls_status" "the docker calls of a box of a Linux host were not those of the release before" "$CLI" "$REGRESSIONS"
+
+# A box another terminal serves is told its hooks are off.
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_may_start() {/,/^}$/{
+  /^  if _box_hook_bridge_live "[$]1"; then return 0; fi$/d
+}
+SED
+try "ob_bar_served" "hook bar: the hooks of a box another terminal serves are not said to be off" "$CLI" "$HOOKS_BATS"
+
+# cleat status of a running box says nothing about how it was made.
+cat > "$SED_TMP" << 'SED'
+/^    _status_old_box_row "[$]cname" running$/d
+SED
+try "ob_mark_status" "old box marks: cleat status names the box and every row of the list" "$CLI" "$TERMINAL_UX_BATS"
+
+# cleat ps shows no box as one that needs a recreate.
+cat > "$SED_TMP" << 'SED'
+/^cmd_ps() {/,/^}$/{
+  s/^      if _old_box_listed "[$]name"; then$/      if false; then/
+}
+SED
+try "ob_mark_ps" "old box marks: cleat ps says under each row what an old box needs" "$CLI" "$TERMINAL_UX_BATS"
+
+# A box gets the text of a linked file and nobody says so.
+cat > "$SED_TMP" << 'SED'
+/^  _note_linked_claude_files$/d
+SED
+try "ob_linked_file" "linked file: a launch that makes a box on a Mac names the target" "$CLI" "$START_RESUME_BATS"
+
+# The target is printed as it is written on the disk.
+cat > "$SED_TMP" << 'SED'
+/^_note_linked_claude_files() {/,/^}$/{
+  s/_ui_cut "[$](_sessions_safe_str "[$]_UI_T")" 72/_ui_cut "$_UI_T" 72/
+}
+SED
+try "ob_linked_target_safe" "linked file: a launch that makes a box on a Mac names the target" "$CLI" "$START_RESUME_BATS"
+
+# It is said on Linux too.
+cat > "$SED_TMP" << 'SED'
+/^_note_linked_claude_files() {/,/^}$/{
+  /^  _box_claude_home_own || return 0$/d
+}
+SED
+try "ob_linked_linux" "linked file: a launch on a Linux host says nothing about it" "$CLI" "$START_RESUME_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

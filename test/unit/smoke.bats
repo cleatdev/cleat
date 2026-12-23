@@ -4918,3 +4918,67 @@ VERBS
   run grep -E '^docker run .*:/home/coder/[.]claude( |$)' "$DOCKER_CALLS"
   assert_failure 1
 }
+
+# The real binary against a box of an older Cleat on a Mac: every verb that
+# enters or shows a box, with the box stopped, running and unread.
+@test "smoke: a box of an older Cleat on a Mac ends no verb in a fault of the shell" {
+  local cname v st how want
+  pin_host_mac
+  use_box_engine
+  mkdir -p "$TEST_TEMP/project" "$HOME/.claude"
+  printf '[setup]\ntrue\n' > "$TEST_TEMP/project/.cleat"
+  export CLEAT_TRUST_SETUP=1
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  mock_docker_top "UID PID CMD" "501 1 bash"
+  cname="$(cd "$TEST_TEMP/project" && source "$CLI" >/dev/null 2>&1; container_name_for "$TEST_TEMP/project" main)"
+  while read -r st how v want; do
+    rm -rf "${BOX_ENGINE:?}/boxes" "$BOX_ENGINE/fail-inspect"
+    engine_box "$cname" "$st" old
+    echo "$TEST_TEMP/project" > "$BOX_ENGINE/boxes/$cname/project"
+    [ "$how" = old ] || : > "$BOX_ENGINE/fail-inspect"
+    run bash -c 'cd "$1" && shift && "$@" < /dev/null' _ "$TEST_TEMP/project" \
+      env PATH="$MOCK_BIN:$PATH" "$CLI" "$v"
+    echo "$st $how $v: $status"
+    assert_equal "$status" "$want"
+    refute_output --partial "unbound variable"
+    refute_output --partial "command not found"
+    refute_output --partial "syntax error"
+  done << 'ROWS'
+exited old start 0
+exited old resume 0
+exited old run 0
+exited old claude 1
+exited old shell 1
+exited old login 1
+exited old setup 1
+exited old status 0
+exited old ps 0
+running old start 0
+running old resume 0
+running old run 0
+running old claude 0
+running old shell 0
+running old login 0
+running old setup 0
+running old status 0
+running old ps 0
+exited unread start 1
+exited unread resume 1
+exited unread run 1
+exited unread claude 1
+exited unread shell 1
+exited unread login 1
+exited unread setup 1
+exited unread status 0
+exited unread ps 0
+running unread start 0
+running unread resume 0
+running unread run 0
+running unread claude 0
+running unread shell 0
+running unread login 0
+running unread setup 0
+running unread status 0
+running unread ps 0
+ROWS
+}

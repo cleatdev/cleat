@@ -1699,3 +1699,99 @@ task"
     done
   done
 }
+
+# ── The other boxes of an older Cleat, named once a launch ──────────────────
+
+@test "old boxes elsewhere: a launch counts every running one but its own, once. It goes on" {
+  local v
+  for v in start resume claude; do
+    rm -rf "$TEST_TEMP/engine"
+    _ob_box running old
+    _is_interactive() { return 1; }
+    # Its sibling of this project, one of another project, one that a name of
+    # this project's hash hides in, one that is paused, two that do not run
+    # and one with a folder of its own.
+    engine_box "$cname-side" running old
+    engine_box cleat-other-0a0a0a0a running old
+    engine_box "cleat-${cname##*-}-0b0b0b0b" paused old
+    engine_box cleat-gone-0c0c0c0c exited old
+    engine_box cleat-made-0d0d0d0d created old
+    engine_box cleat-new-0e0e0e0e running own
+    _OLD_BOXES_READ=""
+    : > "$DOCKER_CALLS"
+    run _ob_verb "$v"
+    assert_success
+    assert_output --partial "SESSION"
+    run _om_plain
+    assert_line "  ! 3 other running boxes need a recreate. List them with:"
+    assert_line "    cleat ps"
+    run grep -c "volume=/home/coder/.claude" "$DOCKER_CALLS"
+    assert_output "1"
+    # One is one.
+    rm -rf "$BOX_ENGINE/boxes/$cname-side" "$BOX_ENGINE/boxes/cleat-${cname##*-}-0b0b0b0b"
+    run _ob_verb "$v"
+    run _om_plain
+    assert_line "  ! 1 other running box needs a recreate. List it with:"
+    # None is no line.
+    rm -rf "$BOX_ENGINE/boxes/cleat-other-0a0a0a0a"
+    run _ob_verb "$v"
+    refute_output --partial "other running"
+    # Not told is said and stops nothing.
+    : > "$BOX_ENGINE/fail-list"
+    run _ob_verb "$v"
+    assert_success
+    assert_output --partial "SESSION"
+    run _om_plain
+    assert_line "  ! Docker did not say whether other boxes need a recreate."
+  done
+}
+
+# ── A linked file of the host's Claude folder whose text a box gets ─────────
+
+@test "linked file: a launch that makes a box on a Mac names the target whose text the box gets" {
+  local esc=$'\033'
+  _ob_box exited own
+  mkdir -p "$TEST_TEMP/dots"
+  printf 'memory\n' > "$TEST_TEMP/dots/mem${esc}[2J.md"
+  printf '{}\n' > "$HOME/.claude/base.json"
+  rm -f "$HOME/.claude/CLAUDE.md" "$HOME/.claude/settings.json"
+  ln -s "$TEST_TEMP/dots/mem${esc}[2J.md" "$HOME/.claude/CLAUDE.md"
+  ln -s base.json "$HOME/.claude/settings.json"
+  # A box that is only started again gets no line.
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  refute_output --partial "is a link."
+  rm -r "$BOX_ENGINE/boxes/$cname"
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "SESSION"
+  refute_output --partial "mem${esc}[2J"
+  # Amber on both of its rows.
+  assert_output --partial "$(printf '%b' "    ${AMBER}~/.claude/base.json${RESET}")"
+  run _om_plain
+  assert_line "  ! ~/.claude/CLAUDE.md is a link. This box gets the text of its target:"
+  assert_line "  ! ~/.claude/settings.json is a link. This box gets the text of its target:"
+  assert_line "    ~/.claude/base.json"
+  assert_line --partial "/mem[2J.md"
+  # A plain file and a link to nothing hand over no other file's text.
+  rm -f "$HOME/.claude/CLAUDE.md" "$HOME/.claude/settings.json"
+  printf 'mine\n' > "$HOME/.claude/CLAUDE.md"
+  ln -s nowhere.json "$HOME/.claude/settings.json"
+  rm -r "$BOX_ENGINE/boxes/$cname"
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  refute_output --partial "is a link."
+}
+
+@test "linked file: a launch on a Linux host says nothing about it" {
+  _ob_box exited old
+  pin_box_linux
+  printf '{}\n' > "$TEST_TEMP/base.json"
+  rm -f "$HOME/.claude/settings.json"
+  ln -s "$TEST_TEMP/base.json" "$HOME/.claude/settings.json"
+  rm -r "$BOX_ENGINE/boxes/$cname"
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "SESSION"
+  refute_output --partial "is a link."
+}

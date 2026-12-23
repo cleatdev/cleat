@@ -9982,6 +9982,17 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_hook_bridge_one_source" "a command defined only in a project settings file never runs" "$CLI" "$HOOKS_BATS"
 
+# The same fault in the form that is harder to see: the host's file is still
+# read and the project's is read after it. The host's own hook runs as it
+# should, so only the command of the project file can tell the two apart.
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_watcher()/,/^}$/{
+  s@^  \[\[ -s "[$]_HOOK_HOST_SETTINGS" \]\] && settings_files+=("[$]_HOOK_HOST_SETTINGS")$@&\
+  settings_files+=("${_RESOLVED_PROJECT:-.}/.claude/settings.json")@
+}
+SED
+try "vnext_hook_bridge_host_source_alone" "a command defined only in a project settings file never runs" "$CLI" "$HOOKS_BATS"
+
 # A project file that defines hooks is NAMED. Silence there reads as "my hooks
 # broke" and sends the user hunting in the wrong place.
 cat > "$SED_TMP" << 'SED'

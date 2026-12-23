@@ -2586,9 +2586,16 @@ EOF
   : > "$hooks_file"
   _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" >/dev/null 2>&1 &
   local bpid=$!
-  sleep 0.7
-  printf '{"hook_event_name":"PreToolUse","transcript_path":"/home/coder/.claude/projects/-workspace/a.jsonl","cwd":"/workspace","tool_input":{"file_path":"/Users/you/.ssh/id_rsa"}}\n' >> "$hooks_file"
-  sleep 1.5
+  # The watcher skips what the file held when it began, and how long it takes
+  # to begin depends on the machine. So the event is written again each second
+  # until the watcher has recorded a drop. No length of time is waited for.
+  local n=0
+  while [ "$n" -lt 20 ]; do
+    printf '{"hook_event_name":"PreToolUse","transcript_path":"/home/coder/.claude/projects/-workspace/a.jsonl","cwd":"/workspace","tool_input":{"file_path":"/Users/you/.ssh/id_rsa"}}\n' >> "$hooks_file"
+    sleep 1
+    grep -q "DROPPED-EVENT" "$CLEAT_STATE_DIR/hook-drops.log" 2>/dev/null && break
+    n=$(( n + 1 ))
+  done
   kill "$bpid" 2>/dev/null || true
   wait "$bpid" 2>/dev/null || true
   [ ! -f "$TEST_TEMP/hook_ran" ] || { echo "a hook ran on an event naming a host path outside the workspace"; return 1; }
@@ -2609,12 +2616,14 @@ EOF
   : > "$hooks_file"
   _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" >/dev/null 2>&1 &
   local bpid=$!
-  sleep 0.7
-  printf '{"hook_event_name":"PreToolUse","transcript_path":"/home/coder/.claude/projects/-workspace/a.jsonl","cwd":"/workspace","tool_input":{"file_path":"/workspace/src/a.ts"}}\n' >> "$hooks_file"
-  local i
-  for i in 1 2 3 4 5 6; do
+  # Written again each second until the hook has seen one: the watcher skips
+  # what the file held when it began.
+  local n=0
+  while [ "$n" -lt 20 ]; do
+    printf '{"hook_event_name":"PreToolUse","transcript_path":"/home/coder/.claude/projects/-workspace/a.jsonl","cwd":"/workspace","tool_input":{"file_path":"/workspace/src/a.ts"}}\n' >> "$hooks_file"
+    sleep 1
     [ -s "$TEST_TEMP/hook_stdin" ] && break
-    sleep 0.5
+    n=$(( n + 1 ))
   done
   kill "$bpid" 2>/dev/null || true
   wait "$bpid" 2>/dev/null || true
@@ -2629,8 +2638,17 @@ EOF
   # End to end. The escalation: event one runs the user's own hook, the box
   # rewrites the project settings file through /workspace, event two runs the
   # rewritten command on the HOST.
+  #
+  # The host's own settings hold a hook too and the test waits for THAT hook,
+  # never for a length of time. One job runs every command of an event, the
+  # host's first. So once the host's hook has run for a second event, the job
+  # of the first is over and a command of the project file would have run.
+  # A fixed sleep here passed a bridge that read the project file whenever the
+  # machine was busy: the command had simply not run yet.
   mkdir -p "$HOME/.claude" "$TEST_TEMP/project/.claude"
-  echo '{}' > "$HOME/.claude/settings.json"
+  cat > "$HOME/.claude/settings.json" <<EOF
+{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"cat >> $TEST_TEMP/HOST_SAW"}]}]}}
+EOF
   cat > "$TEST_TEMP/project/.claude/settings.json" <<EOF
 {"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"touch $TEST_TEMP/BOX_CHOSE_THIS"}]}]}}
 EOF
@@ -2639,11 +2657,30 @@ EOF
   : > "$hooks_file"
   _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" >/dev/null 2>&1 &
   local bpid=$!
-  sleep 0.7
-  printf '{"hook_event_name":"PreToolUse","transcript_path":"/home/coder/.claude/projects/-workspace/a.jsonl","cwd":"/workspace"}\n' >> "$hooks_file"
-  sleep 1.5
+  # The first event is written again each second until the host's hook has
+  # seen one: the watcher skips what the file held when it began.
+  local n=0 first=0
+  while [ "$n" -lt 20 ]; do
+    printf '{"hook_event_name":"PreToolUse","tool_name":"EventOne","transcript_path":"/home/coder/.claude/projects/-workspace/a.jsonl","cwd":"/workspace"}\n' >> "$hooks_file"
+    sleep 1
+    if grep -q "EventOne" "$TEST_TEMP/HOST_SAW" 2>/dev/null; then first=1; break; fi
+    n=$(( n + 1 ))
+  done
+  if [ "$first" -eq 1 ]; then
+    printf '{"hook_event_name":"PreToolUse","tool_name":"EventTwo","transcript_path":"/home/coder/.claude/projects/-workspace/a.jsonl","cwd":"/workspace"}\n' >> "$hooks_file"
+    n=0
+    while [ "$n" -lt 100 ]; do
+      grep -q "EventTwo" "$TEST_TEMP/HOST_SAW" 2>/dev/null && break
+      sleep 0.2
+      n=$(( n + 1 ))
+    done
+  fi
   kill "$bpid" 2>/dev/null || true
   wait "$bpid" 2>/dev/null || true
+  # The host's own hook ran for both events, so the bridge was alive and read
+  # the host's file.
+  run cat "$TEST_TEMP/HOST_SAW"
+  assert_output --partial "EventTwo"
   [ ! -f "$TEST_TEMP/BOX_CHOSE_THIS" ] || { echo "a command from a file inside /workspace ran on the host"; return 1; }
 }
 

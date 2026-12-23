@@ -977,6 +977,12 @@ NOSTUB
   assert_output ""
   OSTYPE=linux-gnu run run_docker_stub inspect --format "$want" cleat-here
   assert_output ""
+  # One blob for every question answers this one with its paths alone.
+  printf 'bind|/src/a\n/workspace\nS/src/b\n/home/coder/.claude\n' > "$DOCKER_MOCK_DIR/inspect_output"
+  OSTYPE=darwin24 run run_docker_stub inspect --format "$want" cleat-here
+  assert_success
+  assert_output "/workspace
+/home/coder/.claude"
   # A test that plants an empty answer means a docker that says nothing.
   printf '' > "$DOCKER_MOCK_DIR/inspect_output"
   OSTYPE=darwin24 run run_docker_stub inspect --format "$want" cleat-here

@@ -37635,6 +37635,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "oc_linked_chain" "linked file: a chain of links names the file at its end and no link on the way" "$CLI" "$START_RESUME_BATS"
 
+# The stand-in lists words among the mounts of a box, which no engine does.
+cat > "$SED_TMP" << 'SED'
+/^_stub_box_mounts() {/,/^}$/{
+  s/^    grep '^[/]' "[$]DOCKER_MOCK_DIR/    cat "$DOCKER_MOCK_DIR/
+}
+SED
+try "oc_stub_lists_paths" "stub: a box a test planted nothing about has the mounts a Mac gives it" "$MOCK_DOCKER" "$STUB_VALIDATION_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

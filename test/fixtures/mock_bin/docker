@@ -314,19 +314,25 @@ _stub_inspect() {
 # a Mac. An empty answer that was planted stays empty. DOCKER_EXIT_CODE does not
 # reach it: the tests that set it mean the docker start that comes after.
 _stub_box_mounts() {
-  local want='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' fmt="" name="" a next=0
+  local want='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' fmt="" name="" a next=0 blob=0
   case "${OSTYPE:-}" in darwin*) ;; *) return 0 ;; esac
-  # One blob for every question: it answers this one when it names a path or
-  # was planted empty. A label or a state is no list of mounts.
+  # One blob for every question: it answers this one with its lines that are a
+  # path, as an engine lists the mounts of a box, or with nothing when it was
+  # planted empty. A label or a state is no list of mounts.
   if [[ -e "${DOCKER_MOCK_DIR:-}/inspect_output" ]]; then
     [[ -s "$DOCKER_MOCK_DIR/inspect_output" ]] || return 0
-    ! grep -q '^/' "$DOCKER_MOCK_DIR/inspect_output" || return 0
+    ! grep -q '^/' "$DOCKER_MOCK_DIR/inspect_output" || blob=1
   fi
   for a in "${@:2}"; do
     if [[ $next -eq 1 ]]; then fmt="$a"; next=0; continue; fi
     case "$a" in --format|-f) next=1 ;; --format=*) fmt="${a#--format=}" ;; -*) ;; *) name="$a" ;; esac
   done
   [[ "$fmt" == "$want" && -n "$name" ]] || return 0
+  if [[ $blob -eq 1 ]]; then
+    [[ ! -d "$DOCKER_MOCK_DIR/inspect" ]] || return 0
+    grep '^/' "$DOCKER_MOCK_DIR/inspect_output"
+    exit "${DOCKER_EXIT_CODE:-0}"
+  fi
   if [[ -d "$DOCKER_MOCK_DIR/inspect" ]]; then
     [[ -f "$DOCKER_MOCK_DIR/inspect/$name" ]] || return 0
     ! grep -Fq -e "$want"$'\t' "$DOCKER_MOCK_DIR/inspect/$name" || return 0

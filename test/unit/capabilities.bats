@@ -2109,7 +2109,9 @@ _emd_line() {                            # <where>
   _CLI_CAPS=(even-more-dangerous)
   resolve_caps "$TEST_TEMP/project"
   EMD_CN="$(container_name_for "$TEST_TEMP/project")"
-  local dir="$CLEAT_RUN_DIR/$EMD_CN/settings" fmt='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}'
+  local dir="$CLEAT_RUN_DIR/$EMD_CN/settings" fmt='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' asked=1
+  # A start on a Mac reads them once more, to know a box of an older Cleat.
+  if _box_claude_home_own; then asked=2; fi
   mkdir -p "$dir"
   echo '{}' > "$dir/settings.json"
   echo '{"model":"opus"}' > "$dir/project-settings.json"
@@ -2122,7 +2124,7 @@ _emd_line() {                            # <where>
   assert_success
   refute_output --partial "PermissionRequest"
   run grep -c -F -- "$fmt" "$DOCKER_CALLS"
-  assert_output "1"
+  assert_output "$asked"
   # A box without that mount reads the project's file: the line. Not known
   # from the start, so one inspect of its own.
   _BOX_MOUNTS_OF=""
@@ -2131,7 +2133,7 @@ _emd_line() {                            # <where>
   assert_success
   assert_line "$(_emd_line ".claude/settings.json")"
   run grep -c -F -- "$fmt" "$DOCKER_CALLS"
-  assert_output "2"
+  assert_output "$((asked + 1))"
 }
 
 # n1 of the check e2a round 1: the docker capability's branch of the hook
@@ -2146,7 +2148,9 @@ _emd_line() {                            # <where>
   _CLI_CAPS=(even-more-dangerous docker)
   resolve_caps "$TEST_TEMP/project"
   EMD_CN="$(container_name_for "$TEST_TEMP/project")"
-  local dir="$CLEAT_RUN_DIR/$EMD_CN/settings" fmt='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}'
+  local dir="$CLEAT_RUN_DIR/$EMD_CN/settings" fmt='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' asked=1
+  # A start on a Mac reads them once more, to know a box of an older Cleat.
+  if _box_claude_home_own; then asked=2; fi
   mkdir -p "$dir"
   echo '{}' > "$dir/settings.json"
   echo '{"model":"opus"}' > "$dir/project-settings.json"
@@ -2161,7 +2165,7 @@ $TEST_TEMP/project"
   assert_output "1"
   # The summary asked the engine nothing more than the start did.
   run grep -c -F -- "$fmt" "$DOCKER_CALLS"
-  assert_output "1"
+  assert_output "$asked"
 }
 
 @test "even-more-dangerous: no line about a hook with the capability off or with no PermissionRequest hook" {

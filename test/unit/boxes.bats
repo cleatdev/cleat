@@ -334,12 +334,14 @@ teardown() { _common_teardown; }
   printf '|az|true|%s\n' "$TEST_TEMP/project" > "$DOCKER_MOCK_DIR/inspect_output"
   : > "$DOCKER_CALLS"
   cmd_ps >/dev/null
-  local n_inspect n_ps
+  local n_inspect n_ps n_old=1
+  # On a Mac one more list names the boxes of an older Cleat, for all the rows.
+  if _box_claude_home_own; then n_old=2; fi
   n_inspect="$(grep -c '^docker inspect ' "$DOCKER_CALLS" || true)"
-  # The only allowed `docker ps` is the single outer list; no per-row ps for colour.
+  # The only allowed `docker ps` else is the single outer list; no per-row ps for colour.
   n_ps="$(grep -c '^docker ps ' "$DOCKER_CALLS" || true)"
   [[ "$n_inspect" -eq 1 ]] || { echo "expected exactly 1 inspect, got $n_inspect"; cat "$DOCKER_CALLS"; return 1; }
-  [[ "$n_ps" -eq 1 ]]      || { echo "expected exactly 1 ps, got $n_ps"; cat "$DOCKER_CALLS"; return 1; }
+  [[ "$n_ps" -eq "$n_old" ]] || { echo "expected exactly $n_old ps, got $n_ps"; cat "$DOCKER_CALLS"; return 1; }
 }
 
 @test "box ps: a literal '|' in the project path survives the combined-inspect parse" {

@@ -570,6 +570,8 @@ _hist_fixture() {
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
   export DOCKER_EXIT_CODE=1  # docker run will fail
+  # The list of the boxes is read, there is none yet: a start on a Mac asks.
+  export DOCKER_PS_EXIT_CODE=0
 
   run cmd_run "$TEST_TEMP/project"
   assert_failure
@@ -581,6 +583,8 @@ _hist_fixture() {
   mkdir -p "$TEST_TEMP/project"
   export DOCKER_EXIT_CODE=1
   export DOCKER_STDERR="Error response from daemon: Conflict"
+  # The list of the boxes is read, there is none yet: a start on a Mac asks.
+  export DOCKER_PS_EXIT_CODE=0
 
   run cmd_run "$TEST_TEMP/project"
   assert_failure

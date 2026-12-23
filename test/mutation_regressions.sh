@@ -33858,15 +33858,15 @@ try "l13_cfg_refused_verbs" "regression vNEXT: every launch verb is refused in t
 try "l13_cfg_refused_smoke" "smoke: from Cleat's config folder cleat refuses and cleat rm removes its box" "$CLI" "$SMOKE_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_dir_held_by() {/,/^}$/{
+/^_dir_held_by() {/,/^}$/{
   s/^      if \[\[ -e "[$]a" && "[$]a" -ef "[$]1" \]\]; then return 0; fi$/      if [[ "$a" == "$1" ]]; then return 0; fi/
 }
 SED
 try "l13_cfg_by_text" "regression vNEXT: the config folder is matched by identity on a disk that ignores case" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
-/^_cfg_dir_held_by() {/,/^}$/{
-  s/^  for start in "[$]CLEAT_CONFIG_DIR" "[$]phys"; do$/  for start in "$(CDPATH='' cd -P -- "$CLEAT_CONFIG_DIR" 2>\/dev\/null \&\& pwd -P)"; do/
+/^_dir_held_by() {/,/^}$/{
+  s/^  for start in "[$]2" "[$]phys"; do$/  for start in "$(CDPATH='' cd -P -- "$2" 2>\/dev\/null \&\& pwd -P)"; do/
 }
 SED
 try "l13_cfg_missing_let_through" "regression vNEXT: a box could be made of Cleat's config folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
@@ -33973,7 +33973,7 @@ try "q_p1_hook_source_anchored" "session hook: a working folder named like the f
 # walks the physical path only where the config folder exists, as round L
 # did, so the folder it would be made in through the link is let through.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_dir_held_by() {/,/^}$/{
+/^_dir_held_by() {/,/^}$/{
   s/^    \[\[ -n "[$]phys" \]\] && phys="[$]{phys%\/}[$]rest"$/    [[ -n "$rest" ]] \&\& phys=""/
 }
 SED
@@ -36498,6 +36498,64 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "xb_settings_status" "a time limit without timeout: the read of the project settings takes the file" "$CLI" "$BOUNDED_BATS"
+
+# ── The box's own Claude folder on a Mac ───────────────────────────────────
+
+# The four refusals of a project folder, each taken out by itself.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder() {/,/^}$/{
+  s|^    elif \[\[ -n "[$]{HOME-}" && "[$]dir" -ef "[$]HOME/[.]claude" \]\]; then$|    elif false; then|
+}
+SED
+try "ch_claude_folder" "regression vNEXT: a box was made of the user's Claude folder, inside it or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# A folder inside the user's Claude folder is taken as a project.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder() {/,/^}$/{
+  s|_dir_inside "[$]dir" "[$]HOME/[.]claude"; then$|false; then|
+}
+SED
+try "ch_claude_folder_inside" "regression vNEXT: a box was made of the user's Claude folder, inside it or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# A repository the Claude folder links into is taken as a project.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder() {/,/^}$/{
+  s|_dir_held_by "[$]dir" "[$]HOME/[.]claude"; then$|false; then|
+}
+SED
+try "ch_claude_folder_held" "regression vNEXT: a box was made of the user's Claude folder, inside it or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# A folder inside Cleat's config folder is taken as a project.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder() {/,/^}$/{
+  s|^    elif _dir_inside "[$]dir" "[$]CLEAT_CONFIG_DIR" .*; then$|    elif false; then|
+}
+SED
+try "ch_config_inside" "regression vNEXT: a box was made of the user's Claude folder, inside it or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# A fork copy is refused like any other folder there.
+cat > "$SED_TMP" << 'SED'
+/^_dir_in_fork_copy() {/,/^}$/{
+  s|^    if \[\[ -n "[$]n" \]\].*; then return 0; fi$|    :|
+}
+SED
+try "ch_fork_copy_taken" "fork: a copy in the default place is a project and the rest of the config folder is none" "$CLI" "$FORK_BATS"
+
+# A folder beside the copies passes without a fork marker.
+cat > "$SED_TMP" << 'SED'
+/^_dir_in_fork_copy() {/,/^}$/{
+  s| && _box_is_fork "[$]n" | |
+}
+SED
+try "ch_fork_copy_marker" "fork: a copy in the default place is a project and the rest of the config folder is none" "$CLI" "$FORK_BATS"
+
+# The run folder that carries a fork box's name passes as its copy.
+cat > "$SED_TMP" << 'SED'
+/^_dir_in_fork_copy() {/,/^}$/{
+  s| && \[\[ "[$]a" -ef "[$](_fork_dir "[$]n")" \]\]; then|; then|
+}
+SED
+try "ch_fork_copy_identity" "fork: a copy in the default place is a project and the rest of the config folder is none" "$CLI" "$FORK_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

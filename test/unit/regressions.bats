@@ -18851,11 +18851,9 @@ _HF_CFG="  ✖ Not starting a box here: the box would write Cleat's own config."
   run _hf_plain
   assert_output "$(printf '%s\n%s' "$_HF_CFG" "$_HF_RUN")"
   CLEAT_CONFIG_DIR="$x/cleat"
-  # A project inside the config folder that does not hold it, a sibling and
-  # a sibling whose name begins with the folder's name are no match.
-  run _refuse_project_folder "$x/cleat/run"
-  assert_success
-  assert_output ""
+  # A sibling and a sibling whose name begins with the folder's name are no
+  # match. A folder inside the config folder has a line of its own (see "a
+  # box was made of the user's Claude folder" below).
   run _refuse_project_folder "$x/proj"
   assert_success
   mkdir -p "$TEST_TEMP/xdgx"
@@ -20240,4 +20238,90 @@ _hl_line() { sed -e 's/sh\.cleat\.version=[^ ]*/VERSION/' -e 's/sh\.cleat\.confi
     run diff "$TEST_TEMP/hl-old-$mode/config" "$TEST_TEMP/hl-new-$mode/config"
     assert_output ""
   done
+}
+
+_HF_CL="  ✖ Not starting a box of your Claude folder: it would write every file in it."
+_HF_CL_IN="  ✖ Not starting a box inside your Claude folder."
+_HF_CL_HOLDS="  ✖ Not starting a box of a folder that holds your Claude folder."
+_HF_CFG_IN="  ✖ Not starting a box inside Cleat's config folder."
+
+# The home folder was refused as a project since v1.6.1 and the config folder
+# since v1.7.0. The user's Claude folder was not: a box of it got every file in
+# it to write, the settings the host's own Claude Code obeys among them.
+@test "regression vNEXT: a box was made of the user's Claude folder, inside it or of a folder that holds it" {
+  local dir want
+  mkdir -p "$HOME/.claude/skills/x" "$HOME/work/p" "$CLEAT_CONFIG_DIR/run/some-box/home/plans"
+  ln -s "$HOME/.claude" "$TEST_TEMP/to-claude"
+  ln -s "$HOME/.claude/skills" "$TEST_TEMP/to-skills"
+  while IFS='|' read -r dir want; do
+    run _refuse_project_folder "$dir"
+    assert_failure 1
+    run _hf_plain
+    assert_output "$(printf '%s\n%s' "$want" "$_HF_RUN")"
+  done <<ROWS
+$HOME/.claude|$_HF_CL
+$HOME/work/../.claude/|$_HF_CL
+$TEST_TEMP/to-claude|$_HF_CL
+$HOME/.claude/skills|$_HF_CL_IN
+$HOME/.claude/skills/x|$_HF_CL_IN
+$TEST_TEMP/to-skills/x|$_HF_CL_IN
+$CLEAT_CONFIG_DIR/run|$_HF_CFG_IN
+$CLEAT_CONFIG_DIR/run/some-box/home/plans|$_HF_CFG_IN
+ROWS
+  # A name that only begins like one of them and a project as every other.
+  mkdir -p "$HOME/.claude-notes" "$CLEAT_CONFIG_DIR-old"
+  for dir in "$HOME/work/p" "$HOME/.claude-notes" "$CLEAT_CONFIG_DIR-old"; do
+    run _refuse_project_folder "$dir"
+    assert_success
+    assert_output ""
+  done
+  # A Claude folder that is a link into a dotfiles repository: the
+  # repository holds it. A folder beside it in the repository does not.
+  mkdir -p "$HOME/dot/claude/rules" "$HOME/dot/vim" "$TEST_TEMP/moved"
+  mv "$HOME/.claude" "$TEST_TEMP/moved/"
+  ln -s "$HOME/dot/claude" "$HOME/.claude"
+  run _refuse_project_folder "$HOME/dot"
+  assert_failure 1
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_CL_HOLDS" "$_HF_RUN")"
+  run _refuse_project_folder "$HOME/dot/claude/rules"
+  assert_failure 1
+  run _hf_plain
+  assert_line --index 0 "$_HF_CL_IN"
+  run _refuse_project_folder "$HOME/dot/vim"
+  assert_success
+  # No Claude folder at all refuses nothing.
+  mv "$HOME/.claude" "$TEST_TEMP/moved/link"
+  run _refuse_project_folder "$HOME/dot"
+  assert_success
+  assert_output ""
+}
+
+@test "regression vNEXT: every launch verb refuses the Claude folder and the inside of the config folder before any docker call" {
+  _wd_project
+  standin_setup $_WD_TOOLS
+  local v
+  mkdir -p "$HOME/.claude/skills/x" "$HOME/.config/cleat/run/x"
+  for v in "" start resume run claude shell login "fork start"; do
+    : > "$DOCKER_CALLS"
+    cd "$HOME/.claude/skills/x"
+    # shellcheck disable=SC2086
+    run standin_cleat 30 $v
+    assert_failure 1
+    run _hf_plain
+    assert_output "$(printf '%s\n%s' "$_HF_CL_IN" "$_HF_RUN")"
+    cd "$HOME/.config/cleat/run/x"
+    # shellcheck disable=SC2086
+    run standin_cleat 30 $v
+    assert_failure 1
+    run _hf_plain
+    assert_output "$(printf '%s\n%s' "$_HF_CFG_IN" "$_HF_RUN")"
+    run _hf_no_launch_call
+    assert_success
+  done
+  run standin_none_in "$HOME/.claude/skills/x"
+  assert_success
+  run standin_none_in "$HOME/.config/cleat/run/x"
+  assert_success
+  cd "$TEST_TEMP"
 }

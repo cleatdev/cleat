@@ -4868,3 +4868,21 @@ VERBS
   run cat "$DOCKER_CALLS"
   assert_output ""
 }
+
+@test "smoke: from the Claude folder cleat refuses and cleat rm removes its box" {
+  local cname dir="$HOME/.claude"
+  cname="$(_compute_cname "$dir")"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  cd "$dir"
+  run cleat_bin_timeout 20
+  assert_failure 1
+  assert_output --partial "Not starting a box of your Claude folder: it would write every file in it."
+  assert_output --partial "Remove the box that is there with: "
+  run cleat_bin_timeout 20 rm
+  cd "$TEST_TEMP"
+  assert_success
+  run grep -E "^docker rm .*$cname" "$DOCKER_CALLS"
+  assert_success
+}

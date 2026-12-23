@@ -246,6 +246,9 @@ teardown() { _common_teardown; }
   mkdir -p "$CLEAT_FORKS_DIR/some-box/src"
   mock_docker_images "cleat"
   _FORK_REQUESTED=true
+  # A copy Cleat made carries a marker. Without one the folder is refused as
+  # any other place in the config folder.
+  _fork_mark some-box
   run cmd_run "$CLEAT_FORKS_DIR/some-box"
   assert_failure
   assert_output --partial "Refusing to fork a fork"
@@ -1766,4 +1769,54 @@ _fq_last() { local a; for a; do :; done; printf '%s' "$a"; }
   assert_output --partial "Could not pause a running box"
   assert_output --partial "$own"
   refute_output --partial "Usually an unreadable file"
+}
+
+# ── A fork copy is a project though it lies in Cleat's config folder ────────
+
+_fk_refused() {                          # <folder>: the first line, no colour
+  run _refuse_project_folder "$1"
+  assert_failure 1
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "${lines[0]}"
+  assert_output "  ✖ Not starting a box inside Cleat's config folder."
+}
+
+@test "fork: a copy in the default place is a project and the rest of the config folder is none" {
+  local box forks="$CLEAT_CONFIG_DIR/forks"
+  mock_docker_images "cleat"
+  _BOX=feat
+  _FORK_REQUESTED=true
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  box="$(container_name_for "$TEST_TEMP/project" feat)"
+  run assert_docker_run_has "$box" "-v $forks/$box:/workspace"
+  assert_success
+  # Cleat typed in the copy and in a folder of it.
+  _FORK_REQUESTED=false
+  run _refuse_project_folder "$forks/$box"
+  assert_success
+  assert_output ""
+  run _refuse_project_folder "$forks/$box/src"
+  assert_success
+  assert_output ""
+  # The folder that holds the copies, one in it that is no copy, the run
+  # folder and the one there that carries the fork box's own name.
+  mkdir -p "$forks/stranger/src" "$CLEAT_RUN_DIR/x" "$CLEAT_RUN_DIR/$box/home/plans"
+  _fk_refused "$forks"
+  _fk_refused "$forks/stranger"
+  _fk_refused "$forks/stranger/src"
+  _fk_refused "$CLEAT_RUN_DIR/x"
+  _fk_refused "$CLEAT_RUN_DIR/$box"
+  _fk_refused "$CLEAT_RUN_DIR/$box/home/plans"
+}
+
+@test "fork: a copy folder set to the config folder itself lets nothing else in it through" {
+  local box
+  printf '[fork]\ndir = %s\n' "$CLEAT_CONFIG_DIR" > "$CLEAT_GLOBAL_CONFIG"
+  box="$(container_name_for "$TEST_TEMP/project" feat)"
+  mkdir -p "$CLEAT_CONFIG_DIR/$box/src" "$CLEAT_RUN_DIR/x" "$CLEAT_RUN_DIR/$box"
+  _fork_mark "$box"
+  run _refuse_project_folder "$CLEAT_CONFIG_DIR/$box/src"
+  assert_success
+  _fk_refused "$CLEAT_RUN_DIR/x"
+  _fk_refused "$CLEAT_RUN_DIR/$box"
 }

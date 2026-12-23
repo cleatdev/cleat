@@ -3653,9 +3653,15 @@ _set_box() {
 # no change of folder helps. The root, the home folder and each folder
 # above the physical path of the home folder and above HOME as it is written
 # are asked by identity, so a link, a doubled slash or another spelling of
-# either counts. An unset or
-# empty HOME refuses only the root. With BOX, a box of DIR that is there
-# already is named with the verb that removes it. Nothing turns this off.
+# either counts. An unset or empty HOME refuses only the root and Cleat's own
+# config folder. With BOX, a box of DIR that is there already is named with
+# the verb that removes it. Nothing turns this off.
+#
+# Two folders below the home folder are no project either, on every host. The
+# user's Claude folder: Claude Code on the host obeys what stands in it, so
+# the folder itself, one inside it and one that holds it are refused. And
+# Cleat's config folder, with everything in it but a fork copy: the login of
+# the boxes, the approvals and the run folders live there.
 _refuse_project_folder() {
   local dir="${1-}" box="${2-}" hp cname start held=0
   [[ -n "$dir" ]] || return 0
@@ -3683,8 +3689,16 @@ _refuse_project_folder() {
     fi
     if [[ "$held" == 1 ]]; then
       error "Not starting a box of a folder that holds your home folder."
+    elif [[ -n "${HOME-}" && "$dir" -ef "$HOME/.claude" ]]; then
+      error "Not starting a box of your Claude folder: it would write every file in it."
+    elif [[ -n "${HOME-}" ]] && _dir_inside "$dir" "$HOME/.claude"; then
+      error "Not starting a box inside your Claude folder."
+    elif [[ -n "${HOME-}" ]] && _dir_held_by "$dir" "$HOME/.claude"; then
+      error "Not starting a box of a folder that holds your Claude folder."
     elif _cfg_dir_held_by "$dir"; then
       error "Not starting a box here: the box would write Cleat's own config."
+    elif _dir_inside "$dir" "$CLEAT_CONFIG_DIR" && ! _dir_in_fork_copy "$dir"; then
+      error "Not starting a box inside Cleat's config folder."
     else
       return 0
     fi
@@ -3702,19 +3716,24 @@ _refuse_project_folder() {
 
 # Whether the folder <dir> is Cleat's config folder or holds it (round L,
 # the maintainer's decision 10): a box there would write the global config,
-# the store of approvals and every file of the run folders. Judged by the
-# identity (-ef) of each folder of the walk up the config folder's path, as
+# the store of approvals and every file of the run folders.
+_cfg_dir_held_by() {                     # <dir>
+  _dir_held_by "${1:-}" "$CLEAT_CONFIG_DIR"
+}
+
+# Whether the folder <dir> is <target> or holds it. Judged by the
+# identity (-ef) of each folder of the walk up the path of <target>, as
 # written and as its physical path, never by text, as _cfg_containable judges
 # the store: a disk that does not tell capitals apart has two spellings for
 # one folder and a link has two paths. The physical path is that of the
-# deepest folder of the config path that exists, with the rest of the path
-# after it, so a config folder not made yet behind a link is found where it
-# would be made. A folder inside the config folder that does not hold it is
+# deepest folder of the target's path that exists, with the rest of the path
+# after it, so a target not made yet behind a link is found where it
+# would be made. A folder inside the target that does not hold it is
 # no match. Builtins only: no host tool starts in <dir>.
-_cfg_dir_held_by() {                     # <dir>
+_dir_held_by() {                         # <dir> <target>
   local start a rest="" phys=""
-  [[ -n "${1:-}" && -e "$1" ]] || return 1
-  a="${CLEAT_CONFIG_DIR%/}"
+  [[ -n "${1:-}" && -e "$1" && -n "${2:-}" ]] || return 1
+  a="${2%/}"
   while [[ -n "$a" && ! -d "$a" ]]; do
     rest="/${a##*/}$rest"
     case "$a" in
@@ -3726,7 +3745,7 @@ _cfg_dir_held_by() {                     # <dir>
     phys="$(CDPATH='' cd -P -- "$a" 2>/dev/null && pwd -P)"
     [[ -n "$phys" ]] && phys="${phys%/}$rest"
   fi
-  for start in "$CLEAT_CONFIG_DIR" "$phys"; do
+  for start in "$2" "$phys"; do
     a="${start%/}"
     while [[ -n "$a" ]]; do
       if [[ -e "$a" && "$a" -ef "$1" ]]; then return 0; fi
@@ -3735,6 +3754,37 @@ _cfg_dir_held_by() {                     # <dir>
         *) break ;;
       esac
     done
+  done
+  return 1
+}
+
+# Whether the folder <dir> is <root> or lies in it: each folder of the walk up
+# the physical path of <dir> is compared with <root> by identity, as above. A
+# root that is not there holds nothing. Builtins only, as above.
+_dir_inside() {                          # <dir> <root>
+  local a
+  [[ -n "${1:-}" && -n "${2:-}" && -d "$2" ]] || return 1
+  a="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)" || return 1
+  while [[ -n "$a" ]]; do
+    if [[ "$a" -ef "$2" ]]; then return 0; fi
+    a="${a%/*}"
+  done
+  return 1
+}
+
+# Whether the folder <dir> is a fork copy or lies in one, by the same walk: a
+# step whose name is a box with a fork marker and which is the folder Cleat
+# keeps that box's copy in. The marker lies in Cleat's own boxes folder, where
+# no box writes. So the folder that holds the copies is no copy and neither
+# is a run folder that carries the name of a fork box.
+_dir_in_fork_copy() {                    # <dir>
+  local a n
+  [[ -n "${1:-}" ]] || return 1
+  a="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)" || return 1
+  while [[ -n "$a" ]]; do
+    n="${a##*/}"
+    if [[ -n "$n" ]] && _box_is_fork "$n" && [[ "$a" -ef "$(_fork_dir "$n")" ]]; then return 0; fi
+    a="${a%/*}"
   done
   return 1
 }

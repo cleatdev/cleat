@@ -31814,6 +31814,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "bs_inode_alone_of_parent" "approved copy: two folders have two identities where stat gives the inode alone" "$CLI" "$TRUST_BATS"
 
+# Digits taken for the inode alone though stat ended with a failing status.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_folder_id()/,/^}$/{
+  s@^\(      i="\$(stat .*)"\) || i=""$@\1@
+}
+SED
+try "bs_inode_alone_any_status" "approved copy: digits with a failing status are no inode" "$CLI" "$TRUST_BATS"
+
 # Y3: with no birth time the approval asked about again at every start.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_store_ok()/,/^}$/{

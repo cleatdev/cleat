@@ -3218,6 +3218,26 @@ _id_inode() {                            # <folder>
   done
 }
 
+# Digits from a stat that ends with a status that is not 0 are no answer: once
+# from the GNU way alone, then from both.
+@test "approved copy: digits with a failing status are no inode and the other way is still asked" {
+  stat() {
+    case "$1:$2" in
+      -c:%i) printf '4260\n'; return 1 ;;
+      -f:%i) printf '4261\n'; return "$_ID_BSD_RC" ;;
+      *) return 1 ;;
+    esac
+  }
+  _ID_BSD_RC=0
+  run _cfg_folder_id "$TEST_TEMP"
+  assert_success
+  assert_output "4261:"
+  _ID_BSD_RC=1
+  run _cfg_folder_id "$TEST_TEMP"
+  assert_success
+  assert_output ""
+}
+
 # The starts of stat one identity costs, each with its arguments. A host whose
 # stat gives an inode by one of the four forms is asked nothing more: once
 # with GNU stat, three times on a Mac, four times with a GNU stat that knows

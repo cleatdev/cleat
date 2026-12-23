@@ -1624,3 +1624,49 @@ hb_render_copy() {
     refute_output --partial "cleat has checked this handoff"
   done
 }
+
+# ── A box with a login folder of its own ────────────────────────────────────
+
+@test "box probe reads the login folder of a box as the shared login and any other folder as other" {
+  local row val want n=7004242
+  while IFS='|' read -r val want; do
+    n=$((n + 1))
+    if [ -n "$val" ]; then
+      hb_fake_proc "$PV" "$n" "claude" 5551 R "CLEAT_EXEC_ID=$EXECID" "CLAUDE_SECURESTORAGE_CONFIG_DIR=$val"
+    else
+      hb_fake_proc "$PV" "$n" "claude" 5551 R "CLEAT_EXEC_ID=$EXECID"
+    fi
+    hb_session "$BH" "$n" idle procStart=5551 sessionId="$SID"
+    run hb_run_box probe "$BH" "$PV"
+    assert_success
+    assert_output --partial "$(printf 'claude\t%s 5551 idle none interactive %s %s %s' "$n" "$EXECID" "$want" "$SID")"
+  done <<ROWS
+|default
+$BH/.cleat-login|default
+$BH/.cleat-auth|named
+$BH/.cleat-login/|other
+$BH/.cleat-other|other
+ROWS
+}
+
+@test "box terminate waits on the lock of the folder the shared login of the box lies in" {
+  hb_require_linux
+  # The lock Claude Code would hold. The target is a process that is gone, so
+  # the step after the lock says whether the lock was had.
+  local first="$BH/.claude/.oauth_refresh.lock" own="$BH/.cleat-login/.oauth_refresh.lock"
+  local target=(1 7004242 5551 "$SID" "$EXECID" idle)
+  # A box without a login folder: the lock in the Claude folder counts.
+  mkdir -p "$first"
+  run hb_run_box terminate "$BH" "$PV" default 1 1 "${target[@]}"
+  assert_success
+  assert_line "lock	timeout"
+  # With one: only the lock in the login folder counts.
+  mkdir -p "$BH/.cleat-login"
+  run hb_run_box terminate "$BH" "$PV" default 1 1 "${target[@]}"
+  assert_success
+  assert_line "lock	ok"
+  mkdir -p "$own"
+  run hb_run_box terminate "$BH" "$PV" default 1 1 "${target[@]}"
+  assert_success
+  assert_line "lock	timeout"
+}

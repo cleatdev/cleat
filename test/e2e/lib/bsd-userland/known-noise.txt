@@ -23,6 +23,7 @@ fail|regressions|regression v1.5.4: a C1 control spelled in UTF-8 never survives
 # These tests are marked Linux only (hb_require_linux looks for /proc) and a
 # Mac skips them. The leg has a Linux kernel under BSD tools, so they run.
 fail|handoff|box terminate waits for a refresh lock Claude holds and changes nothing when it outlasts the wait|box-side script, stat -c is right there (bin/cleat, the in-box terminate script)
+fail|handoff|box terminate waits on the lock of the folder the shared login of the box lies in|box-side script, stat -c is right there (bin/cleat, the in-box terminate script)
 fail|handoff|box terminate removes a refresh lock only when it is older than the Claude stale bound|box-side script and a GNU touch -d in the test, both right for the box
 #
 # Skips a Mac takes too.

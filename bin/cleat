@@ -43397,9 +43397,15 @@ _hb_session_record() {
     store=unreadable
   else
     scnt="${sraw%% *}"; sval="${sraw#* }"
+    # The shared login has two forms: no value (the login lies in the Claude
+    # folder) and the folder a box with a Claude folder of its own is given at
+    # its create (_LOGIN_BOX_DIR). The paths are written out: this text runs in
+    # the box and may name no host variable.
     case "$scnt" in
       0) store=default ;;
-      1) if [[ "$sval" == "$home/.cleat-auth" ]]; then store=named; else store=other; fi ;;
+      1) if [[ "$sval" == "$home/.cleat-auth" ]]; then store=named
+         elif [[ "$sval" == "$home/.cleat-login" ]]; then store=default
+         else store=other; fi ;;
       *) store=other ;;
     esac
   fi
@@ -43722,6 +43728,10 @@ _hb_terminate() {
   local lock
   if [[ "$store" == named ]]; then
     lock="$home/.cleat-auth/.oauth_refresh.lock"
+  elif [[ -d "$home/.cleat-login" ]]; then
+    # The box has a login folder of its own (_LOGIN_BOX_DIR), so Claude Code
+    # takes its lock there.
+    lock="$home/.cleat-login/.oauth_refresh.lock"
   else
     lock="$home/.claude/.oauth_refresh.lock"
   fi

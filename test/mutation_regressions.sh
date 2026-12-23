@@ -36557,6 +36557,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ch_fork_copy_identity" "fork: a copy in the default place is a project and the rest of the config folder is none" "$CLI" "$FORK_BATS"
 
+# The shared login of a box with a login folder reads as some other store.
+cat > "$SED_TMP" << 'SED'
+/^_hb_session_record() {/,/^}$/{
+  /== "[$]home\/[.]cleat-login" /d
+}
+SED
+try "ch_store_word" "box probe reads the login folder of a box as the shared login and any other folder as other" "$CLI" "$HANDOFF_BATS"
+
+# A switch waits on the lock of a folder Claude Code does not use there.
+cat > "$SED_TMP" << 'SED'
+/^_hb_terminate() {/,/^}$/{
+  s|^  elif \[\[ -d "[$]home/[.]cleat-login" \]\]; then$|  elif false; then|
+}
+SED
+try "ch_store_lock" "box terminate waits on the lock of the folder the shared login of the box lies in" "$CLI" "$HANDOFF_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

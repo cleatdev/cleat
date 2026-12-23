@@ -31,9 +31,13 @@ jobs:
   lint:
     name: lint
     runs-on: ubuntu-latest
-    # shellcheck of bin/cleat took 4 min 6 s and 4 min 22 s of a whole job of
-    # 4 min 17 s and 4 min 33 s, then ran past the 5 minutes of the job (the
-    # fourth run of v1.7.0). 8 minutes keep a third of room over 5 min 12 s.
+    # shellcheck of bin/cleat took 4 to 5 minutes with its data flow analysis
+    # on, then ran past the 5 minutes of the job (the fourth run of v1.7.0)
+    # and on 2026-12-23 took all the memory of the runner (16 GB): the
+    # runner was shut down in the step. The tree of v1.7.0 ended the same
+    # way. Since then bin/cleat turns that analysis off by a directive on
+    # its second line (see there for the two checks it gives up) and the
+    # step takes about 20 seconds and about 1 GB. The 8 minutes stay.
     timeout-minutes: 8
     continue-on-error: true
     steps:

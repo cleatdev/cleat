@@ -36325,6 +36325,36 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "z4_guard_plain_mkdir" "no mkdir is read as a claim outside _claim_dir" "$CLI" "$REGRESSIONS"
 
+# ── The lint job: the directive on the second line of the CLI ──────────────
+# The line that keeps the data flow analysis of the tool off went.
+cat > "$SED_TMP" << 'SED'
+2{
+  /^# shellcheck extended-analysis=false$/d
+}
+SED
+try "lint_analysis_line_gone" "the CLI keeps the data flow analysis of shellcheck off" "$CLI"
+
+# The line moved below the first command, where it no longer stands for
+# the whole file.
+cat > "$SED_TMP" << 'SED'
+2{
+  /^# shellcheck extended-analysis=false$/{
+    h
+    d
+  }
+}
+/^set -euo pipefail$/G
+SED
+try "lint_analysis_line_moved" "the CLI keeps the data flow analysis of shellcheck off" "$CLI"
+
+# A line of prose that begins with the name of the tool, as the first form
+# of the comment under the directive held one.
+cat > "$SED_TMP" << 'SED'
+/^set -euo pipefail$/i\
+# shellcheck older than 0.10 does not know the line
+SED
+try "lint_prose_as_directive" "no comment of a linted file reads as a directive of shellcheck that is none" "$CLI"
+
 # ── Round XB of v1.7.1: a time limit where the host has no timeout tool ─────
 # The perl arm of _bounded_argv, one entry for each thing it has to do. A
 # command a mutant never ends is ended by the test, which polls with a bound.

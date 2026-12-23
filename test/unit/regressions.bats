@@ -1629,6 +1629,46 @@ EOF
   assert_failure
 }
 
+# With its data flow analysis on, shellcheck 0.11.0 took all the memory of
+# a hosted runner of 16 GB for bin/cleat. The lint job of CI died there and
+# the tree of the last release died the same way (2026-12-23). The file
+# turns that analysis off itself, by a directive on its second line. The
+# tool reads it for the whole file only before the first command. The lint
+# job never fails a run, so nothing else says that the line went or moved.
+@test "regression vNEXT: the CLI keeps the data flow analysis of shellcheck off" {
+  run sed -n '2p' "$CLI"
+  assert_output '# shellcheck extended-analysis=false'
+}
+
+# A comment line that begins with the name of the tool is read by it as a
+# directive. A line of prose there ends the lint with SC1072 and SC1073
+# after one second, before any check ran. The first form of the comment
+# under the directive above held such a line and the lint lines said so on
+# a runner, while the guard above passed. So the suite holds the shape:
+# after the name come words of the form key=value alone, then nothing or a
+# comment of its own. Over the four files the lint job reads.
+@test "regression vNEXT: no comment of a linted file reads as a directive of shellcheck that is none" {
+  run awk '/^[[:space:]]*#[[:space:]]*shellcheck[[:space:]]/ {
+             rest = $0
+             sub(/^[[:space:]]*#[[:space:]]*shellcheck[[:space:]]+/, "", rest)
+             n = split(rest, w, /[[:space:]]+/)
+             seen = 0
+             bad = 0
+             for (i = 1; i <= n; i++) {
+               if (w[i] == "") continue
+               if (w[i] ~ /^#/ && seen) break
+               if (w[i] !~ /^[a-z-]+=[^[:space:]]+$/) { bad = 1; break }
+               seen = 1
+             }
+             if (bad || !seen) print FILENAME ":" FNR ": " $0
+           }' "$CLI" \
+    "$PROJECT_ROOT/docker/entrypoint.sh" \
+    "$PROJECT_ROOT/install.sh" \
+    "$PROJECT_ROOT/docker/cleat-egress-shim"
+  assert_success
+  assert_output ''
+}
+
 # ─────────────────────────────────────────────────────────────────────────────
 # v0.9.2: installer spin_stop printed literal \033 escape sequences and
 # left trailing chars from longer spinner lines (e.g. "Pinned to v0.9.1est

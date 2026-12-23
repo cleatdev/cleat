@@ -1,4 +1,18 @@
 #!/usr/bin/env bash
+# shellcheck extended-analysis=false
+# The line above keeps the data flow analysis of shellcheck off for this
+# file. With it on, shellcheck 0.11.0 took all the memory of a hosted
+# runner of 16 GB for a file of this size and the lint job of CI died
+# there. The tree of the last release died the same way (measured on
+# 2026-12-23). With it off: about 20 seconds and about 1 GB. The lint job
+# prints errors alone. At that level the analysis fed two checks: a
+# function called before its definition (SC2218) and a < or > between
+# strings where the analysis alone says that a variable holds a number
+# (SC2071). Most tests run or source this file, which shows such a call
+# on any path a test takes. Before 0.10 the tool does not know the line
+# and ignores it at the level of the lint job. A comment line that begins
+# with the name of the tool is read as a directive, so no other line of a
+# comment begins so.
 set -euo pipefail
 
 # ── Collation ───────────────────────────────────────────────────────────────

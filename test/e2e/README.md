@@ -441,6 +441,20 @@ dockerd with it. That guard was run with a stand-in for the linter and not with 
 after it was written. The lint line for `bin/cleat` has not run on the merged tree. It last ran
 on a branch that held neither of the two fixes.
 
+**Since 2026-12-23 the file turns that analysis off itself.** With the data flow analysis on,
+shellcheck 0.11.0 took all the memory of a hosted runner of 16 GB for `bin/cleat` and the lint
+job of CI died. The second line of `bin/cleat` is now the directive
+`# shellcheck extended-analysis=false`. A shellcheck from 0.10 on reads it: 0.11.0 took about
+20 seconds and about 1 GB for the file on such a runner. The 0.9.0 of a bottle does not know
+the directive and ignores it at the level of the lint job, so there the analysis stays on. On
+a hosted runner of 16 GB the 0.9.0 took all the memory for a file of this size and the runner
+was shut down. So with 0.9.0 the leg cannot pass on a machine of that size. The guard above
+still reckons with the older file: it lets the leg start from 13 GB available, where 0.9.0 can
+no longer finish. `BOTTLE_MEM=12g` is too little for it too. The leg gives shellcheck the
+highest score for the kernel's choice of what to end, so there the leg should fail and nothing
+else should. That end was not tried with the file as it is now. With a shellcheck from 0.10 on
+the leg needs far less than the guard asks for.
+
 Two things a CI runner gives for free and this script arranges: each leg starts with SIGINT at
 its default (a command a script starts in the background begins with it ignored, which breaks
 four tests of the suite and the Ctrl-C teardown of every case script) and the suite runs with

@@ -807,7 +807,8 @@ box_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo
 # A stand-in first on the PATH that answers the two reads of an image spec,
 # the image's (WRAP_IMG_SPEC) and the box's own label read of cleat status
 # (WRAP_BOX_SPEC) and the launch's one inspect with the spec line
-# (WRAP_BOX_SPEC as its spec=). Every call is recorded as the stub records.
+# (WRAP_BOX_SPEC as its spec=). It says of the box that it has a Claude folder
+# of its own, as a Mac makes it now. Every call is recorded as the stub records.
 # Everything else goes to the stub of the test tree.
 spec_wrapper() {
   local real
@@ -822,6 +823,10 @@ case "\$1 \$4" in
     echo "docker \$*" >> "\$DOCKER_CALLS"; echo "\$WRAP_BOX_SPEC"; exit 0 ;;
   'inspect {{index .Config.Labels "sh.cleat.config-hash"}}{{"\\n"}}egress={{range \$k, \$v := .Config.Labels}}{{if eq \$k "sh.cleat.egress-hash"}}1{{end}}{{end}}{{"\\n"}}spec={{range \$k, \$v := .Config.Labels}}{{if eq \$k "sh.cleat.image-spec"}}{{\$v}}{{end}}{{end}}')
     echo "docker \$*" >> "\$DOCKER_CALLS"; printf 'legacy\\negress=\\nspec=%s\\n' "\$WRAP_BOX_SPEC"; exit 0 ;;
+esac
+case "\$1 \$3" in
+  'inspect {{range .Mounts}}{{.Destination}}{{"\\n"}}{{end}}')
+    echo "docker \$*" >> "\$DOCKER_CALLS"; printf '%s\\n' /workspace /home/coder/.claude/settings.json; exit 0 ;;
 esac
 exec "$real" "\$@"
 STUB
@@ -970,15 +975,16 @@ status_rows_over() {                     # <n>
   # for the box's uid. A Mac host keeps its own ids (the gate of
   # _box_identity) and makes one call fewer in each verb that asks for the
   # uid. It makes one of its own in each verb that opens Claude: the list of
-  # boxes that mount the whole Claude folder, asked once a launch. cleat
-  # status reads the mounts of the box there and, since the stand-in answers
-  # nothing, whether the box exists. Both hosts
-  # are pinned and counted here, on every runner.
+  # boxes that mount the whole Claude folder, asked once a launch. Every verb
+  # reads the mounts of the box itself once, for how it was made. So a start
+  # makes 9, a resume 10, cleat claude 8 and cleat shell 4. cleat status makes
+  # both calls and its 8. Both hosts are pinned and counted here, on every
+  # runner.
   spec_wrapper
   check_for_update() { true; }
   _host_clip_cmd() { echo ""; }
   local host v n want
-  for host in linux:start:8:resume:9:claude:7:shell:4:status:8 mac:start:8:resume:9:claude:7:shell:3:status:10; do
+  for host in linux:start:8:resume:9:claude:7:shell:4:status:8 mac:start:9:resume:10:claude:8:shell:4:status:10; do
     case "$host" in
       linux:*) _is_macos() { return 1; } ;;
       mac:*) _is_macos() { return 0; } ;;
@@ -1004,11 +1010,12 @@ status_rows_over() {                     # <n>
   check_for_update() { true; }
   _host_clip_cmd() { echo ""; }
   WRAP_BOX_SPEC=4
-  # 9 calls on a Linux host. 9 on a Mac host too, which never reads the docker
-  # context for the box's uid and asks once which boxes mount the whole Claude
-  # folder. Both are pinned and counted on every runner.
+  # 9 calls on a Linux host. 10 on a Mac host, which never reads the docker
+  # context for the box's uid, asks once which boxes mount the whole Claude
+  # folder and reads the mounts of this one once. Both are pinned and counted
+  # on every runner.
   local host want
-  for host in linux:9 mac:9; do
+  for host in linux:9 mac:10; do
     case "$host" in
       linux:*) _is_macos() { return 1; } ;;
       mac:*) _is_macos() { return 0; } ;;

@@ -37587,6 +37587,46 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "oc_session_folder_running" "old box: a yes at a running one whose folders cannot be made keeps it" "$CLI" "$START_RESUME_BATS"
 
+# A yes is held against what was read before the question.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  /^    _BOX_HOME_OF=""$/d
+}
+SED
+try "oc_yes_reads_again" "old box: a yes leaves a box alone that another terminal made again" "$CLI" "$START_RESUME_BATS"
+
+# So is an answer that does not come any more.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  /^      unread) _old_box_unread_runs; return 0 ;;$/d
+}
+SED
+try "oc_yes_unread" "old box: a yes stops nothing when Docker does not describe the box any more" "$CLI" "$START_RESUME_BATS"
+
+# A session that began while the question stood ends with a yes.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  s/^      old) if _old_box_in_use "[$]1"; then .*$/      old) ;;/
+}
+SED
+try "oc_yes_looks_again" "old box: a yes stops nothing when a session, a forward or an agent came" "$CLI" "$START_RESUME_BATS"
+
+# A box that stopped meanwhile reads as one an agent works in.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_in_use() {/,/^}$/{
+  s/^  _old_box_up "[$]1" || up=[$]?$/  :/
+}
+SED
+try "oc_stopped_is_not_in_use" "old box: a yes makes the box again that stopped or went while the question stood" "$CLI" "$START_RESUME_BATS"
+
+# A box another terminal made again stays on the list of old boxes.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  s/^      own) _old_boxes_set "[$]1"; return 0 ;;$/      own) return 0 ;;/
+}
+SED
+try "oc_remade_elsewhere_leaves" "old box: a yes leaves a box alone that another terminal made again" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

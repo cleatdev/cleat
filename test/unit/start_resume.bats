@@ -1713,6 +1713,113 @@ task"
   done
 }
 
+# What another terminal does while the question of the gate stands: the box is
+# asked about, <what> happens and the yes is read after it.
+_ob_yes_after() {                        # <verb> <what>
+  OB_WHAT="$2"
+  _is_interactive() { return 0; }
+  _box_has_live_forward() { [[ -e "$TEST_TEMP/forward" ]]; }
+  _ui_drain() {
+    case "$OB_WHAT" in
+      session|remade) printf 'kind=claude exec=\ngen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/$cname/.attached.$OB_PID" ;;
+      forward) : > "$TEST_TEMP/forward" ;;
+      agent) mock_docker_top "UID PID CMD" "501 7 claude --dangerously-skip-permissions" ;;
+      mute) : > "$BOX_ENGINE/fail-inspect" ;;
+      stopped) echo exited > "$BOX_ENGINE/boxes/$cname/state"; rm -f "$DOCKER_MOCK_DIR/top_output" ;;
+      gone) [[ ! -d "$BOX_ENGINE/boxes/$cname" ]] || [[ -e "$TEST_TEMP/went" ]] || rm -r "$BOX_ENGINE/boxes/$cname"; : > "$TEST_TEMP/went" ;;
+    esac
+    if [[ "$OB_WHAT" == remade ]]; then engine_box "$cname" running own; fi
+  }
+  run _ob_verb "$1" <<< y
+}
+
+@test "old box: a yes stops nothing when a session, a forward or an agent came while the question stood" {
+  local v how
+  sleep 200 >/dev/null 2>&1 3>&- &
+  OB_PID=$!
+  for how in session forward agent; do
+    for v in start resume run claude shell login; do
+      _ob_box running old
+      rm -f "$TEST_TEMP/forward"
+      _ob_yes_after "$v" "$how"
+      assert_success
+      run _om_plain
+      assert_output --partial "    Recreate box main now? [Y/n]"
+      assert_output --partial "  ▸ Kept box main. The next launch asks again.
+    End its sessions and stop it. Its next start makes it again:
+    cleat stop"
+      refute_output --partial "Recreating box"
+      _ob_went_on "$v"
+      _ob_no_removal
+    done
+  done
+}
+
+@test "old box: a yes leaves a box alone that another terminal made again while the question stood" {
+  local v
+  sleep 200 >/dev/null 2>&1 3>&- &
+  OB_PID=$!
+  for v in start resume run claude shell login; do
+    _ob_box running old
+    _ob_yes_after "$v" remade
+    assert_success
+    run _om_plain
+    assert_output --partial "    Recreate box main now? [Y/n]"
+    refute_output --partial "Recreating box"
+    refute_output --partial "Kept box"
+    refute_output --partial "Docker did not say"
+    _ob_went_on "$v"
+    _ob_no_removal
+    run _ob_mounts_whole_folder
+    assert_failure
+  done
+  # It is on no list of old boxes any more, so it keeps no hook of its session.
+  _ob_box running old
+  _is_interactive() { return 0; }
+  _ui_drain() { engine_box "$cname" running own; }
+  _OLD_BOXES_READ=1
+  _OLD_BOXES="$cname|running"$'\n'"cleat-other-0a0a0a0a|running"$'\n'
+  _old_box_gate "$cname" "$TEST_TEMP/project" claude <<< y > /dev/null
+  assert_equal "$_OLD_BOXES" "cleat-other-0a0a0a0a|running"$'\n'
+  assert_equal "$_OLD_BOX_REMADE" 0
+}
+
+@test "old box: a yes stops nothing when Docker does not describe the box any more" {
+  local v
+  for v in start resume run claude shell login; do
+    _ob_box running old
+    rm -f "$BOX_ENGINE/fail-inspect"
+    _ob_yes_after "$v" mute
+    assert_success
+    run _om_plain
+    assert_output --partial "    Recreate box main now? [Y/n]"
+    assert_output --partial "  ! Docker did not say how box main was made."
+    refute_output --partial "Recreating box"
+    refute_output --partial "Kept box"
+    _ob_went_on "$v"
+    _ob_no_removal
+  done
+}
+
+@test "old box: a yes makes the box again that stopped or went while the question stood" {
+  local v how
+  for how in stopped gone; do
+    for v in start claude shell; do
+      _ob_box running old
+      rm -f "$TEST_TEMP/went"
+      _ob_yes_after "$v" "$how"
+      assert_success
+      run _om_plain
+      assert_output --partial "  ▸ Recreating box main."
+      refute_output --partial "Kept box"
+      run _ob_calls run
+      assert_output "1"
+      run engine_state "$cname"
+      assert_output "running"
+    done
+  done
+}
+
 @test "old box: a box with a name is named in the question and in the command that stops it" {
   _BOX=trial
   _ob_box running old

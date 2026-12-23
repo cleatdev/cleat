@@ -12583,11 +12583,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v154_hook_marker_write_host_only" "the bridge marker was written through a link the box planted in its hooks mount"
 
-# The marker dir is made before the write. Without it the write fails in
-# silence and the next terminal on the box starts a second bridge.
+# The folder of the marker and of the settings copy is made before the copy.
+# Without it the copy fails and the session has no bridge and no marker.
 cat > "$SED_TMP" << 'SED'
-/^exec_claude()/,/^}$/{
-  s@^      mkdir -p "[$]CLEAT_RUN_DIR/[$]{cname}/hookbridge" 2>/dev/null || true$@      :@
+/^_hook_settings_copy_take()/,/^}$/{
+  s@^  mkdir -p "[$]d" 2>/dev/null || true$@  :@
 }
 SED
 try "v154_hook_marker_dir_created" "the bridge marker was written through a link the box planted in its hooks mount"

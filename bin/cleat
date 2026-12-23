@@ -33524,7 +33524,7 @@ exec_claude() {
       # read-write mount, and a marker planted there naming any live pid made
       # every session believe a bridge was running: no bridge started and the
       # spool cap's session-entry pass stood down for the life of the box.
-      mkdir -p "$CLEAT_RUN_DIR/${cname}/hookbridge" 2>/dev/null || true
+      # _hook_settings_copy_take made the folder when it took the copy.
       ( umask 077; printf 'gen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$" ) 2>/dev/null || true
       _HOOK_BRIDGE_MARK="$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$"
       _hook_bridge_watcher "$hooks_file" "$_hb_ws" "$cname" "$_HOOK_SETTINGS_COPY" >>"$_watcher_log" 2>&1 &

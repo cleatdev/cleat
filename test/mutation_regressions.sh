@@ -37627,6 +37627,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "oc_remade_elsewhere_leaves" "old box: a yes leaves a box alone that another terminal made again" "$CLI" "$START_RESUME_BATS"
 
+# The line of a linked file names the first step of a chain of links.
+cat > "$SED_TMP" << 'SED'
+/^_note_linked_claude_files() {/,/^}$/{
+  s/i < 16; i++/i < 1; i++/
+}
+SED
+try "oc_linked_chain" "linked file: a chain of links names the file at its end and no link on the way" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

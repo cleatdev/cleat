@@ -36546,17 +36546,24 @@ _note_settings_home_paths() {
 # box (the memory file in _generate_kit_overlay, the settings with jq). Either
 # can be a link: into a dotfiles repository, or to a file the user never meant
 # for a box. A launch on a Mac that makes a box names the link and says that the
-# box gets the text. Nothing is refused and nothing is remembered. The words
-# are here alone.
+# box gets the text. A link can lead to another one, so the file at the end is
+# named, after 16 steps the last one reached. A step is only given to readlink,
+# never to a test of the shell: bash 3.2 can hang on a name under /dev/fd.
+# Nothing is refused and nothing is remembered. The words are here alone.
 _CLAUDE_HANDED_FILES="CLAUDE.md settings.json"
 _note_linked_claude_files() {
   _box_claude_home_own || return 0
-  local n f to
+  local n f t to i
   for n in $_CLAUDE_HANDED_FILES; do
     f="${HOME}/.claude/$n"
     [[ -L "$f" && -f "$f" ]] || continue
-    to="$(readlink "$f" 2>/dev/null)" || to=""
-    case "$to" in /*) ;; *) to="${HOME}/.claude/$to" ;; esac
+    to="$f"
+    for (( i = 0; i < 16; i++ )); do
+      t="$(readlink "$to" 2>/dev/null)" || break
+      [[ -n "$t" ]] || break
+      # A relative target counts from the folder of the link that names it.
+      case "$t" in /*) to="$t" ;; *) to="${to%/*}/$t" ;; esac
+    done
     _ui_path "$to"
     _ui_cut "$(_sessions_safe_str "$_UI_T")" 72
     to="$_UI_T"

@@ -1980,6 +1980,47 @@ _ob_yes_after() {                        # <verb> <what>
   refute_output --partial "is a link."
 }
 
+@test "linked file: a chain of links names the file at its end and no link on the way" {
+  local i d="$TEST_TEMP/dots"
+  _ob_box exited own
+  mkdir -p "$d/deep"
+  rm -f "$HOME/.claude/CLAUDE.md" "$HOME/.claude/settings.json"
+  # Two links: one beside the first, then an absolute one.
+  printf 'memory\n' > "$d/memory.md"
+  ln -s mid "$HOME/.claude/CLAUDE.md"
+  ln -s "$d/memory.md" "$HOME/.claude/mid"
+  # Three: an absolute one, then two that count from the folder they lie in.
+  printf '{}\n' > "$d/deep/last.json"
+  ln -s "$d/one" "$HOME/.claude/settings.json"
+  ln -s deep/two "$d/one"
+  ln -s last.json "$d/deep/two"
+  rm -r "$BOX_ENGINE/boxes/$cname"
+  # The cut at 72 columns would take the name of the file in a long temp folder.
+  _ui_cut() { _UI_T="$1"; }
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "SESSION"
+  run _om_plain
+  assert_output --partial "  ! ~/.claude/CLAUDE.md is a link. This box gets the text of its target:
+    $d/memory.md
+"
+  assert_output --partial "  ! ~/.claude/settings.json is a link. This box gets the text of its target:
+    $d/deep/last.json
+"
+  refute_output --partial "/mid"
+  refute_output --partial "/one"
+  refute_output --partial "/two"
+  # A chain longer than the bound names the last target it reached.
+  printf 'memory\n' > "$d/hop18"
+  for (( i = 1; i < 18; i++ )); do ln -s "hop$((i + 1))" "$d/hop$i"; done
+  rm -f "$HOME/.claude/CLAUDE.md"
+  ln -s "$d/hop1" "$HOME/.claude/CLAUDE.md"
+  run _note_linked_claude_files
+  assert_success
+  run _om_plain
+  assert_line "    $d/hop16"
+}
+
 @test "linked file: a launch on a Linux host says nothing about it" {
   _ob_box exited old
   pin_box_linux

@@ -1760,6 +1760,28 @@ _hp_rows() {
   run _hp_plain "$output"
   assert_output "  ▸ Your Claude settings name a file this box does not have:
     ~/.claude/x.sh"
+  # The home folder in quotes of its own is the home folder too.
+  _SETTINGS_SEEN='{"statusLine":{"command":"\"$HOME\"/.claude/q.sh && \"${HOME}\"/.claude/r.sh"}}'
+  run _note_settings_home_paths
+  run _hp_plain "$output"
+  assert_output "  ▸ Your Claude settings name a file this box does not have:
+    ~/.claude/q.sh
+    ~/.claude/r.sh"
+  # What Cleat puts into the folder of the box is there.
+  local f names=""
+  for f in settings.json CLAUDE.md history.jsonl $_CLAUDE_INSTR_FILES rules/a.sh output-styles/b.md; do names+="~/.claude/$f "; done
+  _SETTINGS_SEEN="{\"statusLine\":{\"command\":\"cat $names\"}}"
+  run _note_settings_home_paths
+  assert_output ""
+  # A name that only begins like one of them is not, nor is a folder the box
+  # gets empty.
+  _SETTINGS_SEEN='{"statusLine":{"command":"~/.claude/settings.json.bak ~/.claude/local/x ~/.claude/hooks/y"}}'
+  run _note_settings_home_paths
+  run _hp_plain "$output"
+  assert_output "  ▸ Your Claude settings name a file this box does not have:
+    ~/.claude/settings.json.bak
+    ~/.claude/local/x
+    ~/.claude/hooks/y"
   # Nothing at the folder itself and no other home's folder.
   _SETTINGS_SEEN='{"statusLine":{"command":"ls ~/.claude/ /opt/.claude/x.sh"}}'
   run _note_settings_home_paths

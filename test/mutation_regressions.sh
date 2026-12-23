@@ -37123,6 +37123,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ob_guard_mount_form" "own home: no box made on a Mac is given the host's Claude folder or a file inside a host folder" "$CLI" "$KITS_BATS"
 
+# The note names a file of the settings that Cleat puts into the box itself.
+cat > "$SED_TMP" << 'SED'
+/^_note_settings_home_paths() {/,/^}$/{
+  /^      case " settings[.]json CLAUDE[.]md /d
+}
+SED
+try "ob_note_own_files" "own home: the note about the settings leaves out the four folders the box has" "$CLI" "$TERMINAL_UX_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

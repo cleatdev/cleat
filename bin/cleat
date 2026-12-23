@@ -36132,20 +36132,28 @@ _note_settings_home_paths() {
   _box_claude_home_own || return 0
   [[ -n "$_SETTINGS_SEEN" ]] || return 0
   command -v jq &>/dev/null || return 0
-  local all l p rest pre n=0 seen=$'\n' rows="" t='~/.claude/' h='$HOME/.claude/' hb='${HOME}/.claude/'
+  local all l p rest pre d n=0 seen=$'\n' rows="" t='~/.claude/' h='$HOME/.claude/' hb='${HOME}/.claude/'
+  local hq='"$HOME"/.claude/' hbq='"${HOME}"/.claude/'
   local stop=$' \t"\'`;&|<>()'
   all="$(jq -r '[.statusLine.command?, .apiKeyHelper?, .awsAuthRefresh?, .awsCredentialExport?, .otelHeadersHelper?]
     | .[] | strings | split("\n") | join(" ")' <<< "$_SETTINGS_SEEN" 2>/dev/null)" || return 0
   while IFS= read -r l; do
     # A command is short. The bound keeps a long text from costing its square.
     l="${l:0:4096}"
-    for pre in "$h" "$hb" "${HOME%/}/.claude/"; do l="${l//"$pre"/$t}"; done
+    # The home folder can stand in quotes of its own.
+    for pre in "$h" "$hb" "$hq" "$hbq" "${HOME%/}/.claude/"; do
+      l="${l//"$pre"/$t}"
+    done
     while [[ "$l" == *"$t"* ]]; do
       rest="${l#*"$t"}"
       p="${rest%%[$stop]*}"
       l="$rest"
-      # The box has these four, from the host or as a copy.
+      # What the box has: these four from the host or as a copy, then the files
+      # and the folders Cleat puts there.
       case "$p/" in /|agents/*|commands/*|skills/*|plugins/*) continue ;; esac
+      case " settings.json CLAUDE.md history.jsonl $_CLAUDE_INSTR_FILES " in *" $p "*) continue ;; esac
+      d="${p%%/*}"
+      case " $_CLAUDE_INSTR_DIRS " in *" $d "*) if _claude_instr_is_passthrough "$d"; then continue; fi ;; esac
       case "$seen" in *$'\n'"$p"$'\n'*) continue ;; esac
       seen+="$p"$'\n'
       n=$((n + 1))

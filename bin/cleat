@@ -17571,10 +17571,14 @@ _open_host_python() {
 _open_argv_of() {
   local a
   _OPEN_ARGV=""
-  if [ -r "/proc/$1/cmdline" ]; then
-    while IFS= read -r -d '' a; do
-      _OPEN_ARGV+="$a "
-    done < "/proc/$1/cmdline" 2>/dev/null || true
+  if [ -r "$_OPEN_PROC/$1/cmdline" ]; then
+    # The process can end between the look and the open, and the shell then says
+    # so. Its errors go first, the file is opened after that.
+    {
+      while IFS= read -r -d '' a; do
+        _OPEN_ARGV+="$a "
+      done < "$_OPEN_PROC/$1/cmdline"
+    } 2>/dev/null || true
     [ -n "$_OPEN_ARGV" ] && return 0
   fi
   _OPEN_ARGV="$(ps -ww -o args= -p "$1" 2>/dev/null)" || _OPEN_ARGV=""

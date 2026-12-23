@@ -37139,6 +37139,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ob_shape_asked_once" "box home: how a box gets its Claude folder is asked of the host once a process and of no variable" "$CLI" "$START_RESUME_BATS"
 
+# The errors of the read of a command line are sent away after the file is
+# opened.
+cat > "$SED_TMP" << 'SED'
+/^_open_argv_of() {/,/^}$/{
+  s/^    } 2>\/dev\/null || true$/    } || true/
+  s/^      done < "[$]_OPEN_PROC\/[$]1\/cmdline"$/& 2>\/dev\/null/
+}
+SED
+try "ob_open_argv_quiet" "open: a process that ends before its command line is read leaves no line of the shell" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

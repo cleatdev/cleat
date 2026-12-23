@@ -3434,3 +3434,21 @@ _open_widest() {                         # <file>
   run test "$w" -le 40
   assert_success
 }
+
+@test "open: a process that ends before its command line is read leaves no line of the shell" {
+  # A socket stands for the file that is there at the look and cannot be
+  # opened after it: test -r says yes and the open fails.
+  local pid=4194299
+  mkdir -p "$TEST_TEMP/proc/$pid"
+  (cd "$TEST_TEMP/proc/$pid" && python3 -c 'import socket
+s = socket.socket(socket.AF_UNIX)
+s.bind("cmdline")')
+  run test -r "$TEST_TEMP/proc/$pid/cmdline"
+  assert_success
+  _OPEN_PROC="$TEST_TEMP/proc"
+  run _open_argv_of "$pid"
+  assert_success
+  assert_output ""
+  _open_argv_of "$pid"
+  assert_equal "$_OPEN_ARGV" ""
+}

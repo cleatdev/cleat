@@ -37223,8 +37223,8 @@ try "ob_gate_refusal_first" "old box: an egress refusal comes before the box is 
 
 # The run folder goes with the box.
 cat > "$SED_TMP" << 'SED'
-/^_old_box_gate() {/,/^}$/{
-  s/^  _old_box_gone "[$]1"$/  _account_wipe_run_dir "$1" keep-plans; &/
+/^_old_box_remove() {/,/^}$/{
+  s/^  _egress_teardown /  _account_wipe_run_dir "$1" keep-plans; &/
 }
 SED
 try "ob_gate_no_wipe" "old box: the run folder of the box stays when it is made again" "$CLI" "$START_RESUME_BATS"

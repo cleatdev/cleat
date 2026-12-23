@@ -37092,7 +37092,7 @@ cat > "$SED_TMP" << 'SED'
   s/^  _note_settings_home_paths$/  :/
 }
 /^cmd_start() {/,/^}$/{
-  s/^  exec_claude /  _SETTINGS_SEEN="$(cat "${HOME}\/.claude\/settings.json" 2>\/dev\/null)"; _note_settings_home_paths\n&/
+  s/^  exec_claude /  _SETTINGS_SEEN="$(cat "${HOME}\/.claude\/settings.json" 2>\/dev\/null)"; _note_settings_home_paths; exec_claude /
 }
 SED
 try "ch_settings_note_later" "own home: the note about the settings comes with the launch that makes the box and with no later one" "$CLI" "$TERMINAL_UX_BATS"

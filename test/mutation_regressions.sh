@@ -31770,7 +31770,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  if \[\[ -z "\$di" \]\]; then$@  if false; then@
 }
 SED
-try "bs_inode_alone_removed" "regression v1.7.0: no project config could be approved where stat gives the inode" "$CLI" "$REGRESSIONS"
+try "bs_inode_alone_removed" "regression vNEXT: no project config could be approved where stat gives the inode" "$CLI" "$REGRESSIONS"
 
 # Any words with status 0 taken for the inode alone.
 cat > "$SED_TMP" << 'SED'

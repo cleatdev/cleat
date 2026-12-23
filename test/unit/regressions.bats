@@ -20604,7 +20604,7 @@ ROWS
 # The identity of a project folder was read by four forms of stat, each with a
 # birth time. The stat of busybox (Alpine Linux) and of chimerautils (Chimera
 # Linux) takes none of them, so no approval was written at all.
-@test "regression v1.7.0: no project config could be approved where stat gives the inode and no birth time" {
+@test "regression vNEXT: no project config could be approved where stat gives the inode and no birth time" {
   local host p st
   source_cli
   CLEAT_CONFIG_DIR="$TEST_TEMP/cleat-config"

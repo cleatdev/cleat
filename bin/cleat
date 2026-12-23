@@ -7655,6 +7655,11 @@ _container_has_kit_mounts() {
 # _container_has_kit_mounts (the box may be mid-recreate).
 _maybe_note_missing_kit_masks() {
   local cname="$1"
+  # A box of an older Cleat on a Mac was named by its gate: one message, not two.
+  if _box_claude_home_own; then
+    _box_home_state "$cname"
+    [[ "$_BOX_HOME" != old ]] || return 0
+  fi
   container_exists "$cname" || return 0
   local dests d
   dests="$(docker inspect "$cname" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null)" || return 0
@@ -12648,11 +12653,15 @@ _old_box_up() {                          # <cname>
 # it. The verb that enters such a box asks here first, on a Mac alone. A box
 # keeps the mounts it was created with, so only a recreate changes it. One that
 # is stopped is made again and nobody is asked: its next start would be the old
-# box. Its project, login, conversations and run folder stay. When Docker does
-# not say how the box was made nothing is started, removed or stopped.
+# box. One that runs is named. At a terminal with no session in it a question
+# offers the recreate. It is never stopped without a yes. The project, the
+# login, the conversations and the run folder stay. When Docker does not say
+# how the box was made nothing is started, removed or stopped. A verb that
+# enters a running box goes on with one line.
 # _OLD_BOX_REMADE is 1 once the gate removed the box, for the verb to create it.
 # The verb is create for the call right before a create, which goes on to
-# remove whatever box of that name stands.
+# remove whatever box of that name stands. start, resume and create ask whether
+# the box runs. The others got that answer before they came here.
 _OLD_BOX_REMADE=0
 _old_box_gate() {                        # <cname> <project> <verb>
   _box_claude_home_own || return 0
@@ -12666,8 +12675,8 @@ _old_box_gate() {                        # <cname> <project> <verb>
   fi
   _box_home_state "$1"
   case "$_BOX_HOME" in old|unread) ;; *) return 0 ;; esac
-  _old_box_up "$1" || up=$?
-  if [[ $up -eq 0 && "$3" != create ]]; then return 0; fi
+  case "$3" in start|resume|create) _old_box_up "$1" || up=$? ;; esac
+  if [[ $up -eq 0 && "$3" != create ]]; then _old_box_runs "$1" "$2" "$3"; return 0; fi
   if [[ "$_BOX_HOME" == unread || $up -ne 1 ]]; then _old_box_unread; exit 1; fi
   # A refusal the create would meet comes first and keeps the box. The caps are
   # resolved but for the create.
@@ -12684,22 +12693,86 @@ _old_box_gate() {                        # <cname> <project> <verb>
   # What the create binds has to be there too, or its refusal costs the box.
   _ensure_own_home_sources || exit 1
   _ui_say info "Box ${BOLD}${b}${RESET} is made again: its mounts are old."
+  _old_box_remove "$1"
+}
+
+# Such a box that runs, or one that runs and Docker did not describe. The verb
+# goes on in every case but a yes, which removes the box for it to make again.
+_old_box_runs() {                        # <cname> <project> <verb>
+  local b="${_BOX:-main}"
+  if [[ "$_BOX_HOME" == unread ]]; then
+    _ui_say warn "Docker did not say how box ${BOLD}${b}${RESET} was made."
+    return 0
+  fi
+  if [[ "$3" == setup ]] || ! _is_interactive || _box_has_attached_session "$1" "$$" \
+     || _box_has_live_forward "$1" || _box_has_live_agent "$1"; then
+    _ui_say warn "Box ${BOLD}${b}${RESET} needs a recreate: its mounts are old."
+    _old_box_stop_words "$AMBER" ""
+    return 0
+  fi
+  # A yes removes the box, so a refusal the launch would meet comes first. The
+  # caps are resolved but for cleat run.
+  if [[ "$3" == run ]]; then
+    _egress_refuse_before_teardown "$1" "$2" || exit 1
+  else
+    _egress_refuse_before_teardown "$1" || exit 1
+  fi
+  _LAUNCH_ASKED=1
+  echo ""
+  _ui_say warn "Box ${BOLD}${b}${RESET} needs a recreate: its mounts are old."
+  _ui_say echo -e "    ${AMBER}The project, the login and the conversations stay.${RESET}"
+  if [[ "${_SETUP_TRUSTED:-0}" == 1 ]]; then
+    _ui_say echo -e "    ${AMBER}What was installed in the box goes and its [setup] runs again.${RESET}"
+  else
+    _ui_say echo -e "    ${AMBER}What was installed in the box goes.${RESET}"
+  fi
+  # A key typed before the question was on the screen is no answer to it.
+  _ui_drain
+  if _ui_ask y "Recreate box ${BOLD}${b}${RESET} now?"; then
+    _session_dir_no_link "$2" "$b" || exit 1
+    _ensure_own_home_sources || exit 1
+    _ui_say info "Recreating box ${BOLD}${b}${RESET}."
+    docker stop "$1" >/dev/null 2>&1 || true
+    _egress_stop "$1"
+    _old_box_remove "$1"
+    # What the box image question read is of no box now.
+    _BOX_SPEC_CN=""
+    echo ""
+    return 0
+  fi
+  if [[ "$_UI_ASK_EOF" == 1 ]]; then
+    # The end of input is no answer.
+    echo ""
+    echo ""
+    return 0
+  fi
+  _ui_say info "Kept box ${BOLD}${b}${RESET}. The next launch asks again."
+  _old_box_stop_words "$DIM" "$BOLD"
+  echo ""
+}
+
+# How the user does it by hand, under a line that named the box.
+_old_box_stop_words() {                  # <colour of the rows> <of the command>
+  local b=""
+  if [[ -n "${_BOX:-}" && "$_BOX" != main ]]; then b=" $_BOX"; fi
+  _ui_say echo -e "    ${1}End its sessions and stop it. Its next start makes it again:${RESET}"
+  _ui_say echo -e "    ${1}${2}cleat stop${b}${RESET}"
+}
+
+# Removes the box for the verb to make again. What was read of it speaks of no
+# box now.
+_old_box_remove() {                      # <cname>
   _egress_teardown "$1" keep || { error "Could not remove the stopped container ${BOLD}${1}${RESET}."; exit 1; }
-  _old_box_gone "$1"
-}
-
-_old_box_unread() {
-  _ui_say error "Docker did not say how box ${BOLD}${_BOX:-main}${RESET} was made."
-  _ui_say echo -e "    ${DIM}Check that Docker is healthy, then run the command again.${RESET}"
-}
-
-# The gate removed the box: what was read of it speaks of no box now.
-_old_box_gone() {                        # <cname>
   _BOX_MOUNTS_OF=""
   _BOX_HOME=absent
   _BOX_HOME_OF="$1"
   _old_boxes_set "$1"
   _OLD_BOX_REMADE=1
+}
+
+_old_box_unread() {
+  _ui_say error "Docker did not say how box ${BOLD}${_BOX:-main}${RESET} was made."
+  _ui_say echo -e "    ${DIM}Check that Docker is healthy, then run the command again.${RESET}"
 }
 
 # True when the JSON of $1 holds a PermissionRequest entry with a hook.
@@ -35532,7 +35605,10 @@ cmd_run() {
 
   if is_running "$cname"; then
     warn "Container ${BOLD}${cname}${RESET} already running for this project."
-    return
+    # A yes to its question goes on to the create.
+    _OLD_BOX_REMADE=0
+    _old_box_gate "$cname" "$project" run
+    [[ "$_OLD_BOX_REMADE" == 1 ]] || return 0
   fi
 
   # Before a stopped box is removed: a refusal destroys nothing. The login
@@ -36978,6 +37054,9 @@ cmd_shell() {
   # the egress gate reads the resolved caps and must precede every exec. It is
   # host-only (a trust prompt and config reads), so the move adds no docker call.
   resolve_caps "$project"
+  # This verb makes no box but for the gate, whose removal sets the flag.
+  _old_box_gate "$cname" "$project" shell
+  if [[ "$_OLD_BOX_REMADE" == 1 ]]; then resolve_env_args "$project"; cmd_run "$project"; fi
   _egress_require "$cname" shell || exit 1
   _egress_proxy_env_add
   _wait_for_coder_remap "$cname"
@@ -37125,6 +37204,9 @@ cmd_login() {
   # See cmd_shell: resolve_caps moves above the remap wait so the egress gate
   # can read the resolved caps before the verb's first docker exec.
   resolve_caps "$project"
+  # As in cmd_shell.
+  _old_box_gate "$cname" "$project" login
+  if [[ "$_OLD_BOX_REMADE" == 1 ]]; then resolve_env_args "$project"; cmd_run "$project"; fi
   _egress_require "$cname" login || exit 1
   _egress_proxy_env_add
   _wait_for_coder_remap "$cname"
@@ -37282,6 +37364,9 @@ cmd_claude() {
   _RESOLVED_PROJECT="$project"
   resolve_caps "$project"
   resolve_env_args "$project"
+
+  # Before any other question, as in cmd_start.
+  _old_box_gate "$cname" "$project" claude
 
   # Config drift: prompt to recreate. If accepted the container is gone, so
   # call cmd_run to rebuild it before attaching.
@@ -51171,6 +51256,8 @@ cmd_setup() {
 
   # Run mode: the box must already be running (provisioning execs into it).
   require_running "$cname"
+  # It provisions the box that is there, so it names an old one and never asks.
+  _old_box_gate "$cname" "$project" setup
 
   if [[ "${_SETUP_TRUSTED:-0}" != "1" ]]; then
     error "Project [setup] is not approved"

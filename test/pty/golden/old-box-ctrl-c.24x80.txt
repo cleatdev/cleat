@@ -1,0 +1,36 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    old-box-ctrl-c
+about    cleat start of a running box an older Cleat made: the blank line, the amber headline that names the box, the rows that say what stays and what goes, the question with its default yes, then Ctrl-C at the bracket, which ends cleat with 130 and stops nothing.
+command  cleat start
+window   24x80 (rows x columns)
+setup    a running box an older Cleat made with the whole Claude folder in it, nobody in it, the box as a Mac makes it now, the release news seen
+steps    at:now? [Y/n] snap:asks key:<CTRL-C> exit
+ended    exit 130, terminal sane
+
+=== asks: main screen, cursor at row 5 col 34
+  1|
+  2|  ! Box main needs a recreate: its mounts are old.
+  3|    The project, the login and the conversations stay.
+  4|    What was installed in the box goes.
+  5|    Recreate box main now? [Y/n]
+--- colour
+  2 3-7 fg=214: ! Box
+  2 9-12 fg=214 bold: main
+  2 14-50 fg=214: needs a recreate: its mounts are old.
+  3 5-54 fg=214: The project, the login and the conversations stay.
+  4 5-39 fg=214: What was installed in the box goes.
+  5 18-21 bold: main
+
+=== end: main screen, cursor at row 5 col 36
+  1|
+  2|  ! Box main needs a recreate: its mounts are old.
+  3|    The project, the login and the conversations stay.
+  4|    What was installed in the box goes.
+  5|    Recreate box main now? [Y/n] ^C
+--- colour
+  2 3-7 fg=214: ! Box
+  2 9-12 fg=214 bold: main
+  2 14-50 fg=214: needs a recreate: its mounts are old.
+  3 5-54 fg=214: The project, the login and the conversations stay.
+  4 5-39 fg=214: What was installed in the box goes.
+  5 18-21 bold: main

@@ -614,15 +614,15 @@ pin_box_linux_cli() {
 # The copy of <cli> in <root>/bin in which that function says no. The other
 # names of the repo stand beside it as links, so the copy finds there what the
 # original finds. False when the function is not where it is looked for.
-linux_box_cli() {                        # <cli> <root>
+linux_box_cli() {                        # <cli> <root> [<what it answers>]
   local f
   mkdir -p "$2/bin" || return 1
   for f in "$PROJECT_ROOT"/* "$PROJECT_ROOT"/.git; do
     [[ "${f##*/}" != bin && -e "$f" && ! -e "$2/${f##*/}" ]] || continue
     ln -s "$f" "$2/${f##*/}" || return 1
   done
-  if ! LC_ALL=C awk 'index($0, "_box_claude_home_own() {") == 1 {
-      print "_box_claude_home_own() { return 1; }"
+  if ! LC_ALL=C awk -v rc="${3:-1}" 'index($0, "_box_claude_home_own() {") == 1 {
+      print "_box_claude_home_own() { return " rc "; }"
       print "_replaced" $0
       n++
       next

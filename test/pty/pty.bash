@@ -113,10 +113,15 @@ pty_walk() {
   # (linux_box_cli). The host stays the runner's own, so on a Mac the drain of
   # the terminal before a key read is walked too.
   local cli="$PTY_CLI"
-  if [ "${PTY_SHAPE:-}" = linux ]; then
-    linux_box_cli "$PTY_CLI" "$TEST_TEMP/linux-walk" || return 1
-    cli="$TEST_TEMP/linux-walk/bin/cleat"
-  fi
+  # PTY_SHAPE=own: the same with the box a Mac makes, a Claude folder of its own.
+  case "${PTY_SHAPE:-}" in
+    linux)
+      linux_box_cli "$PTY_CLI" "$TEST_TEMP/linux-walk" || return 1
+      cli="$TEST_TEMP/linux-walk/bin/cleat" ;;
+    own)
+      linux_box_cli "$PTY_CLI" "$TEST_TEMP/own-walk" 0 || return 1
+      cli="$TEST_TEMP/own-walk/bin/cleat" ;;
+  esac
   # The check for a second install of cleat looks at PATH and at the places
   # an installer writes, so on a machine with a checkout and a Homebrew
   # install every walk met its notice (a Mac, 2026-12-21). It is off for a
@@ -424,6 +429,26 @@ pty_seed_older_box() {
   PTY_SEED_ABOUT="a stopped box made from the image one content version older, the image on the machine current, the release news seen"
 }
 
+# A running box of the project that an older Cleat made with the host's whole
+# Claude folder in it, in a docker that remembers its boxes. Nobody is in it.
+pty_seed_old_box() {
+  local cn spec
+  pty_seed_news_seen
+  cn="$(_pty_cname "$PROJECT")"
+  spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "${CLI:-$PROJECT_ROOT/bin/cleat}")"
+  use_box_engine
+  rm -rf "${BOX_ENGINE:?}/boxes"
+  engine_box "$cn" running old
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  printf '%s\n' "UID PID CMD" "501 1 bash" > "$DOCKER_MOCK_DIR/top_output"
+  mkdir -p "$DOCKER_MOCK_DIR/inspect" "$(_pty_config_dir)/run/$cn/settings"
+  printf '{}\n' > "$(_pty_config_dir)/run/$cn/settings/settings.json"
+  printf '%s\t%s\n' '{{index .Config.Labels "sh.cleat.image-spec"}}' "$spec" > "$DOCKER_MOCK_DIR/inspect/cleat"
+  # Its labels are read and hold nothing a launch asks about.
+  printf '%s\t\n' '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}LABEL={{$v}}{{end}}{{end}}' > "$DOCKER_MOCK_DIR/inspect/$cn"
+  PTY_SEED_ABOUT="a running box an older Cleat made with the whole Claude folder in it, nobody in it, the box as a Mac makes it now, the release news seen"
+}
+
 # The same box with its mounts in place: the box's settings overlay on this
 # host and the docker stub answering the box's bind sources, each of which
 # exists. A start that keeps the box then starts it as it is, with no
@@ -689,6 +714,8 @@ pty_gold_walk() {
   echo "$rc" > "$stem.rc"
   rm -rf "$root"
   unset XDG_CONFIG_HOME
+  # A seed may have put the docker that remembers its boxes on the PATH.
+  ln -sf "$TEST_DIR/fixtures/mock_bin/docker" "$MOCK_BIN/docker"
   HOME="$keep_home"; PROJECT="$keep_project"; GLOBAL="$keep_global"; BOX_FILE="$keep_box"
   PTY_CLI="$keep_cli"; PTY_LINE_WRAPS="$keep_lw"; PTY_JSON="$keep_json"; PTY_TAPE="$keep_tape"
   DOCKER_MOCK_DIR="$keep_mock"

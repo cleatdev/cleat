@@ -37310,6 +37310,52 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ob_gate_folders_first" "old box: a folder the new box needs that cannot be made keeps the old one" "$CLI" "$START_RESUME_BATS"
 
+# A running one is asked about with a session in it.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  s/ || _box_has_attached_session "[$]1" "[$][$]" / /
+}
+SED
+try "ob_ask_session" "old box: a running one is named and never stopped off a terminal" "$CLI" "$START_RESUME_BATS"
+
+# And where nobody is there to answer.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  s/ || ! _is_interactive || / || /
+}
+SED
+try "ob_ask_terminal" "old box: a running one is named and never stopped off a terminal" "$CLI" "$START_RESUME_BATS"
+
+# The question's default is a no.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  s/if _ui_ask y "Recreate box/if _ui_ask n "Recreate box/
+}
+SED
+try "ob_ask_default" "old box: a yes makes a running one again and the verb goes on" "$CLI" "$START_RESUME_BATS"
+
+# No answer about a running box ends the verb.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  s/^  if \[\[ [$]up -eq 0 \&\& "[$]3" != create \]\]; then/  if [[ $up -eq 0 \&\& "$_BOX_HOME" != unread \&\& "$3" != create ]]; then/
+}
+SED
+try "ob_unread_runs_goes_on" "old box: a running box Docker does not speak of is entered with one line" "$CLI" "$START_RESUME_BATS"
+
+# Such a box is asked about like an old one.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  s/^  if \[\[ "[$]_BOX_HOME" == unread \]\]; then$/  if false; then/
+}
+SED
+try "ob_unread_runs_no_question" "old box: a running box Docker does not speak of is entered with one line" "$CLI" "$START_RESUME_BATS"
+
+# cleat shell and cleat login create a box whenever they see none.
+cat > "$SED_TMP" << 'SED'
+s/^  if \[\[ "[$]_OLD_BOX_REMADE" == 1 \]\]; then resolve_env_args/  if ! container_exists "$cname"; then resolve_env_args/
+SED
+try "ob_linux_calls_shell_login" "the docker calls of a box of a Linux host were not those of the release before" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

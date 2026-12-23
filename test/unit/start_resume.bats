@@ -9,7 +9,12 @@ setup() {
   check_drift() { true; }
   _resolve_config_drift() { true; }
 }
-teardown() { _common_teardown; }
+teardown() {
+  # The process that stands for a session of another terminal. A run
+  # that is read through a pipe would wait for it.
+  [ -z "${OB_PID:-}" ] || kill "$OB_PID" 2>/dev/null || true
+  _common_teardown
+}
 
 @test "start: full flow: builds, runs, execs with --dangerously-skip-permissions" {
   mkdir -p "$TEST_TEMP/project"
@@ -1306,7 +1311,31 @@ _ob_box() {                              # <state> <old|own>
   _egress_require() { return 0; }
   _wait_for_coder_remap() { :; }
   exec_claude() { echo "SESSION"; }
+  _host_open_cmd() { echo ""; }
+  rm -f "$CLEAT_RUN_DIR/$cname"/.attached.*
   : > "$DOCKER_CALLS"
+}
+
+# The seven verbs that enter a running box, one after the other. cleat setup
+# finds a section that was approved. "Went on" is what each does last.
+_OB_VERBS="start resume run claude shell login setup"
+_ob_verb() {                             # <verb>
+  case "$1" in
+    setup)
+      mkdir -p "$TEST_TEMP/project"
+      printf '[setup]\necho provisioned\n' > "$TEST_TEMP/project/.cleat"
+      ( export CLEAT_TRUST_SETUP=1; cd "$TEST_TEMP/project" && _CLEAT_CALLER_DIR="$TEST_TEMP/project" && cmd_setup ${_BOX:+"$_BOX"} ) ;;
+    *) "cmd_$1" "$TEST_TEMP/project" ;;
+  esac
+}
+
+_ob_went_on() {                          # <verb>
+  case "$1" in
+    start|resume|claude) assert_output --partial "SESSION" ;;
+    run) assert_output --partial "already running for this project." ;;
+    *) run grep -c "^docker exec .*$cname" "$DOCKER_CALLS"
+       refute_output "0" ;;
+  esac
 }
 
 # How often docker was told to <verb> the box.
@@ -1326,6 +1355,14 @@ _ob_untouched() {                        # <state>
   assert_output ""
   run engine_state "$cname"
   assert_output "$1"
+}
+
+# The box still runs and nothing removed or stopped it.
+_ob_no_removal() {
+  run grep -E '^docker (run|create|stop|rm) ' "$DOCKER_CALLS"
+  assert_output ""
+  run engine_state "$cname"
+  assert_output "running"
 }
 
 @test "old box: a stopped one is made again once by start, resume and run, with its line and no question" {
@@ -1488,5 +1525,177 @@ task"
     assert_output --partial "is a broken symlink."
     _ob_untouched exited
     rm -f "$HOME/.claude/plugins"
+  done
+}
+
+@test "old box: a running one is named and never stopped off a terminal or while a session is in it" {
+  local v how
+  sleep 200 >/dev/null 2>&1 3>&- &
+  OB_PID=$!
+  for how in pipe session forward agent; do
+    for v in $_OB_VERBS; do
+      _ob_box running old
+      _ui_ask() { echo "ASKED $2"; return 0; }
+      _is_interactive() { return 0; }
+      _box_has_live_forward() { return 1; }
+      case "$how" in
+        pipe) _is_interactive() { return 1; } ;;
+        session) printf 'kind=claude exec=\ngen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/$cname/.attached.$OB_PID" ;;
+        forward) _box_has_live_forward() { return 0; } ;;
+        agent) mock_docker_top "UID PID CMD" "501 7 claude --dangerously-skip-permissions" ;;
+      esac
+      run _ob_verb "$v"
+      assert_success
+      run _om_plain
+      assert_output --partial "  ! Box main needs a recreate: its mounts are old.
+    End its sessions and stop it. Its next start makes it again:
+    cleat stop"
+      refute_output --partial "ASKED"
+      refute_output --partial "predates"
+      _ob_went_on "$v"
+      _ob_no_removal
+    done
+  done
+}
+
+@test "old box: cleat setup names a running one and asks nothing at a terminal" {
+  _ob_box running old
+  _is_interactive() { return 0; }
+  run _ob_verb setup <<< y
+  assert_success
+  run _om_plain
+  assert_output --partial "  ! Box main needs a recreate: its mounts are old."
+  refute_output --partial "[Y/n]"
+  _ob_went_on setup
+  _ob_no_removal
+}
+
+@test "old box: a yes makes a running one again and the verb goes on, a no and the end of input keep it" {
+  local v said
+  for v in start resume run claude shell login; do
+    for said in "" y; do
+      _ob_box running old
+      _is_interactive() { return 0; }
+      run _ob_verb "$v" <<< "$said"
+      assert_success
+      run _om_plain
+      assert_output --partial "  ! Box main needs a recreate: its mounts are old.
+    The project, the login and the conversations stay.
+    What was installed in the box goes.
+    Recreate box main now? [Y/n]"
+      assert_output --partial "  ▸ Recreating box main."
+      refute_output --partial "is made again"
+      refute_output --partial "No container for this project."
+      case "$v" in
+        start|resume|claude) assert_output --partial "SESSION" ;;
+        shell|login)
+          run grep -c "^docker exec .*$cname" "$DOCKER_CALLS"
+          refute_output "0" ;;
+      esac
+      run _ob_calls stop
+      assert_output "1"
+      run _ob_calls rm
+      assert_output "1"
+      run _ob_calls run
+      assert_output "1"
+      run _ob_mounts_whole_folder
+      assert_failure
+      run engine_state "$cname"
+      assert_output "running"
+    done
+    _ob_box running old
+    _is_interactive() { return 0; }
+    run _ob_verb "$v" <<< n
+    assert_success
+    run _om_plain
+    assert_output --partial "  ▸ Kept box main. The next launch asks again.
+    End its sessions and stop it. Its next start makes it again:
+    cleat stop"
+    _ob_went_on "$v"
+    _ob_no_removal
+    _ob_box running old
+    _is_interactive() { return 0; }
+    run _ob_verb "$v" < /dev/null
+    assert_success
+    refute_output --partial "Recreating box"
+    _ob_went_on "$v"
+    _ob_no_removal
+  done
+}
+
+@test "old box: a box with a name is named in the question and in the command that stops it" {
+  _BOX=trial
+  _ob_box running old
+  _fork_mark "$cname"
+  mkdir -p "$(_fork_dir "$cname")"
+  echo kept > "$(_fork_dir "$cname")/work"
+  _is_interactive() { return 0; }
+  run _ob_verb start <<< n
+  run _om_plain
+  assert_output --partial "    Recreate box trial now? [Y/n]"
+  assert_line "    cleat stop trial"
+  _ob_no_removal
+  # A yes keeps the copy of a fork box.
+  run _ob_verb start <<< y
+  assert_success
+  run _ob_calls run
+  assert_output "1"
+  run cat "$(_fork_dir "$cname")/work"
+  assert_output "kept"
+}
+
+@test "old box: after a no a box that stops before the start is made again, with one question in all" {
+  local v
+  for v in start resume; do
+    _ob_box running old
+    _is_interactive() { return 0; }
+    _resolve_config_drift() { echo exited > "$BOX_ENGINE/boxes/$cname/state"; }
+    run _ob_verb "$v" <<< n
+    assert_success
+    run _om_plain
+    assert_output --partial "  ▸ Kept box main. The next launch asks again."
+    assert_line "  ▸ Box main is made again: its mounts are old."
+    run grep -c "Recreate box" <<< "$output"
+    assert_output "1"
+    run _ob_calls start
+    assert_output "0"
+    run _ob_calls run
+    assert_output "1"
+  done
+}
+
+@test "old box: a yes at a box whose session folder is a link keeps it" {
+  local v key
+  for v in claude shell; do
+    _ob_box running old
+    _om_link
+    _is_interactive() { return 0; }
+    run _ob_verb "$v" <<< y
+    assert_failure 1
+    assert_output --partial "the session folder of this project is a link."
+    _ob_no_removal
+    rm -f "$HOME/.claude/projects/$key"
+  done
+}
+
+@test "old box: a running box Docker does not speak of is entered with one line and no question" {
+  local v how
+  for how in fail-inspect empty-inspect; do
+    for v in $_OB_VERBS; do
+      _ob_box running old
+      rm -f "$BOX_ENGINE"/fail-* "$BOX_ENGINE"/empty-*
+      : > "$BOX_ENGINE/$how"
+      _is_interactive() { return 0; }
+      run _ob_verb "$v" <<< y
+      assert_success
+      refute_output --partial "[Y/n]"
+      refute_output --partial "Check that Docker is healthy"
+      run _om_plain
+      printf '%s\n' "$output" > "$TEST_TEMP/said"
+      _ob_went_on "$v"
+      run grep -cFx "  ! Docker did not say how box main was made." "$TEST_TEMP/said"
+      assert_output "1"
+      _ob_no_removal
+    done
   done
 }

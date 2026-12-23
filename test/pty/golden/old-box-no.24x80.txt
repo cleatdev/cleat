@@ -1,0 +1,55 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    old-box-no
+about    The same question answered n: the receipt that keeps the box and says how it is made again by hand, then the start goes on into a session that ends with the terminal as it was found.
+command  cleat start
+window   24x80 (rows x columns)
+setup    a running box an older Cleat made with the whole Claude folder in it, nobody in it, the box as a Mac makes it now, the release news seen
+steps    at:now? [Y/n] key:n<ENTER> exit
+ended    exit 0, terminal sane
+
+=== end: main screen, cursor at row 21 col 1
+  1|
+  2|  ! Box main needs a recreate: its mounts are old.
+  3|    The project, the login and the conversations stay.
+  4|    What was installed in the box goes.
+  5|    Recreate box main now? [Y/n] n
+  6|  ▸ Kept box main. The next launch asks again.
+  7|    End its sessions and stop it. Its next start makes it again:
+  8|    cleat stop
+  9|
+ 10|  ✔ Image ready (cached)
+ 11|  ✔ Container started
+ 12|  ✔ Auth shared
+ 13|  ▸ Tip: run cleat config to enable git access, env passthrough, and more
+ 14|  ✔ Claude launched
+ 15|
+ 16|  Container:  cleat-proj-00000000
+ 17|  Project:    /tmp/cleatgold.XXXXXXXX/proj → /workspace
+ 18|  Egress:     off  ·  full network egress
+ 19|
+ 20|  ✔ Session ended with no conversation to resume.
+--- colour
+  2 3-7 fg=214: ! Box
+  2 9-12 fg=214 bold: main
+  2 14-50 fg=214: needs a recreate: its mounts are old.
+  3 5-54 fg=214: The project, the login and the conversations stay.
+  4 5-39 fg=214: What was installed in the box goes.
+  5 18-21 bold: main
+  6 3-3 fg=blue: ▸
+  6 14-17 bold: main
+  7 5-64 dim: End its sessions and stop it. Its next start makes it again:
+  8 5-14 bold dim: cleat stop
+ 10 3-15 fg=green: ✔ Image ready
+ 10 17-24 dim: (cached)
+ 11 3-21 fg=green: ✔ Container started
+ 12 3-15 fg=green: ✔ Auth shared
+ 13 3-3 fg=blue: ▸
+ 13 14-25 bold: cleat config
+ 14 3-19 fg=green: ✔ Claude launched
+ 16 3-12 dim: Container:
+ 16 15-33 fg=blue: cleat-proj-00000000
+ 17 3-10 dim: Project:
+ 17 44-44 dim: →
+ 18 3-9 dim: Egress:
+ 18 20-41 dim: ·  full network egress
+ 20 3-49 fg=green: ✔ Session ended with no conversation to resume.

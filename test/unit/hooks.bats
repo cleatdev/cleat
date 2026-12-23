@@ -32,6 +32,7 @@ EOF
 }
 
 teardown() {
+  [ -z "${HB_PID:-}" ] || kill "$HB_PID" 2>/dev/null || true
   : > "${HOME}/.claude/settings.json" 2>/dev/null || true
   _common_teardown
 }
@@ -4213,6 +4214,7 @@ while [ ! -e "$T/ran-copy" ] && [ ! -e "$T/ran-later" ] && [ "$i" -lt 60 ]; do e
   dead="$(sh -c 'echo $$')"
   sleep 60 >/dev/null 2>&1 3>&- &
   live=$!
+  HB_PID="$live"
   printf '{}\n' > "$d/settings.$dead.json"
   printf '{}\n' > "$d/settings.$live.json"
   _hb_host_hook "$TEST_TEMP/ran"
@@ -4249,6 +4251,7 @@ find "$RD/hooks" -name "*settings*" > "$T/in-mount"'
   mkdir -p "$d"
   sleep 60 >/dev/null 2>&1 3>&- &
   live=$!
+  HB_PID="$live"
   printf 'gen=%s\n' "$_HELPER_GEN" > "$d/.bridge.$live"
   _hb_host_hook "$TEST_TEMP/ran"
   _hb_play box-c 'find "$RD/hookbridge" -type f > "$T/names"'

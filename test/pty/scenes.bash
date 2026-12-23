@@ -64,7 +64,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-mac-no-colour egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped cleat-browser-yes cleat-browser-list cleat-browser-safe"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-mac-no-colour egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter old-box-ctrl-c old-box-yes old-box-no old-box-narrow cleat-first cleat-changed cleat-declined cleat-trust cleat-narrow cleat-ctrl-c cleat-long cleat-boxes cleat-small cleat-dropped cleat-browser-yes cleat-browser-list cleat-browser-safe"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -854,6 +854,51 @@ scene_image_box_narrow() {
   SCENE_SIZES="24x40"
   SCENE_CMD=(start)
   SCENE_SEED=older_box
+  SCENE_STEPS=("at:[Y/n]" snap:asks "key:<CTRL-C>" exit)
+}
+
+# ── A running box of an older Cleat ─────────────────────────────────────────
+# The question a launch on a Mac asks of a box that still has the host's whole
+# Claude folder. It is no screen: a blank line, an amber headline, its amber
+# rows at four spaces and the question.
+
+scene_old_box_ctrl_c() {
+  SCENE_ABOUT="cleat start of a running box an older Cleat made: the blank line, the amber headline that names the box, the rows that say what stays and what goes, the question with its default yes, then Ctrl-C at the bracket, which ends cleat with 130 and stops nothing."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SHAPE=own
+  SCENE_SEED=old_box
+  SCENE_STEPS=("at:now? [Y/n]" snap:asks "key:<CTRL-C>" exit)
+}
+
+scene_old_box_yes() {
+  SCENE_ABOUT="The same question answered with Enter alone, which is its default yes: the receipt, the box made again and a session that ends, the terminal as it was found."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SHAPE=own
+  SCENE_SEED=old_box
+  SCENE_STEPS=("at:now? [Y/n]" "key:<ENTER>" exit)
+}
+
+scene_old_box_no() {
+  SCENE_ABOUT="The same question answered n: the receipt that keeps the box and says how it is made again by hand, then the start goes on into a session that ends with the terminal as it was found."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SHAPE=own
+  SCENE_SEED=old_box
+  SCENE_STEPS=("at:now? [Y/n]" "key:n<ENTER>" exit)
+}
+
+scene_old_box_narrow() {
+  SCENE_ABOUT="The same question in a window of 40 columns: every line of the warning folded and amber, the bracket kept clear of the edge, then Ctrl-C at the bracket."
+  SCENE_FORM=question
+  SCENE_SIZES="24x40"
+  SCENE_CMD=(start)
+  SCENE_SHAPE=own
+  SCENE_SEED=old_box
   SCENE_STEPS=("at:[Y/n]" snap:asks "key:<CTRL-C>" exit)
 }
 

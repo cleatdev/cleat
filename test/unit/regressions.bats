@@ -20503,3 +20503,74 @@ resume running
 claude running
 ROWS
 }
+
+# The binary of the release before, in <root>/bin, with what stands beside the
+# CLI in this tree. Prints its path.
+_ob_release_before() {                   # <root>
+  local f
+  mkdir -p "$1/bin"
+  for f in "$PROJECT_ROOT"/* "$PROJECT_ROOT"/.git; do
+    [[ "${f##*/}" != bin && -e "$f" ]] || continue
+    ln -s "$f" "$1/${f##*/}"
+  done
+  gzip -dc "$PROJECT_ROOT/test/fixtures/released/cleat-v1.7.0.gz" > "$1/bin/cleat"
+  chmod +x "$1/bin/cleat"
+  printf '%s\n' "$1/bin/cleat"
+}
+
+# The docker calls of one run of <cli> <verb> on a Linux box that is there, in
+# <file>. The look at .host-ready is made by a helper in the background, so
+# where it stands in the list says nothing. A pid and the id of a new
+# conversation are no difference.
+_ob_linux_calls() {                      # <cli> <verb> <state> <file>
+  rm -rf "${BOX_ENGINE:?}/boxes" "${CLEAT_CONFIG_DIR:?}"
+  engine_box "$cname" "$3" old
+  mkdir -p "$CLEAT_RUN_DIR/$cname/settings"
+  echo '{}' > "$CLEAT_RUN_DIR/$cname/settings/settings.json"
+  : > "$DOCKER_CALLS"
+  ( cd "$TEST_TEMP/project" && _portable_timeout 60 "$1" "$2" ) < /dev/null > "$4.out" 2>&1 || echo "exit $?" > "$4.rc"
+  grep -v '[.]host-ready' "$DOCKER_CALLS" | sed -E -e 's/--session-id [0-9a-f-]+/--session-id ID/' \
+    -e 's/([.-])[0-9]{3,}([^0-9a-f]|$)/\1PID\2/g' > "$4"
+}
+
+@test "regression vNEXT: the docker calls of a box of a Linux host were not those of the release before" {
+  pin_box_linux
+  pin_box_linux_cli
+  use_box_engine
+  mkdir -p "$TEST_TEMP/project" "$HOME/.claude"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  mock_docker_top "UID PID CMD" "501 1 bash"
+  export CLEAT_NO_CLIPBOARD_IMAGE=1
+  local cname rel v st
+  cname="$(container_name_for "$TEST_TEMP/project" main)"
+  rel="$(_ob_release_before "$TEST_TEMP/release-before")"
+  while read -r v st; do
+    _ob_linux_calls "$rel" "$v" "$st" "$TEST_TEMP/calls.before"
+    _ob_linux_calls "$CLI" "$v" "$st" "$TEST_TEMP/calls.now"
+    # A verb that made no call at all would compare as the same.
+    run grep -c '^docker ' "$TEST_TEMP/calls.now"
+    refute_output "0"
+    echo "$v $st"
+    run diff "$TEST_TEMP/calls.before" "$TEST_TEMP/calls.now"
+    assert_output ""
+    run grep -F "volume=" "$TEST_TEMP/calls.now"
+    assert_output ""
+    run cat "$TEST_TEMP/calls.now.out"
+    refute_output --partial "needs a recreate"
+    refute_output --partial "is made again"
+    refute_output --partial "unbound variable"
+  done << 'ROWS'
+start exited
+start running
+resume exited
+resume running
+run exited
+run running
+claude running
+shell running
+login running
+status running
+status exited
+ps running
+ROWS
+}

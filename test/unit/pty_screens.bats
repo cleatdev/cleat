@@ -136,6 +136,8 @@ ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-no
 # of 40. Its yes, its no and Enter, each into the session it leads to under
 # the stand-in of docker exec, which ends with the terminal as it was found.
 QUESTION_SCENES="image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter"
+# The question of a running box an older Cleat made on a Mac.
+OLD_BOX_SCENES="old-box-ctrl-c old-box-yes old-box-no old-box-narrow"
 # The one question of a project config: first seen, changed, declined and
 # then cleat trust, 40 columns, Ctrl-C at the bracket, more than 15 payload
 # lines, two boxes, a project's [browser] in its states (round B of v1.7.1).
@@ -202,6 +204,13 @@ CLEAT_QUESTION_SCENES="cleat-first cleat-changed cleat-declined cleat-trust clea
   screens_match $QUESTION_SCENES
 }
 
+@test "screens: the question of a running box of an older Cleat draws its golden frames in every window" {
+  # An amber headline with its amber rows and the question with its default
+  # yes. Ctrl-C at the bracket stops nothing. Then Enter and n, each with its
+  # receipt and the session after it. At 40 columns every row is folded.
+  screens_match $OLD_BOX_SCENES
+}
+
 @test "screens: the one question of a project config draws its golden frames in every window" {
   # The frame in the maintainer's words (decision 11): the blank line, the
   # headline, the rows at four spaces with their labels in a column of 16,
@@ -259,7 +268,7 @@ CLEAT_QUESTION_SCENES="cleat-first cleat-changed cleat-declined cleat-trust clea
   # them, both by test/pty/golden.sh update.
   local scene size want=""
   # A scene in no group would be walked and never compared.
-  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $DEMO_SCENES $CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES $QUESTION_SCENES $CLEAT_QUESTION_SCENES"
+  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $DEMO_SCENES $CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES $QUESTION_SCENES $OLD_BOX_SCENES $CLEAT_QUESTION_SCENES"
   assert_success
   assert_output "$(printf '%s\n' $PTY_SCENES | LC_ALL=C sort | tr '\n' ' ')"
   for scene in $PTY_SCENES; do

@@ -7869,7 +7869,11 @@ _ensure_own_home_sources() {
     error "${_t/#${HOME}/~} is not a directory. Move or remove it, then rerun."
     return 1
   fi
-  mkdir -p "$_t"
+  if ! mkdir -p "$_t" 2>/dev/null; then
+    _spin_clear
+    error "Could not create ~/.claude/plugins. Check its permissions, then rerun."
+    return 1
+  fi
   _login_store_required
 }
 
@@ -12760,6 +12764,7 @@ _old_box_gate() {                        # <cname> <project> <verb>
   if [[ $up -ne 1 ]]; then _old_box_unread; exit 1; fi
   # What the create binds has to be there too, or its refusal costs the box.
   _ensure_own_home_sources || exit 1
+  _old_box_session_dir "$2" || exit 1
   _ui_say info "Box ${BOLD}${b}${RESET} is made again: its mounts are old."
   _old_box_remove "$1"
 }
@@ -12799,6 +12804,7 @@ _old_box_runs() {                        # <cname> <project> <verb>
   if _ui_ask y "Recreate box ${BOLD}${b}${RESET} now?"; then
     _session_dir_no_link "$2" "$b" || exit 1
     _ensure_own_home_sources || exit 1
+    _old_box_session_dir "$2" || exit 1
     _ui_say info "Recreating box ${BOLD}${b}${RESET}."
     docker stop "$1" >/dev/null 2>&1 || true
     _egress_stop "$1"
@@ -12825,6 +12831,16 @@ _old_box_stop_words() {                  # <colour of the rows> <of the command>
   if [[ -n "${_BOX:-}" && "$_BOX" != main ]]; then b=" $_BOX"; fi
   _ui_say echo -e "    ${1}End its sessions and stop it. Its next start makes it again:${RESET}"
   _ui_say echo -e "    ${1}${2}cleat stop${b}${RESET}"
+}
+
+# The session folder of the box, made as cmd_run makes it and under the same
+# key, while the old box still stands. False, with the reason, when it cannot be.
+_old_box_session_dir() {                 # <project>
+  local d
+  if d="$(_sessions_key_dir "$1" "${_BOX:-main}")" && mkdir -p "$d" 2>/dev/null; then return 0; fi
+  _ui_say error "Could not make the session folder of box ${BOLD}${_BOX:-main}${RESET}."
+  _ui_say echo -e "    ${DIM}Check the permissions of ~/.claude/projects, then rerun.${RESET}"
+  return 1
 }
 
 # Removes the box for the verb to make again. What was read of it speaks of no

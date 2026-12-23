@@ -1559,6 +1559,62 @@ task"
     assert_output --partial "is a broken symlink."
     _ob_untouched exited
     rm -f "$HOME/.claude/plugins"
+    # The folder cannot be made at all: a file stands where its parent goes.
+    mv "$HOME/.claude" "$TEST_TEMP/claude.kept"
+    : > "$HOME/.claude"
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    refute_output --partial "mkdir:"
+    run _om_plain
+    assert_line "  ✖ Could not create ~/.claude/plugins. Check its permissions, then rerun."
+    refute_output --partial "is made again"
+    _ob_untouched exited
+    rm -f "$HOME/.claude"
+    mv "$TEST_TEMP/claude.kept" "$HOME/.claude"
+    # The session folder of the box.
+    rm -rf "$HOME/.claude/projects"
+    : > "$HOME/.claude/projects"
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    refute_output --partial "mkdir:"
+    run _om_plain
+    assert_output --partial "  ✖ Could not make the session folder of box main.
+    Check the permissions of ~/.claude/projects, then rerun."
+    refute_output --partial "is made again"
+    _ob_untouched exited
+    rm -f "$HOME/.claude/projects"
+  done
+}
+
+@test "old box: a yes at a running one whose folders cannot be made keeps it" {
+  local v
+  for v in start resume run claude shell login; do
+    _ob_box running old
+    _is_interactive() { return 0; }
+    rm -rf "$HOME/.claude/projects"
+    : > "$HOME/.claude/projects"
+    run _ob_verb "$v" <<< y
+    assert_failure 1
+    refute_output --partial "mkdir:"
+    run _om_plain
+    assert_output --partial "  ✖ Could not make the session folder of box main.
+    Check the permissions of ~/.claude/projects, then rerun."
+    refute_output --partial "Recreating box"
+    _ob_no_removal
+    rm -f "$HOME/.claude/projects"
+    # The folder of plugins alone, whoever runs this test.
+    mkdir() {
+      case "$*" in *"/.claude/plugins") echo "mkdir: cannot create directory" >&2; return 1 ;; esac
+      command mkdir "$@"
+    }
+    run _ob_verb "$v" <<< y
+    unset -f mkdir
+    assert_failure 1
+    refute_output --partial "mkdir:"
+    run _om_plain
+    assert_output --partial "  ✖ Could not create ~/.claude/plugins. Check its permissions, then rerun."
+    refute_output --partial "Recreating box"
+    _ob_no_removal
   done
 }
 

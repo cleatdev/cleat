@@ -37563,6 +37563,30 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "oc_words_are_no_list" "old box: an answer that is no list of mounts lets no box start" "$CLI" "$START_RESUME_BATS"
 
+# A folder of plugins that cannot be made costs the box.
+cat > "$SED_TMP" << 'SED'
+/^_ensure_own_home_sources() {/,/^}$/{
+  s/^  if ! mkdir -p "[$]_t" 2>.dev.null; then$/  mkdir -p "$_t" || true; if false; then/
+}
+SED
+try "oc_plugins_folder" "old box: a yes at a running one whose folders cannot be made keeps it" "$CLI" "$START_RESUME_BATS"
+
+# So does a session folder that cannot be made, for a stopped box.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  /^  _old_box_session_dir "[$]2" || exit 1$/d
+}
+SED
+try "oc_session_folder_stopped" "old box: a folder the new box needs that cannot be made keeps the old one" "$CLI" "$START_RESUME_BATS"
+
+# And for one that runs.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  /^    _old_box_session_dir "[$]2" || exit 1$/d
+}
+SED
+try "oc_session_folder_running" "old box: a yes at a running one whose folders cannot be made keeps it" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

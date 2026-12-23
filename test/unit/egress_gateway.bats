@@ -2146,7 +2146,7 @@ open_box() {
 }
 
 @test "egress off: a declined confirmation changes nothing" {
-  pin_host_linux
+  pin_box_linux
   open_box
   cmd_run() { echo "cmd_run" >> "$DOCKER_CALLS"; }
   run cmd_egress off <<< ""

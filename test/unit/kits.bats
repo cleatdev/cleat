@@ -566,7 +566,7 @@ EOF
 }
 
 @test "containment: a per-box state dir is never group or other writable, even under umask 002" {
-  pin_host_linux
+  pin_box_linux
   # Claude Code refuses a seed-admin dir with group or other write, on the host
   # and in the box alike. A umask of 002 is the default on many Linux hosts.
   umask 002
@@ -742,7 +742,7 @@ EOF
 }
 
 @test "kit: cmd_run generates the overlay and pre-creates the host targets" {
-  pin_host_linux
+  pin_box_linux
   mock_docker_images "cleat"
   rm -f "$HOME/.claude/CLAUDE.md"
   run cmd_run "$TEST_TEMP/project"
@@ -2935,7 +2935,7 @@ _claude_home_mount_audit() {
 }
 
 @test "containment: no writable mount under the box ~/.claude outside the allowlist" {
-  pin_host_linux
+  pin_box_linux
   # The masks are a list of leaves. A second writable bind of the host's
   # ~/.claude, or of anything inside it, sidesteps every one of them while
   # every per-name test stays green, so the guard is over the whole mount shape.
@@ -2947,7 +2947,7 @@ _claude_home_mount_audit() {
 }
 
 @test "containment: the docker cap adds only its host-path session key to the writable allowlist" {
-  pin_host_linux
+  pin_box_linux
   mock_docker_images "cleat"
   _CLI_CAPS=(docker)
   run cmd_run "$TEST_TEMP/project"
@@ -3421,14 +3421,14 @@ _own_args() {                            # <out>
 }
 
 @test "own home: a box made on a Mac gets every bind of a Linux box but the one of the folder and three more" {
-  local mode run want
+  local mode run want cli="$CLI"
   use_docker_stub
-  # One answer for both hosts: whether Docker runs in a VM picks the socket.
+  # One host for both, so the two lines differ in the shape alone.
+  pin_host_mac
+  pin_box_linux_cli
   for mode in plain caps named fork caged; do
-    pin_host_linux
     home_launch "$CLI" "$mode" "$TEST_TEMP/lx-$mode"
-    pin_host_mac
-    home_launch "$CLI" "$mode" "$TEST_TEMP/mac-$mode"
+    home_launch "$cli" "$mode" "$TEST_TEMP/mac-$mode"
     run="$HL_HOME/.config/cleat/run/$HL_CNAME"
     _own_args "$TEST_TEMP/lx-$mode" > "$TEST_TEMP/lx"
     _own_args "$TEST_TEMP/mac-$mode" > "$TEST_TEMP/mac"
@@ -3490,7 +3490,7 @@ ROWS
   _generate_home_overlay "$CNAME" "$TEST_TEMP/project" k
   run test -L "$CLEAT_RUN_DIR/$CNAME/home/plans"
   assert_failure
-  pin_host_linux
+  pin_box_linux
   rmdir "$CLEAT_RUN_DIR/$CNAME/home/plans"
   : > "$DOCKER_CALLS"
   run cmd_run "$TEST_TEMP/project"
@@ -3519,7 +3519,7 @@ ROWS
   assert_line --index 1 "    Cleat never creates it. A box of an older Cleat can still write it."
   assert_line --index 2 "    Read it before you run claude on this machine."
   # On Linux every box can.
-  pin_host_linux
+  pin_box_linux
   run _maybe_note_host_global_config
   assert_output --partial "A box can write that file and Cleat cannot mask it."
 }

@@ -109,24 +109,24 @@ pty_walk() {
   if [ -n "${PTY_TERM:-}" ]; then te=(--env "TERM=$PTY_TERM"); fi
   # PTY_RAW names a file for the bytes the program wrote, escapes and all.
   if [ -n "${PTY_RAW:-}" ]; then te+=(--raw "$PTY_RAW"); fi
-  # PTY_HOST=linux: the binary takes the host for a Linux one, by the two
-  # things it asks. The stand-in stands in a folder of this walk alone, so no
-  # other walk of the file meets it.
-  local host=() path="$MOCK_BIN:$PATH"
-  if [ "${PTY_HOST:-}" = linux ]; then
-    host=(OSTYPE=linux-gnu)
-    path="$(_pty_linux_bin):$path"
+  # PTY_SHAPE=linux: a copy of the program that makes the box of a Linux host
+  # (linux_box_cli). The host stays the runner's own, so on a Mac the drain of
+  # the terminal before a key read is walked too.
+  local cli="$PTY_CLI"
+  if [ "${PTY_SHAPE:-}" = linux ]; then
+    linux_box_cli "$PTY_CLI" "$TEST_TEMP/linux-walk" || return 1
+    cli="$TEST_TEMP/linux-walk/bin/cleat"
   fi
   # The check for a second install of cleat looks at PATH and at the places
   # an installer writes, so on a machine with a checkout and a Homebrew
   # install every walk met its notice (a Mac, 2026-12-21). It is off for a
   # walk unless the test sets CLEAT_NO_INSTALL_CHECK itself.
-  env ${host[@]+"${host[@]}"} PATH="$path" HOME="$HOME" LC_ALL="$PTY_LOCALE" LANG="$PTY_LOCALE" \
+  env PATH="$MOCK_BIN:$PATH" HOME="$HOME" LC_ALL="$PTY_LOCALE" LANG="$PTY_LOCALE" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     DOCKER_EXIT_CODE="${DOCKER_EXIT_CODE:-0}" \
     CLEAT_NO_INSTALL_CHECK="${CLEAT_NO_INSTALL_CHECK-1}" \
     python3 "$PTYDRIVE" run --size "$size" --cwd "$PROJECT" --json "$PTY_JSON" --tape "$PTY_TAPE" \
-    ${te[@]+"${te[@]}"} -- "$PTY_CLI" ${args[@]+"${args[@]}"} -- "$@" || rc=$?
+    ${te[@]+"${te[@]}"} -- "$cli" ${args[@]+"${args[@]}"} -- "$@" || rc=$?
   [ "$rc" = 0 ] || return "$rc"
   [ "${PTY_RULES:-1}" = 1 ] || return 0
   local lw=() fs=() gr=()
@@ -146,19 +146,6 @@ pty_walk() {
     cat "$TEST_TEMP/walk.rules" >&2
     return 4
   fi
-}
-
-# A folder with a uname that says Linux to -s and hands any other call to the
-# real one, printed.
-_pty_linux_bin() {
-  local d="$TEST_TEMP/linux-host" real
-  if [ ! -x "$d/uname" ]; then
-    mkdir -p "$d"
-    real="$(command -v uname)"
-    printf '%s\n' '#!/bin/sh' "if [ \"\$*\" = -s ]; then echo Linux; exit 0; fi" "exec '$real' \"\$@\"" > "$d/uname"
-    chmod +x "$d/uname"
-  fi
-  printf '%s' "$d"
 }
 
 # What the last walk looked like on the way: pty_check flicker|glyphs|wide|tmux|stops.
@@ -689,9 +676,9 @@ pty_gold_walk() {
   fi
   if [ "$rc" = 0 ]; then
     if [ "$SCENE_NO_COLOUR" = 1 ]; then export NO_COLOR=1; fi
-    PTY_HOST="$SCENE_HOST"
+    PTY_SHAPE="$SCENE_SHAPE"
     pty_walk "$size" "${SCENE_CMD[@]}" -- "${SCENE_STEPS[@]}" > "$stem.log" 2>&1 || rc=$?
-    unset NO_COLOR PTY_HOST
+    unset NO_COLOR PTY_SHAPE
   fi
   if [ -f "$PTY_JSON" ]; then
     line="$(_pty_cname "$PROJECT")"

@@ -592,36 +592,63 @@ yes_mkdir() {
   hash -r
 }
 
-# The host a test means. bin/cleat tells a Mac by OSTYPE or by `uname -s`, so
-# without a pin a test of what one host gets reads the host it runs on and says
-# another thing on every Mac runner. For a sourced test the function is
-# replaced. For the real binary OSTYPE is exported (bash takes it from its
-# environment) and a stand-in uname stands first on the PATH. It answers -s
-# alone, by OSTYPE. It hands any other call to the real one. Call it after
-# source_cli. The integration tests run on their real host and call neither.
-pin_host_linux() {
-  _is_macos() { return 1; }
-  _pin_host linux-gnu
+# The box a test means. A box made on a Mac gets a Claude folder of its own and
+# a box of any other host does not. One function of bin/cleat decides that
+# (_box_claude_home_own). A test about the box of a Linux host pins that one
+# answer and nothing else of the host, so on a Mac runner every other branch
+# it reaches is the one a Mac takes. Call either after source_cli and after
+# pin_host_mac. The integration tests run on their real host and pin nothing.
+#
+# For a sourced test the function is replaced.
+pin_box_linux() { _box_claude_home_own() { return 1; }; }
+
+# For the real binary CLI names a copy for the rest of the test, made from the
+# file CLI names now, so a change of the mutation harness is in it. The product
+# reads no variable that decides this.
+pin_box_linux_cli() {
+  [[ "$CLI" != "$TEST_TEMP/linux-box/bin/cleat" ]] || return 0
+  linux_box_cli "$CLI" "$TEST_TEMP/linux-box" || return 1
+  CLI="$TEST_TEMP/linux-box/bin/cleat"
 }
 
+# The copy of <cli> in <root>/bin in which that function says no. The other
+# names of the repo stand beside it as links, so the copy finds there what the
+# original finds. False when the function is not where it is looked for.
+linux_box_cli() {                        # <cli> <root>
+  local f
+  mkdir -p "$2/bin" || return 1
+  for f in "$PROJECT_ROOT"/* "$PROJECT_ROOT"/.git; do
+    [[ "${f##*/}" != bin && -e "$f" && ! -e "$2/${f##*/}" ]] || continue
+    ln -s "$f" "$2/${f##*/}" || return 1
+  done
+  if ! LC_ALL=C awk 'index($0, "_box_claude_home_own() {") == 1 {
+      print "_box_claude_home_own() { return 1; }"
+      print "_replaced" $0
+      n++
+      next
+    }
+    { print }
+    END { exit (n == 1 ? 0 : 1) }' "$1" > "$2/bin/cleat"; then
+    echo "linux_box_cli: _box_claude_home_own is not where it was in $1" >&2
+    return 1
+  fi
+  chmod +x "$2/bin/cleat"
+}
+
+# A Mac, for a test of what a box made there gets. bin/cleat tells one by
+# OSTYPE or by `uname -s`. For a sourced test the function that asks is
+# replaced. For the real binary OSTYPE is exported (bash takes it from its
+# environment) and a stand-in uname stands first on the PATH. It answers -s
+# alone, by OSTYPE. It hands any other call to the real one. On a Mac
+# runner all of that says what is so.
+#
 # On a Mac cleat also asks the login Keychain and lists the boxes that mount the
 # whole Claude folder. Both answer with nothing here, unless the test planted
 # an answer of its own before the pin or plants one after it.
 pin_host_mac() {
   _is_macos() { return 0; }
-  _pin_host darwin24
-  if [[ ! -e "$MOCK_BIN/security" ]]; then
-    printf '%s\n' '#!/bin/sh' 'exit 44' > "$MOCK_BIN/security"
-    chmod +x "$MOCK_BIN/security"
-  fi
-  if ! _ps_filter_planted "name=^cleat-" "volume=/home/coder/.claude"; then
-    mock_docker_ps_filter "" "name=^cleat-" "volume=/home/coder/.claude"
-  fi
-}
-
-_pin_host() {                            # <the OSTYPE of the host>
   local real
-  OSTYPE="$1"
+  OSTYPE=darwin24
   export OSTYPE
   if [[ ! -e "$MOCK_BIN/uname" ]]; then
     real="$(command -v uname)"
@@ -631,6 +658,13 @@ _pin_host() {                            # <the OSTYPE of the host>
   fi
   case ":$PATH:" in *":$MOCK_BIN:"*) ;; *) use_docker_stub ;; esac
   hash -r
+  if [[ ! -e "$MOCK_BIN/security" ]]; then
+    printf '%s\n' '#!/bin/sh' 'exit 44' > "$MOCK_BIN/security"
+    chmod +x "$MOCK_BIN/security"
+  fi
+  if ! _ps_filter_planted "name=^cleat-" "volume=/home/coder/.claude"; then
+    mock_docker_ps_filter "" "name=^cleat-" "volume=/home/coder/.claude"
+  fi
 }
 
 # Set mock docker responses by overriding the CLI's check functions directly.

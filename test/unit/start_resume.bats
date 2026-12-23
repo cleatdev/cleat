@@ -1062,7 +1062,7 @@ ROWS
   run docker_calls
   assert_output "docker ps -a --filter name=^cleat- --filter volume=/home/coder/.claude --format {{.Names}}|{{.State}}"
   # On Linux every box is made that way: none is old and nothing is asked.
-  pin_host_linux
+  pin_box_linux
   _OLD_BOXES_READ=""
   : > "$DOCKER_CALLS"
   run _old_box_exists
@@ -1237,7 +1237,7 @@ _om_refused() {
 @test "own home: on Linux a session folder that is a link is followed as before" {
   local key
   _om_box none
-  pin_host_linux
+  pin_box_linux
   _om_link
   run cmd_run "$TEST_TEMP/project"
   assert_success

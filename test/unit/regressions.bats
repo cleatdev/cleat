@@ -1566,7 +1566,7 @@ EOF
 
 
 @test "regression v1.5.0: a regular file where an instruction-surface dir belongs is refused before docker run" {
-  pin_host_linux
+  pin_box_linux
   mkdir -p "$TEST_TEMP/project"
   local CNAME
   CNAME="$(container_name_for "$TEST_TEMP/project")"
@@ -2993,7 +2993,7 @@ SCRIPT
 # The fix pre-creates the target as '{}' (valid JSON, inert for native
 # claude), exactly like the history.jsonl touch above it in cmd_run.
 @test "regression v1.1.1: fresh host without ~/.claude/settings.json can create a box under virtiofs" {
-  pin_host_linux
+  pin_box_linux
   export DOCKER_STUB_SIMULATE_VIRTIOFS=1
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
@@ -9103,7 +9103,7 @@ _mask_note_before_recreate() {
 # ~/.claude/history.jsonl is the nested bind TARGET, pre-created for VirtioFS.
 # `touch` on it followed a link there, like the source's touch did.
 @test "regression v1.5.4: the nested history target is never touched through a link" {
-  pin_host_linux
+  pin_box_linux
   _h154_fixture
   printf 'SECRET\n' > "$HOME/secret"
   touch -t 200001010000 "$HOME/secret"
@@ -14792,7 +14792,7 @@ _full_screen_lines() {                   # <file>...
 }
 
 @test "regression vNEXT: a key typed before the pause of a long review is on the screen does not page on and one typed at the pause does not answer the question" {
-  pin_host_linux
+  local PTY_SHAPE=linux
   # No limits over a strict policy: a review of 24 lines in a window of 24
   # rows, shown in two pages, then a question whose answer turns egress
   # control off. Two Enters in one write: the first is the save key, the
@@ -15071,7 +15071,6 @@ SH
 }
 
 @test "regression vNEXT: Ctrl-C at a pause under printed lines left the terminal out of line mode on bash 3.2" {
-  pin_host_linux
   # A pause under printed lines reads one key with read -rsn1, for which bash
   # takes the terminal out of line mode itself. bash 3.2 runs the interrupt's
   # trap inside that read and exits without putting the modes back. bash 4
@@ -15105,6 +15104,7 @@ SH
   # The editor's two pauses, where bash 3.2 itself is what leaves the modes
   # behind. The pause of a long review first.
   PTY_CLI="$CLI"
+  PTY_SHAPE=linux
   pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
   before="$(pty_home_sum)"
   run pty_walk 24x80 egress -- frame "press:<UP><UP><UP>" "key:<ENTER>" \
@@ -16528,7 +16528,7 @@ CALLER-EXIT"
 }
 
 @test "regression vNEXT: cleat account made too narrow while it stood left with three words and no list" {
-  pin_host_linux
+  local PTY_SHAPE=linux
   # Narrowed under 44 columns the picker printed Window too narrow for the
   # account list and ended. A window too narrow from the start got the plain
   # list, so the same window gave two answers. Now the frame is erased and
@@ -16629,7 +16629,7 @@ CALLER-EXIT"
 }
 
 @test "regression vNEXT: the menu of the shared login in cleat account said no login was recorded" {
-  pin_host_linux
+  pin_box_linux
   # The menu read the login of the account under the cursor from its meta
   # file. The shared login has none, so its menu said no login recorded yet
   # under the name default: of the one login that is always there. The menu
@@ -20277,7 +20277,7 @@ _hl_line() { sed -e 's/sh\.cleat\.version=[^ ]*/VERSION/' -e 's/sh\.cleat\.confi
 @test "regression vNEXT: a box made on Linux gets the mounts and the environment v1.7.0 gave it" {
   local rel="$TEST_TEMP/v170-cleat" mode
   use_docker_stub
-  pin_host_linux
+  pin_box_linux_cli
   gzip -dc "$PROJECT_ROOT/test/fixtures/released/cleat-v1.7.0.gz" > "$rel"
   chmod +x "$rel"
   for mode in plain caps named fork caged; do
@@ -20436,7 +20436,7 @@ settings.json"
 docker exec -u 0 $cname chown -h 501:20 /home/coder/.claude
 SETUP"
   # On Linux the folder is the host's own and nothing changes its owner.
-  pin_host_linux
+  pin_box_linux
   : > "$DOCKER_CALLS"
   run cmd_run "$TEST_TEMP/project"
   assert_success

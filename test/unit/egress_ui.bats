@@ -1978,7 +1978,7 @@ allow = registry.yarnpkg.com"
 }
 
 @test "egress picker: what was typed at the frame is dropped right before the review asks while nothing is dropped off a terminal" {
-  pin_host_linux
+  pin_box_linux
   mkdir -p "$CLEAT_CONFIG_DIR"
   _validated
   _rows_of 30
@@ -6167,7 +6167,7 @@ mode = strict"
 }
 
 @test "egress status: the auth mount is enumerated as an uncovered channel" {
-  pin_host_linux
+  pin_box_linux
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
   run cmd_egress status
@@ -8693,7 +8693,7 @@ _eg_words() { _plain "$1" | tr -s ' \n' '  '; }
   assert_output --partial "Every box shares ~/.claude, so a box with egress off runs any MCP"
   run _egress_off_confirm "cleat-x-0f459ff8"
   assert_output --partial "Every box shares ~/.claude, so this box will run any MCP server"
-  pin_host_linux
+  pin_box_linux
   run _egress_off_confirm ""
   assert_output --partial "Every box shares ~/.claude, so a box with egress off runs any MCP"
 }
@@ -8718,7 +8718,7 @@ _eg_words() { _plain "$1" | tr -s ' \n' '  '; }
   mock_docker_inspect_field "$cn" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' '/workspace\n/home/coder/.claude'
   run _es_rows "$cn"
   assert_output --partial "$own"
-  pin_host_linux
+  pin_box_linux
   run _es_rows "$cn"
   assert_output --partial "$own"
 }

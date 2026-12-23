@@ -201,7 +201,7 @@ teardown() {
 }
 
 @test "egress pty: No limits over a strict policy is never one enter from saved" {
-  pin_host_linux
+  local PTY_SHAPE=linux
   local before
   pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
   before="$(pty_home_sum)"
@@ -972,7 +972,7 @@ teardown() {
 }
 
 @test "egress pty: q and a hangup leave the pause of a long review and the pause after a refused save with nothing written" {
-  pin_host_linux
+  local PTY_SHAPE=linux
   # Ctrl-C at the two pauses is a regression test of its own: on bash 3.2 it
   # left the terminal out of line mode. Here the other ways out of a line
   # that waits for one key under printed lines.

@@ -45,6 +45,40 @@ _cli_folder_left_out() {
   return 1
 }
 
+@test "box of a Linux host: the pin answers one function and the copy of the CLI differs in that one place" {
+  local orig="$CLI" os="${OSTYPE:-}"
+  source_cli
+  _is_macos() { return 0; }
+  _box_claude_home_own
+  pin_box_linux
+  run _box_claude_home_own
+  assert_failure
+  run _is_macos
+  assert_success
+  # A change of the harness in the file CLI names is in the copy.
+  sed 's/^VERSION=.*/VERSION="9.9.9"/' "$orig" > "$TEST_TEMP/changed"
+  CLI="$TEST_TEMP/changed"
+  pin_box_linux_cli
+  run diff "$TEST_TEMP/changed" "$CLI"
+  assert_equal "$(grep -c '^<' <<< "$output")" 1
+  assert_line "> _box_claude_home_own() { return 1; }"
+  run "$CLI" --version
+  assert_output --partial "9.9.9"
+  # It finds beside itself what the original finds.
+  run test -f "${CLI%/*}/../docker/Dockerfile"
+  assert_success
+  # A second call takes the copy as it is.
+  pin_box_linux_cli
+  run test -s "$CLI"
+  assert_success
+  assert_equal "${OSTYPE:-}" "$os"
+  # A function that moved is told, never passed over.
+  grep -v '^_box_claude_home_own() {' "$orig" > "$TEST_TEMP/moved"
+  run linux_box_cli "$TEST_TEMP/moved" "$TEST_TEMP/moved-box"
+  assert_failure
+  assert_output --partial "_box_claude_home_own is not where it was"
+}
+
 @test "source_cli: the DEBUG trap of bats is back after the CLI is read" {
   local t
   t="$(trap -p DEBUG)"

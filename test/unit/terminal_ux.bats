@@ -1786,7 +1786,7 @@ _hp_rows() {
 }
 
 @test "own home: on Linux nothing is said about the files the settings name" {
-  pin_host_linux
+  pin_box_linux
   _hp_settings '{"statusLine":{"command":"~/.claude/line.sh"}}'
   mock_docker_images "cleat"
   mock_docker_ps ""
@@ -1876,7 +1876,7 @@ SETUP"
   assert_line "  Auth:      ● logged in (via ~/.claude)"
   # And so does every box on Linux.
   _BOX_HOME_OF=""
-  pin_host_linux
+  pin_box_linux
   run cmd_status "$TEST_TEMP/project"
   run _hp_plain "$output"
   assert_line "  Auth:      ● logged in (via ~/.claude)"
@@ -1901,7 +1901,7 @@ SETUP"
   run _hp_plain "$output"
   assert_line "  ✔ Auth saved to ~/.claude, the shared login of every box not pinned to an account."
   _BOX_HOME_OF=""
-  pin_host_linux
+  pin_box_linux
   run cmd_login "$TEST_TEMP/project"
   run _hp_plain "$output"
   assert_line "  ✔ Auth saved to ~/.claude, the shared login of every box not pinned to an account."

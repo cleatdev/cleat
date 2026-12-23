@@ -1166,6 +1166,15 @@ standin_farm() {
   printf '%s' "$_farm"
 }
 
+# stat_of_host HOST: from here on the stat a sourced function calls answers as
+# that of HOST. The hosts and the log stand in test/fixtures/stat_of_host.
+stat_of_host() {                         # <busybox|chimera|gnu|gnu-old|mac>
+  STAT_HOST="$1"
+  STAT_REAL="${STAT_REAL:-$(type -P stat)}"
+  export STAT_HOST STAT_REAL
+  stat() { "$TEST_DIR/fixtures/stat_of_host" "$@"; }
+}
+
 # standin_starts: the log, one "<name> <folder>" line per start.
 standin_starts() {
   cat "$STANDIN_LOG"

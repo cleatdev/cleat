@@ -31763,6 +31763,48 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_y3_device_in_identity" "approved copy: a device number that changes between two starts" "$CLI" "$TRUST_BATS"
 
+# The inode alone never asked for: a stat that knows no birth time gives no
+# identity and no approval is written (Alpine Linux, Chimera Linux).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_folder_id()/,/^}$/{
+  s@^  if \[\[ -z "\$di" \]\]; then$@  if false; then@
+}
+SED
+try "bs_inode_alone_removed" "regression v1.7.0: no project config could be approved where stat gives the inode" "$CLI" "$REGRESSIONS"
+
+# Any words with status 0 taken for the inode alone.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_folder_id()/,/^}$/{
+  s@^        ""|\*\[!0123456789\]\*) ;;$@        "") ;;@
+}
+SED
+try "bs_inode_alone_any_words" "approved copy: words in place of the inode alone count for nothing" "$CLI" "$TRUST_BATS"
+
+# The BSD way of the inode alone before the GNU way.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_folder_id()/,/^}$/{
+  s@^    for f in 'c%i' 'f%i'; do$@    for f in 'f%i' 'c%i'; do@
+}
+SED
+try "bs_inode_alone_bsd_first" "approved copy: the inode alone costs no start of stat where a form gave the inode" "$CLI" "$TRUST_BATS"
+
+# The inode alone asked for though a form gave the inode with no birth time.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_folder_id()/,/^}$/{
+  s@^  if \[\[ -z "\$di" \]\]; then$@  if true; then@
+}
+SED
+try "bs_inode_alone_always" "approved copy: the inode alone costs no start of stat where a form gave the inode" "$CLI" "$TRUST_BATS"
+
+# The inode alone asked for before the four forms: a start of stat more on
+# every host.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_folder_id()/,/^}$/{
+  s@^  local i f b di=""$@&; i="$(stat -c %i "$1" 2>/dev/null)" || i=""@
+}
+SED
+try "bs_inode_alone_asked_first" "approved copy: the inode alone costs no start of stat where a form gave the inode" "$CLI" "$TRUST_BATS"
+
 # Y3: with no birth time the approval asked about again at every start.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_store_ok()/,/^}$/{

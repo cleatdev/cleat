@@ -1,0 +1,43 @@
+#!/bin/sh
+# A stand-in for the stat of a host that is not this one. It answers a format
+# that asks for the inode (%i) as that host's stat does. Every other call goes
+# to STAT_REAL.
+#
+#   STAT_HOST  busybox  Alpine Linux with busybox 1.38, measured on 2026-12-23.
+#                       It takes -c alone and knows no birth time: it prints
+#                       the letter W for %W, with status 0. Its answer
+#                       to %.9W was not written down, only that no digits of a
+#                       birth time came: it is taken to be the same
+#              chimera  Chimera Linux with chimerautils (FreeBSD's stat on a
+#                       Linux kernel), measured on 2026-12-23. It refuses -c
+#                       and has no %B. The inode alone it gives
+#              gnu      GNU coreutils: -c, a birth time with its fraction
+#              gnu-old  GNU coreutils before 8.31: -c, no birth time
+#              mac      the stat of a Mac: -f, a birth time with its fraction
+#   STAT_LOG   when set, a file that gets one line a start, its arguments
+#              without the path
+#   STAT_REAL  the stat behind this one
+if [ -n "${STAT_LOG:-}" ]; then printf '%s %s\n' "$1" "$2" >> "$STAT_LOG"; fi
+case "$*" in *%i*) ;; *) exec "$STAT_REAL" "$@" ;; esac
+case "$STAT_HOST:$1" in
+  busybox:-c)
+    printf '%s\n' "$2" | sed -e 's/%i/988245/' -e 's/%\.9W/W/' -e 's/%W/W/' ;;
+  chimera:-c)
+    echo "stat: unrecognized option: c" >&2
+    exit 1 ;;
+  chimera:-f)
+    case "$2" in
+      *%B*) echo "stat: %B: bad format" >&2; exit 1 ;;
+      *%.9FB*) echo "stat: %.9FB: bad format" >&2; exit 1 ;;
+    esac
+    printf '%s\n' "$2" | sed -e 's/%i/987688/' ;;
+  gnu:-c)
+    printf '%s\n' "$2" | sed -e 's/%i/4251/' -e 's/%\.9W/1796900000.100000000/' -e 's/%W/1796900000/' ;;
+  gnu-old:-c)
+    printf '%s\n' "$2" | sed -e 's/%i/4252/' -e 's/%\.9W/0/' -e 's/%W/0/' ;;
+  mac:-f)
+    printf '%s\n' "$2" | sed -e 's/%i/4253/' -e 's/%\.9FB/1796900000.200000000/' -e 's/%B/1796900000/' ;;
+  *)
+    echo "stat: not a call this host takes" >&2
+    exit 1 ;;
+esac

@@ -3153,6 +3153,103 @@ _y3_approve() {                          # <project>
   assert_output ""
 }
 
+# A stat that takes none of the four forms can still give the inode. The two
+# stand-ins answer as the stat of busybox (Alpine Linux) and of chimerautils
+# (Chimera Linux) did when they were measured.
+@test "approved copy: the identity is the inode alone where stat takes no form with a birth time" {
+  stat_of_host busybox
+  run _cfg_folder_id "$TEST_TEMP"
+  assert_success
+  assert_output "988245:"
+  stat_of_host chimera
+  run _cfg_folder_id "$TEST_TEMP"
+  assert_success
+  assert_output "987688:"
+}
+
+# An answer with status 0 is an inode only when it is digits. The stand-in
+# gives each other answer to the GNU way and the inode to the BSD way, then
+# the other answer to both.
+@test "approved copy: words in place of the inode alone count for nothing and the other way is still asked" {
+  stat() {
+    case "$1:$2" in
+      -c:%i) printf '%s\n' "$_ID_WORDS" ;;
+      -f:%i) printf '%s\n' "$_ID_BSD" ;;
+      *) return 1 ;;
+    esac
+  }
+  for _ID_WORDS in "inode" "" "4250 x" "-4250" "42.50" "4250:"; do
+    _ID_BSD=4250
+    run _cfg_folder_id "$TEST_TEMP"
+    assert_success
+    assert_output "4250:"
+    _ID_BSD="$_ID_WORDS"
+    run _cfg_folder_id "$TEST_TEMP"
+    assert_success
+    assert_output ""
+  done
+}
+
+# The starts of stat one identity costs, each with its arguments. A host whose
+# stat gives an inode by one of the four forms is asked nothing more: once
+# with GNU stat, three times on a Mac, four times with a GNU stat that knows
+# no birth time. The inode alone is asked the GNU way first.
+@test "approved copy: the inode alone costs no start of stat where a form gave the inode" {
+  local c4 b4
+  export STAT_LOG="$TEST_TEMP/stat.log"
+  c4="$(printf '%s\n' '-c %i:%.9W' '-c %i:%W')"
+  b4="$(printf '%s\n' '-f %i:%.9FB' '-f %i:%B')"
+  _id_starts gnu
+  assert_output '-c %i:%.9W'
+  _id_starts mac
+  assert_output "$c4"$'\n''-f %i:%.9FB'
+  _id_starts gnu-old
+  assert_output "$c4"$'\n'"$b4"
+  _id_starts busybox
+  assert_output "$c4"$'\n'"$b4"$'\n''-c %i'
+  _id_starts chimera
+  assert_output "$c4"$'\n'"$b4"$'\n''-c %i'$'\n''-f %i'
+}
+
+# The starts of one identity on <host>, as the output of the last run.
+_id_starts() {                           # <host>
+  stat_of_host "$1"
+  : > "$STAT_LOG"
+  run _cfg_folder_id "$TEST_TEMP"
+  assert_output --partial ":"
+  run cat "$STAT_LOG"
+}
+
+# The same two hosts under the real binary: the stand-in is the first stat on
+# its PATH, every other tool is the host's own.
+@test "approved copy: cleat trust --yes approves a project where stat gives the inode alone, the next run finds it approved" {
+  local p="$TEST_TEMP/inodeonly" host ino store
+  use_docker_stub
+  mkdir -p "$p" "$TEST_TEMP/statbin"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  STAT_REAL="$(command -v stat)"
+  export STAT_REAL
+  ln -s "$TEST_DIR/fixtures/stat_of_host" "$TEST_TEMP/statbin/stat"
+  STANDIN_PATH="$TEST_TEMP/statbin:$PATH"
+  for host in busybox chimera; do
+    export STAT_HOST="$host"
+    export XDG_CONFIG_HOME="$TEST_TEMP/xdg-$host"
+    ino=988245
+    [ "$host" = busybox ] || ino=987688
+    run standin_cleat 60 trust --yes "$p"
+    assert_success
+    assert_output --partial "Trusted"
+    store="$XDG_CONFIG_HOME/cleat/approved/$(printf '%s' "$(cd "$p" && pwd -P)" | _md5 | awk '{print $1}')"
+    run cat "$store/ino"
+    assert_output "$ino:"
+    run cat "$store/config"
+    assert_output "$(printf '[caps]\ngit')"
+    run standin_cleat 60 trust --yes "$p"
+    assert_success
+    assert_output --partial "Nothing to approve. .cleat is as you approved it."
+  done
+}
+
 # Y5 of the lead's rulings: the staging folders of an edit or an approval
 # that was cut off are swept at the next approval, by their age against a
 # bound far above any real one. A fresh one of a running edit stays. A link

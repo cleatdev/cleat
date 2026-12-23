@@ -9020,9 +9020,14 @@ _cfg_dir() {                             # <project>
 # form the stat does not know, or whose birth time reads as none (0 or -),
 # gives way to the next. The birth part is empty where no form gives one
 # (GNU stat before 8.31, some network and FUSE mounts): there the inode alone
-# is the identity. The device number is no part of it: it is not stable
-# across restarts on several systems. Its change would ask about every
-# project again. Nothing is printed when the inode cannot be read.
+# is the identity. A stat that takes none of the four forms is asked for the
+# inode alone, the GNU way first: the one of busybox (Alpine Linux) prints a
+# letter for the birth time, the one of chimerautils (Chimera Linux) has no
+# format for it. That answer counts only when it is digits. Where a form gave
+# the inode nothing more is asked. The device number is no part of the
+# identity: it is not stable across restarts on several systems. Its change
+# would ask about every project again. Nothing is printed when the inode
+# cannot be read.
 _cfg_folder_id() {                       # <dir>
   local i f b di=""
   for f in 'c%i:%.9W' 'c%i:%W' 'f%i:%.9FB' 'f%i:%B'; do
@@ -9039,6 +9044,15 @@ _cfg_folder_id() {                       # <dir>
       *[123456789]*) printf '%s' "$i"; return 0 ;;
     esac
   done
+  if [[ -z "$di" ]]; then
+    for f in 'c%i' 'f%i'; do
+      i="$(stat -"${f:0:1}" "${f:1}" "$1" 2>/dev/null)" || i=""
+      case "$i" in
+        ""|*[!0123456789]*) ;;
+        *) di="$i"; break ;;
+      esac
+    done
+  fi
   if [[ -n "$di" ]]; then printf '%s:' "$di"; fi
   return 0
 }

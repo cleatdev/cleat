@@ -20600,3 +20600,23 @@ status exited
 ps running
 ROWS
 }
+
+# The identity of a project folder was read by four forms of stat, each with a
+# birth time. The stat of busybox (Alpine Linux) and of chimerautils (Chimera
+# Linux) takes none of them, so no approval was written at all.
+@test "regression v1.7.0: no project config could be approved where stat gives the inode and no birth time" {
+  local host p st
+  source_cli
+  CLEAT_CONFIG_DIR="$TEST_TEMP/cleat-config"
+  for host in busybox chimera; do
+    p="$TEST_TEMP/on-$host"
+    mkdir -p "$p"
+    stat_of_host "$host"
+    st="$(_cfg_stage "$p")"
+    printf '[caps]\ngit\n' > "$st/config"
+    run _cfg_commit "$p" "$st"
+    assert_success
+    run _cfg_has_copy "$p"
+    assert_success
+  done
+}

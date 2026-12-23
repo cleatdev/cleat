@@ -20147,7 +20147,7 @@ _plain_mkdirs() {                        # <file>
     /^[ \t]*#/ { next }
     {
       t = $0
-      while (match(t, /(^|[^A-Za-z0-9_.\/-])mkdir[ \t]+/)) {
+      while (match(t, /(^|[^A-Za-z0-9_.-])mkdir[ \t]+/)) {
         t = substr(t, RSTART + RLENGTH)
         if (t !~ /^(-m[ \t]*[0-7]+[ \t]+)?-[A-Za-z]*p/) print fn
       }
@@ -20172,9 +20172,11 @@ _plain_mkdirs() {                        # <file>
     printf '%s\n' '_one() {' '  if ! mkdir "$lock" 2>/dev/null; then return 1; fi' '}'
     printf '%s\n' '_two() {' '  mkdir -p "$d" && mkdir -m 700 "$d/x" || return 1' '}'
     printf '%s\n' '_three() {' '  # mkdir "$d"' '  ( umask 077 && mkdir -p "$d" )' '  mkdir -m 0755 -p "$d"' '}'
+    # One called by its path is a mkdir too.
+    printf '%s\n' '_four() {' '  /bin/mkdir "$lock" || return 1' '  /bin/mkdir -p "$d"' '}'
   } > "$copy"
   run _plain_mkdirs "$copy"
-  assert_output "$(printf '%s\n' _one _two)"
+  assert_output "$(printf '%s\n' _one _two _four)"
 }
 
 # The bound of a host with neither timeout nor gtimeout, a stock Mac, was an

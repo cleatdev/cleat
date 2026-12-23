@@ -1003,3 +1003,91 @@ s_hook_file() {                          # <pid> <text>
   run printf '%s' "$got"
   assert_output " link 1 fifo 1 long 1 upper 1 none 1"
 }
+
+# ── How a box was made: with the host's whole Claude folder or its own ──────
+
+_BH_DESTS='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}'
+_BH_FILTER=("name=^cleat-" "volume=/home/coder/.claude")
+
+@test "box home: the state of one box is read from its mounts and an answer that did not come is unread" {
+  local n want
+  mock_docker_inspect_field cleat-old "$_BH_DESTS" '/workspace\n/home/coder/.claude\n/home/coder/.claude/settings.json'
+  mock_docker_inspect_field cleat-own "$_BH_DESTS" '/workspace\n/home/coder/.claude/settings.json\n/home/coder/.claude.json'
+  mock_docker_inspect_field cleat-empty "$_BH_DESTS" '\n'
+  printf '%s\n' cleat-old cleat-own cleat-empty cleat-mute > "$DOCKER_MOCK_DIR/ps_a_output"
+  while read -r n want; do
+    _box_home_state "$n"
+    assert_equal "$n $_BOX_HOME $_BOX_HOME_OF" "$n $want $n"
+  done <<ROWS
+cleat-old old
+cleat-own own
+cleat-empty unread
+cleat-mute unread
+cleat-gone absent
+ROWS
+  # Docker that answers neither question proves nothing.
+  export DOCKER_PS_EXIT_CODE=1
+  _box_home_state cleat-gone2
+  assert_equal "$_BOX_HOME" unread
+}
+
+@test "box home: the state of a box is asked once and the empty answer is kept for nobody" {
+  mock_docker_inspect_field cleat-old "$_BH_DESTS" '/workspace\n/home/coder/.claude'
+  mock_docker_inspect_field cleat-empty "$_BH_DESTS" '\n'
+  _box_home_state cleat-old
+  : > "$DOCKER_CALLS"
+  _box_home_state cleat-old
+  assert_equal "$_BOX_HOME" old
+  run docker_calls
+  assert_output ""
+  _box_home_state cleat-empty
+  assert_equal "$_BOX_MOUNTS_OF" ""
+}
+
+@test "box home: the list of the boxes with the whole folder is one docker call and none on Linux" {
+  pin_host_mac
+  mock_docker_ps_filter "$(printf 'cleat-a-1|running\ncleat-b_2|exited\ncleat-c.3|paused\ncleat-d|created\ncleat-e|dead\ncleat-f|restarting')" "${_BH_FILTER[@]}"
+  : > "$DOCKER_CALLS"
+  _old_boxes_read
+  assert_equal "$_OLD_BOXES_READ" 1
+  _old_boxes_running
+  assert_equal "$_OLD_RUNNING" 3
+  # The box of this launch is left out by its whole name.
+  _old_boxes_running cleat-a-1
+  assert_equal "$_OLD_RUNNING" 2
+  _old_boxes_running cleat-a
+  assert_equal "$_OLD_RUNNING" 3
+  _old_boxes_read
+  _old_box_exists
+  run docker_calls
+  assert_output "docker ps -a --filter name=^cleat- --filter volume=/home/coder/.claude --format {{.Names}}|{{.State}}"
+  # On Linux every box is made that way: none is old and nothing is asked.
+  pin_host_linux
+  _OLD_BOXES_READ=""
+  : > "$DOCKER_CALLS"
+  run _old_box_exists
+  assert_failure
+  run docker_calls
+  assert_output ""
+}
+
+@test "box home: an answer about the boxes that is no list counts as one that is there" {
+  pin_host_mac
+  local bad
+  for bad in 'some-other|running' 'cleat-a|running|x' 'cleat-a' 'cleat-a|' "$(printf 'cleat-a|exited\ncleat-b|two words')"; do
+    mock_docker_ps_filter "$bad" "${_BH_FILTER[@]}"
+    _OLD_BOXES_READ=""
+    _old_boxes_read
+    assert_equal "$bad: $_OLD_BOXES_READ $_OLD_BOXES" "$bad: 0 "
+    run _old_box_exists
+    assert_success
+  done
+  mock_docker_ps_filter "" "${_BH_FILTER[@]}"
+  _OLD_BOXES_READ=""
+  run _old_box_exists
+  assert_failure
+  export DOCKER_PS_EXIT_CODE=1
+  _OLD_BOXES_READ=""
+  run _old_box_exists
+  assert_success
+}

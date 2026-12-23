@@ -36573,6 +36573,38 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ch_store_lock" "box terminate waits on the lock of the folder the shared login of the box lies in" "$CLI" "$HANDOFF_BATS"
 
+# A box Docker says nothing about reads as one with a folder of its own.
+cat > "$SED_TMP" << 'SED'
+/^_box_home_state() {/,/^}$/{
+  s|else _BOX_HOME=unread; fi$|else _BOX_HOME=own; fi|
+}
+SED
+try "ch_state_unread_own" "box home: the state of one box is read from its mounts and an answer that did not come is unread" "$CLI" "$START_RESUME_BATS"
+
+# An empty list of mounts reads as a box with a folder of its own.
+cat > "$SED_TMP" << 'SED'
+/^_box_home_state() {/,/^}$/{
+  s| && \[\[ "[$]_EMD_DESTS" == [*]/[*] \]\]; then$|; then|
+}
+SED
+try "ch_state_empty_own" "box home: the state of one box is read from its mounts and an answer that did not come is unread" "$CLI" "$START_RESUME_BATS"
+
+# A list of boxes that could not be read counts as none.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_exists() {/,/^}$/{
+  s/"[$]_OLD_BOXES_READ" != 1 || //
+}
+SED
+try "ch_list_unread_none" "box home: an answer about the boxes that is no list counts as one that is there" "$CLI" "$START_RESUME_BATS"
+
+# Every box of a Linux host counts as made the old way.
+cat > "$SED_TMP" << 'SED'
+/^_old_boxes_read() {/,/^}$/{
+  /^  if ! _box_claude_home_own; then/d
+}
+SED
+try "ch_list_host" "box home: the list of the boxes with the whole folder is one docker call and none on Linux" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

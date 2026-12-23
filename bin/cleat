@@ -7919,6 +7919,13 @@ _generate_kit_overlay() {
 # or other write, on the host and in the overlay alike.
 _CLAUDE_PRIVATE_DIRS="file-history paste-cache uploads backups shell-snapshots session-env daemon seed-admin sessions tasks jobs hooks"
 
+# Whether a box made now gets a Claude folder of its own. The one place that says so.
+# There the box sees of the host's ~/.claude only plugins, read-only, and the
+# session folder of its project. Every file under its Claude folder comes from
+# Cleat's run folder and lies on the box's own disk. Linux and WSL2 keep the
+# mount of the whole folder with the masks over it.
+_box_claude_home_own() { _is_macos; }
+
 # ── The third channel: the ~/.claude ROOT is writable ───────────────────────
 #
 # `-v "${HOME}/.claude:/home/coder/.claude"` is read-write and only named LEAVES
@@ -12312,6 +12319,81 @@ _emd_box_dests() {                       # <cname>
   _EMD_DESTS="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker inspect --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' "$1" 2>/dev/null)" || return 1
   _BOX_MOUNTS_OF="$1"
   _BOX_MOUNT_DESTS="$_EMD_DESTS"
+}
+
+# How the Claude folder of a box was given to it, into _BOX_HOME, for the box
+# _BOX_HOME_OF names: old (the host's whole folder is mounted there), own (it
+# has one of its own), absent (Docker says there is no such box) or unread. An
+# answer that did not come, or came empty, is never "not old": every box has
+# mounts. Asked only where a box made now gets a folder of its own
+# (_box_claude_home_own), since on Linux every box mounts the whole folder.
+# Asked again for the same box it answers with no docker call.
+_BOX_HOME=""
+_BOX_HOME_OF=""
+_box_home_state() {                      # <cname>
+  if [[ -n "$_BOX_HOME_OF" && "$_BOX_HOME_OF" == "$1" ]]; then return 0; fi
+  _BOX_HOME_OF="$1"
+  if _emd_box_dests "$1" && [[ "$_EMD_DESTS" == */* ]]; then
+    if _egress_in_list /home/coder/.claude "$_EMD_DESTS"; then _BOX_HOME=old; else _BOX_HOME=own; fi
+    return 0
+  fi
+  # An empty answer is not kept for a later reader of the mounts either.
+  _BOX_MOUNTS_OF=""
+  if _egress_box_absent "$1"; then _BOX_HOME=absent; else _BOX_HOME=unread; fi
+}
+
+# Every box that mounts the host's whole Claude folder, running or not, into
+# _OLD_BOXES (lines of name|state). One bounded docker call, once a process.
+# _OLD_BOXES_READ is 1 when the answer was read and 0 when it was not. Where
+# every box is made that way (_box_claude_home_own says no) none is old and
+# nothing is asked.
+_OLD_BOXES=""
+_OLD_BOXES_READ=""
+_old_boxes_read() {
+  local out l n st
+  [[ -z "$_OLD_BOXES_READ" ]] || return 0
+  _OLD_BOXES=""
+  if ! _box_claude_home_own; then _OLD_BOXES_READ=1; return 0; fi
+  _OLD_BOXES_READ=0
+  out="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker ps -a --filter "name=^cleat-" \
+    --filter "volume=/home/coder/.claude" --format '{{.Names}}|{{.State}}' 2>/dev/null)" || return 0
+  while IFS= read -r l; do
+    [[ -n "$l" ]] || continue
+    n="${l%%|*}"
+    st="${l#*|}"
+    # Letters and digits spelled out: a range follows the user's locale.
+    case "$n" in
+      *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-]*) n="" ;;
+      cleat-?*) ;;
+      *) n="" ;;
+    esac
+    case "$st" in ''|*[!abcdefghijklmnopqrstuvwxyz]*) n="" ;; esac
+    if [[ -z "$n" ]]; then _OLD_BOXES=""; return 0; fi
+    _OLD_BOXES+="$n|$st"$'\n'
+  done <<< "$out"
+  _OLD_BOXES_READ=1
+}
+
+# True when there is such a box, running or not. An answer that could not be
+# read counts as yes.
+_old_box_exists() {
+  _old_boxes_read
+  [[ "$_OLD_BOXES_READ" != 1 || -n "$_OLD_BOXES" ]]
+}
+
+# How many of them run, into _OLD_RUNNING, without the box named. A paused or
+# a restarting box can write again, so it counts. Reads the list as it is kept.
+_OLD_RUNNING=0
+_old_boxes_running() {                   # [<cname to leave out>]
+  local l
+  _OLD_RUNNING=0
+  while IFS= read -r l; do
+    case "$l" in
+      ''|*'|created'|*'|exited'|*'|dead') continue ;;
+      "${1:-/}|"*) continue ;;
+    esac
+    _OLD_RUNNING=$((_OLD_RUNNING + 1))
+  done <<< "$_OLD_BOXES"
 }
 
 # True when the JSON of $1 holds a PermissionRequest entry with a hook.

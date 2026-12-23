@@ -37115,6 +37115,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ob_remade_leaves" "box home: a box this launch made again leaves the list of old boxes" "$CLI" "$START_RESUME_BATS"
 
+# The host's Claude folder is given to the box in another way than -v.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^    --pids-limit 4096 |    --mount "type=bind,source=${HOME}/.claude,target=/home/coder/.claude" --pids-limit 4096 |
+}
+SED
+try "ob_guard_mount_form" "own home: no box made on a Mac is given the host's Claude folder or a file inside a host folder" "$CLI" "$KITS_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

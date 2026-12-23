@@ -3447,7 +3447,10 @@ _own_args() {                            # <out>
   mkdir -p "$h/.claude/plugins" "$h/.claude/projects/k" "$h/.claude/skills" "$r/settings" "$r/hookbridge" "$ws"
   : > "$r/settings/settings.json"
   : > "$r/settings/project-settings.json"
+  : > "$h/.claude/settings.json"
   ln -s "$h/.claude" "$TEST_TEMP/g/link"
+  ln -s "$h/.claude/skills" "$TEST_TEMP/g/skills"
+  ln -s "$TEST_TEMP/g/link/settings.json" "$TEST_TEMP/g/file"
   ok="docker run -v $ws:/workspace -v $r/settings/settings.json:/home/coder/.claude/settings.json"
   ok="$ok -v $h/.claude/plugins:/home/coder/.claude/plugins:ro -v $h/.claude/projects/k:/home/coder/.claude/projects/-workspace"
   ok="$ok -v $r/settings/project-settings.json:/workspace/.claude/settings.json -v $ws:$ws"
@@ -3458,6 +3461,15 @@ _own_args() {                            # <out>
     assert_line "$want"
   done <<ROWS
 -v $r/base:/home/coder/.claude|G1 $r/base is bound at /home/coder/.claude
+--mount type=bind,source=$r/base,target=/mnt/m|G0 a bind is written as --mount
+--mount=type=bind,source=$r/base,target=/mnt/m|G0 a bind is written as --mount
+--volume $r/base:/mnt/v|G0 a bind is written as --volume
+--volume=$r/base:/mnt/v|G0 a bind is written as --volume
+-v=$r/base:/mnt/v|G0 a bind is written as -v
+-v $r/base:/home/coder/.claude/|G1 $r/base is bound at /home/coder/.claude
+-v $TEST_TEMP/g/skills:/mnt/l:ro|G3 $TEST_TEMP/g/skills leads into the host's Claude folder
+-v $TEST_TEMP/g/link/projects:/mnt/l:ro|G3 $TEST_TEMP/g/link/projects leads into the host's Claude folder
+-v $TEST_TEMP/g/file:/mnt/f:ro|G3 $TEST_TEMP/g/file leads into the host's Claude folder
 -v $h/.claude:/mnt/x|G2 the host's Claude folder is bound at /mnt/x
 -v $TEST_TEMP/g/link:/mnt/y:ro|G2 the host's Claude folder is bound at /mnt/y
 -v $h/.claude/plugins:/mnt/p|G3 plugins is writable

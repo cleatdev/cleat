@@ -917,13 +917,29 @@ _hl_cname() {
   printf 'cleat-%s-%s' "$n" "$h"
 }
 
+# The physical path of a file or a folder, a link at its own name followed too.
+# Nothing for a path that is not there.
+_shape_phys() {
+  local p="$1" l n=0
+  while [[ -L "$p" && $n -lt 20 ]]; do
+    l="$(readlink "$p")"
+    case "$l" in /*) p="$l" ;; *) p="${p%/*}/$l" ;; esac
+    n=$((n + 1))
+  done
+  if [[ -d "$p" ]]; then (cd -P "$p" 2>/dev/null && pwd -P); return 0; fi
+  [[ -e "$p" ]] || return 0
+  printf '%s/%s\n' "$(cd -P "${p%/*}/" 2>/dev/null && pwd -P)" "${p##*/}"
+}
+
 # What a box with a Claude folder of its own may never be given. Reads one
 # recorded docker run line and prints one line per fault, nothing when it is
 # clean. No path in it holds a blank. HOME and the config folder are those of
 # the launch, <key> names the session folder of its project and box.
+#   G0  every bind is written as -v and a blank, the one form that is read here
 #   G1  the whole Claude folder of the box is no bind
 #   G2  the host's Claude folder is no source, by text or as the same folder
-#   G3  a source inside it is plugins, read-only, or this box's session folder
+#   G3  a source inside it is plugins, read-only, or this box's session folder.
+#       A link that leads into it is told by where it leads
 #   G4  no single file is bound into a writable bind of a host folder. A host
 #       folder is any source outside Cleat's
 #       run folder. The project's own settings are let through by name: the
@@ -932,16 +948,20 @@ _hl_cname() {
 #   G5  the workspace at its host path lies neither over nor under another bind
 #   G6  the folder of the hook bridge is in no source but the project's own
 _box_shape_audit() {                     # <line> <home> <cname> <key> <workspace>
-  local line="$1" home="$2" cname="$3" key="$4" ws="$5"
+  local line="$1" home="$2" cname="$3" key="$4" ws="$5" ph
   local run="$home/.config/cleat/run" ch="/home/coder/.claude" tok prev="" rest i j n=0
   local src=() dst=() opt=()
   [[ -n "$line" ]] || { echo "no docker run line"; return 0; }
+  ph="$(_shape_phys "$home/.claude")"
   set -f
   for tok in $line; do
+    case "$tok" in -v?* | --volume* | --mount*) echo "G0 a bind is written as ${tok%%=*}" ;; esac
     if [[ "$prev" == -v ]]; then
       src[n]="${tok%%:*}"
       rest="${tok#*:}"
+      # One slash at the end names the same place.
       dst[n]="${rest%%:*}"
+      dst[n]="${dst[n]%/}"
       opt[n]=rw
       case "$rest" in *:ro) opt[n]=ro ;; esac
       n=$((n + 1))
@@ -960,6 +980,7 @@ _box_shape_audit() {                     # <line> <home> <cname> <key> <workspac
       "$home/.claude/plugins") if [[ "${opt[i]}" != ro ]]; then echo "G3 plugins is writable"; fi ;;
       "$home/.claude/projects/$key") ;;
       "$home/.claude/"*) echo "G3 ${src[i]} is bound" ;;
+      *) case "$(_shape_phys "${src[i]}")" in "$ph"/*) echo "G3 ${src[i]} leads into the host's Claude folder" ;; esac ;;
     esac
     if [[ -f "${src[i]}" ]]; then
       j=0

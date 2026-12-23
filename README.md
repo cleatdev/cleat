@@ -895,7 +895,8 @@ below, all read as described here. From your folder itself it gets `plugins`
 (read-only) and this project's own sessions. Nothing else you keep at the root of `~/.claude` is in
 the box and nothing the box writes there reaches your machine. So a script of a
 status line at `~/.claude/statusline.sh` is not there: the launch that makes
-the box names every such file your settings call for. The plans Claude writes
+the box names the files it finds in the status line and the key helpers of your
+settings, three by name and the rest by their count. The plans Claude writes
 are kept by Cleat for that box over a recreate and go with `cleat rm`,
 `cleat clean` and `cleat nuke`. The login of your boxes is in
 `~/.config/cleat/login`. This holds for a box made by this release. One made

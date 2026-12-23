@@ -3270,7 +3270,9 @@ _id_starts() {                           # <host>
 }
 
 # The same two hosts under the real binary: the stand-in is the first stat on
-# its PATH, every other tool is the host's own.
+# its PATH, every other tool is the host's own. The store is named by the path
+# as Cleat takes it, with no link resolved: on a Mac the temp folder lies
+# behind one.
 @test "approved copy: cleat trust --yes approves a project where stat gives the inode alone, the next run finds it approved" {
   local p="$TEST_TEMP/inodeonly" host ino store
   use_docker_stub
@@ -3287,7 +3289,7 @@ _id_starts() {                           # <host>
     run standin_cleat 60 trust --yes "$p"
     assert_success
     assert_output --partial "Trusted"
-    store="$XDG_CONFIG_HOME/cleat/approved/$(printf '%s' "$(cd "$p" && pwd -P)" | _md5 | awk '{print $1}')"
+    store="$XDG_CONFIG_HOME/cleat/approved/$(printf '%s' "$(cd "$p" && pwd)" | _md5 | awk '{print $1}')"
     run cat "$store/ino"
     assert_output "$ino:"
     run cat "$store/config"

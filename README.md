@@ -1057,8 +1057,9 @@ memory = 8g
 Comments go on their own line. A `#` after a section header is read as part of
 the header name, not as a comment.
 
-`<kind>` is `caps`, `resources`, `setup` or `fork`. A section you don't declare
-is inherited from the bare one. Declared-but-empty is a real value, not absence,
+`<kind>` is `caps`, `resources`, `setup`, `fork` or `ports`. A section you don't declare
+is inherited from the bare one. `ports` is the exception: `[ports]` is the default
+box's alone (see [Ports, the browser and the rm switch](#ports-the-browser-and-the-rm-switch)). Declared-but-empty is a real value, not absence,
 which is what keeps a locked-down box locked down when the project later gains a
 cap. `caps`, `setup` and `fork` replace wholesale. `resources` falls back key by
 key, so declaring `memory` for a box leaves its `cpus` inherited.

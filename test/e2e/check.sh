@@ -88,7 +88,7 @@ facts|yes|here|the engine facts for the validation record (host-facts.sh)
 
 # The cases of egress-real.sh that the quick check leaves out. Each waits on
 # a clock (a heartbeat, a supervisor, a pid limit) and together they take 445
-# of the 775 seconds of a whole run. The other 75 cases take the rest. They
+# of the 775 seconds of a whole run. The other 76 cases take the rest. They
 # guard the relay's self-healing, so a change to the relay, the supervisor or
 # the launch gate wants --full.
 SLOW_CASES="E76 E78 E79 E80 E84"

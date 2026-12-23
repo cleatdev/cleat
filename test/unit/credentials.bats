@@ -18,6 +18,12 @@ setup() {
   CRED="${HOME}/.claude/.credentials.json"
   # A realistic credential blob (we treat it opaquely, written verbatim).
   BLOB='{"claudeAiOauth":{"accessToken":"sk-ant-oat01-abc","refreshToken":"rt-xyz","expiresAt":1234567890,"scopes":["user:inference"],"subscriptionType":"max"}}'
+  # The cases of the seed below look at the file of the host's Claude folder,
+  # which gets the rule while a box that mounts that folder exists. The same
+  # rule at the boxes' own login folder has its cases at the end.
+  _old_box_exists() { return 0; }
+  STORE="$CLEAT_LOGIN_DIR/.credentials.json"
+  MARK="$CLEAT_STATE_DIR/login-copied"
 }
 teardown() { _common_teardown; }
 
@@ -352,4 +358,298 @@ _claude_written_cred() {
   run cat "$CRED"
   assert_output --partial "STALE-FILE"
   refute_output --partial "KC-EXPIRED"
+}
+
+# ── The login the boxes of a Mac share ──────────────────────────────────────
+
+# A Mac where no box mounts the host's Claude folder and the Keychain is empty.
+_own_login() {
+  _is_macos() { return 0; }
+  _old_box_exists() { return 1; }
+  _macos_keychain_credentials() { echo asked >> "$TEST_TEMP/kc"; return 1; }
+  mkdir -p "$HOME/.claude"
+}
+
+_mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
+
+@test "boxes' login: the old login is copied once, whole and for the user alone" {
+  local kind
+  for kind in login mcp both; do
+    source_cli
+    _own_login
+    rm -rf "$CLEAT_LOGIN_DIR" "$MARK"
+    case "$kind" in
+      login) printf '%s' "$BLOB" > "$CRED" ;;
+      mcp) printf '%s\n' '{"mcpOAuth":{"s":{"accessToken":"m","expiresAt":2500000000}}}' > "$CRED" ;;
+      both) _claude_written_cred cm 1789028800000 1789086400000 > "$CRED" ;;
+    esac
+    cp "$CRED" "$TEST_TEMP/was"
+    run _login_store_ready
+    assert_success
+    assert_output ""
+    run cmp "$CRED" "$STORE"
+    assert_success
+    run cmp "$CRED" "$TEST_TEMP/was"
+    assert_success
+    run _mode_of "$STORE"
+    assert_output "600"
+    run _mode_of "$CLEAT_LOGIN_DIR"
+    assert_output "700"
+    # A sign-out in a box empties the store. The old login does not come back.
+    rm -f "$STORE"
+    run _login_store_ready
+    assert_success
+    run test -e "$STORE"
+    assert_failure
+  done
+  # Nothing of the copy stays behind.
+  run ls -A "$CLEAT_STATE_DIR/stage"
+  assert_output ""
+  run bash -c 'ls -A "$1" | grep -c "^\.snap"' _ "$CLEAT_ACCOUNTS_DIR"
+  assert_output "0"
+}
+
+@test "boxes' login: with nothing to copy no marker is made and a login that comes later is taken" {
+  _own_login
+  rm -f "$CRED"
+  run _login_store_ready
+  assert_success
+  assert_output ""
+  run test -e "$MARK"
+  assert_failure
+  printf '%s' "$BLOB" > "$CRED"
+  run _login_store_ready
+  assert_success
+  run cat "$STORE"
+  assert_output "$BLOB"
+}
+
+@test "boxes' login: a link, a pipe and a file that is no JSON object are not copied, an unreadable size is said" {
+  local kind
+  _own_login
+  printf '%s' "$BLOB" > "$TEST_TEMP/target"
+  for kind in link pipe text empty; do
+    rm -f "$CRED"
+    case "$kind" in
+      link) ln -s "$TEST_TEMP/target" "$CRED" ;;
+      pipe) mkfifo "$CRED" ;;
+      text) printf 'no login here' > "$CRED" ;;
+      empty) : > "$CRED" ;;
+    esac
+    run _login_store_ready
+    assert_success
+    assert_output ""
+    run ls -A "$CLEAT_LOGIN_DIR"
+    assert_output ""
+    run test -e "$MARK"
+    assert_failure
+  done
+  # Over the cap: a login may be in it, so it is said and nothing is marked.
+  rm -f "$CRED"
+  { printf '{"claudeAiOauth":{"accessToken":"'; head -c "$_ACCOUNT_CRED_MAX_BYTES" /dev/zero | tr '\0' a; printf '"}}'; } > "$CRED"
+  _BOX=main
+  run _login_store_ready
+  assert_success
+  assert_line --index 0 "$(warn "The login of your boxes was not copied. Sign in with:")"
+  assert_line --index 1 "$(echo -e "    ${AMBER}cleat login${RESET}")"
+  _BOX=lab
+  run _login_store_ready
+  assert_line --index 1 "$(echo -e "    ${AMBER}cleat login lab${RESET}")"
+  run test -e "$MARK"
+  assert_failure
+  # Once a process.
+  _login_store_ready > "$TEST_TEMP/first"
+  _login_store_ready > "$TEST_TEMP/second"
+  run grep -c 'was not copied' "$TEST_TEMP/first"
+  assert_output "1"
+  run cat "$TEST_TEMP/second"
+  assert_output ""
+}
+
+# The snapshot of the old login, with something that lands in the store between
+# the look at it and the last step of the copy.
+_store_moves_during_copy() {             # <command>
+  _STORE_MOVE="$1"
+  _account_snapshot_cred() {
+    local t
+    eval "$_STORE_MOVE"
+    t="$(mktemp "$TEST_TEMP/snap.XXXXXX")"
+    cat "$1" > "$t"
+    printf '%s' "$t"
+  }
+}
+
+@test "boxes' login: a login that lands in the store during the copy is not replaced" {
+  _own_login
+  printf '%s' "$BLOB" > "$CRED"
+  _store_moves_during_copy 'printf NEWER > "$STORE"'
+  run _login_store_ready
+  assert_success
+  assert_output ""
+  run cat "$STORE"
+  assert_output "NEWER"
+  run test -e "$MARK"
+  assert_success
+}
+
+@test "boxes' login: the copy follows no link that stands at its name" {
+  local to
+  _own_login
+  printf '%s' "$BLOB" > "$CRED"
+  mkdir -p "$TEST_TEMP/other"
+  printf 'KEEP\n' > "$TEST_TEMP/afile"
+  for to in other afile nowhere; do
+    rm -rf "$CLEAT_LOGIN_DIR" "$MARK"
+    _store_moves_during_copy 'ln -s "$TEST_TEMP/'"$to"'" "$STORE"'
+    run _login_store_ready
+    assert_success
+    run readlink "$STORE"
+    assert_output "$TEST_TEMP/$to"
+    run ls -A "$TEST_TEMP/other"
+    assert_output ""
+    run cat "$TEST_TEMP/afile"
+    assert_output "KEEP"
+    run test -e "$TEST_TEMP/nowhere"
+    assert_failure
+  done
+}
+
+@test "boxes' login: the Keychain rule holds for the login folder of the boxes" {
+  local file kc want n=0
+  _own_login
+  _macos_keychain_credentials() { cat "$TEST_TEMP/kcblob"; }
+  _tok() { printf '{"claudeAiOauth":{"accessToken":"%s","expiresAt":%s}}' "$1" "$2"; }
+  # now is 2,000,000 s. Missing, valid, expired with a fresher login in the
+  # Keychain, with an older one and with one that has expired too.
+  while read -r file kc want; do
+    n=$((n + 1))
+    rm -rf "$CLEAT_LOGIN_DIR"
+    rm -f "$CRED"
+    mkdir -p "$CLEAT_LOGIN_DIR"
+    if [ "$file" != none ]; then _tok FILE "$file" > "$STORE"; fi
+    _tok KC "$kc" > "$TEST_TEMP/kcblob"
+    _CLEAT_NOW_S=2000000 _seed_macos_credentials
+    run cat "$STORE"
+    assert_output --partial "\"$want\""
+    run _mode_of "$CLEAT_LOGIN_DIR"
+    assert_output "700"
+    # No box mounts the host's Claude folder, so its file is left alone.
+    run test -e "$CRED"
+    assert_failure
+  done <<ROWS
+none 3000000000 KC
+5000000000 9000000000 FILE
+1000000000 3000000000 KC
+1500000000 1200000000 FILE
+1000000000 1800000000 FILE
+ROWS
+  assert_equal "$n" 5
+}
+
+@test "boxes' login: the old login goes in before the Keychain is asked" {
+  _own_login
+  printf '%s' '{"claudeAiOauth":{"accessToken":"A","expiresAt":9000000000000}}' > "$CRED"
+  _macos_keychain_credentials() { printf '%s' '{"claudeAiOauth":{"accessToken":"B","expiresAt":9900000000000}}'; }
+  _refresh_attached_claude_json() { :; }
+  CLAUDE_ENV=()
+  _exec_claude_prepare_account cleat-x
+  run cat "$STORE"
+  assert_output --partial '"A"'
+  run _mode_of "$CLEAT_LOGIN_DIR"
+  assert_output "700"
+}
+
+@test "boxes' login: both files are seeded while an old box exists, with one question to the Keychain" {
+  _own_login
+  _macos_keychain_credentials() { echo asked >> "$TEST_TEMP/kc"; printf '%s' "$BLOB"; }
+  _old_box_exists() { return 0; }
+  rm -f "$CRED" "$STORE"
+  _seed_macos_credentials
+  run cat "$CRED"
+  assert_output "$BLOB"
+  run cat "$STORE"
+  assert_output "$BLOB"
+  run grep -c asked "$TEST_TEMP/kc"
+  assert_output "1"
+  # With none only the folder of the boxes.
+  _old_box_exists() { return 1; }
+  rm -f "$CRED" "$STORE"
+  _seed_macos_credentials
+  run cat "$STORE"
+  assert_output "$BLOB"
+  run test -e "$CRED"
+  assert_failure
+}
+
+@test "boxes' login: an answer about old boxes that did not come seeds both files" {
+  source_cli
+  pin_host_mac
+  _macos_keychain_credentials() { printf '%s' "$BLOB"; }
+  export DOCKER_PS_EXIT_CODE=1
+  rm -f "$CRED"
+  _seed_macos_credentials
+  run cat "$CRED"
+  assert_output "$BLOB"
+}
+
+@test "boxes' login: nothing in the host's Claude folder changes when a box signs in or out" {
+  _own_login
+  printf '%s' "$BLOB" > "$CRED"
+  _seed_macos_credentials
+  printf '%s' '{"claudeAiOauth":{"accessToken":"BOX","expiresAt":0}}' > "$STORE"
+  _macos_keychain_credentials() { printf '%s' '{"claudeAiOauth":{"accessToken":"KC","expiresAt":9900000000000}}'; }
+  _seed_macos_credentials
+  run cat "$STORE"
+  assert_output --partial '"KC"'
+  rm -f "$STORE"
+  _seed_macos_credentials
+  run cat "$CRED"
+  assert_output "$BLOB"
+  run ls -A "$HOME/.claude"
+  assert_output ".credentials.json"
+}
+
+@test "boxes' login: a store that cannot be made seeds nothing, says nothing and ends no session" {
+  local kind
+  _own_login
+  _macos_keychain_credentials() { printf '%s' "$BLOB"; }
+  _old_box_exists() { return 0; }
+  _refresh_attached_claude_json() { echo went-on; }
+  CLAUDE_ENV=()
+  for kind in file link; do
+    rm -rf "$CLEAT_LOGIN_DIR"
+    rm -f "$CRED"
+    if [ "$kind" = file ]; then : > "$CLEAT_LOGIN_DIR"; else ln -s "$TEST_TEMP/nowhere" "$CLEAT_LOGIN_DIR"; fi
+    run _exec_claude_prepare_account cleat-x
+    assert_success
+    assert_output "went-on"
+    run test -e "$CRED"
+    assert_failure
+    run test -e "$TEST_TEMP/nowhere"
+    assert_failure
+  done
+}
+
+@test "boxes' login: the file a reader takes is the one the box reads" {
+  _own_login
+  _box_home_state() { _BOX_HOME="$BH_IS"; }
+  BH_IS=own
+  # Nothing copied yet: the old file still says whether there is a login.
+  run _shared_login_file cleat-x
+  assert_output "$CRED"
+  mkdir -p "$CLEAT_LOGIN_DIR"
+  printf '%s' "$BLOB" > "$STORE"
+  run _shared_login_file cleat-x
+  assert_output "$STORE"
+  rm -f "$STORE"
+  _login_copy_done "$MARK"
+  run _shared_login_file cleat-x
+  assert_output "$STORE"
+  BH_IS=old
+  run _shared_login_file cleat-x
+  assert_output "$CRED"
+  _is_macos() { return 1; }
+  BH_IS=own
+  run _shared_login_file cleat-x
+  assert_output "$CRED"
 }

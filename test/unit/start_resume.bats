@@ -1091,3 +1091,156 @@ ROWS
   run _old_box_exists
   assert_success
 }
+
+# ── A box with a Claude folder of its own: its login and its session folder ──
+
+# A stopped or a missing box of the project on a Mac.
+_om_box() {                              # stopped|none|running
+  pin_host_mac
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/project" "$HOME/.claude"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  rm -f "$DOCKER_MOCK_DIR/ps_output" "$DOCKER_MOCK_DIR/ps_a_output"
+  is_running() { return 1; }
+  container_exists() { return 1; }
+  if [ "$1" != none ]; then
+    mock_docker_ps_a "$cname"
+    mock_docker_inspect_field "$cname" "$_BH_DESTS" '/workspace\n/home/coder/.claude/settings.json'
+    mkdir -p "$CLEAT_RUN_DIR/$cname/settings"
+    echo '{}' > "$CLEAT_RUN_DIR/$cname/settings/settings.json"
+  fi
+  if [ "$1" = running ]; then is_running() { return 0; }; fi
+  exec_claude() { echo "SESSION"; }
+  : > "$DOCKER_CALLS"
+}
+
+_om_plain() { sed $'s/\033\\[[0-9;]*m//g' <<< "$output"; }
+
+_om_no_box_call() {
+  run grep -E '^docker (run|start|stop|rm|pull) ' "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "own home: a login folder that is gone is made before the start checks and costs no recreate" {
+  local v
+  for v in cmd_start cmd_resume; do
+    _om_box stopped
+    mock_docker_inspect_field "$cname" '{{range .Mounts}}{{.Type}}|{{.Source}}{{"\n"}}{{end}}' "bind|$CLEAT_LOGIN_DIR"
+    mv "$CLEAT_LOGIN_DIR" "$TEST_TEMP/gone.$v" 2>/dev/null || true
+    run "$v" "$TEST_TEMP/project"
+    assert_success
+    assert_output --partial "SESSION"
+    refute_output --partial "Recreating container"
+    run grep -c "^docker start $cname" "$DOCKER_CALLS"
+    assert_output "1"
+    run bash -c 'stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"' _ "$CLEAT_LOGIN_DIR"
+    assert_output "700"
+  done
+}
+
+@test "own home: run, start and resume stop when the login folder cannot be made and touch no box" {
+  local v st kind
+  for kind in file link; do
+    for st in stopped none; do
+      for v in cmd_run cmd_start cmd_resume; do
+        _om_box "$st"
+        mock_docker_inspect_field "$cname" '{{range .Mounts}}{{.Type}}|{{.Source}}{{"\n"}}{{end}}' "bind|$CLEAT_LOGIN_DIR"
+        rm -rf "$CLEAT_LOGIN_DIR"
+        if [ "$kind" = file ]; then : > "$CLEAT_LOGIN_DIR"; else ln -s "$TEST_TEMP/nowhere" "$CLEAT_LOGIN_DIR"; fi
+        run "$v" "$TEST_TEMP/project"
+        assert_failure 1
+        run _om_plain
+        assert_output --partial "  ✖ Cleat cannot make the folder that holds the login of your boxes.
+    Check that ~/.config/cleat is yours, then run the command again."
+        # The first refusal ends it: no other step says it again.
+        run grep -c "Cleat cannot make the folder" <<< "$output"
+        assert_output "1"
+        _om_no_box_call
+        rm -f "$CLEAT_LOGIN_DIR"
+      done
+    done
+  done
+}
+
+@test "own home: a login that could not be copied is said once by a start" {
+  _om_box stopped
+  { printf '{"a":"'; head -c "$_ACCOUNT_CRED_MAX_BYTES" /dev/zero | tr '\0' a; printf '"}'; } > "$HOME/.claude/.credentials.json"
+  # The real seed runs too: the third caller of the copy.
+  exec_claude() { _seed_macos_credentials; echo "SESSION"; }
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "SESSION"
+  run grep -c 'The login of your boxes was not copied' <<< "$output"
+  assert_output "1"
+}
+
+_om_link() {                             # a link where the session folder goes
+  key="$(_derive_project_session_key "$TEST_TEMP/project" main)"
+  mkdir -p "$HOME/.claude/projects" "$TEST_TEMP/linked"
+  rm -rf "$HOME/.claude/projects/$key"
+  ln -s "$TEST_TEMP/linked" "$HOME/.claude/projects/$key"
+}
+
+_om_refused() {
+  assert_failure 1
+  run _om_plain
+  assert_output --partial "  ✖ Not starting: the session folder of this project is a link.
+    Make it a real folder again, then start:
+    ~/.claude/projects/$key"
+  run ls -A "$TEST_TEMP/linked"
+  assert_output ""
+}
+
+@test "own home: a session folder that is a link is refused before anything is made or removed" {
+  local v st key
+  for st in stopped none; do
+    for v in cmd_run cmd_start cmd_resume; do
+      _om_box "$st"
+      _om_link
+      # A drift would be asked about: the refusal comes first.
+      _resolve_config_drift() { echo "DRIFT ASKED"; }
+      run "$v" "$TEST_TEMP/project"
+      refute_output --partial "DRIFT ASKED"
+      _om_refused
+      _om_no_box_call
+    done
+  done
+  # A box that runs has its folder: a start enters it.
+  _om_box running
+  _om_link
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "SESSION"
+}
+
+@test "own home: a link that comes while the launch waits is refused right before the bind" {
+  local v key
+  # During the pull of the image, before the create.
+  _om_box none
+  image_exists() { return 1; }
+  _do_pull() { _om_link; }
+  key="$(_derive_project_session_key "$TEST_TEMP/project" main)"
+  run cmd_run "$TEST_TEMP/project"
+  _om_refused
+  _om_no_box_call
+  # While a question waits that is answered no, before the start of the box.
+  for v in cmd_start cmd_resume; do
+    _om_box stopped
+    rm -f "$HOME/.claude/projects/$key"
+    _resolve_config_drift() { _om_link; }
+    run "$v" "$TEST_TEMP/project"
+    _om_refused
+    _om_no_box_call
+  done
+}
+
+@test "own home: on Linux a session folder that is a link is followed as before" {
+  local key
+  _om_box none
+  pin_host_linux
+  _om_link
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run assert_docker_run_has "$cname" "-v $HOME/.claude/projects/$key:/home/coder/.claude/projects/-workspace"
+  assert_success
+}

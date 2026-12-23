@@ -1695,6 +1695,11 @@ spin_stop() {
     _spin_halt
     _cursor_show
   fi
+  # No result: the row is erased and nothing is said (_spin_clear).
+  if [[ "$code" == row ]]; then
+    printf "\r\033[K"
+    return
+  fi
   if ! _is_tty; then
     [[ "$code" -eq 0 ]] && success "$ok_msg" || error "$fail_msg"
     return
@@ -1709,6 +1714,14 @@ spin_stop() {
 _cleanup_spin() {
   _spin_halt
   _cursor_show
+}
+
+# A line said while the spinner turns: the spinner ends and its row is erased
+# first, or the line would stand behind it on the same row. The spin_stop that
+# follows still prints its result.
+_spin_clear() {
+  [[ -n "${_SPIN_PID:-}" ]] || return 0
+  spin_stop row ""
 }
 
 # Restore the host terminal after an interactive `docker exec`. The docker CLI
@@ -3621,6 +3634,24 @@ _derive_project_session_key() {
   echo "$key"
 }
 
+# True when the session folder of this project and box is a link.
+# On a Mac alone: there a box made now binds it by itself.
+_session_dir_is_link() {                 # <project> <box>
+  _box_claude_home_own || return 1
+  [[ -L "${HOME}/.claude/projects/$(_derive_project_session_key "$1" "$2")" ]]
+}
+
+# False, with the reason, when it is one. The folder is bound writable, so a
+# box is given a real folder of that name and nothing a link leads to.
+_session_dir_no_link() {                 # <project> <box>
+  _session_dir_is_link "$1" "$2" || return 0
+  _spin_clear
+  error "Not starting: the session folder of this project is a link."
+  echo -e "    ${DIM}Make it a real folder again, then start:${RESET}"
+  echo -e "    ${DIM}$(_sessions_safe_str "~/.claude/projects/$(_derive_project_session_key "$1" "$2")")${RESET}"
+  return 1
+}
+
 # Parse and validate the box positional for a box-aware verb (see
 # concept/20-boxes.md). Sets the global _BOX; an empty arg → the default box
 # "main". Prints an error and exits on an invalid name. Call from the dispatch
@@ -5259,13 +5290,123 @@ _rename_onto() {
   mv -f "$staged" "${dest%/*}/" 2>/dev/null
 }
 
-# On macOS, materialize the Keychain-stored OAuth credential into
-# ~/.claude/.credentials.json (the path Claude reads on Linux), so the box,
-# which only sees the mounted ~/.claude dir, never the Keychain, starts
-# authenticated instead of re-prompting. The blob is validated as a JSON object
-# and written 0600. No-op off macOS or when the Keychain has nothing.
+# ── The login of the boxes on a Mac ─────────────────────────────────────────
 #
-# When to (re)seed:
+# A box made there gets no file of the host's ~/.claude, so the login every
+# box without a pinned account shares lies in a folder of Cleat's own, bound at
+# _LOGIN_BOX_DIR. Claude Code finds it by CLAUDE_SECURESTORAGE_CONFIG_DIR, set
+# at the create. It is the mechanism a pinned account uses: such a box gets
+# the value of its own store at each exec. Claude Code writes its refresh lock
+# into the same folder.
+
+# Makes the folder ready, before a create, before a start and before the
+# Keychain's login is put there. rc 1, with no word, when it cannot be made:
+# what a caller does then is its own to say (_login_store_required). Never
+# ends the process, since a session that runs must not end over it.
+#
+# The login the boxes had before lies in the host's ~/.claude/.credentials.json.
+# It is copied whole, once, whatever logins it holds, when the store has none.
+# A marker keeps a later sign-out in a box from being undone by a second copy.
+# With nothing there to copy no marker is made, so a login that comes later is
+# still taken. The read is the bounded one of _account_snapshot_cred, which
+# takes a regular file only. Nothing is ever written into ~/.claude and the
+# old file stays.
+#
+# The last step is a hard link named by the store's FOLDER: ln FILE DIR/ fails
+# on any name that is there, a link too. It follows none and replaces none, so
+# a login a box wrote in the meantime stays.
+_LOGIN_STORE_SAID=""
+_login_store_ready() {
+  _box_claude_home_own || return 0
+  local mark="$CLEAT_STATE_DIR/login-copied" old="${HOME}/.claude/.credentials.json"
+  local store="$CLEAT_LOGIN_DIR/.credentials.json" snap stage
+  # Before the mkdir, which goes through a link.
+  [[ ! -L "$CLEAT_LOGIN_DIR" ]] || return 1
+  ( umask 077; mkdir -p "$CLEAT_LOGIN_DIR" ) 2>/dev/null || return 1
+  chmod 700 "$CLEAT_LOGIN_DIR" 2>/dev/null || return 1
+  [[ ! -e "$mark" ]] || return 0
+  if [[ -e "$store" || -L "$store" ]]; then _login_copy_done "$mark"; return 0; fi
+  [[ -f "$old" && ! -L "$old" && -s "$old" ]] || return 0
+  if ! snap="$(_account_snapshot_cred "$old")"; then _login_copy_failed; return 0; fi
+  if ! _json_file_is_object "$snap"; then
+    rm -f "$snap" 2>/dev/null || true
+    return 0
+  fi
+  if ! stage="$(_host_stage_dir)"; then
+    rm -f "$snap" 2>/dev/null || true
+    _login_copy_failed
+    return 0
+  fi
+  if mv -f "$snap" "$stage/.credentials.json" 2>/dev/null \
+     && chmod 600 "$stage/.credentials.json" 2>/dev/null \
+     && ln "$stage/.credentials.json" "$CLEAT_LOGIN_DIR/" 2>/dev/null; then
+    _login_copy_done "$mark"
+  elif [[ -e "$store" || -L "$store" ]]; then
+    _login_copy_done "$mark"
+  else
+    _login_copy_failed
+  fi
+  rm -rf "$stage" 2>/dev/null || true
+  rm -f "$snap" 2>/dev/null || true
+  return 0
+}
+
+_login_copy_done() {                     # <marker>
+  ( umask 077; mkdir -p "$CLEAT_STATE_DIR"; set -C; : > "$1" ) 2>/dev/null || true
+}
+
+# Said once a process: a start asks for the store three times.
+_login_copy_failed() {
+  [[ "$_LOGIN_STORE_SAID" != 1 ]] || return 0
+  _LOGIN_STORE_SAID=1
+  local b=""
+  if [[ -n "${_BOX:-}" && "$_BOX" != main ]]; then b=" $_BOX"; fi
+  _spin_clear
+  warn "The login of your boxes was not copied. Sign in with:"
+  echo -e "    ${AMBER}cleat login${b}${RESET}"
+}
+
+# The store for a launch that cannot go on without it: a bind source.
+_login_store_required() {
+  _login_store_ready && return 0
+  _spin_clear
+  error "Cleat cannot make the folder that holds the login of your boxes."
+  _ui_path "$CLEAT_CONFIG_DIR"
+  _ui_say echo -e "    ${DIM}Check that $(_sessions_safe_str "$_UI_T") is yours, then run the command again.${RESET}"
+  return 1
+}
+
+# The host file a box with no pinned account reads its login from: the one
+# place that names it for a reader. Until the first launch has copied the old
+# login the old file still says whether there is one.
+_shared_login_file() {                   # <cname>
+  local old="${HOME}/.claude/.credentials.json" store="$CLEAT_LOGIN_DIR/.credentials.json"
+  if ! _box_claude_home_own; then printf '%s' "$old"; return 0; fi
+  _box_home_state "$1"
+  if [[ "$_BOX_HOME" == old ]]; then printf '%s' "$old"; return 0; fi
+  if [[ ! -e "$CLEAT_STATE_DIR/login-copied" && ! -s "$store" ]]; then printf '%s' "$old"; return 0; fi
+  printf '%s' "$store"
+}
+
+# True when <file> holds one JSON object. By its look where jq is missing.
+_json_file_is_object() {                 # <file>
+  if command -v jq &>/dev/null; then
+    jq -e 'type=="object"' "$1" >/dev/null 2>&1
+  else
+    _looks_like_json_object "$1"
+  fi
+}
+
+# On macOS, materialize the Keychain-stored OAuth credential into the file a
+# box reads (the path Claude reads on Linux), so the box, which never sees the
+# Keychain, starts authenticated instead of re-prompting. That file is the one
+# of the boxes' own login folder. While a box that mounts the host's whole
+# Claude folder still exists its ~/.claude/.credentials.json gets the same
+# rule. The Keychain is asked once for both, since a second question can be a
+# second dialog of macOS. The blob is validated as a JSON object and written
+# 0600. No-op off macOS or when the Keychain has nothing.
+#
+# When to (re)seed one file:
 #   - File ABSENT/empty  -> seed (Linux hosts already have it; this never runs).
 #   - File PRESENT       -> re-seed ONLY when its OAuth token has EXPIRED *and*
 #                           the Keychain holds a fresher, still-valid one.
@@ -5282,7 +5423,7 @@ _rename_onto() {
 # the file", so an unrecognized schema can never trigger a clobber. Sets
 # _SEEDED_CREDS=1 on a write. _CLEAT_NOW_S overrides the clock for tests.
 #
-# ~/.claude is mounted read-write into every box, so the file is box-writable.
+# Either folder is mounted read-write into a box, so the file is box-writable.
 # Its read is capped and cannot abort the launch when the file is unreadable.
 # The login is written and checked outside every mount and renamed into place
 # (_host_stage_dir, _rename_onto), so no box can redirect the write or the
@@ -5290,27 +5431,51 @@ _rename_onto() {
 _SEEDED_CREDS=0
 _seed_macos_credentials() {
   _is_macos || return 0
-  local cred="${HOME}/.claude/.credentials.json"
-  local blob=""
+  local _SEED_BLOB="" _SEED_READ=0
+  if _box_claude_home_own; then
+    # The old login is copied before the Keychain's is asked for. A store that
+    # cannot be made seeds nothing and the session goes on.
+    _login_store_ready || return 0
+    _seed_login_file "$CLEAT_LOGIN_DIR/.credentials.json"
+    _old_box_exists || return 0
+  fi
+  _seed_login_file "${HOME}/.claude/.credentials.json"
+}
+
+# The Keychain's login into _SEED_BLOB, asked for at most once by one call of
+# _seed_macos_credentials, whose locals these are.
+_seed_keychain_read() {
+  if [[ "$_SEED_READ" != 1 ]]; then
+    _SEED_READ=1
+    _SEED_BLOB="$(_macos_keychain_credentials)" || _SEED_BLOB=""
+  fi
+  [[ -n "$_SEED_BLOB" ]]
+}
+
+_seed_login_file() {                     # <file>
+  local cred="$1" blob=""
   if [[ -s "$cred" ]]; then
     local file_exp kc_exp now_ms
     file_exp="$(head -c "$_ACCOUNT_CRED_MAX_BYTES" "$cred" 2>/dev/null | _oauth_expires_at || true)"
     [[ "$file_exp" =~ ^[0-9]+$ ]] || return 0          # unparseable file token -> keep
     now_ms=$(( ${_CLEAT_NOW_S:-$(date +%s)} * 1000 ))
     (( file_exp > now_ms )) && return 0                # file token still valid -> keep
-    blob="$(_macos_keychain_credentials)" || return 0
-    [[ -n "$blob" ]] || return 0
+    _seed_keychain_read || return 0
+    blob="$_SEED_BLOB"
     kc_exp="$(printf '%s' "$blob" | _oauth_expires_at 2>/dev/null)"
     [[ "$kc_exp" =~ ^[0-9]+$ ]] || return 0            # unparseable keychain token -> keep
     # Only a Keychain token that is BOTH fresher than the file's AND not itself
     # expired earns the overwrite; otherwise keep what we have.
     (( kc_exp > file_exp && kc_exp > now_ms )) || return 0
   else
-    blob="$(_macos_keychain_credentials)" || return 0
-    [[ -n "$blob" ]] || return 0
+    _seed_keychain_read || return 0
+    blob="$_SEED_BLOB"
   fi
-  mkdir -p "${HOME}/.claude" 2>/dev/null || return 0
-  # Never beside $cred. ~/.claude is the box's. A temp there, even under a
+  # The boxes' own login folder is made by _login_store_ready alone.
+  if [[ "$cred" != "$CLEAT_LOGIN_DIR/"* ]]; then
+    mkdir -p "${HOME}/.claude" 2>/dev/null || return 0
+  fi
+  # Never beside $cred: its folder is the box's. A temp there, even under a
   # mktemp name, can be swapped for a link between its create and the redirect.
   # No link or directory check on $cred either: the rename replaces a link and
   # fails on a directory, which leaves nothing seeded and the launch going.
@@ -5319,13 +5484,7 @@ _seed_macos_credentials() {
   tmp="$stage/.credentials.json"
   ( umask 077; printf '%s' "$blob" > "$tmp" ) 2>/dev/null || { rm -rf "$stage" 2>/dev/null; return 0; }
   # Never write a non-JSON-object (e.g. an error string) into the creds file.
-  local ok=false
-  if command -v jq &>/dev/null; then
-    jq -e 'type=="object"' "$tmp" >/dev/null 2>&1 && ok=true
-  else
-    _looks_like_json_object "$tmp" && ok=true
-  fi
-  if $ok; then
+  if _json_file_is_object "$tmp"; then
     chmod 600 "$tmp" 2>/dev/null || true
     if _rename_onto "$tmp" "$cred"; then _SEEDED_CREDS=1; fi
   fi
@@ -7665,6 +7824,26 @@ _ensure_kit_mask_targets() {
   fi
 }
 
+# The same for a box with a Claude folder of its own. The engine makes a missing
+# target in the box's own layer, so only the bind sources are made: plugins, with
+# the two refusals of above. Then the login of the boxes. The session folder
+# is cmd_run's to make. No other name of the host's folder is looked at.
+_ensure_own_home_sources() {
+  local _t="${HOME}/.claude/plugins"
+  if [[ -L "$_t" && ! -e "$_t" ]]; then
+    _spin_clear
+    error "${_t/#${HOME}/~} is a broken symlink. Fix or remove it, then rerun."
+    return 1
+  fi
+  if [[ -e "$_t" && ! -d "$_t" ]]; then
+    _spin_clear
+    error "${_t/#${HOME}/~} is not a directory. Move or remove it, then rerun."
+    return 1
+  fi
+  mkdir -p "$_t"
+  _login_store_required
+}
+
 # (Re)generate the kit overlay content for a box: the three surfaces masked
 # over ~/.claude inside the container. Called at create (cmd_run) and refreshed on
 # every start/resume, mirroring the settings overlay. Merge semantics
@@ -7920,11 +8099,17 @@ _generate_kit_overlay() {
 _CLAUDE_PRIVATE_DIRS="file-history paste-cache uploads backups shell-snapshots session-env daemon seed-admin sessions tasks jobs hooks"
 
 # Whether a box made now gets a Claude folder of its own. The one place that says so.
-# There the box sees of the host's ~/.claude only plugins, read-only, and the
+# There the box sees of the host's ~/.claude plugins (read-only) and the
 # session folder of its project. Every file under its Claude folder comes from
 # Cleat's run folder and lies on the box's own disk. Linux and WSL2 keep the
 # mount of the whole folder with the masks over it.
 _box_claude_home_own() { _is_macos; }
+
+# More folders of a box's own, bound from its run folder like the private ones
+# above, for a box with a Claude folder of its own. Plans are written there and
+# read there and they stay over a recreate (_run_dir_wipe). Not in the list
+# above: a Linux box keeps the host's folder and would be told to recreate.
+_CLAUDE_OWN_DIRS="plans"
 
 # ── The third channel: the ~/.claude ROOT is writable ───────────────────────
 #
@@ -8108,6 +8293,13 @@ _generate_home_overlay() {
     # a host umask of 002 would hand it one.
     chmod go-w "$home_dir/$_d" 2>/dev/null || true
   done
+  if _box_claude_home_own; then
+    for _d in $_CLAUDE_OWN_DIRS; do
+      [[ -L "$home_dir/$_d" || -f "$home_dir/$_d" ]] && rm -f "$home_dir/$_d"
+      mkdir -p "$home_dir/$_d"
+      chmod go-w "$home_dir/$_d" 2>/dev/null || true
+    done
+  fi
 
   # The instruction-surface overlay. See _generate_instr_overlay.
   _generate_instr_overlay "$cname"
@@ -13680,7 +13872,7 @@ _resolve_config_drift() {
       fi
       _egress_stop "$cname"
       _egress_teardown "$cname" keep || true
-      _account_wipe_run_dir "${cname}"
+      _account_wipe_run_dir "${cname}" keep-plans
       # The box is gone: what this launch read of it is of no box now.
       _BOX_SPEC_CN=""
       success "Removed ${BOLD}${cname}${RESET}."
@@ -13780,7 +13972,7 @@ _image_rebuild_branch() {
       is_running "$cname" && docker stop "$cname" > /dev/null 2>&1 || true
       _egress_stop "$cname"
       _egress_teardown "$cname" keep || true
-      _account_wipe_run_dir "${cname}"
+      _account_wipe_run_dir "${cname}" keep-plans
     fi
   fi
 }
@@ -13997,7 +14189,7 @@ _box_image_branch() {                    # <cname> [claude]
     is_running "$cname" && { docker stop "$cname" > /dev/null 2>&1 || true; }
     _egress_stop "$cname"
     _egress_teardown "$cname" keep || true
-    _account_wipe_run_dir "${cname}"
+    _account_wipe_run_dir "${cname}" keep-plans
     echo ""
     return 0
   fi
@@ -14046,7 +14238,7 @@ _maybe_prompt_init_recreate() {
     is_running "$cname" && { docker stop "$cname" > /dev/null 2>&1 || true; }
     _egress_stop "$cname"
     _egress_teardown "$cname" keep || true
-    _account_wipe_run_dir "${cname}"
+    _account_wipe_run_dir "${cname}" keep-plans
   fi
 }
 
@@ -22983,7 +23175,7 @@ _egress_recreate_offer() {               # <cname> <verb>
   info "Recreating container..."
   if is_running "$_cname"; then docker stop "$_cname" >/dev/null 2>&1 || true; fi
   _egress_teardown "$_cname" keep || return 1
-  _account_wipe_run_dir "$_cname"
+  _account_wipe_run_dir "$_cname" keep-plans
   success "Removed ${BOLD}${_cname}${RESET}."
   cmd_run "$_RESOLVED_PROJECT" || return 1
   _EG_REFUSED=""
@@ -25168,7 +25360,7 @@ cmd_egress_off() {                       # <cname> <yes> [<packs> <denies> <allo
   _refuse_project_folder "$project" "${_BOX:-main}" || return 1
   _egress_write_box_mode "$cname" "$wmode" "${@:3:4}" || return 1
   _egress_teardown "$cname" keep force || { error "Could not remove box ${BOLD}${sb}${RESET}."; return 1; }
-  _account_wipe_run_dir "$cname"
+  _account_wipe_run_dir "$cname" keep-plans
   cmd_run "$project"
   success "Box ${BOLD}${sb}${RESET} recreated with a normal network. Egress control stays off for it:  ${BOLD}cleat egress ${sb}${RESET} turns it back on."
 }
@@ -34859,7 +35051,7 @@ cmd_upgrade_claude() {
         fi
         _egress_stop "$cname"
         _egress_teardown "$cname" keep || true
-        _account_wipe_run_dir "${cname}"
+        _account_wipe_run_dir "${cname}" keep-plans
         success "Removed ${BOLD}${cname}${RESET}."
         cmd_run "$project"
         return
@@ -35142,6 +35334,11 @@ cmd_run() {
     return
   fi
 
+  # Before a stopped box is removed: a refusal destroys nothing. The login
+  # folder too, which the create binds.
+  _session_dir_no_link "$project" "$box" || exit 1
+  _login_store_required || exit 1
+
   if container_exists "$cname"; then
     # The create below refuses what a live policy forbids, but only after this
     # removal. A refusal destroys nothing, so it comes first. This path has not
@@ -35360,25 +35557,31 @@ cmd_run() {
   local project_session_key
   project_session_key="$(_derive_project_session_key "$project" "$box")"
   local project_session_dir="${HOME}/.claude/projects/${project_session_key}"
+  # Once more: a pull or a question can have taken minutes since the first look.
+  _session_dir_no_link "$project" "$box" || exit 1
   mkdir -p "$project_session_dir"
   local project_history
   if ! project_history="$(_project_history_store "$project_session_key")"; then
     error "Could not create this project's input history file under ${BOLD}${CLEAT_HISTORY_DIR}${RESET}."
     exit 1
   fi
-  # Also ensure host history.jsonl exists (macOS virtiofs rejects nested mounts
-  # when the target file is missing inside the parent bind mount's source)
-  _ensure_file_target "${HOME}/.claude/history.jsonl"
-  # Also ensure the overlay target exists in the base mount (Docker needs it)
-  mkdir -p "${HOME}/.claude/projects/-workspace"
-  # Also ensure the settings-mask target exists in the base mount. Same
-  # VirtioFS constraint as history.jsonl above: on macOS the nested file
-  # mount fails when its target is missing inside the parent bind source. A
-  # fresh host that never ran native claude has no ~/.claude/settings.json
-  # (found 2026-07-10 running the integration suite against a real macOS
-  # daemon; every developer machine masked it because the file existed).
-  # Write '{}', not an empty file, so native claude still reads valid JSON.
-  [[ -f "${HOME}/.claude/settings.json" ]] || echo '{}' > "${HOME}/.claude/settings.json"
+  # The targets of the binds below lie in the host's folder when that folder
+  # is bound. In a box with a Claude folder of its own nothing is made there.
+  if ! _box_claude_home_own; then
+    # Also ensure host history.jsonl exists (macOS virtiofs rejects nested mounts
+    # when the target file is missing inside the parent bind mount's source)
+    _ensure_file_target "${HOME}/.claude/history.jsonl"
+    # Also ensure the overlay target exists in the base mount (Docker needs it)
+    mkdir -p "${HOME}/.claude/projects/-workspace"
+    # Also ensure the settings-mask target exists in the base mount. Same
+    # VirtioFS constraint as history.jsonl above: on macOS the nested file
+    # mount fails when its target is missing inside the parent bind source. A
+    # fresh host that never ran native claude has no ~/.claude/settings.json
+    # (found 2026-07-10 running the integration suite against a real macOS
+    # daemon. Every developer machine masked it because the file existed).
+    # Write '{}', not an empty file, so native claude still reads valid JSON.
+    [[ -f "${HOME}/.claude/settings.json" ]] || echo '{}' > "${HOME}/.claude/settings.json"
+  fi
 
   # ── Kit overlay (concept/34) ──────────────────────────────────────────────
   # Read-only masks over the base ~/.claude mount replace what the box sees at
@@ -35406,8 +35609,13 @@ cmd_run() {
   # Mask targets must exist on the host before the nested mounts (VirtioFS);
   # dies with a clear remedy on a broken symlink or a wrong-type target, BEFORE
   # docker run sees it. Explicit rather than left to set -e, which a caller in a
-  # conditional would switch off. See _ensure_kit_mask_targets.
-  _ensure_kit_mask_targets || exit 1
+  # conditional would switch off. See _ensure_kit_mask_targets. A box with a
+  # Claude folder of its own needs its bind sources alone.
+  if _box_claude_home_own; then
+    _ensure_own_home_sources || exit 1
+  else
+    _ensure_kit_mask_targets || exit 1
+  fi
 
   # Per-box replacements for the cross-project surfaces. See
   # _generate_home_overlay: a :ro self-mask would block writes but not reads,
@@ -35415,9 +35623,14 @@ cmd_run() {
   _generate_home_overlay "$cname" "$_workspace" "$project_session_key"
   local home_overlay="$CLEAT_RUN_DIR/${cname}/home"
 
-  local mount_args=(
-    -v "$_workspace":/workspace
-    -v "${HOME}/.claude:/home/coder/.claude"
+  # The host's whole Claude folder, with everything below over it, on Linux and
+  # WSL2 alone (_box_claude_home_own). Elsewhere the masks lie over the folder
+  # the image carries, on the box's own disk.
+  local mount_args=(-v "$_workspace":/workspace)
+  if ! _box_claude_home_own; then
+    mount_args+=(-v "${HOME}/.claude:/home/coder/.claude")
+  fi
+  mount_args+=(
     -v "$settings_overlay_dir/settings.json:/home/coder/.claude/settings.json"
     -v "$home_overlay/projects:/home/coder/.claude/projects:ro"
     -v "${project_session_dir}:/home/coder/.claude/projects/-workspace"
@@ -35445,6 +35658,18 @@ cmd_run() {
   for _id in $_CLAUDE_INSTR_DIRS $_CLAUDE_INSTR_FILES; do
     mount_args+=(-v "$home_overlay/instr/$_id:/home/coder/.claude/$_id:ro")
   done
+
+  # What the host's folder gave the box besides: its plans, now its own. Then
+  # the login, now in a folder all boxes without a pinned account share. The
+  # variable stands behind the user's own environment, since the last one wins.
+  local _home_env=()
+  if _box_claude_home_own; then
+    for _pd in $_CLAUDE_OWN_DIRS; do
+      mount_args+=(-v "$home_overlay/$_pd:/home/coder/.claude/$_pd")
+    done
+    mount_args+=(-v "$CLEAT_LOGIN_DIR:$_LOGIN_BOX_DIR")
+    _home_env=(-e "CLAUDE_SECURESTORAGE_CONFIG_DIR=$_LOGIN_BOX_DIR")
+  fi
 
   # ── hooks capability: shared directory for event forwarding to host bridge
   if cap_is_active hooks; then
@@ -35663,7 +35888,9 @@ cmd_run() {
     # $project here mounted the session dir under a key the box never looks at.
     local _host_project_key
     _host_project_key="$(_claude_session_key "$_workspace")"
-    mkdir -p "${HOME}/.claude/projects/${_host_project_key}"
+    # The target lies in the generated folder (_generate_home_overlay). The
+    # host's own is made only where the host's folder is bound.
+    _box_claude_home_own || mkdir -p "${HOME}/.claude/projects/${_host_project_key}"
     mount_args+=(-v "${project_session_dir}:/home/coder/.claude/projects/${_host_project_key}")
   fi
 
@@ -35758,6 +35985,7 @@ cmd_run() {
     -e "HOST_UID=$_bx_uid" \
     -e "HOST_GID=$_bx_gid" \
     -e "HOME=/home/coder" \
+    "${_home_env[@]+"${_home_env[@]}"}" \
     --pids-limit 4096 \
     --memory "$box_memory" \
     --memory-swap "$box_memory" \
@@ -35784,6 +36012,7 @@ cmd_run() {
   local _ma _ma_v=0
   _BOX_MOUNTS_OF="$cname"
   _BOX_MOUNT_DESTS=""
+  _BOX_HOME_OF=""
   # The label the cage answer reads was made just now: taken again once.
   _EGRESS_FRAG_OF=""
   for _ma in "${mount_args[@]}" "${ssh_args[@]+"${ssh_args[@]}"}"; do
@@ -35805,6 +36034,9 @@ cmd_run() {
   # leaves the marker for the teardown that the remedy runs.
   rm -f "$CLEAT_RUN_DIR/$cname/egress/creating"
 
+  # Before anything of a user runs in the box, [setup] too.
+  if _box_claude_home_own; then _claude_home_chown "$cname" "$_bx_uid" "$_bx_gid"; fi
+
   # A --desc set at creation time (host-side, keyed by cname; never recreates).
   if [[ "${_CLI_DESC_SET:-0}" == "1" ]]; then
     _box_desc_write "$cname" "$_CLI_DESC"
@@ -35816,6 +36048,15 @@ cmd_run() {
   _maybe_run_setup "$cname" "$project" "${_BOX:-main}" || true
 }
 
+# Gives the box's own Claude folder to the user of the box right after the
+# create. The entrypoint does it too, but last of a walk through the session
+# folder, so a first session could meet a folder it cannot write. The folder
+# alone, never what is mounted below it. -h: the name is the box's to replace.
+_claude_home_chown() {                   # <cname> <uid> <gid>
+  _run_bounded "$_EGRESS_PROBE_BOUND_S" docker exec -u 0 "$1" \
+    chown -h "$2:$3" /home/coder/.claude >/dev/null 2>&1 || true
+}
+
 # Re-create the nested mount targets inside the base ~/.claude bind source
 # before `docker start` of a stopped box. The same preparation cmd_run does
 # at create, for the same VirtioFS rule: a nested bind whose target has gone
@@ -35823,9 +36064,18 @@ cmd_run() {
 # between sessions for ordinary reasons (a host `claude install` removes
 # ~/.claude/local, and a user cleans out launch.json), and these are not
 # bind sources, so _container_bind_sources_present cannot see them. A pre-kit
-# box has no masks, so it gets only the three base targets.
+# box has no masks, so it gets only the three base targets. A box with a Claude
+# folder of its own has no target on the host and gets its bind sources. One
+# whose mounts could not be read gets the targets, as every release made them.
 _ensure_host_mount_targets() {
   local cname="$1"
+  if _box_claude_home_own; then
+    _box_home_state "$cname"
+    if [[ "$_BOX_HOME" == own ]]; then
+      _ensure_own_home_sources || exit 1
+      return 0
+    fi
+  fi
   mkdir -p "${HOME}/.claude/projects/-workspace"
   _ensure_file_target "${HOME}/.claude/history.jsonl"
   [[ -f "${HOME}/.claude/settings.json" ]] || echo '{}' > "${HOME}/.claude/settings.json"
@@ -36018,6 +36268,10 @@ cmd_start() {
   # of the session (A1-43).
   _open_tell_ended "$cname"
   _fork_preflight "$cname" recreate
+  # Before any question. A box that runs has its folder and goes on.
+  if _session_dir_is_link "$project" "$box" && ! is_running "$cname"; then
+    _session_dir_no_link "$project" "$box" || exit 1
+  fi
 
   # Resolve caps early for startup output and drift detection
   resolve_caps "$project"
@@ -36054,6 +36308,8 @@ cmd_start() {
 
   # Start container if not running (restart stopped ones)
   if ! is_running "$cname"; then
+    # Once more, right before the bind: a question can have waited long.
+    _session_dir_no_link "$project" "$box" || exit 1
     if container_exists "$cname"; then
       # Detect stale mounts. The container's bind sources are baked in at
       # creation and `docker start` re-mounts them as-is, so if any has moved
@@ -36066,6 +36322,9 @@ cmd_start() {
       # history from inside its read-write session dir, where the box can swap
       # the name for a link that this start would mount
       # (_history_bind_in_session_dir). Only a recreate changes a bind source.
+      # The login folder of the boxes is one of those sources. It is made again
+      # first, so a deleted one costs no recreate.
+      _login_store_required || exit 1
       if ! _settings_overlay_intact "$cname" || ! _container_bind_sources_present "$cname" || _history_bind_in_session_dir "$cname"; then
         # The create in cmd_run refuses what a live policy forbids. Some of it
         # (the engine, the digest tool, where the policy sits, the images) is
@@ -36178,6 +36437,10 @@ cmd_resume() {
   # of the session (A1-43).
   _open_tell_ended "$cname"
   _fork_preflight "$cname" recreate
+  # Before any question. A box that runs has its folder and goes on.
+  if _session_dir_is_link "$project" "$box" && ! is_running "$cname"; then
+    _session_dir_no_link "$project" "$box" || exit 1
+  fi
 
   # Resolve caps for startup output and drift detection
   resolve_caps "$project"
@@ -36228,6 +36491,8 @@ $(_handoff_reopening_sids "$cname")"
 
   # Start container if stopped
   if ! is_running "$cname"; then
+    # Once more, right before the bind: a question can have waited long.
+    _session_dir_no_link "$project" "$box" || exit 1
     if container_exists "$cname"; then
       # Detect stale mounts and recreate transparently (sessions live on the
       # host, so the resume below still reopens the conversation). A missing
@@ -36237,6 +36502,9 @@ $(_handoff_reopening_sids "$cname")"
       # `docker start` abort with an opaque OCI error. A box created before the
       # host-only history store is recreated once, as in cmd_start
       # (_history_bind_in_session_dir).
+      # The login folder of the boxes is one of those sources. It is made again
+      # first, so a deleted one costs no recreate.
+      _login_store_required || exit 1
       if ! _settings_overlay_intact "$cname" || ! _container_bind_sources_present "$cname" || _history_bind_in_session_dir "$cname"; then
         # A refusal the create would meet comes before the teardown, as in
         # cmd_start.
@@ -40731,9 +40999,11 @@ _sessions_picker_text() {
 # the conversations too.
 #
 # The var is UNDOCUMENTED (no --help text, no release-note string, only code and
-# an internal allowlist), so nothing here trusts it blindly. The `default`
-# sentinel sets no variable at all and is byte-identical to the behaviour before
-# this feature existed, which is what every box gets until the verb is run.
+# an internal allowlist), so nothing here trusts it blindly. On Linux
+# and WSL2 the `default` sentinel sets no variable at all and is byte-identical
+# to the behaviour before this feature existed, which is what every box gets
+# until the verb is run. A box with a Claude folder of its own reads its login
+# from a folder beside it, so there the variable is set at every create.
 CLEAT_ACCOUNTS_DIR="$CLEAT_CONFIG_DIR/accounts"
 CLEAT_BOX_ACCOUNTS_DIR="$CLEAT_CONFIG_DIR/box-accounts"
 # "Whatever was there before": the shared ~/.claude store, no env var, no mount
@@ -40745,6 +41015,10 @@ _ACCOUNT_DEFAULT="default"
 # rule (a nested target must already exist inside the parent bind source) does
 # not apply to it.
 _ACCOUNT_BOX_DIR="/home/coder/.cleat-auth"
+# On a Mac the login every box without a pinned account shares: the folder on
+# the host and where a box finds it (_login_store_ready).
+CLEAT_LOGIN_DIR="$CLEAT_CONFIG_DIR/login"
+_LOGIN_BOX_DIR="/home/coder/.cleat-login"
 _ACCOUNTS_TRASH_DAYS=30
 # Don't poll the usage endpoint more than once a minute per account.
 _ACCOUNT_USAGE_THROTTLE=60
@@ -41877,7 +42151,10 @@ _account_strip_staged() {
 # directory survived every `cleat clean`, which reported pruning it each time.
 # Any other login in the directory is held first too, and a wipe that cannot
 # keep one deletes nothing.
-_account_wipe_run_dir() {
+#
+# The word keep-plans is for a recreate: the box comes back, so what it wrote
+# into home/plans stays. It changes what is deleted and nothing else.
+_account_wipe_run_dir() {                # <cname> [keep-plans]
   local cname="$1" rc=0 pin keep_auth=0 snap src=0
   [[ -n "$cname" ]] || return 0
   # A box that was never pinned has no store to harvest into and takes no lock.
@@ -41889,7 +42166,7 @@ _account_wipe_run_dir() {
       warn "Kept ${BOLD}${cname}${RESET}'s runtime dir: it holds a login that could not be saved anywhere else."
       return 0
     fi
-    rm -rf "${CLEAT_RUN_DIR:?}/${cname}" 2>/dev/null || true
+    _run_dir_wipe "$cname" "${2:-}"
     return 0
   fi
   # Harvest and delete under one hold. A lock that cannot be had is a declined
@@ -41904,7 +42181,7 @@ _account_wipe_run_dir() {
       warn "Kept the staged login for ${BOLD}${cname}${RESET}: another cleat command is changing accounts."
     fi
     _account_hold_run_extras "$cname" || return 0
-    _account_wipe_keep_auth "$cname"
+    _account_wipe_keep_auth "$cname" "${2:-}"
     return 0
   fi
   _account_sync_out_locked "$cname" || rc=$?
@@ -41935,22 +42212,49 @@ _account_wipe_run_dir() {
     # Wipe everything EXCEPT the auth directory, which is what the recreate
     # needs cleared, and leave that one file for the next attach to stage from
     # or the next session end to retry.
-    _account_wipe_keep_auth "$cname"
+    _account_wipe_keep_auth "$cname" "${2:-}"
     _account_unlock
     return 0
   fi
-  rm -rf "${CLEAT_RUN_DIR:?}/${cname}" 2>/dev/null || true
+  _run_dir_wipe "$cname" "${2:-}"
   _account_unlock
   return 0
 }
 
-# Wipe a box's run dir except its auth directory.
-_account_wipe_keep_auth() {
-  local cname="$1" auth _e
+# Empties the run folder of a box. With keep-plans everything but home/plans
+# goes, dot names too. Nothing is moved aside, so a kill half way loses no plan.
+_run_dir_wipe() {                        # <cname> [keep-plans]
+  local rd="${CLEAT_RUN_DIR:?}/$1" _e
+  if [[ "${2:-}" != keep-plans || ! -d "$rd/home/plans" || -L "$rd" || -L "$rd/home" || -L "$rd/home/plans" ]]; then
+    rm -rf "$rd" 2>/dev/null || true
+    return 0
+  fi
+  for _e in "$rd"/* "$rd"/.[!.]* "$rd"/..?* "$rd"/home/* "$rd"/home/.[!.]* "$rd"/home/..?*; do
+    case "$_e" in "$rd/home" | "$rd/home/plans") continue ;; esac
+    [[ -e "$_e" || -L "$_e" ]] || continue
+    rm -rf "$_e" 2>/dev/null || true
+  done
+  return 0
+}
+
+# Wipe a box's run dir except its auth directory. With keep-plans home/plans
+# stays too, as in _run_dir_wipe.
+_account_wipe_keep_auth() {              # <cname> [keep-plans]
+  local cname="$1" rd auth _e _h keep=0
+  rd="${CLEAT_RUN_DIR:?}/${cname}"
   auth="$(_account_box_auth_dir "$cname")"
-  for _e in "${CLEAT_RUN_DIR:?}/${cname}"/*; do
+  if [[ "${2:-}" == keep-plans && -d "$rd/home/plans" && ! -L "$rd" && ! -L "$rd/home" && ! -L "$rd/home/plans" ]]; then keep=1; fi
+  for _e in "$rd"/*; do
     [[ -e "$_e" ]] || continue
     [[ "$_e" == "$auth" ]] && continue
+    if [[ "$keep" == 1 && "$_e" == "$rd/home" ]]; then
+      for _h in "$rd"/home/* "$rd"/home/.[!.]* "$rd"/home/..?*; do
+        [[ "$_h" == "$rd/home/plans" ]] && continue
+        [[ -e "$_h" || -L "$_h" ]] || continue
+        rm -rf "$_h" 2>/dev/null || true
+      done
+      continue
+    fi
     rm -rf "$_e" 2>/dev/null || true
   done
   return 0
@@ -49746,7 +50050,7 @@ _kit_prekit_offer() {
     echo ""
     if _ui_ask n "Rebuild now?"; then
       _egress_teardown "$cname" keep || true
-      _account_wipe_run_dir "${cname}"
+      _account_wipe_run_dir "${cname}" keep-plans
       _box_kit_write "$cname" "$kit"
       success "Kit ${BOLD}${kit}${RESET} enabled for box ${BOLD}${box}${RESET}."
       echo -e "    ${DIM}Next ${BOLD}cleat${RESET}${DIM} rebuilds the box with the kit active.${RESET}"

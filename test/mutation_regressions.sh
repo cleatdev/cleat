@@ -2084,7 +2084,7 @@ try "bugfix_keychain_no_clobber" "never clobbers an existing" "$CLI" "$CREDENTIA
 # into the creds file). Force the validation true: the "refuses a non-JSON"
 # test sees a poisoned creds file written and fails.
 cat > "$SED_TMP" << 'SED'
-s|if \$ok; then|if true; then|
+s|^  if _json_file_is_object "\$tmp"; then|  if true; then|
 SED
 try "bugfix_keychain_validate_json" "refuses to write a non-JSON-object blob" "$CLI" "$CREDENTIALS_BATS"
 
@@ -2805,7 +2805,7 @@ try "vnext_account_expiry_size_cap" "a credential file past the size cap never r
 # v1.4.3: the seed runs bare in exec_claude under set -e. A redirect read of an
 # unreadable shared credential fails the assignment and aborts the launch.
 cat > "$SED_TMP" << 'SED'
-/^_seed_macos_credentials()/,/^}$/{
+/^_seed_login_file()/,/^}$/{
   s/^    file_exp="[$](head -c .*$/    file_exp="$(_oauth_expires_at < "$cred" 2>\/dev\/null)"/
 }
 SED
@@ -2816,7 +2816,7 @@ try "v1.4.3_seed_unreadable_no_abort" "an unreadable shared credential file does
 # Since v1.5.4 the temp is a fixed name in a host-only stage dir, so the pid
 # name replaces that.
 cat > "$SED_TMP" << 'SED'
-/^_seed_macos_credentials()/,/^}$/{
+/^_seed_login_file()/,/^}$/{
   s/^  tmp="[$]stage\/[.]credentials[.]json"$/  tmp="${cred}.tmp.$$"/
 }
 SED
@@ -3280,7 +3280,7 @@ try "fork_cp_probe_cleanup" "clone probe leaves nothing behind" "$CLI" "$FORK_BA
 # FORK WORKSPACE SWAP: the whole feature is this one mount. Point it back at
 # the live tree and the fork box edits the real repo.
 cat > "$SED_TMP" << 'SED'
-s|    -v "$_workspace":/workspace|    -v "$project":/workspace|
+s|mount_args=(-v "$_workspace":/workspace)|mount_args=(-v "$project":/workspace)|
 SED
 try "fork_workspace_mount" "cmd_run mounts the copy at workspace" "$CLI" "$FORK_BATS"
 
@@ -9920,7 +9920,7 @@ try "vnext_ch3_refuse_instr_broken_link" "a broken symlink at an instruction-sur
 # would switch it off and docker run would go ahead.
 cat > "$SED_TMP" << 'SED'
 /^cmd_run()/,/^}$/{
-  s@^  _ensure_kit_mask_targets || exit 1$@  _ensure_kit_mask_targets@
+  s@^    _ensure_kit_mask_targets || exit 1$@    _ensure_kit_mask_targets@
 }
 SED
 try "vnext_ch3_cmd_run_stops_on_refusal" "a regular file where an instruction-surface dir belongs is refused" "$CLI" "$REGRESSIONS"
@@ -13542,7 +13542,7 @@ try "v154_overlay_intact_history_store" "a directory at the history store source
 # The nested target is touched again, through a link, at create and at start.
 cat > "$SED_TMP" << 'SED'
 /^cmd_run()/,/^}$/{
-  s@^  _ensure_file_target "[$]{HOME}/.claude/history.jsonl"$@  touch "${HOME}/.claude/history.jsonl"@
+  s@^    _ensure_file_target "[$]{HOME}/.claude/history.jsonl"$@  touch "${HOME}/.claude/history.jsonl"@
 }
 SED
 try "v154_history_target_create_only_run" "nested history target is never touched"
@@ -13879,7 +13879,7 @@ try "v154_seed_rename_names_dir" "the macOS seed keeps the Keychain login in pla
 
 # The macOS seed's temp goes back into ~/.claude, which every box mounts.
 cat > "$SED_TMP" << 'SED'
-/^_seed_macos_credentials()/,/^}$/{
+/^_seed_login_file()/,/^}$/{
   s#^  stage="[$](_host_stage_dir)" .. return 0$#  stage="$(mktemp -d "${cred}.tmp.XXXXXX" 2>/dev/null)" || return 0#
 }
 SED
@@ -31902,8 +31902,7 @@ try "c_guard_literal" "a path to a project's .cleat is built only by _project_pr
 
 # The store mounted into a box.
 cat > "$SED_TMP" << 'SED'
-s@^    -v "\$_workspace":/workspace$@&\
-    -v "$CLEAT_CONFIG_DIR/approved:/x-store"@
+s@^  local mount_args=(-v "\$_workspace":/workspace)$@  local mount_args=(-v "$_workspace":/workspace -v "$CLEAT_CONFIG_DIR/approved:/x-store")@
 SED
 try "c_store_mounted" "no -v source of a box, under any capability or in a fork, reaches the store" "$CLI" "$TRUST_BATS"
 
@@ -36604,6 +36603,450 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "ch_list_host" "box home: the list of the boxes with the whole folder is one docker call and none on Linux" "$CLI" "$START_RESUME_BATS"
+
+# Each of the four changes what a box made on Linux or WSL2 gets: no bind of the
+# Claude folder, a variable more, two binds in another order, a login folder.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^    mount_args+=(-v "[$]{HOME}/[.]claude:/home/coder/[.]claude")$|    :|
+}
+SED
+try "ch_linux_base_bind" "regression vNEXT: a box made on Linux gets the mounts and the environment v1.7.0 gave it" "$CLI" "$REGRESSIONS"
+
+# A box on Linux gets the variable of the login folder.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^  local _home_env=()$|  local _home_env=(-e "CLAUDE_SECURESTORAGE_CONFIG_DIR=$_LOGIN_BOX_DIR")|
+}
+SED
+try "ch_linux_variable" "regression vNEXT: a box made on Linux gets the mounts and the environment v1.7.0 gave it" "$CLI" "$REGRESSIONS"
+
+# Two binds of every box change places.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^    -v "[$]home_overlay\/projects:/{
+  h
+  d
+  }
+  /^    -v "[$]{project_session_dir}:.*-workspace"$/{
+  G
+  }
+}
+SED
+try "ch_linux_bind_order" "regression vNEXT: a box made on Linux gets the mounts and the environment v1.7.0 gave it" "$CLI" "$REGRESSIONS"
+
+# A launch on Linux makes the login folder of the boxes.
+cat > "$SED_TMP" << 'SED'
+/^_login_store_ready() {/,/^}$/{
+  /^  _box_claude_home_own || return 0$/d
+}
+SED
+try "ch_linux_login_folder" "regression vNEXT: a box made on Linux gets the mounts and the environment v1.7.0 gave it" "$CLI" "$REGRESSIONS"
+
+# The host's whole Claude folder is bound again on a Mac.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  local mount_args=(-v/,/^  fi$/s|^  if ! _box_claude_home_own; then$|  if true; then|
+}
+SED
+try "ch_guard_base_bind" "own home: no box made on a Mac is given the host's Claude folder or a file inside a host folder" "$CLI" "$KITS_BATS"
+
+# The host's Claude folder is bound at another place.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^    -v "[$]{HOME}/[.]claude/plugins:/home/coder/[.]claude/plugins:ro"$|    -v "${HOME}/.claude:/home/coder/.claude/plugins:ro"|
+}
+SED
+try "ch_guard_folder_elsewhere" "own home: no box made on a Mac is given the host's Claude folder or a file inside a host folder" "$CLI" "$KITS_BATS"
+
+# plugins is bound writable.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|/home/coder/[.]claude/plugins:ro"$|/home/coder/.claude/plugins"|
+}
+SED
+try "ch_guard_plugins_writable" "own home: no box made on a Mac is given the host's Claude folder or a file inside a host folder" "$CLI" "$KITS_BATS"
+
+# Every project's sessions are bound into the box.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^    -v "[$]{project_session_dir}:/home/coder|    -v "${HOME}/.claude/projects:/home/coder|
+}
+SED
+try "ch_guard_projects_whole" "own home: no box made on a Mac is given the host's Claude folder or a file inside a host folder" "$CLI" "$KITS_BATS"
+
+# A file of Cleat's is bound into a folder of the host.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|:/home/coder/[.]claude/history[.]jsonl"$|:/workspace/.history.jsonl"|
+}
+SED
+try "ch_guard_file_in_project" "own home: no box made on a Mac is given the host's Claude folder or a file inside a host folder" "$CLI" "$KITS_BATS"
+
+# The binds of a Mac box fall behind those of a Linux box: the instruction masks,
+# the login folder. The third binds that folder read-only.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^    mount_args+=(-v "[$]home_overlay/instr/|    _box_claude_home_own \|\| mount_args+=(-v "$home_overlay/instr/|
+}
+SED
+try "ch_same_mask_left_out" "own home: a box made on a Mac gets every bind of a Linux box but the one of the folder and three more" "$CLI" "$KITS_BATS"
+
+# The login folder of the boxes is not bound.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^    mount_args+=(-v "[$]CLEAT_LOGIN_DIR:[$]_LOGIN_BOX_DIR")$|    :|
+}
+SED
+try "ch_same_login_dropped" "own home: a box made on a Mac gets every bind of a Linux box but the one of the folder and three more" "$CLI" "$KITS_BATS"
+
+# A box cannot write a login it was given a folder for.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|"[$]CLEAT_LOGIN_DIR:[$]_LOGIN_BOX_DIR"|"$CLEAT_LOGIN_DIR:$_LOGIN_BOX_DIR:ro"|
+}
+SED
+try "ch_same_login_read_only" "own home: a box made on a Mac gets every bind of a Linux box but the one of the folder and three more" "$CLI" "$KITS_BATS"
+
+# Plans are written into the box's own layer and go with it.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^      mount_args+=(-v "[$]home_overlay/[$]_pd:/home/coder/[.]claude/[$]_pd")$|      :|
+}
+SED
+try "ch_plans_bind" "own home: plans is a folder of the box's own on a Mac and is not made on Linux" "$CLI" "$KITS_BATS"
+
+# A launch on a Mac makes names in the user's Claude folder again: the masks, the
+# first three, the second session folder and all of them at a start.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s/^    _ensure_own_home_sources || exit 1$/    _ensure_own_home_sources || exit 1; _ensure_kit_mask_targets/
+}
+SED
+try "ch_placeholder_masks" "regression vNEXT: a launch on a Mac left placeholders in the user's Claude folder" "$CLI" "$REGRESSIONS"
+
+# The three first targets are made there again.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  # The targets of the binds below/,/then$/s/if ! _box_claude_home_own; then/if true; then/
+}
+SED
+try "ch_placeholder_first" "regression vNEXT: a launch on a Mac left placeholders in the user's Claude folder" "$CLI" "$REGRESSIONS"
+
+# The docker capability makes a second session folder there.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s/^    _box_claude_home_own || mkdir -p/    mkdir -p/
+}
+SED
+try "ch_placeholder_host_key" "regression vNEXT: a launch on a Mac left placeholders in the user's Claude folder" "$CLI" "$REGRESSIONS"
+
+# A start of such a box makes every target there.
+cat > "$SED_TMP" << 'SED'
+/^_ensure_host_mount_targets() {/,/^}$/{
+  s/^    if \[\[ "[$]_BOX_HOME" == own \]\]; then$/    if false; then/
+}
+SED
+try "ch_placeholder_start" "regression vNEXT: a launch on a Mac left placeholders in the user's Claude folder" "$CLI" "$REGRESSIONS"
+
+# The user's own value of the variable wins over the login folder of the boxes.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^    "[$]{_home_env\[@\]/d
+  s/^    "[$]{_RESOLVED_ENV_ARGS\[@\]/    "${_home_env[@]+"${_home_env[@]}"}" &/
+}
+SED
+try "ch_variable_order" "run: on a Mac the login folder of the boxes stands behind the user's own environment" "$CLI" "$DOCKER_COMMANDS_BATS"
+
+# A deleted login folder makes a start, then a resume, make the box again.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  /^      _login_store_required || exit 1$/d
+}
+SED
+try "ch_login_before_checks_start" "own home: a login folder that is gone is made before the start checks and costs no recreate" "$CLI" "$START_RESUME_BATS"
+
+# The same of a resume.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {/,/^}$/{
+  /^      _login_store_required || exit 1$/d
+}
+SED
+try "ch_login_before_checks_resume" "own home: a login folder that is gone is made before the start checks and costs no recreate" "$CLI" "$START_RESUME_BATS"
+
+# cleat run removes the stopped box, then finds that it cannot make the login folder.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  _login_store_required || exit 1$/d
+}
+SED
+try "ch_login_run_first" "own home: run, start and resume stop when the login folder cannot be made and touch no box" "$CLI" "$START_RESUME_BATS"
+
+# A start goes on without the login folder and makes the box again.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  s/^      _login_store_required || exit 1$/      _login_store_required || true/
+}
+SED
+try "ch_login_start_goes_on" "own home: run, start and resume stop when the login folder cannot be made and touch no box" "$CLI" "$START_RESUME_BATS"
+
+# A sign-out in a box is undone from the old login at the next launch.
+cat > "$SED_TMP" << 'SED'
+/^_login_copy_done() {/,/^}$/{
+  s/^  ( umask.*$/  :/
+}
+SED
+try "ch_login_marker" "boxes' login: the old login is copied once, whole and for the user alone" "$CLI" "$CREDENTIALS_BATS"
+
+# The copy replaces a newer login.
+cat > "$SED_TMP" << 'SED'
+/^_login_store_ready() {/,/^}$/{
+  s|&& ln "[$]stage|\&\& mv -f "$stage|
+}
+SED
+try "ch_login_copy_replaces" "boxes' login: a login that lands in the store during the copy is not replaced" "$CLI" "$CREDENTIALS_BATS"
+
+# The copy lands in the folder a link names.
+cat > "$SED_TMP" << 'SED'
+/^_login_store_ready() {/,/^}$/{
+  s|"[$]CLEAT_LOGIN_DIR/" 2>|"$CLEAT_LOGIN_DIR/.credentials.json" 2>|
+}
+SED
+try "ch_login_copy_through_link" "boxes' login: the copy follows no link that stands at its name" "$CLI" "$CREDENTIALS_BATS"
+
+# A file that holds logins of MCP servers alone is not copied.
+cat > "$SED_TMP" << 'SED'
+/^_login_store_ready() {/,/^}$/{
+  s/_account_snapshot_cred/_account_keepable_snapshot/
+}
+SED
+try "ch_login_copy_claude_only" "boxes' login: the old login is copied once, whole and for the user alone" "$CLI" "$CREDENTIALS_BATS"
+
+# With nothing there the copy is marked as made.
+cat > "$SED_TMP" << 'SED'
+/^_login_store_ready() {/,/^}$/{
+  s/-s "[$]old" \]\] || return 0$/-s "$old" ]] || { _login_copy_done "$mark"; return 0; }/
+}
+SED
+try "ch_login_marker_early" "boxes' login: with nothing to copy no marker is made and a login that comes later is taken" "$CLI" "$CREDENTIALS_BATS"
+
+# The Keychain's login goes into the old file alone.
+cat > "$SED_TMP" << 'SED'
+/^_seed_macos_credentials() {/,/^}$/{
+  s|^    _seed_login_file "[$]CLEAT_LOGIN_DIR/[.]credentials[.]json"$|    :|
+}
+SED
+try "ch_seed_store" "boxes' login: the Keychain rule holds for the login folder of the boxes" "$CLI" "$CREDENTIALS_BATS"
+
+# The Keychain's login goes in before the login the boxes had.
+cat > "$SED_TMP" << 'SED'
+/^_seed_macos_credentials() {/,/^}$/{
+  s/^    _login_store_ready || return 0$/    mkdir -p "$CLEAT_LOGIN_DIR"/
+}
+SED
+try "ch_seed_copy_first" "boxes' login: the old login goes in before the Keychain is asked" "$CLI" "$CREDENTIALS_BATS"
+
+# A login folder that cannot be made ends a session in a box that runs.
+cat > "$SED_TMP" << 'SED'
+/^_login_store_ready() {/,/^}$/{
+  s/|| return 1$/|| exit 1/
+}
+SED
+try "ch_seed_ends_session" "boxes' login: a store that cannot be made seeds nothing, says nothing and ends no session" "$CLI" "$CREDENTIALS_BATS"
+
+# The line about the copy is printed three times by one start.
+cat > "$SED_TMP" << 'SED'
+/^_login_copy_failed() {/,/^}$/{
+  /_LOGIN_STORE_SAID" != 1/d
+}
+SED
+try "ch_login_said_once" "own home: a login that could not be copied is said once by a start" "$CLI" "$START_RESUME_BATS"
+
+# The old file is seeded when no box reads it and is not when one does.
+cat > "$SED_TMP" << 'SED'
+/^_seed_macos_credentials() {/,/^}$/{
+  s/^    _old_box_exists || return 0$/    _old_box_exists \&\& return 0/
+}
+SED
+try "ch_seed_old_turned" "boxes' login: both files are seeded while an old box exists, with one question to the Keychain" "$CLI" "$CREDENTIALS_BATS"
+
+# The Keychain is asked once for each file.
+cat > "$SED_TMP" << 'SED'
+/^_seed_keychain_read() {/,/^}$/{
+  /^    _SEED_READ=1$/d
+}
+SED
+try "ch_seed_asks_twice" "boxes' login: both files are seeded while an old box exists, with one question to the Keychain" "$CLI" "$CREDENTIALS_BATS"
+
+# Each of the eight recreates loses the plans of the box: the offer of the cage.
+cat > "$SED_TMP" << 'SED'
+/^_egress_recreate_offer() {/,/^}$/{
+  s/^\( *_account_wipe_run_dir .*\) keep-plans$/\1/
+}
+SED
+try "ch_plans_stay_cage" "run dir: every recreate keeps the plans of the box and nothing else of its run folder" "$CLI" "$RUN_DIR_BATS"
+
+# The same at a changed config.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift() {/,/^}$/{
+  s/^\( *_account_wipe_run_dir .*\) keep-plans$/\1/
+}
+SED
+try "ch_plans_stay_drift" "run dir: every recreate keeps the plans of the box and nothing else of its run folder" "$CLI" "$RUN_DIR_BATS"
+
+# The same at the image refresh.
+cat > "$SED_TMP" << 'SED'
+/^_image_rebuild_branch() {/,/^}$/{
+  s/^\( *_account_wipe_run_dir .*\) keep-plans$/\1/
+}
+SED
+try "ch_plans_stay_image" "run dir: every recreate keeps the plans of the box and nothing else of its run folder" "$CLI" "$RUN_DIR_BATS"
+
+# The same at a box made from an older image.
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch() {/,/^}$/{
+  s/^\( *_account_wipe_run_dir .*\) keep-plans$/\1/
+}
+SED
+try "ch_plans_stay_boximage" "run dir: every recreate keeps the plans of the box and nothing else of its run folder" "$CLI" "$RUN_DIR_BATS"
+
+# The same at a box made without the reaper.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_init_recreate() {/,/^}$/{
+  s/^\( *_account_wipe_run_dir .*\) keep-plans$/\1/
+}
+SED
+try "ch_plans_stay_reaper" "run dir: every recreate keeps the plans of the box and nothing else of its run folder" "$CLI" "$RUN_DIR_BATS"
+
+# The same at cleat egress off.
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_off() {/,/^}$/{
+  s/^\( *_account_wipe_run_dir .*\) keep-plans$/\1/
+}
+SED
+try "ch_plans_stay_egress_off" "run dir: every recreate keeps the plans of the box and nothing else of its run folder" "$CLI" "$RUN_DIR_BATS"
+
+# The same at cleat upgrade-claude.
+cat > "$SED_TMP" << 'SED'
+/^cmd_upgrade_claude() {/,/^}$/{
+  s/^\( *_account_wipe_run_dir .*\) keep-plans$/\1/
+}
+SED
+try "ch_plans_stay_upgrade" "run dir: every recreate keeps the plans of the box and nothing else of its run folder" "$CLI" "$RUN_DIR_BATS"
+
+# The same at the rebuild for a kit.
+cat > "$SED_TMP" << 'SED'
+/^_kit_prekit_offer() {/,/^}$/{
+  s/^\( *_account_wipe_run_dir .*\) keep-plans$/\1/
+}
+SED
+try "ch_plans_stay_kit" "run dir: every recreate keeps the plans of the box and nothing else of its run folder" "$CLI" "$RUN_DIR_BATS"
+
+# cleat rm leaves the plans of the box behind.
+cat > "$SED_TMP" << 'SED'
+/^cmd_rm() {/,/^}$/{
+  s/^\( *_account_wipe_run_dir .*[}]"\)$/\1 keep-plans/
+}
+SED
+try "ch_plans_rm" "run dir: cleat rm and cleat clean remove the plans with the rest" "$CLI" "$RUN_DIR_BATS"
+
+# A name that starts with a dot stays in the run folder over a recreate.
+cat > "$SED_TMP" << 'SED'
+/^_run_dir_wipe() {/,/^}$/{
+  s|"[$]rd"/[.]\[![.]\][*] "[$]rd"/[.][.]?[*] ||
+}
+SED
+try "ch_plans_dot_names" "run dir: every recreate keeps the plans of the box and nothing else of its run folder" "$CLI" "$RUN_DIR_BATS"
+
+# The plans go where the login of a pinned box is kept.
+cat > "$SED_TMP" << 'SED'
+/^_account_wipe_keep_auth() {/,/^}$/{
+  s/ then keep=1; fi$/ then :; fi/
+}
+SED
+try "ch_plans_kept_login" "run dir: a login that is kept keeps the plans beside it" "$CLI" "$RUN_DIR_BATS"
+
+# The wipe goes through a link at the plans or at home.
+cat > "$SED_TMP" << 'SED'
+/^_run_dir_wipe() {/,/^}$/{
+  s/ || -L "[$]rd" || -L "[$]rd\/home" || -L "[$]rd\/home\/plans"//
+}
+SED
+try "ch_plans_link" "run dir: a link in the place of the plans or above them is not gone through" "$CLI" "$RUN_DIR_BATS"
+
+# Each of the six looks for a link at the session folder, taken out by itself.
+# The first in cleat run: the stopped box is removed before the refusal.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  # Before a stopped box is removed/,/^  _login_store_required/s/^  _session_dir_no_link .*$/  :/
+}
+SED
+try "ch_link_run_first" "own home: a session folder that is a link is refused before anything is made or removed" "$CLI" "$START_RESUME_BATS"
+
+# A link that comes during the pull is bound.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  # Once more: a pull/,/^  mkdir/s/^  _session_dir_no_link .*$/  :/
+}
+SED
+try "ch_link_run_bind" "own home: a link that comes while the launch waits is refused right before the bind" "$CLI" "$START_RESUME_BATS"
+
+# A start asks its questions before it refuses.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  /^  # Before any question/,/^  fi$/s/^    _session_dir_no_link .*$/    :/
+}
+SED
+try "ch_link_start_first" "own home: a session folder that is a link is refused before anything is made or removed" "$CLI" "$START_RESUME_BATS"
+
+# A resume asks its questions before it refuses.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {/,/^}$/{
+  /^  # Before any question/,/^  fi$/s/^    _session_dir_no_link .*$/    :/
+}
+SED
+try "ch_link_resume_first" "own home: a session folder that is a link is refused before anything is made or removed" "$CLI" "$START_RESUME_BATS"
+
+# A start binds a link that came while a question waited.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  /^    # Once more, right before the bind/,/container_exists/s/^    _session_dir_no_link .*$/    :/
+}
+SED
+try "ch_link_start_bind" "own home: a link that comes while the launch waits is refused right before the bind" "$CLI" "$START_RESUME_BATS"
+
+# A resume binds a link that came while a question waited.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {/,/^}$/{
+  /^    # Once more, right before the bind/,/container_exists/s/^    _session_dir_no_link .*$/    :/
+}
+SED
+try "ch_link_resume_bind" "own home: a link that comes while the launch waits is refused right before the bind" "$CLI" "$START_RESUME_BATS"
+
+# A Linux box whose session folder is a link of the user's is refused.
+cat > "$SED_TMP" << 'SED'
+/^_session_dir_is_link() {/,/^}$/{
+  /^  _box_claude_home_own || return 1$/d
+}
+SED
+try "ch_link_linux" "own home: on Linux a session folder that is a link is followed as before" "$CLI" "$START_RESUME_BATS"
+
+# The folder is given to the user of the box after [setup] ran.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  if _box_claude_home_own; then _claude_home_chown /d
+  s/^  _maybe_run_setup .*$/&; _claude_home_chown "$cname" "$_bx_uid" "$_bx_gid"/
+}
+SED
+try "ch_chown_late" "the first line of a box's" "$CLI" "$REGRESSIONS"
+
+# The change of owner goes through a link the box left at the name.
+cat > "$SED_TMP" << 'SED'
+/^_claude_home_chown() {/,/^}$/{
+  s/chown -h /chown /
+}
+SED
+try "ch_chown_through_link" "the first line of a box's" "$CLI" "$REGRESSIONS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

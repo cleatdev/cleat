@@ -883,6 +883,83 @@ _hl_cname() {
   printf 'cleat-%s-%s' "$n" "$h"
 }
 
+# What a box with a Claude folder of its own may never be given. Reads one
+# recorded docker run line and prints one line per fault, nothing when it is
+# clean. No path in it holds a blank. HOME and the config folder are those of
+# the launch, <key> names the session folder of its project and box.
+#   G1  the whole Claude folder of the box is no bind
+#   G2  the host's Claude folder is no source, by text or as the same folder
+#   G3  a source inside it is plugins, read-only, or this box's session folder
+#   G4  no single file is bound into a writable bind of a host folder. A host
+#       folder is any source outside Cleat's
+#       run folder. The project's own settings are let through by name: the
+#       project is the box's to write anyway, the overlay only keeps the hook
+#       commands of the host out of the box and no guard of the host rests on it.
+#   G5  the workspace at its host path lies neither over nor under another bind
+#   G6  the folder of the hook bridge is in no source but the project's own
+_box_shape_audit() {                     # <line> <home> <cname> <key> <workspace>
+  local line="$1" home="$2" cname="$3" key="$4" ws="$5"
+  local run="$home/.config/cleat/run" ch="/home/coder/.claude" tok prev="" rest i j n=0
+  local src=() dst=() opt=()
+  [[ -n "$line" ]] || { echo "no docker run line"; return 0; }
+  set -f
+  for tok in $line; do
+    if [[ "$prev" == -v ]]; then
+      src[n]="${tok%%:*}"
+      rest="${tok#*:}"
+      dst[n]="${rest%%:*}"
+      opt[n]=rw
+      case "$rest" in *:ro) opt[n]=ro ;; esac
+      n=$((n + 1))
+    fi
+    prev="$tok"
+  done
+  set +f
+  [[ "$n" -gt 0 ]] || echo "no bind in the line"
+  i=0
+  while [[ $i -lt $n ]]; do
+    if [[ "${dst[i]}" == "$ch" ]]; then echo "G1 ${src[i]} is bound at $ch"; fi
+    if [[ "${src[i]%/}" == "$home/.claude" || "${src[i]}" -ef "$home/.claude" ]]; then
+      echo "G2 the host's Claude folder is bound at ${dst[i]}"
+    fi
+    case "${src[i]}" in
+      "$home/.claude/plugins") if [[ "${opt[i]}" != ro ]]; then echo "G3 plugins is writable"; fi ;;
+      "$home/.claude/projects/$key") ;;
+      "$home/.claude/"*) echo "G3 ${src[i]} is bound" ;;
+    esac
+    if [[ -f "${src[i]}" ]]; then
+      j=0
+      while [[ $j -lt $n ]]; do
+        case "${src[j]}" in "$run"/*) j=$((j + 1)); continue ;; esac
+        case "${src[i]}=${dst[i]}" in
+          "$run/$cname/settings/project-settings.json=/workspace/.claude/settings.json") break ;;
+          "$run/$cname/settings/project-settings.local.json=/workspace/.claude/settings.local.json") break ;;
+        esac
+        if [[ $i != "$j" && "${opt[j]}" == rw && "${dst[i]}" == "${dst[j]%/}/"* ]]; then
+          echo "G4 the file ${dst[i]} lies in the writable ${dst[j]}"
+        fi
+        j=$((j + 1))
+      done
+    fi
+    if [[ "${dst[i]}" == "$ws" ]]; then
+      j=0
+      while [[ $j -lt $n ]]; do
+        if [[ $i != "$j" ]]; then
+          case "${dst[j]}/" in "${dst[i]}"/*) echo "G5 ${dst[j]} lies under the workspace at its host path" ;; esac
+          case "${dst[i]}/" in "${dst[j]}"/*) echo "G5 ${dst[j]} lies over the workspace at its host path" ;; esac
+        fi
+        j=$((j + 1))
+      done
+    fi
+    if [[ "${src[i]}" != "$ws" ]]; then
+      case "$run/$cname/hookbridge/" in "${src[i]%/}"/*) echo "G6 ${src[i]} holds the folder of the hook bridge" ;; esac
+      case "${src[i]}/" in "$run/$cname/hookbridge"/*) echo "G6 ${src[i]} is in the folder of the hook bridge" ;; esac
+    fi
+    i=$((i + 1))
+  done
+  return 0
+}
+
 # Assert that a docker run call for a given container contains a substring.
 # These use echo+exit instead of fail/return, so they work under set +e.
 # Both take exactly (cname, needle). A `--` between them is the needle, not an

@@ -223,3 +223,144 @@ _cname_for() { container_name_for "$1"; }
   run cmd_clean
   assert_success
 }
+
+# ── The plans of a box stay over a recreate ─────────────────────────────────
+
+_pl_plant() {                            # fills the run folder of $CN
+  local rd="$CLEAT_RUN_DIR/$CN"
+  rm -rf "$rd"
+  mkdir -p "$rd/home/plans" "$rd/home/tasks" "$rd/kit" "$rd/auth"
+  echo plan > "$rd/home/plans/p.md"
+  echo x > "$rd/home/tasks/t"
+  echo x > "$rd/home/.dot"
+  echo x > "$rd/.dot"
+  echo x > "$rd/..odd"
+  echo x > "$rd/kit/CLAUDE.md"
+}
+
+# One recreate through the function its verb asks in, with a yes. In a shell of
+# its own, so what one stands in for is gone for the next.
+_pl_recreate() {                         # <which>
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  _daemon_up() { return 0; }
+  container_exists() { return 0; }
+  is_running() { return 1; }
+  image_exists() { return 0; }
+  _egress_teardown() { return 0; }
+  _do_pull() { return 0; }
+  _BOX=main
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  cmd_run() { echo "CREATE"; }
+  cd "$TEST_TEMP/project"
+  case "$1" in
+    cage)
+      _egress_on_terminal() { return 0; }
+      _egress_images_before_teardown() { return 0; }
+      BASH_SUBSHELL=0
+      _egress_recreate_offer "$CN" start ;;
+    drift)
+      _container_config_hash() { echo "v${_CONFIG_FP_VERSION}:other"; }
+      _resolve_config_drift "$CN" "$TEST_TEMP/project" ;;
+    image)
+      _image_spec_version() { echo 1; }
+      _image_rebuild_branch "$CN" ;;
+    boximage)
+      _BOX_SPEC_CN="$CN"
+      _BOX_SPEC=1
+      _image_spec_is_current() { return 0; }
+      _box_image_branch "$CN" ;;
+    reaper)
+      _maybe_prompt_init_recreate "$CN" ;;
+    egressoff)
+      _egress_resolve() { _EG_MODE=strict; }
+      _egress_label_read() { return 1; }
+      _egress_write_box_mode() { return 0; }
+      cmd_egress_off "$CN" 1 ;;
+    upgrade)
+      _upgrade_claude_image() { return 0; }
+      cmd_upgrade_claude latest ;;
+    kit)
+      _container_has_kit_mounts() { return 1; }
+      _kit_prekit_offer plan-big-execute-small main "$CN" ;;
+  esac
+}
+
+_pl_box() {
+  pin_host_mac
+  mkdir -p "$TEST_TEMP/project"
+  CN="$(_cname_for "$TEST_TEMP/project")"
+  # Made with a Claude folder of its own and before the reaper.
+  mock_docker_inspect_field "$CN" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' '/workspace\n/home/coder/.claude/settings.json'
+  mock_docker_inspect_field "$CN" '{{json .HostConfig}}' '{"Init":false}'
+}
+
+@test "run dir: every recreate keeps the plans of the box and nothing else of its run folder" {
+  local w rd
+  _pl_box
+  rd="$CLEAT_RUN_DIR/$CN"
+  for w in cage drift image boximage reaper egressoff upgrade kit; do
+    _pl_plant
+    run _pl_recreate "$w" <<< "y"
+    run cat "$rd/home/plans/p.md"
+    assert_output "plan"
+    run bash -c 'cd "$1" && ls -A . home' _ "$rd"
+    assert_output "$(printf '.:\nhome\n\nhome:\nplans')"
+  done
+}
+
+@test "run dir: a login that is kept keeps the plans beside it" {
+  local rd
+  _pl_box
+  rd="$CLEAT_RUN_DIR/$CN"
+  _pl_plant
+  mkdir -p "$CLEAT_BOX_ACCOUNTS_DIR"
+  printf 'work\n' > "$(_box_account_file "$CN")"
+  _account_lock() { return 1; }
+  run _account_wipe_run_dir "$CN" keep-plans
+  assert_success
+  run bash -c 'cd "$1" && ls -A . home' _ "$rd"
+  assert_output "$(printf '.:\n..odd\n.dot\nauth\nhome\n\nhome:\nplans')"
+  # Without the word home goes whole, as before.
+  run _account_wipe_run_dir "$CN"
+  assert_success
+  run bash -c 'cd "$1" && ls -A' _ "$rd"
+  assert_output "$(printf '..odd\n.dot\nauth')"
+}
+
+@test "run dir: a link in the place of the plans or above them is not gone through" {
+  local rd w
+  _pl_box
+  rd="$CLEAT_RUN_DIR/$CN"
+  for w in home/plans home; do
+    _pl_plant
+    rm -rf "$TEST_TEMP/out"
+    mkdir -p "$TEST_TEMP/out/plans"
+    echo mine > "$TEST_TEMP/out/keep"
+    rm -rf "${rd:?}/$w"
+    ln -s "$TEST_TEMP/out" "$rd/$w"
+    run _account_wipe_run_dir "$CN" keep-plans
+    assert_success
+    run test -e "$rd"
+    assert_failure
+    run cat "$TEST_TEMP/out/keep"
+    assert_output "mine"
+  done
+}
+
+@test "run dir: cleat rm and cleat clean remove the plans with the rest" {
+  _pl_box
+  _pl_plant
+  mock_docker_ps ""
+  mock_docker_ps_a "$CN"
+  run cmd_rm "$TEST_TEMP/project"
+  assert_success
+  run test -e "$CLEAT_RUN_DIR/$CN"
+  assert_failure
+  _pl_plant
+  container_exists() { return 1; }
+  run cmd_clean
+  assert_success
+  run test -e "$CLEAT_RUN_DIR/$CN"
+  assert_failure
+}

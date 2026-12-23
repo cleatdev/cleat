@@ -3377,3 +3377,126 @@ _l7_count() {                            # <on|off> <verb>
   assert_output --partial "This session runs in a Cleat box named main"
   refute_output --partial "This box is caged"
 }
+
+# ── On a Mac a box has a Claude folder of its own ───────────────────────────
+#
+# Launches of the real binary, each from a home folder made fresh at one path
+# (home_launch). The session key is the one of the launch's own project.
+
+_OWN_MODES="plain named fork caged git ssh gh hooks docker env caps"
+
+_own_key() {                             # <mode>
+  local box=main
+  case "$1" in named|fork) box=b2 ;; esac
+  HOME="$HL_HOME" _derive_project_session_key "$HL_PROJECT" "$box"
+}
+
+_own_audit() {                           # <out> <mode>
+  local ws="$HL_PROJECT"
+  if [ "$2" = fork ]; then ws="$HL_HOME/.config/cleat/forks/$HL_CNAME"; fi
+  _box_shape_audit "$(cat "$1/line")" "$HL_HOME" "$HL_CNAME" "$(_own_key "$2")" "$ws"
+}
+
+# The arguments of -v and -e of a recorded line, one a row, in order.
+_own_args() {                            # <out>
+  local tok prev=""
+  set -f
+  for tok in $(cat "$1/line"); do
+    case "$prev" in -v | -e) printf '%s %s\n' "$prev" "$tok" ;; esac
+    prev="$tok"
+  done
+  set +f
+}
+
+@test "own home: no box made on a Mac is given the host's Claude folder or a file inside a host folder" {
+  local mode
+  use_docker_stub
+  pin_host_mac
+  for mode in $_OWN_MODES; do
+    home_launch "$CLI" "$mode" "$TEST_TEMP/own-$mode"
+    run _own_audit "$TEST_TEMP/own-$mode" "$mode"
+    assert_success
+    assert_output ""
+  done
+}
+
+@test "own home: a box made on a Mac gets every bind of a Linux box but the one of the folder and three more" {
+  local mode run want
+  use_docker_stub
+  # One answer for both hosts: whether Docker runs in a VM picks the socket.
+  for mode in plain caps named fork caged; do
+    pin_host_linux
+    home_launch "$CLI" "$mode" "$TEST_TEMP/lx-$mode"
+    pin_host_mac
+    home_launch "$CLI" "$mode" "$TEST_TEMP/mac-$mode"
+    run="$HL_HOME/.config/cleat/run/$HL_CNAME"
+    _own_args "$TEST_TEMP/lx-$mode" > "$TEST_TEMP/lx"
+    _own_args "$TEST_TEMP/mac-$mode" > "$TEST_TEMP/mac"
+    want="$(printf '< %s\n' "-v $HL_HOME/.claude:/home/coder/.claude"
+      printf '> %s\n' "-v $run/home/plans:/home/coder/.claude/plans" \
+        "-v $HL_HOME/.config/cleat/login:/home/coder/.cleat-login" \
+        "-e CLAUDE_SECURESTORAGE_CONFIG_DIR=/home/coder/.cleat-login")"
+    run grep '^[<>]' <<< "$(diff "$TEST_TEMP/lx" "$TEST_TEMP/mac")"
+    assert_output "$want"
+  done
+}
+
+@test "own home: the guard over the mounts names each fault it is there for" {
+  local h="$TEST_TEMP/g/home" ws="$TEST_TEMP/g/p" r ok line fault want
+  r="$h/.config/cleat/run/cleat-x"
+  mkdir -p "$h/.claude/plugins" "$h/.claude/projects/k" "$h/.claude/skills" "$r/settings" "$r/hookbridge" "$ws"
+  : > "$r/settings/settings.json"
+  : > "$r/settings/project-settings.json"
+  ln -s "$h/.claude" "$TEST_TEMP/g/link"
+  ok="docker run -v $ws:/workspace -v $r/settings/settings.json:/home/coder/.claude/settings.json"
+  ok="$ok -v $h/.claude/plugins:/home/coder/.claude/plugins:ro -v $h/.claude/projects/k:/home/coder/.claude/projects/-workspace"
+  ok="$ok -v $r/settings/project-settings.json:/workspace/.claude/settings.json -v $ws:$ws"
+  run _box_shape_audit "$ok cleat" "$h" cleat-x k "$ws"
+  assert_output ""
+  while IFS='|' read -r fault want; do
+    run _box_shape_audit "$ok $fault cleat" "$h" cleat-x k "$ws"
+    assert_line "$want"
+  done <<ROWS
+-v $r/base:/home/coder/.claude|G1 $r/base is bound at /home/coder/.claude
+-v $h/.claude:/mnt/x|G2 the host's Claude folder is bound at /mnt/x
+-v $TEST_TEMP/g/link:/mnt/y:ro|G2 the host's Claude folder is bound at /mnt/y
+-v $h/.claude/plugins:/mnt/p|G3 plugins is writable
+-v $h/.claude/projects:/mnt/a:ro|G3 $h/.claude/projects is bound
+-v $h/.claude/skills:/mnt/s:ro|G3 $h/.claude/skills is bound
+-v $r/settings/settings.json:/workspace/x.json|G4 the file /workspace/x.json lies in the writable /workspace
+-v $r/settings/settings.json:/workspace/.claude/settings.json|G4 the file /workspace/.claude/settings.json lies in the writable /workspace
+-v $r/settings:$ws/sub|G5 $ws/sub lies under the workspace at its host path
+-v $r/settings:${ws%/*}|G5 ${ws%/*} lies over the workspace at its host path
+-v $r:/mnt/r|G6 $r holds the folder of the hook bridge
+-v $r/hookbridge:/mnt/h:ro|G6 $r/hookbridge is in the folder of the hook bridge
+ROWS
+  run _box_shape_audit "" "$h" cleat-x k "$ws"
+  assert_output "no docker run line"
+}
+
+@test "own home: plans is a folder of the box's own on a Mac and is not made on Linux" {
+  mock_docker_images "cleat"
+  pin_host_mac
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run assert_docker_run_has "$CNAME" "-v $CLEAT_RUN_DIR/$CNAME/home/plans:/home/coder/.claude/plans "
+  assert_success
+  run test -d "$CLEAT_RUN_DIR/$CNAME/home/plans"
+  assert_success
+  # A link in the place of the folder is never written through.
+  rmdir "$CLEAT_RUN_DIR/$CNAME/home/plans"
+  mkdir -p "$TEST_TEMP/elsewhere"
+  ln -s "$TEST_TEMP/elsewhere" "$CLEAT_RUN_DIR/$CNAME/home/plans"
+  _generate_home_overlay "$CNAME" "$TEST_TEMP/project" k
+  run test -L "$CLEAT_RUN_DIR/$CNAME/home/plans"
+  assert_failure
+  pin_host_linux
+  rmdir "$CLEAT_RUN_DIR/$CNAME/home/plans"
+  : > "$DOCKER_CALLS"
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run test -e "$CLEAT_RUN_DIR/$CNAME/home/plans"
+  assert_failure
+  run assert_docker_run_lacks "$CNAME" "/home/coder/.claude/plans"
+  assert_success
+}

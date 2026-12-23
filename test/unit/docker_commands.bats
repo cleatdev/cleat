@@ -1674,3 +1674,19 @@ SH
   assert_success
   refute_output --partial "$v"
 }
+
+@test "run: on a Mac the login folder of the boxes stands behind the user's own environment" {
+  local cname mine theirs
+  mock_docker_images "cleat"
+  pin_host_mac
+  mkdir -p "$TEST_TEMP/project"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  resolve_env_args() { _RESOLVED_ENV_ARGS=(-e "CLAUDE_SECURESTORAGE_CONFIG_DIR=/user"); }
+  _RESOLVED_ENV_ARGS=(-e "CLAUDE_SECURESTORAGE_CONFIG_DIR=/user")
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  # Docker takes the last value of one name.
+  run bash -c 'grep -o "CLAUDE_SECURESTORAGE_CONFIG_DIR=[^ ]*" <<< "$1"' _ "$(docker_run_line_for "$cname")"
+  assert_output "CLAUDE_SECURESTORAGE_CONFIG_DIR=/user
+CLAUDE_SECURESTORAGE_CONFIG_DIR=/home/coder/.cleat-login"
+}

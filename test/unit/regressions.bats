@@ -4825,6 +4825,8 @@ _mcp_cred_blob() {   # $1 = access-token tag, $2 = claudeAiOauth.expiresAt, $3 =
 
 @test "regression v1.4.3: the macOS re-seed keeps a box-refreshed login when an expired MCP login shares the file" {
   _is_macos() { return 0; }
+  # A box of an older Cleat still reads the file of the shared folder.
+  _old_box_exists() { return 0; }
   _macos_keychain_credentials() {
     printf '%s' '{"claudeAiOauth":{"accessToken":"KC-OLDER","refreshToken":"rt-kc","expiresAt":2000003600000}}'
   }
@@ -4864,6 +4866,8 @@ _mcp_cred_blob() {   # $1 = access-token tag, $2 = claudeAiOauth.expiresAt, $3 =
   chmod 000 "$HOME/.claude/.credentials.json"
   run bash -c 'set -euo pipefail; source "$1"; set -euo pipefail
     _is_macos() { return 0; }
+    # A box of an older Cleat still reads that file.
+    _old_box_exists() { return 0; }
     _macos_keychain_credentials() { return 1; }
     _seed_macos_credentials
     echo "launch continues"' _ "$CLI"
@@ -4881,6 +4885,8 @@ _mcp_cred_blob() {   # $1 = access-token tag, $2 = claudeAiOauth.expiresAt, $3 =
   # file itself a link to it.
   _is_macos() { return 0; }
   # seed_blob and not blob: the CLI's own `local blob` would shadow it.
+  # A box of an older Cleat still reads the file of the shared folder.
+  _old_box_exists() { return 0; }
   local seed_blob='{"claudeAiOauth":{"accessToken":"sk-ant-oat01-KEYCHAIN","refreshToken":"rt","expiresAt":3000000000000}}'
   _macos_keychain_credentials() { printf '%s' "$seed_blob"; }
   local cred="$HOME/.claude/.credentials.json" victim="$TEST_TEMP/precious-host-file" leg
@@ -9719,6 +9725,8 @@ _c13_mode() {
 
 @test "regression v1.5.4: the macOS seed never writes the Keychain login through a link a box swaps in for its temp" {
   _is_macos() { return 0; }
+  # A box of an older Cleat still reads the file of the shared folder.
+  _old_box_exists() { return 0; }
   # seed_blob and not blob: the CLI's own `local blob` would shadow it.
   local seed_blob='{"claudeAiOauth":{"accessToken":"sk-ant-oat01-KEYCHAIN","refreshToken":"rt","expiresAt":3000000000000}}'
   _macos_keychain_credentials() { printf '%s' "$seed_blob"; }
@@ -9744,6 +9752,13 @@ _c13_mode() {
 
 @test "regression v1.5.4: the macOS seed keeps the Keychain login in place when a box swaps the file for a link to a directory" {
   _is_macos() { return 0; }
+  # A box of an older Cleat still reads the file of the shared folder.
+  _old_box_exists() { return 0; }
+  # The login folder of the boxes holds a good login, so the Keychain is asked
+  # for the file alone.
+  mkdir -p "$CLEAT_LOGIN_DIR"
+  printf '{"claudeAiOauth":{"accessToken":"STORE","refreshToken":"rt","expiresAt":3000000000000}}' \
+    > "$CLEAT_LOGIN_DIR/.credentials.json"
   local seed_blob='{"claudeAiOauth":{"accessToken":"KC-FRESH","refreshToken":"rt-kc","expiresAt":3000000000000}}'
   local cred="$HOME/.claude/.credentials.json" leg
   C13_LOOT="$TEST_TEMP/loot"
@@ -20324,4 +20339,67 @@ ROWS
   run standin_none_in "$HOME/.config/cleat/run/x"
   assert_success
   cd "$TEST_TEMP"
+}
+
+# A launch made every name it lays a mask over in the user's own ~/.claude:
+# about thirty empty folders and files on a fresh machine. A box with a Claude
+# folder of its own needs two folders there and makes no more.
+@test "regression vNEXT: a launch on a Mac left placeholders in the user's Claude folder" {
+  local mode
+  use_docker_stub
+  pin_host_mac
+  for mode in plain caps; do
+    home_launch "$CLI" "$mode" "$TEST_TEMP/ph-$mode"
+    # What home_launch planted, plugins and the one session folder.
+    run sed "s/ \.\/projects\/p-[0-9a-f]*$/ .\/projects\/KEY/" "$TEST_TEMP/ph-$mode/claude"
+    assert_output "dir .
+dir ./plugins
+dir ./projects
+dir ./projects/KEY
+other ./CLAUDE.md
+other ./settings.json"
+  done
+  # A start of that box makes none either.
+  HOME="$HL_HOME"
+  mkdir -p "$TEST_TEMP/later"
+  cd "$HL_PROJECT"
+  printf '%s\n' "$HL_CNAME" > "$DOCKER_MOCK_DIR/ps_a_output"
+  mock_docker_inspect_field "$HL_CNAME" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' '/workspace\n/home/coder/.claude/settings.json'
+  run _portable_timeout 120 "$CLI" start < /dev/null
+  cd "$TEST_TEMP"
+  run grep -c "^docker start $HL_CNAME" "$DOCKER_CALLS"
+  assert_output "1"
+  run bash -c 'cd "$1" && ls -A' _ "$HL_HOME/.claude"
+  assert_output "CLAUDE.md
+plugins
+projects
+settings.json"
+}
+
+@test "regression vNEXT: the first line of a box's [setup] could meet a Claude folder it cannot write" {
+  local cname want
+  use_docker_stub
+  mock_docker_images "cleat"
+  pin_host_mac
+  mkdir -p "$TEST_TEMP/project"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  _box_identity() { echo "501 20"; }
+  _egress_require() { echo "GATE" >> "$DOCKER_CALLS"; }
+  _maybe_run_setup() { echo "SETUP" >> "$DOCKER_CALLS"; }
+  : > "$DOCKER_CALLS"
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  # The folder alone, never what is mounted under it, between the gate and
+  # the first command of the user's.
+  run grep -E '^(GATE|SETUP|docker exec .*chown.*)$' "$DOCKER_CALLS"
+  assert_output "GATE
+docker exec -u 0 $cname chown -h 501:20 /home/coder/.claude
+SETUP"
+  # On Linux the folder is the host's own and nothing changes its owner.
+  pin_host_linux
+  : > "$DOCKER_CALLS"
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run grep -c 'chown' "$DOCKER_CALLS"
+  assert_output "0"
 }

@@ -969,12 +969,16 @@ status_rows_over() {                     # <n>
   # Those are the counts of a Linux host, which reads the docker context once
   # for the box's uid. A Mac host keeps its own ids (the gate of
   # _box_identity) and makes one call fewer in each verb that asks for the
-  # uid. Both hosts are pinned and counted here, on every runner.
+  # uid. It makes one of its own in each verb that opens Claude: the list of
+  # boxes that mount the whole Claude folder, asked once a launch. cleat
+  # status reads the mounts of the box there and, since the stand-in answers
+  # nothing, whether the box exists. Both hosts
+  # are pinned and counted here, on every runner.
   spec_wrapper
   check_for_update() { true; }
   _host_clip_cmd() { echo ""; }
   local host v n want
-  for host in linux:start:8:resume:9:claude:7:shell:4:status:8 mac:start:7:resume:8:claude:6:shell:3:status:8; do
+  for host in linux:start:8:resume:9:claude:7:shell:4:status:8 mac:start:8:resume:9:claude:7:shell:3:status:10; do
     case "$host" in
       linux:*) _is_macos() { return 1; } ;;
       mac:*) _is_macos() { return 0; } ;;
@@ -1000,10 +1004,11 @@ status_rows_over() {                     # <n>
   check_for_update() { true; }
   _host_clip_cmd() { echo ""; }
   WRAP_BOX_SPEC=4
-  # 9 calls on a Linux host, 8 on a Mac host, which never reads the docker
-  # context for the box's uid. Both are pinned and counted on every runner.
+  # 9 calls on a Linux host. 9 on a Mac host too, which never reads the docker
+  # context for the box's uid and asks once which boxes mount the whole Claude
+  # folder. Both are pinned and counted on every runner.
   local host want
-  for host in linux:9 mac:8; do
+  for host in linux:9 mac:9; do
     case "$host" in
       linux:*) _is_macos() { return 1; } ;;
       mac:*) _is_macos() { return 0; } ;;

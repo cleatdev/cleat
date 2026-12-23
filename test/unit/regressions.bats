@@ -278,6 +278,9 @@ EOF
   mkdir -p "$TEST_TEMP/project"
   export DOCKER_EXIT_CODE=125
   export DOCKER_STDERR="Error response from daemon: Conflict. The container name \"/test\" is already in use"
+  # The list of the boxes is read: there is no box yet. A docker that fails
+  # that too does not say, which ends a launch on a Mac before the create.
+  export DOCKER_PS_EXIT_CODE=0
 
   run cmd_run "$TEST_TEMP/project"
   assert_failure
@@ -748,6 +751,9 @@ EOF
   mkdir -p "$TEST_TEMP/project"
   export DOCKER_EXIT_CODE=125
   export DOCKER_STDERR="OCI runtime create failed"
+  # The list of the boxes is read: there is no box yet. A docker that fails
+  # that too does not say, which ends a launch on a Mac before the create.
+  export DOCKER_PS_EXIT_CODE=0
 
   local cname
   cname="$(container_name_for "$TEST_TEMP/project")"
@@ -7265,6 +7271,8 @@ _urm_start_fixture() {
 # the targets first.
 # ─────────────────────────────────────────────────────────────────────────────
 _mount_targets_fixture() {
+  # The targets lie in the host's folder, where a box of a Linux host has them.
+  pin_box_linux
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
   CN="$(container_name_for "$TEST_TEMP/project")"
@@ -11210,6 +11218,9 @@ _launch_prompt_count() { printf '%s' "$1" | grep -o '\[Y/n\]' | wc -l | tr -d ' 
 @test "regression vNEXT: an upgrade that turned egress on before the first launch asked twice to recreate" {
   # This file's setup stubs the drift check out, so the real one is sourced back.
   source_cli
+  # A caged box with the mounts of a Linux host. On a Mac it would be an old
+  # one, which a start makes again before the question this test is about.
+  pin_box_linux
   mock_egress_caged_launch
   unset DOCKER_STUB_STRICT
   mkdir -p "$TEST_TEMP/project"
@@ -11255,6 +11266,9 @@ _launch_prompt_count() { printf '%s' "$1" | grep -o '\[Y/n\]' | wc -l | tr -d ' 
 @test "regression vNEXT: the gate's recreate offer removed a box the caged create then refused for an image older than the relay" {
   # This file's setup stubs the drift check out, so the real one is sourced back.
   source_cli
+  # A caged box with the mounts of a Linux host. On a Mac it would be an old
+  # one, which a start makes again before the question this test is about.
+  pin_box_linux
   mock_egress_caged_launch
   unset DOCKER_STUB_STRICT
   mkdir -p "$TEST_TEMP/project"
@@ -11302,6 +11316,9 @@ _launch_prompt_count() { printf '%s' "$1" | grep -o '\[Y/n\]' | wc -l | tr -d ' 
 # says otherwise, its bind sources in place and the drift check sourced back.
 _vnext_destroy_box() {
   source_cli
+  # A caged box with the mounts of a Linux host. On a Mac it would be an old
+  # one, which a start makes again before the question this test is about.
+  pin_box_linux
   mock_egress_caged_launch
   unset DOCKER_STUB_STRICT
   mkdir -p "$TEST_TEMP/project"
@@ -15643,6 +15660,7 @@ ssh"
   _pty_setup
   local before
   _pty_cname "$PROJECT" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf '/workspace\n' > "$DOCKER_MOCK_DIR/inspect_output"
   before="$(pty_home_sum)"
   run pty_walk 24x80 kit -- frame "raw:<ENTER>y<ENTER>" "at:Rebuild now? [y/N]" asks snap:waits \
     "key:n<ENTER>" exit

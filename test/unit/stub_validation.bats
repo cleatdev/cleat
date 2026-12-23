@@ -956,3 +956,38 @@ NOSTUB
     assert_output "$MOCK_BIN"
   done
 }
+
+@test "stub: a box a test planted nothing about has the mounts a Mac gives it, on a Mac and for that one question" {
+  local want='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' f
+  source_cli
+  printf 'cleat-here\n' > "$DOCKER_MOCK_DIR/ps_a_output"
+  rm -f "$DOCKER_MOCK_DIR/inspect_output"
+  # The kit's note reads a box through the same list, with the name first.
+  OSTYPE=darwin24 run run_docker_stub inspect cleat-here --format "$want"
+  assert_success
+  for f in $_CLAUDE_PRIVATE_DIRS $_CLAUDE_INSTR_DIRS $_CLAUDE_INSTR_FILES settings.json projects/-workspace CLAUDE.md agents; do
+    assert_line "/home/coder/.claude/$f"
+  done
+  # A folder of its own: the whole one is not among them.
+  refute_line "/home/coder/.claude"
+  # Another box, another question and another host get no answer from it.
+  OSTYPE=darwin24 run run_docker_stub inspect --format "$want" cleat-gone
+  assert_output ""
+  OSTYPE=darwin24 run run_docker_stub inspect --format '{{.State.Status}}' cleat-here
+  assert_output ""
+  OSTYPE=linux-gnu run run_docker_stub inspect --format "$want" cleat-here
+  assert_output ""
+  # A test that plants an empty answer means a docker that says nothing.
+  printf '' > "$DOCKER_MOCK_DIR/inspect_output"
+  OSTYPE=darwin24 run run_docker_stub inspect --format "$want" cleat-here
+  assert_output ""
+}
+
+@test "stub: the list of the boxes that mount the whole Claude folder is not every box a test named" {
+  printf 'cleat-here\n' > "$DOCKER_MOCK_DIR/ps_a_output"
+  run run_docker_stub ps -a --filter volume=/home/coder/.claude --format '{{.Names}}'
+  assert_success
+  assert_output ""
+  run run_docker_stub ps -a --filter label=x --format '{{.Names}}'
+  assert_output "cleat-here"
+}

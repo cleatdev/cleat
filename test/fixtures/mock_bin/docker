@@ -34,6 +34,8 @@
 #   inspect/<container-name>: per-container, per-format answers, one
 #                   `<format><TAB><value>` record per line. The directory's
 #                   presence opts the test in. See _stub_inspect.
+#   The mounts of a box have a default of their own on a Mac: see
+#                   _stub_box_mounts.
 #   volume_ls_output     : for `docker volume ls ...`
 #   volume_inspect_output: for `docker volume inspect ...`, unless the
 #                   volume_inspect/ directory exists, which answers per volume
@@ -304,6 +306,48 @@ _stub_inspect() {
   exit "$rc"
 }
 
+# What a box mounts, when a test planted nothing about it. A start on a Mac
+# reads that and ends when Docker says nothing, so a stand-in that is silent
+# about it is a broken engine there and not a plain one. The answer is a box as
+# a Mac makes it, with every mask of this tree and a Claude folder of its own.
+# Only for a box the test says is there, only for that one question and only on
+# a Mac. An empty answer that was planted stays empty. DOCKER_EXIT_CODE does not
+# reach it: the tests that set it mean the docker start that comes after.
+_stub_box_mounts() {
+  local want='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' fmt="" name="" a next=0
+  case "${OSTYPE:-}" in darwin*) ;; *) return 0 ;; esac
+  # One blob for every question: it answers this one when it names a path or
+  # was planted empty. A label or a state is no list of mounts.
+  if [[ -e "${DOCKER_MOCK_DIR:-}/inspect_output" ]]; then
+    [[ -s "$DOCKER_MOCK_DIR/inspect_output" ]] || return 0
+    ! grep -q '^/' "$DOCKER_MOCK_DIR/inspect_output" || return 0
+  fi
+  for a in "${@:2}"; do
+    if [[ $next -eq 1 ]]; then fmt="$a"; next=0; continue; fi
+    case "$a" in --format|-f) next=1 ;; --format=*) fmt="${a#--format=}" ;; -*) ;; *) name="$a" ;; esac
+  done
+  [[ "$fmt" == "$want" && -n "$name" ]] || return 0
+  if [[ -d "$DOCKER_MOCK_DIR/inspect" ]]; then
+    [[ -f "$DOCKER_MOCK_DIR/inspect/$name" ]] || return 0
+    ! grep -Fq -e "$want"$'\t' "$DOCKER_MOCK_DIR/inspect/$name" || return 0
+  else
+    grep -Fxq -e "$name" "$DOCKER_MOCK_DIR/ps_output" "$DOCKER_MOCK_DIR/ps_a_output" 2>/dev/null || return 0
+  fi
+  printf '%s\n' /workspace /home/coder/.claude/settings.json /home/coder/.claude/projects/-workspace
+  # The lists as bin/cleat has them, so a mask added there is one of the box.
+  awk '/^_CLAUDE_(PRIVATE_DIRS|INSTR_DIRS|INSTR_FILES)="/ {
+      gsub(/^[^"]*"|"$/, ""); n = split($0, d, " ")
+      for (i = 1; i <= n; i++) print "/home/coder/.claude/" d[i]
+      if (++k == 3) exit
+    }' "$_STUB_CLI"
+  printf '/home/coder/.claude/%s\n' CLAUDE.md agents commands skills plugins
+  exit 0
+}
+# The tree the stub stands in, through the link on the PATH of the test.
+_STUB_CLI="${BASH_SOURCE[0]}"
+while [[ -L "$_STUB_CLI" ]]; do _STUB_CLI="$(readlink "$_STUB_CLI")"; done
+_STUB_CLI="${_STUB_CLI%/*}/../../../bin/cleat"
+
 # Named-volume state for the strict cleat-gw- check: one live name per line in
 # $DOCKER_MOCK_DIR/volumes. A per-test file, because DOCKER_MOCK_DIR sits under
 # the fresh mktemp -d every _common_setup makes.
@@ -361,6 +405,10 @@ case "$1" in
         fi
       fi
     fi
+    # The list of the boxes that mount the host's whole Claude folder, which a
+    # launch on a Mac asks for. None, where a test planted no answer: the
+    # names of ps_a_output below are no answer of that kind.
+    case " $* " in *" volume=/home/coder/.claude "*) exit 0 ;; esac
     # Token-bounded match for `-a` / `--all`. A naive `*"-a"*` substring
     # match falsely fires when the container name contains '-a' (e.g.
     # `cleat-project-a1b2c3d4`: ~1/16 of random hashes start with 'a'),
@@ -388,6 +436,7 @@ case "$1" in
     ;;
   inspect)
     # _stub_inspect always exits, so the blob is read only outside fixture mode.
+    _stub_box_mounts "$@"
     [[ -d "${DOCKER_MOCK_DIR:-}/inspect" ]] && _stub_inspect "$@"
     _mock "inspect_output"
     ;;

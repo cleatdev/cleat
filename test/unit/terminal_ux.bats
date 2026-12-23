@@ -100,6 +100,8 @@ case "\$1" in
     esac
     ;;
   start) exit 1 ;;
+  # A start on a Mac reads what the box mounts before anything else.
+  inspect) case "\$*" in *"{{range .Mounts}}{{.Destination}}"*) echo /workspace ;; esac ;;
   run) exit 125 ;;
   info) echo "Server Version: 24.0.0" ;;
   *) ;;

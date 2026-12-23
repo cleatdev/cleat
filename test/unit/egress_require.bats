@@ -1341,6 +1341,9 @@ old_image_box() {
 }
 
 @test "egress require: the offer to start a failed box fresh refuses first what its create would refuse" {
+  # The box has the mounts of a Linux host. On a Mac it would be an old one,
+  # which is refused before it is started.
+  pin_box_linux
   RUNNING="" drifted_caged_box git
   mkdir -p "$(_egress_policy_dir "$CN")"
   : > "$CLEAT_GLOBAL_CONFIG"

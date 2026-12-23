@@ -1108,11 +1108,13 @@ Where it stands on the merged tree. The quick set passed once: `PASS: 7 ok, 0 fa
 known as noise`, 391 s. After that B13 was changed to run both terminal files and passed by
 itself (53 tests). B02, B03 and B10 to B12 have not run in the image as it is now. B20 ran once
 and found two tests that took a Linux kernel to mean GNU tools. Both were repaired and passed
-by themselves in the leg's image. B20 has not run whole since. B30 and B31 last ran on the
-track's own branch, before the merge: 72 ok, 0 failed and 3 known gaps of 75 cases, then 6 of 6
-broken copies caught. So the full set has never ended in PASS in one run: its one whole run, on
-the track's branch, failed in B30 on E40 before that case's repair. It has only been built on
-arm64.
+by themselves in the leg's image. On 2026-12-23 B20 ran whole and 304 tests were red, five of
+them on the noise list. 288 had one cause, now mended: no approval of a project config could be
+written where `stat` gives no birth time. The mended tree has not run there yet and B20 stays
+red until the other causes are worked off. B30 and B31 last ran on the track's own branch,
+before the merge: 72 ok, 0 failed and 3 known gaps of 75 cases, then 6 of 6 broken copies
+caught. So the full set has never ended in PASS in one run: its one whole run, on the track's
+branch, failed in B30 on E40 before that case's repair. It has only been built on arm64.
 
 ## The helpers in lib
 

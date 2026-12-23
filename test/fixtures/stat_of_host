@@ -10,7 +10,8 @@
 #                       to %.9W was not written down, only that no digits of a
 #                       birth time came: it is taken to be the same.
 #                       Taken and not measured too: that it refuses -f with
-#                       a format
+#                       a format and that %i alone prints the inode alone
+#                       (it was measured with a colon behind it)
 #              chimera  Chimera Linux with chimerautils (FreeBSD's stat on a
 #                       Linux kernel), measured on 2026-12-23. It refuses -c
 #                       and has no %B. The inode alone it gives. The words
@@ -26,7 +27,7 @@ case "$*" in *%i*) ;; *) exec "$STAT_REAL" "$@" ;; esac
 ino=""
 case "$STAT_HOST" in
   busybox|chimera)
-    ino="$(ls -di "$3" 2>/dev/null | awk 'NR == 1 { print $1 }')"
+    ino="$(ls -di -- "$3" 2>/dev/null | awk 'NR == 1 { print $1 }')"
     if [ -z "$ino" ]; then echo "stat: no such file" >&2; exit 1; fi ;;
 esac
 case "$STAT_HOST:$1" in

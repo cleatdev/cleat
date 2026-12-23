@@ -3155,7 +3155,8 @@ _y3_approve() {                          # <project>
 
 # A stat that takes none of the four forms can still give the inode. The two
 # stand-ins answer as the stat of busybox (Alpine Linux) and of chimerautils
-# (Chimera Linux) did when they were measured.
+# (Chimera Linux) did when they were measured. The header of the fixture names
+# the answers that are taken and not measured.
 @test "approved copy: the identity is the inode alone where stat takes no form with a birth time" {
   local ino
   ino="$(_id_inode "$TEST_TEMP")"
@@ -3206,7 +3207,7 @@ _id_inode() {                            # <folder>
       *) return 1 ;;
     esac
   }
-  for _ID_WORDS in "inode" "" "4250 x" "-4250" "42.50" "4250:"; do
+  for _ID_WORDS in "inode" "" "4250 x" "-4250" "42.50" "4250:" $'77\n78'; do
     _ID_BSD=4250
     run _cfg_folder_id "$TEST_TEMP"
     assert_success

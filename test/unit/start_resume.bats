@@ -1244,3 +1244,23 @@ _om_refused() {
   run assert_docker_run_has "$cname" "-v $HOME/.claude/projects/$key:/home/coder/.claude/projects/-workspace"
   assert_success
 }
+
+# ── A box of an older Cleat ─────────────────────────────────────────────────
+
+@test "box home: a box this launch made again leaves the list of old boxes" {
+  local cname
+  _om_box none
+  # The list was read while the box was old. Another one of the same start
+  # of its name is there too and stays.
+  mock_docker_ps_filter "$cname|exited
+$cname-b2|running" "${_BH_FILTER[@]}"
+  _old_boxes_read
+  cmd_run "$TEST_TEMP/project" > "$TEST_TEMP/said" 2>&1
+  assert_equal "$_OLD_BOXES" "$cname-b2|running"$'\n'
+  assert_equal "$_OLD_BOXES_READ" 1
+  # With no other one none is left and the login goes to its one place.
+  _OLD_BOXES="$cname|exited"$'\n'
+  cmd_run "$TEST_TEMP/project" > "$TEST_TEMP/said" 2>&1
+  run _old_box_exists
+  assert_failure
+}

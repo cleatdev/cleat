@@ -12597,6 +12597,21 @@ _old_box_exists() {
   [[ "$_OLD_BOXES_READ" != 1 || -n "$_OLD_BOXES" ]]
 }
 
+# The list is read once a process, so what this process did to a box is written
+# into it. A box it made again leaves the list. With a state the line of the
+# box says that state from now on. Not in the list: nothing changes.
+_old_boxes_set() {                       # <cname> [<state>]
+  local l keep=""
+  while IFS= read -r l; do
+    case "$l" in
+      '') continue ;;
+      "$1|"*) [[ -n "${2:-}" ]] || continue; l="$1|$2" ;;
+    esac
+    keep+="$l"$'\n'
+  done <<< "$_OLD_BOXES"
+  _OLD_BOXES="$keep"
+}
+
 # How many of them run, into _OLD_RUNNING, without the box named. A paused or
 # a restarting box can write again, so it counts. Reads the list as it is kept.
 _OLD_RUNNING=0
@@ -36058,6 +36073,8 @@ cmd_run() {
   _BOX_MOUNTS_OF="$cname"
   _BOX_MOUNT_DESTS=""
   _BOX_HOME_OF=""
+  # What was made now is no old box, whatever was read before.
+  _old_boxes_set "$cname"
   # The label the cage answer reads was made just now: taken again once.
   _EGRESS_FRAG_OF=""
   for _ma in "${mount_args[@]}" "${ssh_args[@]+"${ssh_args[@]}"}"; do

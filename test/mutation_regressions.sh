@@ -37105,6 +37105,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ch_status_login_place" "own home: cleat status says which login a box uses" "$CLI" "$TERMINAL_UX_BATS"
 
+# ── Boxes of an older Cleat on a Mac ─────────────────────────────────────────
+
+# A box this process made again stays in the list of old boxes.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s/^  _old_boxes_set "[$]cname"$/  :/
+}
+SED
+try "ob_remade_leaves" "box home: a box this launch made again leaves the list of old boxes" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

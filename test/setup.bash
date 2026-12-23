@@ -667,6 +667,31 @@ pin_host_mac() {
   fi
 }
 
+# A docker that remembers its boxes (test/fixtures/box_engine), for a sourced
+# test and for the real binary alike. The calls are recorded as the stub
+# records them. After pin_host_mac or pin_box_linux.
+use_box_engine() {
+  export BOX_ENGINE="$TEST_TEMP/engine"
+  export BOX_ENGINE_STUB="$TEST_DIR/fixtures/mock_bin/docker"
+  mkdir -p "$BOX_ENGINE/boxes"
+  ln -sf "$TEST_DIR/fixtures/box_engine" "$MOCK_BIN/docker"
+  use_docker_stub
+  hash -r
+}
+
+# A box of that docker. An old one mounts the host's whole Claude folder, an
+# own one has a folder of its own.
+engine_box() {                           # <name> <state> <old|own>
+  mkdir -p "$BOX_ENGINE/boxes/$1"
+  printf '%s\n' "$2" > "$BOX_ENGINE/boxes/$1/state"
+  {
+    printf '%s\n' /workspace /home/coder/.claude/settings.json /home/coder/.claude/projects/-workspace
+    if [[ "$3" == old ]]; then echo /home/coder/.claude; fi
+  } > "$BOX_ENGINE/boxes/$1/mounts"
+}
+
+engine_state() { cat "$BOX_ENGINE/boxes/$1/state" 2>/dev/null || echo gone; }
+
 # Set mock docker responses by overriding the CLI's check functions directly.
 # This avoids all file/env/subshell race conditions.
 _MOCK_PS_MATCH=""

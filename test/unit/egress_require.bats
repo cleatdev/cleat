@@ -1822,3 +1822,27 @@ SH
   run cat "$LOOP_COUNT"
   assert_output "1"
 }
+
+@test "old box: an egress refusal comes before the box is made again and keeps it" {
+  pin_host_mac
+  use_box_engine
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/project"
+  local cname v
+  cname="$(container_name_for "$TEST_TEMP/project" main)"
+  _egress_precreate_check() { echo "REFUSED $1"; return 1; }
+  _resolve_config_drift() { return 0; }
+  exec_claude() { echo "SESSION"; }
+  for v in start resume run; do
+    engine_box "$cname" exited old
+    : > "$DOCKER_CALLS"
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    assert_output --partial "REFUSED $cname"
+    refute_output --partial "is made again"
+    run grep -E '^docker (run|create|start|stop|rm) ' "$DOCKER_CALLS"
+    assert_output ""
+    run engine_state "$cname"
+    assert_output "exited"
+  done
+}

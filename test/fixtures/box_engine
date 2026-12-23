@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# A docker that remembers its boxes, for the tests of a box of an older Cleat:
+# what `docker run` mounted is what a later inspect says, a box that was
+# removed is gone and one that was stopped is stopped. use_box_engine
+# (test/setup.bash) puts it on the PATH as docker. Every call goes to the stub
+# of the tree first, which records it and checks its binds. What is not
+# modelled here the stub answers alone.
+#
+#   $BOX_ENGINE/boxes/<name>/state    running, exited, paused, created, dead
+#   $BOX_ENGINE/boxes/<name>/mounts   one destination a line
+#   $BOX_ENGINE/fail-inspect          the mounts of a box cannot be read
+#   $BOX_ENGINE/empty-inspect         they come back empty
+#   $BOX_ENGINE/fail-ps               no docker ps answers
+#   $BOX_ENGINE/fail-list             the list by a mount does not answer
+#   $BOX_ENGINE/list                  that list says this instead
+#   $BOX_ENGINE/fail-stop             docker stop fails and stops nothing
+boxes="$BOX_ENGINE/boxes"
+
+record_only() { "$BOX_ENGINE_STUB" "$@" > /dev/null 2>&1; }
+
+# <args of docker ps>
+engine_ps() {
+  local all=0 fmt="" want="" a f="" n st d
+  local filters=""
+  shift
+  for a in "$@"; do
+    case "$want" in
+      filter) filters+="$a"$'\n'; want=""; continue ;;
+      format) fmt="$a"; want=""; continue ;;
+    esac
+    case "$a" in
+      -a|--all) all=1 ;;
+      --filter|-f) want=filter ;;
+      --format) want=format ;;
+    esac
+  done
+  case "$fmt" in
+    '{{.Names}}'|'{{.Names}}|{{.State}}'|'{{.Names}}\t{{.Status}}') ;;
+    *) exec "$BOX_ENGINE_STUB" ps "$@" ;;
+  esac
+  record_only ps "$@"
+  [[ ! -e "$BOX_ENGINE/fail-ps" ]] || exit 1
+  case "$filters" in
+    *volume=*)
+      [[ ! -e "$BOX_ENGINE/fail-list" ]] || exit 1
+      if [[ -e "$BOX_ENGINE/list" ]]; then cat "$BOX_ENGINE/list"; exit 0; fi ;;
+  esac
+  for d in "$boxes"/*/; do
+    [[ -d "$d" ]] || continue
+    n="${d%/}"
+    n="${n##*/}"
+    st="$(cat "$d/state")"
+    if [[ $all = 0 ]]; then
+      case "$st" in running|paused|restarting) ;; *) continue ;; esac
+    fi
+    while IFS= read -r f; do
+      case "$f" in
+        '') ;;
+        name=^*\$) f="${f#name=^}"; [[ "$n" == "${f%\$}" ]] || continue 2 ;;
+        name=^*) f="${f#name=^}"; case "$n" in "$f"*) ;; *) continue 2 ;; esac ;;
+        volume=*) grep -Fxq -e "${f#volume=}" "$d/mounts" || continue 2 ;;
+      esac
+    done <<< "$filters"
+    case "$fmt" in
+      '{{.Names}}') printf '%s\n' "$n" ;;
+      '{{.Names}}|{{.State}}') printf '%s|%s\n' "$n" "$st" ;;
+      *) case "$st" in running) st="Up 2 hours" ;; exited) st="Exited (0) 2 hours ago" ;; paused) st="Up 2 hours (Paused)" ;; esac
+         printf '%s\t%s\n' "$n" "$st" ;;
+    esac
+  done
+  exit 0
+}
+
+# docker inspect <name> --format <f>, in either order.
+engine_inspect() {
+  local fmt="" want="" a n=""
+  for a in "${@:2}"; do
+    if [[ -n "$want" ]]; then fmt="$a"; want=""; continue; fi
+    case "$a" in --format|-f) want=1 ;; -*) ;; *) n="$a" ;; esac
+  done
+  if [[ "$fmt" == '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' ]]; then
+    record_only "$@"
+    [[ ! -e "$BOX_ENGINE/fail-inspect" && -d "$boxes/$n" ]] || exit 1
+    [[ ! -e "$BOX_ENGINE/empty-inspect" ]] || { echo; exit 0; }
+    cat "$boxes/$n/mounts"
+    echo
+    exit 0
+  fi
+  if [[ ! -d "$boxes/$n" ]]; then record_only "$@"; exit 1; fi
+  exec "$BOX_ENGINE_STUB" "$@"
+}
+
+# docker run or docker create: the box and what it mounts.
+engine_run() {
+  local rc=0 a want="" n="" st=running mounts=""
+  "$BOX_ENGINE_STUB" "$@" || rc=$?
+  [[ $rc = 0 ]] || exit "$rc"
+  [[ "$1" = run ]] || st=created
+  for a in "${@:2}"; do
+    case "$want" in
+      name) n="$a" ;;
+      v) a="${a#*:}"; mounts+="${a%%:*}"$'\n' ;;
+    esac
+    want=""
+    case "$a" in --name) want=name ;; -v) want=v ;; esac
+  done
+  case "$n" in
+    cleat-*)
+      mkdir -p "$boxes/$n"
+      printf '%s\n' "$st" > "$boxes/$n/state"
+      printf '%s' "$mounts" > "$boxes/$n/mounts" ;;
+  esac
+  exit 0
+}
+
+case "${1:-}" in
+  ps) engine_ps "$@" ;;
+  inspect) engine_inspect "$@" ;;
+  run|create) engine_run "$@" ;;
+  rm|stop|start)
+    rc=0
+    "$BOX_ENGINE_STUB" "$@" || rc=$?
+    [[ $rc = 0 ]] || exit "$rc"
+    if [[ "$1" = stop && -e "$BOX_ENGINE/fail-stop" ]]; then exit 1; fi
+    for a in "${@:2}"; do
+      case "$a" in -*|'') continue ;; esac
+      if [[ ! -d "$boxes/$a" ]]; then rc=1; continue; fi
+      case "$1" in
+        rm) rm -r "$boxes/$a" ;;
+        stop) echo exited > "$boxes/$a/state" ;;
+        start) echo running > "$boxes/$a/state" ;;
+      esac
+    done
+    exit "$rc" ;;
+esac
+exec "$BOX_ENGINE_STUB" "$@"

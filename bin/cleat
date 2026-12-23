@@ -12634,6 +12634,74 @@ _old_boxes_running() {                   # [<cname to leave out>]
   done <<< "$_OLD_BOXES"
 }
 
+# True when the box <cname> runs, paused or restarting ones too, as docker ps
+# lists them. rc 1 when Docker answered and it does not, rc 2 when it did not
+# answer. is_running reads no answer as "not running", which must never let a
+# box be removed.
+_old_box_up() {                          # <cname>
+  local out
+  out="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker ps --filter "name=^${1}$" --format '{{.Names}}' 2>/dev/null)" || return 2
+  _egress_in_list "$1" "$out"
+}
+
+# The gate of a box an older Cleat made with the host's whole Claude folder in
+# it. The verb that enters such a box asks here first, on a Mac alone. A box
+# keeps the mounts it was created with, so only a recreate changes it. One that
+# is stopped is made again and nobody is asked: its next start would be the old
+# box. Its project, login, conversations and run folder stay. When Docker does
+# not say how the box was made nothing is started, removed or stopped.
+# _OLD_BOX_REMADE is 1 once the gate removed the box, for the verb to create it.
+# The verb is create for the call right before a create, which goes on to
+# remove whatever box of that name stands.
+_OLD_BOX_REMADE=0
+_old_box_gate() {                        # <cname> <project> <verb>
+  _box_claude_home_own || return 0
+  local up=0 b="${_BOX:-main}"
+  # What an earlier call read of a box that is not settled is read again: a
+  # question in between can have removed or stopped it.
+  if [[ "$_BOX_HOME_OF" == "$1" ]]; then
+    case "$3:$_BOX_HOME" in
+      create:own|*:old|*:unread) _BOX_HOME_OF=""; _BOX_MOUNTS_OF="" ;;
+    esac
+  fi
+  _box_home_state "$1"
+  case "$_BOX_HOME" in old|unread) ;; *) return 0 ;; esac
+  _old_box_up "$1" || up=$?
+  if [[ $up -eq 0 && "$3" != create ]]; then return 0; fi
+  if [[ "$_BOX_HOME" == unread || $up -ne 1 ]]; then _old_box_unread; exit 1; fi
+  # A refusal the create would meet comes first and keeps the box. The caps are
+  # resolved but for the create.
+  if [[ "$3" == create ]]; then
+    _egress_refuse_before_teardown "$1" "$2" || exit 1
+  else
+    _egress_refuse_before_teardown "$1" || exit 1
+  fi
+  # That can take minutes (a pull), so once more: a box that runs by now is not
+  # removed.
+  up=0
+  _old_box_up "$1" || up=$?
+  if [[ $up -ne 1 ]]; then _old_box_unread; exit 1; fi
+  # What the create binds has to be there too, or its refusal costs the box.
+  _ensure_own_home_sources || exit 1
+  _ui_say info "Box ${BOLD}${b}${RESET} is made again: its mounts are old."
+  _egress_teardown "$1" keep || { error "Could not remove the stopped container ${BOLD}${1}${RESET}."; exit 1; }
+  _old_box_gone "$1"
+}
+
+_old_box_unread() {
+  _ui_say error "Docker did not say how box ${BOLD}${_BOX:-main}${RESET} was made."
+  _ui_say echo -e "    ${DIM}Check that Docker is healthy, then run the command again.${RESET}"
+}
+
+# The gate removed the box: what was read of it speaks of no box now.
+_old_box_gone() {                        # <cname>
+  _BOX_MOUNTS_OF=""
+  _BOX_HOME=absent
+  _BOX_HOME_OF="$1"
+  _old_boxes_set "$1"
+  _OLD_BOX_REMADE=1
+}
+
 # True when the JSON of $1 holds a PermissionRequest entry with a hook.
 _emd_json_has_hook() {                   # <json text>
   [[ -n "$1" ]] || return 1
@@ -35471,6 +35539,7 @@ cmd_run() {
   # folder too, which the create binds.
   _session_dir_no_link "$project" "$box" || exit 1
   _login_store_required || exit 1
+  _old_box_gate "$cname" "$project" create
 
   if container_exists "$cname"; then
     # The create below refuses what a live policy forbids, but only after this
@@ -36254,17 +36323,16 @@ _note_settings_home_paths() {
 # between sessions for ordinary reasons (a host `claude install` removes
 # ~/.claude/local, and a user cleans out launch.json), and these are not
 # bind sources, so _container_bind_sources_present cannot see them. A pre-kit
-# box has no masks, so it gets only the three base targets. A box with a Claude
-# folder of its own has no target on the host and gets its bind sources. One
-# whose mounts could not be read gets the targets, as every release made them.
+# box has no masks, so it gets only the three base targets. That is a box of
+# Linux and WSL2. On a Mac no box that is started again mounts the host's
+# folder: the gate (_old_box_gate) made an old one again and stopped at one it
+# could not read. So nothing is made in the host's folder there but what a box
+# with a folder of its own binds.
 _ensure_host_mount_targets() {
   local cname="$1"
   if _box_claude_home_own; then
-    _box_home_state "$cname"
-    if [[ "$_BOX_HOME" == own ]]; then
-      _ensure_own_home_sources || exit 1
-      return 0
-    fi
+    _ensure_own_home_sources || exit 1
+    return 0
   fi
   mkdir -p "${HOME}/.claude/projects/-workspace"
   _ensure_file_target "${HOME}/.claude/history.jsonl"
@@ -36467,6 +36535,10 @@ cmd_start() {
   resolve_caps "$project"
   resolve_env_args "$project"
 
+  # Before any other question: one about a box that is made again whatever the
+  # answer would promise a no it does not keep.
+  _old_box_gate "$cname" "$project" start
+
   # Config drift (caps/env keys changed since container was created): prompt
   # to recreate before any docker operations. On accept this removes the
   # container so the branches below fall into cmd_run with the new settings.
@@ -36500,6 +36572,8 @@ cmd_start() {
   if ! is_running "$cname"; then
     # Once more, right before the bind: a question can have waited long.
     _session_dir_no_link "$project" "$box" || exit 1
+    # A box that ran at the first call can have stopped since.
+    _old_box_gate "$cname" "$project" start
     if container_exists "$cname"; then
       # Detect stale mounts. The container's bind sources are baked in at
       # creation and `docker start` re-mounts them as-is, so if any has moved
@@ -36650,6 +36724,9 @@ $(_handoff_reopening_sids "$cname")"
     _resume_id_refuse_live "$cname" "$_id_live" "$project" "$box" || exit 1
   fi
 
+  # Before any other question, as in cmd_start.
+  _old_box_gate "$cname" "$project" resume
+
   # Config drift: prompt to recreate before refreshing overlays. If the user
   # accepts, the container and tmp dirs are gone; the missing-container path
   # below will call cmd_run, which rebuilds the overlay from scratch.
@@ -36683,6 +36760,7 @@ $(_handoff_reopening_sids "$cname")"
   if ! is_running "$cname"; then
     # Once more, right before the bind: a question can have waited long.
     _session_dir_no_link "$project" "$box" || exit 1
+    _old_box_gate "$cname" "$project" resume
     if container_exists "$cname"; then
       # Detect stale mounts and recreate transparently (sessions live on the
       # host, so the resume below still reopens the conversation). A missing
@@ -36727,7 +36805,8 @@ $(_handoff_reopening_sids "$cname")"
       # the host at ~/.claude/projects/<key>/, so the resume below will
       # pick up right where Claude left off. Create a fresh container and
       # fall through to the resume flow.
-      info "No container for this project. Creating fresh ${DIM}(sessions will resume from host)${RESET}"
+      # A box the gate removed was named by the gate.
+      [[ "$_OLD_BOX_REMADE" == 1 ]] || info "No container for this project. Creating fresh ${DIM}(sessions will resume from host)${RESET}"
       cmd_run "$project"
     fi
   fi
@@ -38170,6 +38249,8 @@ _box_has_live_forward() {
 # idle past the grace window. Never stops $1 (the box being launched now) or any
 # box with a live agent. A stopped box is preserved on disk; running `cleat` in
 # its project brings it right back, so the notice does not nag about resuming.
+# A box an older Cleat made on a Mac is the exception: its next start makes it
+# again, which a row under the notice says (_sweep_old_row).
 # Prints ONE summary line when it stops anything. Args: $1 = self cname to skip,
 # $2 = grace seconds. Fail-soft; TTY-gating is the caller's job.
 _sweep_idle_boxes() {
@@ -38208,13 +38289,39 @@ _sweep_idle_boxes() {
   _egress_sweep_gateways "$now" "$self"
 
   [[ ${#victims[@]} -gt 0 ]] || return 0
-  docker stop "${victims[@]}" >/dev/null 2>&1 || true
-  local _v
+  local _v _stopped=1
+  docker stop "${victims[@]}" >/dev/null 2>&1 || _stopped=0
   for _v in "${victims[@]}"; do _egress_stop "$_v"; done
   local n=${#victims[@]} gb=$(( (freed + 536870912) / 1073741824 )) freed_note=""
   (( gb > 0 )) && freed_note=", freed ${gb} GB"
   echo ""
   info "Stopped ${n} idle session$( (( n != 1 )) && printf s )${freed_note}. ${DIM}A detached box keeps its memory ceiling until stopped.${RESET}"
+  _sweep_old_row "$_stopped" "${victims[@]}"
+}
+
+# One row under that line when a box it stopped is from an older Cleat: that
+# one does not come right back, its next start makes it again (_old_box_gate).
+# A list that could not be read adds none. What the sweep stopped is written
+# into the list, but only when docker stop said so: a box that may still run
+# counts as one that does.
+_sweep_old_row() {                       # <1 when docker stop answered well> <cname>...
+  local ok="$1" v o=0
+  shift
+  _old_boxes_read
+  [[ "$_OLD_BOXES_READ" == 1 ]] || return 0
+  for v in "$@"; do
+    case $'\n'"$_OLD_BOXES" in *$'\n'"$v|"*) ;; *) continue ;; esac
+    o=$((o + 1))
+    if [[ "$ok" == 1 ]]; then _old_boxes_set "$v" exited; fi
+  done
+  [[ $o -gt 0 ]] || return 0
+  if [[ $# -eq 1 ]]; then
+    echo -e "    ${DIM}It is from an older Cleat: its next start makes it again.${RESET}"
+  elif [[ $o -eq 1 ]]; then
+    echo -e "    ${DIM}1 of them is from an older Cleat: its next start makes it again.${RESET}"
+  else
+    echo -e "    ${DIM}${o} of them are from an older Cleat: their next start makes them again.${RESET}"
+  fi
 }
 
 # On-start wrapper: TTY-only (never on a pipe or in cron), opt-out via

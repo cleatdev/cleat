@@ -444,3 +444,88 @@ _sweep_fwd_supervisor() {
   run test -f "$CLEAT_RUN_DIR/$b/forwards/3000.fwd"
   assert_success
 }
+
+# ── A box of an older Cleat, which its next start makes again ────────────────
+
+# <n> idle boxes, the first <m> of them old, on a Mac.
+_swo_boxes() {                           # <n> <m>
+  local i=1 k
+  rm -rf "$BOX_ENGINE/boxes" "$BOX_ENGINE"/fail-*
+  _OLD_BOXES_READ=""
+  while [ "$i" -le "$1" ]; do
+    k=own
+    if [ "$i" -le "$2" ]; then k=old; fi
+    engine_box "cleat-idle$i-1111111$i" running "$k"
+    i=$((i + 1))
+  done
+  : > "$DOCKER_CALLS"
+}
+
+_swo_setup() {
+  use_box_engine
+  _box_has_live_agent() { return 1; }
+  _path_mtime() { echo 1000; }
+}
+
+_swo_plain() { sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/said"; }
+
+@test "sweep: a box of an older Cleat is stopped like any other and one row says what its next start does" {
+  pin_host_mac
+  _swo_setup
+  local n m row
+  while IFS='|' read -r n m row; do
+    _swo_boxes "$n" "$m"
+    _sweep_idle_boxes "" 1800 > "$TEST_TEMP/said"
+    run _swo_plain
+    assert_line --index 0 --partial "Stopped $n idle session"
+    if [ -n "$row" ]; then
+      assert_line --index 1 "    $row"
+    else
+      refute_output --partial "older Cleat"
+    fi
+    run grep -c '^docker stop cleat-idle' "$DOCKER_CALLS"
+    assert_output "1"
+  done << 'ROWS'
+1|1|It is from an older Cleat: its next start makes it again.
+2|1|1 of them is from an older Cleat: its next start makes it again.
+3|2|2 of them are from an older Cleat: their next start makes them again.
+2|0|
+ROWS
+  # A list that was not read adds no row.
+  _swo_boxes 1 1
+  : > "$BOX_ENGINE/fail-list"
+  _sweep_idle_boxes "" 1800 > "$TEST_TEMP/said"
+  run _swo_plain
+  assert_output --partial "Stopped 1 idle session"
+  refute_output --partial "older Cleat"
+}
+
+@test "sweep: an old box it stopped counts as running no more, unless docker stop failed" {
+  pin_host_mac
+  _swo_setup
+  _swo_boxes 1 1
+  # The launch read the list before the sweep.
+  _old_boxes_read
+  _sweep_idle_boxes "" 1800 > "$TEST_TEMP/said"
+  _old_boxes_running
+  assert_equal "$_OLD_RUNNING" 0
+  assert_equal "$_OLD_BOXES" "cleat-idle1-11111111|exited"$'\n'
+  _swo_boxes 1 1
+  : > "$BOX_ENGINE/fail-stop"
+  _old_boxes_read
+  _sweep_idle_boxes "" 1800 > "$TEST_TEMP/said"
+  _old_boxes_running
+  assert_equal "$_OLD_RUNNING" 1
+}
+
+@test "sweep: on a Linux host no box is old and nothing is asked about it" {
+  pin_box_linux
+  _swo_setup
+  _swo_boxes 2 2
+  _sweep_idle_boxes "" 1800 > "$TEST_TEMP/said"
+  run _swo_plain
+  assert_output --partial "Stopped 2 idle sessions"
+  refute_output --partial "older Cleat"
+  run grep -F "volume=" "$DOCKER_CALLS"
+  assert_output ""
+}

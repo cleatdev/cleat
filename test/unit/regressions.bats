@@ -20443,3 +20443,63 @@ SETUP"
   run grep -c 'chown' "$DOCKER_CALLS"
   assert_output "0"
 }
+
+@test "regression vNEXT: how Docker words a bind source decided nothing about a box of an older Cleat" {
+  # The gate reads where a box mounts something and no source, so the form of
+  # the engine's VM and a mix of both change nothing.
+  pin_host_mac
+  _m3_box
+  _maybe_prompt_image_rebuild() { :; }
+  exec_claude() { echo "SESSION"; }
+  local f
+  for f in "v v v v v v v" "v h v h v h v" "h h h h h h h"; do
+    : > "$DOCKER_CALLS"
+    # shellcheck disable=SC2086
+    mock_docker_inspect "$(_m3_blob $f; printf '%s\n' /workspace /home/coder/.claude/settings.json)"
+    run cmd_start "$TEST_TEMP/project"
+    assert_success
+    refute_output --partial "is made again"
+    run grep -c "^docker start $M3_CN" "$DOCKER_CALLS"
+    assert_output "1"
+    # shellcheck disable=SC2086
+    mock_docker_inspect "$(_m3_blob $f; printf '%s\n' /workspace /home/coder/.claude)"
+    run cmd_start "$TEST_TEMP/project"
+    assert_output --partial "is made again"
+  done
+}
+
+@test "regression vNEXT: a box of a Linux host was neither named nor made again for its mount of the Claude folder" {
+  # Every box there mounts the whole folder by design.
+  pin_box_linux
+  use_box_engine
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/project"
+  _maybe_prompt_image_rebuild() { :; }
+  _egress_require() { return 0; }
+  _wait_for_coder_remap() { :; }
+  exec_claude() { echo "SESSION"; }
+  local cname v st
+  cname="$(container_name_for "$TEST_TEMP/project" main)"
+  mkdir -p "$CLEAT_RUN_DIR/$cname/settings"
+  echo '{}' > "$CLEAT_RUN_DIR/$cname/settings/settings.json"
+  while read -r v st; do
+    engine_box "$cname" "$st" old
+    : > "$DOCKER_CALLS"
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_success
+    refute_output --partial "is made again"
+    refute_output --partial "needs a recreate"
+    refute_output --partial "Docker did not say"
+    run grep -F "volume=" "$DOCKER_CALLS"
+    assert_output ""
+    run grep -E '^docker (stop|rm) ' "$DOCKER_CALLS"
+    if [ "$v" = run ]; then assert_output --partial "docker rm -f $cname"; else assert_output ""; fi
+  done << 'ROWS'
+start exited
+resume exited
+run exited
+start running
+resume running
+claude running
+ROWS
+}

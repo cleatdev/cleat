@@ -1286,3 +1286,207 @@ $cname-b2|running" "${_BH_FILTER[@]}"
   run _box_claude_home_own
   assert_success
 }
+
+# One box of the project on a Mac, in a docker that remembers what it was told
+# (use_box_engine). The answers of a launch that have nothing to do with it are
+# out of the way.
+_ob_box() {                              # <state> <old|own>
+  _BOX="${_BOX:-main}"
+  pin_host_mac
+  use_box_engine
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/project" "$HOME/.claude"
+  cname="$(container_name_for "$TEST_TEMP/project" "$_BOX")"
+  mkdir -p "$CLEAT_RUN_DIR/$cname/settings"
+  echo '{}' > "$CLEAT_RUN_DIR/$cname/settings/settings.json"
+  engine_box "$cname" "$1" "$2"
+  mock_docker_top "UID PID CMD" "501 1 /sbin/docker-init -- /entrypoint.sh bash" "501 7 bash"
+  _maybe_prompt_image_rebuild() { :; }
+  _maybe_prompt_claude_update() { :; }
+  _egress_require() { return 0; }
+  _wait_for_coder_remap() { :; }
+  exec_claude() { echo "SESSION"; }
+  : > "$DOCKER_CALLS"
+}
+
+# How often docker was told to <verb> the box.
+_ob_calls() {                            # <verb>
+  case "$1" in
+    run) grep -cE "^docker (run|create) .*--name $cname " "$DOCKER_CALLS" ;;
+    *) grep -cE "^docker $1 (-f )?$cname( |\$)" "$DOCKER_CALLS" ;;
+  esac
+  return 0
+}
+
+_ob_mounts_whole_folder() { grep -Fxq /home/coder/.claude "$BOX_ENGINE/boxes/$cname/mounts"; }
+
+# The box as it stood: nothing was started, made, removed or stopped.
+_ob_untouched() {                        # <state>
+  run grep -E '^docker (run|create|start|stop|rm) ' "$DOCKER_CALLS"
+  assert_output ""
+  run engine_state "$cname"
+  assert_output "$1"
+}
+
+@test "old box: a stopped one is made again once by start, resume and run, with its line and no question" {
+  local v tty
+  for tty in 0 1; do
+    for v in start resume run; do
+      _ob_box exited old
+      eval "_is_interactive() { return $tty; }"
+      _ui_ask() { echo "ASKED $2"; return 1; }
+      # A question about a box that is made again whatever the answer.
+      _resolve_config_drift() { container_exists "$1" && echo "ASKED drift"; return 0; }
+      run "cmd_$v" "$TEST_TEMP/project"
+      assert_success
+      run _om_plain
+      assert_line "  ▸ Box main is made again: its mounts are old."
+      refute_output --partial "ASKED"
+      refute_output --partial "No container for this project."
+      run _ob_calls rm
+      assert_output "1"
+      run _ob_calls run
+      assert_output "1"
+      run _ob_calls start
+      assert_output "0"
+      run _ob_calls stop
+      assert_output "0"
+      run _ob_mounts_whole_folder
+      assert_failure
+      # The next start finds a box of its own and makes nothing.
+      echo exited > "$BOX_ENGINE/boxes/$cname/state"
+      : > "$DOCKER_CALLS"
+      _resolve_config_drift() { :; }
+      run cmd_start "$TEST_TEMP/project"
+      assert_success
+      refute_output --partial "is made again"
+      run _ob_calls start
+      assert_output "1"
+      run _ob_calls run
+      assert_output "0"
+      run _ob_calls rm
+      assert_output "0"
+    done
+  done
+}
+
+@test "old box: the copy of a fork box stays when the box is made again" {
+  _BOX=trial
+  _ob_box exited old
+  _fork_mark "$cname"
+  mkdir -p "$(_fork_dir "$cname")"
+  echo kept > "$(_fork_dir "$cname")/work"
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  run _om_plain
+  assert_line "  ▸ Box trial is made again: its mounts are old."
+  run _ob_calls run
+  assert_output "1"
+  run cat "$(_fork_dir "$cname")/work"
+  assert_output "kept"
+  run grep -c -- "-v $(_fork_dir "$cname"):/workspace" "$DOCKER_CALLS"
+  assert_output "1"
+}
+
+@test "old box: a link where the session folder goes ends the launch and keeps the box" {
+  local v key
+  for v in start resume run; do
+    _ob_box exited old
+    _om_link
+    run "cmd_$v" "$TEST_TEMP/project"
+    _om_refused
+    _ob_untouched exited
+    rm -f "$HOME/.claude/projects/$key"
+  done
+}
+
+@test "old box: the run folder of the box stays when it is made again" {
+  _ob_box exited old
+  local d="$CLEAT_RUN_DIR/$cname/home"
+  mkdir -p "$d/plans" "$d/tasks"
+  echo plan > "$d/plans/a.md"
+  echo task > "$d/tasks/b.json"
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "is made again"
+  run cat "$d/plans/a.md" "$d/tasks/b.json"
+  assert_output "plan
+task"
+}
+
+@test "old box: a stopped box Docker does not speak of is not started, made, removed or stopped" {
+  local v how
+  for how in "fail-inspect" "empty-inspect" "fail-inspect fail-ps" "fail-ps"; do
+    for v in start resume run; do
+      _ob_box exited old
+      rm -f "$BOX_ENGINE"/fail-* "$BOX_ENGINE"/empty-*
+      for f in $how; do : > "$BOX_ENGINE/$f"; done
+      run "cmd_$v" "$TEST_TEMP/project"
+      assert_failure 1
+      run _om_plain
+      assert_output --partial "  ✖ Docker did not say how box main was made.
+    Check that Docker is healthy, then run the command again."
+      _ob_untouched exited
+    done
+  done
+}
+
+@test "old box: a box that stopped after the first look is looked at again before it is started" {
+  local v
+  for v in start resume; do
+    _ob_box running old
+    _resolve_config_drift() { echo exited > "$BOX_ENGINE/boxes/$cname/state"; }
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_success
+    run _om_plain
+    assert_line "  ▸ Box main is made again: its mounts are old."
+    refute_output --partial "No container for this project."
+    run _ob_calls start
+    assert_output "0"
+    run _ob_calls run
+    assert_output "1"
+    # The same with a box Docker does not speak of.
+    _ob_box running old
+    : > "$BOX_ENGINE/fail-inspect"
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    run _om_plain
+    assert_output --partial "  ✖ Docker did not say how box main was made."
+    _ob_untouched exited
+    rm -f "$BOX_ENGINE/fail-inspect"
+  done
+}
+
+@test "old box: a box that runs by the time it would be removed is kept" {
+  local v
+  for v in start run; do
+    _ob_box exited old
+    # The refusal that comes first can take as long as a pull.
+    _egress_refuse_before_teardown() { echo running > "$BOX_ENGINE/boxes/$cname/state"; }
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    _ob_untouched running
+  done
+}
+
+@test "old box: a folder the new box needs that cannot be made keeps the old one" {
+  local v
+  for v in start resume run; do
+    _ob_box exited old
+    rm -rf "$CLEAT_LOGIN_DIR"
+    : > "$CLEAT_LOGIN_DIR"
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    assert_output --partial "Cleat cannot make the folder that holds the login of your boxes."
+    _ob_untouched exited
+    rm -f "$CLEAT_LOGIN_DIR"
+    # The same for the folder of plugins, a link to nothing.
+    rm -rf "$HOME/.claude/plugins"
+    ln -s "$TEST_TEMP/nowhere" "$HOME/.claude/plugins"
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    assert_output --partial "is a broken symlink."
+    _ob_untouched exited
+    rm -f "$HOME/.claude/plugins"
+  done
+}

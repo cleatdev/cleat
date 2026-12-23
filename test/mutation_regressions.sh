@@ -36774,7 +36774,7 @@ try "ch_placeholder_host_key" "regression vNEXT: a launch on a Mac left placehol
 # A start of such a box makes every target there.
 cat > "$SED_TMP" << 'SED'
 /^_ensure_host_mount_targets() {/,/^}$/{
-  s/^    if \[\[ "[$]_BOX_HOME" == own \]\]; then$/    if false; then/
+  s/^  if _box_claude_home_own; then$/  if false; then/
 }
 SED
 try "ch_placeholder_start" "regression vNEXT: a launch on a Mac left placeholders in the user's Claude folder" "$CLI" "$REGRESSIONS"
@@ -37190,6 +37190,125 @@ cat > "$SED_TMP" << 'SED'
 s@^    elif \[\[ -n "[$]_HOOK_SETTINGS_COPY" \]\] || _hook_settings_copy_take "[$]cname"; then$@    elif [[ -n "$_HOOK_SETTINGS_COPY" ]]; then@
 SED
 try "ob_hook_copy_retaken" "hook copy: a terminal that ended between the two looks leaves this session its bridge" "$CLI" "$HOOKS_BATS"
+
+# A stopped box of an older Cleat is started as it is.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  s/^  _box_claude_home_own || return 0$/  return 0/
+}
+SED
+try "ob_gate_off" "old box: a stopped one is made again once by start, resume and run" "$CLI" "$START_RESUME_BATS"
+
+# The same for cleat resume alone.
+cat > "$SED_TMP" << 'SED'
+/^ *_old_box_gate "[$]cname" "[$]project" resume$/d
+SED
+try "ob_gate_resume" "old box: a stopped one is made again once by start, resume and run" "$CLI" "$START_RESUME_BATS"
+
+# A question is asked about it before it is made again.
+cat > "$SED_TMP" << 'SED'
+/^  _old_box_gate "[$]cname" "[$]project" start$/d
+SED
+try "ob_gate_before_questions" "old box: a stopped one is made again once by start, resume and run" "$CLI" "$START_RESUME_BATS"
+
+# The box is gone before the refusal that would have kept it.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  /^    _egress_refuse_before_teardown /d
+  s/^  else$/  else :/
+  s/^  if \[\[ "[$]3" == create \]\]; then$/&  :/
+}
+SED
+try "ob_gate_refusal_first" "old box: an egress refusal comes before the box is made again and keeps it" "$CLI" "$EGRESS_REQUIRE_BATS"
+
+# The run folder goes with the box.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  s/^  _old_box_gone "[$]1"$/  _account_wipe_run_dir "$1" keep-plans; &/
+}
+SED
+try "ob_gate_no_wipe" "old box: the run folder of the box stays when it is made again" "$CLI" "$START_RESUME_BATS"
+
+# No answer reads as a box with a folder of its own.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  s/^  case "[$]_BOX_HOME" in old|unread) ;;/  case "$_BOX_HOME" in old) ;;/
+}
+SED
+try "ob_gate_unread" "old box: a stopped box Docker does not speak of is not started" "$CLI" "$START_RESUME_BATS"
+
+# An engine that answers nothing reads as a box that is not there.
+cat > "$SED_TMP" << 'SED'
+/^_box_home_state() {/,/^}$/{
+  s/if _egress_box_absent "[$]1"; then/if ! container_exists "$1"; then/
+}
+SED
+try "ob_gate_absent_needs_an_answer" "old box: a stopped box Docker does not speak of is not started" "$CLI" "$START_RESUME_BATS"
+
+# cleat run removes and makes what stands there without a look.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  _old_box_gate "[$]cname" "[$]project" create$/d
+}
+SED
+try "ob_gate_run" "old box: a stopped box Docker does not speak of is not started" "$CLI" "$START_RESUME_BATS"
+
+# The box that stopped after the first look is started as it is.
+cat > "$SED_TMP" << 'SED'
+/^    _old_box_gate "[$]cname" "[$]project" start$/d
+SED
+try "ob_gate_again_start" "old box: a box that stopped after the first look is looked at again" "$CLI" "$START_RESUME_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^    _old_box_gate "[$]cname" "[$]project" resume$/d
+SED
+try "ob_gate_again_resume" "old box: a box that stopped after the first look is looked at again" "$CLI" "$START_RESUME_BATS"
+
+# A box that runs by now is removed.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  s/^  if \[\[ [$]up -ne 1 \]\]; then _old_box_unread; exit 1; fi$/  :/
+}
+SED
+try "ob_gate_running_is_kept" "old box: a box that runs by the time it would be removed is kept" "$CLI" "$START_RESUME_BATS"
+
+# The gate speaks on a Linux host too.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  /^  _box_claude_home_own || return 0$/d
+}
+SED
+try "ob_gate_linux" "a box of a Linux host was neither named nor made again for its mount" "$CLI" "$REGRESSIONS"
+
+# The sweep says nothing of a box its next start makes again.
+cat > "$SED_TMP" << 'SED'
+/^  _sweep_old_row "[$]_stopped" /d
+SED
+try "ob_sweep_row" "sweep: a box of an older Cleat is stopped like any other and one row says" "$CLI" "$IDLE_SWEEP_BATS"
+
+# A box the sweep stopped still counts as running.
+cat > "$SED_TMP" << 'SED'
+/^_sweep_old_row() {/,/^}$/{
+  /_old_boxes_set "[$]v" exited/d
+}
+SED
+try "ob_sweep_state" "sweep: an old box it stopped counts as running no more" "$CLI" "$IDLE_SWEEP_BATS"
+
+# A box that docker stop did not stop counts as stopped.
+cat > "$SED_TMP" << 'SED'
+/^_sweep_old_row() {/,/^}$/{
+  s/if \[\[ "[$]ok" == 1 \]\]; then _old_boxes_set/if true; then _old_boxes_set/
+}
+SED
+try "ob_sweep_state_needs_a_stop" "sweep: an old box it stopped counts as running no more" "$CLI" "$IDLE_SWEEP_BATS"
+
+# A create that is refused for its folders has cost the box.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  /^  _ensure_own_home_sources || exit 1$/d
+}
+SED
+try "ob_gate_folders_first" "old box: a folder the new box needs that cannot be made keeps the old one" "$CLI" "$START_RESUME_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

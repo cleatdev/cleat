@@ -143,7 +143,7 @@ _bd_drive() {
 
 @test "a time limit without timeout: no signal goes to the process group" {
   # The caller and a sibling of the command live on, after a TERM at the limit
-  # and after a KILL.
+  # and after a KILL. The driver ends the sibling with the group.
   _bd_arm 1
   cat > "$TEST_TEMP/group.sh" <<'S'
 drops="$1" d="$2"
@@ -155,7 +155,6 @@ echo "first $?"
 "$@" "$drops" 60 "$d/two.pid" ALRM TERM
 echo "second $?"
 kill -0 "$sib" && echo "the sibling lives"
-kill "$sib"
 S
   run perl "$BATS_TEST_DIRNAME/../fixtures/bound_driver.pl" signals= wait=30 -- \
     "$BASH" "$TEST_TEMP/group.sh" "$BD_DROPS" "$TEST_TEMP" "${_BOUNDED_ARGV[@]}" 3>&-

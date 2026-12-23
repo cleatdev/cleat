@@ -37553,6 +37553,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ob_linked_linux" "linked file: a launch on a Linux host says nothing about it" "$CLI" "$START_RESUME_BATS"
 
+# ── A yes, a folder and an answer at the gate of an old box ─────────────────
+
+# Words with a slash in them read as a box with a folder of its own.
+cat > "$SED_TMP" << 'SED'
+/^_box_home_state() {/,/^}$/{
+  s/ && _lines_are_paths "[$]_EMD_DESTS" && / \&\& /
+}
+SED
+try "oc_words_are_no_list" "old box: an answer that is no list of mounts lets no box start" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

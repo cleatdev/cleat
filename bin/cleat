@@ -12563,19 +12563,25 @@ _emd_box_dests() {                       # <cname>
   _BOX_MOUNT_DESTS="$_EMD_DESTS"
 }
 
+# True when every line that is not empty is an absolute path.
+_lines_are_paths() {                     # <text>
+  case $'\n'"$1" in *$'\n'[!/$'\n']*) return 1 ;; esac
+}
+
 # How the Claude folder of a box was given to it, into _BOX_HOME, for the box
 # _BOX_HOME_OF names: old (the host's whole folder is mounted there), own (it
 # has one of its own), absent (Docker says there is no such box) or unread. An
 # answer that did not come, or came empty, is never "not old": every box has
-# mounts. Asked only where a box made now gets a folder of its own
-# (_box_claude_home_own), since on Linux every box mounts the whole folder.
-# Asked again for the same box it answers with no docker call.
+# mounts. Nor is an answer with a line that is no path. Asked only where a box
+# made now gets a folder of its own (_box_claude_home_own), since on Linux every
+# box mounts the whole folder. Asked again for the same box it answers with no
+# docker call.
 _BOX_HOME=""
 _BOX_HOME_OF=""
 _box_home_state() {                      # <cname>
   if [[ -n "$_BOX_HOME_OF" && "$_BOX_HOME_OF" == "$1" ]]; then return 0; fi
   _BOX_HOME_OF="$1"
-  if _emd_box_dests "$1" && [[ "$_EMD_DESTS" == */* ]]; then
+  if _emd_box_dests "$1" && _lines_are_paths "$_EMD_DESTS" && [[ "$_EMD_DESTS" == */* ]]; then
     if _egress_in_list /home/coder/.claude "$_EMD_DESTS"; then _BOX_HOME=old; else _BOX_HOME=own; fi
     return 0
   fi

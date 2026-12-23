@@ -1019,7 +1019,11 @@ _BH_FILTER=("name=^cleat-" "volume=/home/coder/.claude")
   mock_docker_inspect_field cleat-old "$_BH_DESTS" '/workspace\n/home/coder/.claude\n/home/coder/.claude/settings.json'
   mock_docker_inspect_field cleat-own "$_BH_DESTS" '/workspace\n/home/coder/.claude/settings.json\n/home/coder/.claude.json'
   mock_docker_inspect_field cleat-empty "$_BH_DESTS" '\n'
-  printf '%s\n' cleat-old cleat-own cleat-empty cleat-mute > "$DOCKER_MOCK_DIR/ps_a_output"
+  # Words with a slash in them are no list of paths, before or after a path.
+  mock_docker_inspect_field cleat-words "$_BH_DESTS" 'error reading /var/lib/x'
+  mock_docker_inspect_field cleat-half "$_BH_DESTS" '/workspace\n/home/coder/.claude\ntemplate: no such field'
+  mock_docker_inspect_field cleat-gaps "$_BH_DESTS" '\n/workspace\n\n/home/coder/.claude.json\n\n'
+  printf '%s\n' cleat-old cleat-own cleat-empty cleat-mute cleat-words cleat-half cleat-gaps > "$DOCKER_MOCK_DIR/ps_a_output"
   while read -r n want; do
     _box_home_state "$n"
     assert_equal "$n $_BOX_HOME $_BOX_HOME_OF" "$n $want $n"
@@ -1028,6 +1032,9 @@ cleat-old old
 cleat-own own
 cleat-empty unread
 cleat-mute unread
+cleat-words unread
+cleat-half unread
+cleat-gaps own
 cleat-gone absent
 ROWS
   # Docker that answers neither question proves nothing.
@@ -1465,6 +1472,33 @@ task"
     Check that Docker is healthy, then run the command again."
       _ob_untouched exited
     done
+  done
+}
+
+@test "old box: an answer that is no list of mounts lets no box start and is named at one that runs" {
+  local v
+  for v in start resume run; do
+    _ob_box exited old
+    echo "error reading /var/lib/x" > "$BOX_ENGINE/odd-inspect"
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    run _om_plain
+    assert_output --partial "  ✖ Docker did not say how box main was made.
+    Check that Docker is healthy, then run the command again."
+    _ob_untouched exited
+  done
+  for v in $_OB_VERBS; do
+    _ob_box running old
+    _is_interactive() { return 0; }
+    run _ob_verb "$v" <<< y
+    assert_success
+    refute_output --partial "[Y/n]"
+    run _om_plain
+    printf '%s\n' "$output" > "$TEST_TEMP/said"
+    _ob_went_on "$v"
+    run grep -cFx "  ! Docker did not say how box main was made." "$TEST_TEMP/said"
+    assert_output "1"
+    _ob_no_removal
   done
 }
 

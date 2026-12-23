@@ -12,6 +12,7 @@
 #   $BOX_ENGINE/boxes/<name>/project  the folder of the host it has as workspace
 #   $BOX_ENGINE/fail-inspect          the mounts of a box cannot be read
 #   $BOX_ENGINE/empty-inspect         they come back empty
+#   $BOX_ENGINE/odd-inspect           this comes back in their place, status 0
 #   $BOX_ENGINE/fail-ps               no docker ps answers
 #   $BOX_ENGINE/fail-list             the list by a mount does not answer
 #   $BOX_ENGINE/list                  that list says this instead
@@ -84,6 +85,7 @@ engine_inspect() {
     record_only "$@"
     [[ ! -e "$BOX_ENGINE/fail-inspect" && -d "$boxes/$n" ]] || exit 1
     [[ ! -e "$BOX_ENGINE/empty-inspect" ]] || { echo; exit 0; }
+    if [[ -e "$BOX_ENGINE/odd-inspect" ]]; then cat "$BOX_ENGINE/odd-inspect"; echo; exit 0; fi
     cat "$boxes/$n/mounts"
     echo
     exit 0

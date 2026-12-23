@@ -16041,8 +16041,9 @@ _ACP_NO_BACKEND_RC=3
 #
 # What a caller may rest on. The pid it holds is that of the bound (timeout,
 # gtimeout or perl), never the command's own. A TERM sent to it ends the
-# command, unless the command drops TERM: then the bound does. A KILL sent to
-# it orphans the command, which then runs on with no bound.
+# command unless the command drops TERM. Then only the perl ends it, by the
+# KILL that follows its bound (timeout and gtimeout send none). A KILL sent
+# to the bound orphans the command, which then runs on with no bound.
 #
 # A prefix and not only a wrapper, because a backgrounded shell FUNCTION is a
 # subshell of its own: `_run_bounded 300 socat ... &` hands $! the subshell,

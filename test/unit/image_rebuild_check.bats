@@ -615,7 +615,7 @@ box_launch_plain() {
 # A marker of a session in the box, as cleat shell writes it, for <pid>.
 box_shell_marker() {                     # <pid>
   mkdir -p "$CLEAT_RUN_DIR/$CN"
-  printf 'kind=shell\ngen=1\n' > "$CLEAT_RUN_DIR/$CN/.attached.$1"
+  printf 'kind=shell\ngen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/$CN/.attached.$1"
 }
 
 # A pid that is gone: a child already waited for.

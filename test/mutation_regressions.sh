@@ -9969,7 +9969,7 @@ try "vnext_ch3_cfgjson_before" "a file already there when the session began" "$C
 # the file, event two runs the rewritten command on the HOST.
 cat > "$SED_TMP" << 'SED'
 /^_has_host_hooks()/,/^}$/{
-  s@^  \[\[ -s "[$]_HOOK_HOST_SETTINGS" \]\] || return 1$@  [[ -s "${_RESOLVED_PROJECT:-.}/.claude/settings.json" ]] \&\& return 0@
+  s@^  \[\[ -s "[$]1" \]\] || return 1$@  [[ -s "${_RESOLVED_PROJECT:-.}/.claude/settings.json" ]] \&\& return 0@
 }
 SED
 try "vnext_hook_host_settings_only" "FALSE when only a project settings.json has hooks" "$CLI" "$HOOKS_BATS"
@@ -9977,7 +9977,7 @@ try "vnext_hook_host_settings_only" "FALSE when only a project settings.json has
 # And the bridge dispatches against that one file, not a list of three.
 cat > "$SED_TMP" << 'SED'
 /^_hook_bridge_watcher()/,/^}$/{
-  s@^  \[\[ -s "[$]_HOOK_HOST_SETTINGS" \]\] && settings_files+=("[$]_HOOK_HOST_SETTINGS")$@  settings_files+=("${_RESOLVED_PROJECT:-.}/.claude/settings.json")@
+  s@^  \[\[ -s "[$]_hb_settings" \]\] && settings_files+=("[$]_hb_settings")$@  settings_files+=("${_RESOLVED_PROJECT:-.}/.claude/settings.json")@
 }
 SED
 try "vnext_hook_bridge_one_source" "a command defined only in a project settings file never runs" "$CLI" "$HOOKS_BATS"
@@ -9987,7 +9987,7 @@ try "vnext_hook_bridge_one_source" "a command defined only in a project settings
 # should, so only the command of the project file can tell the two apart.
 cat > "$SED_TMP" << 'SED'
 /^_hook_bridge_watcher()/,/^}$/{
-  s@^  \[\[ -s "[$]_HOOK_HOST_SETTINGS" \]\] && settings_files+=("[$]_HOOK_HOST_SETTINGS")$@&\
+  s@^  \[\[ -s "[$]_hb_settings" \]\] && settings_files+=("[$]_hb_settings")$@&\
   settings_files+=("${_RESOLVED_PROJECT:-.}/.claude/settings.json")@
 }
 SED
@@ -10533,7 +10533,7 @@ try "vnext_hook_report_path_wording" "the summary blames a path only when every 
 
 # F20: the real start path hands the bridge its box.
 cat > "$SED_TMP" << 'SED'
-s@_hook_bridge_watcher "[$]hooks_file" "[$]_hb_ws" "[$]cname" @_hook_bridge_watcher "$hooks_file" "$_hb_ws" @
+s@_hook_bridge_watcher "[$]hooks_file" "[$]_hb_ws" "[$]cname" @_hook_bridge_watcher "$hooks_file" "$_hb_ws" "" @
 SED
 try "vnext_hook_bridge_given_box" "a hooks session reports this box" "$CLI" "$SMOKE_BATS"
 
@@ -37148,6 +37148,48 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "ob_open_argv_quiet" "open: a process that ends before its command line is read leaves no line of the shell" "$CLI" "$OPEN_BATS"
+
+# The bridge reads the host's live settings.
+cat > "$SED_TMP" << 'SED'
+s@^      _hook_bridge_watcher "[$]hooks_file" "[$]_hb_ws" "[$]cname" "[$]_HOOK_SETTINGS_COPY" @      _hook_bridge_watcher "$hooks_file" "$_hb_ws" "$cname" "$_HOOK_HOST_SETTINGS" @
+SED
+try "ob_hook_live_file" "hook copy: a hook written into the host.s settings after the bridge started does not run" "$CLI" "$HOOKS_BATS"
+
+# The copy lies in the folder the box writes.
+cat > "$SED_TMP" << 'SED'
+/^_hook_settings_copy_take()/,/^}$/{
+  s@^  local d="[$]CLEAT_RUN_DIR/[$]1/hookbridge" f pid$@  local d="$CLEAT_RUN_DIR/$1/hooks" f pid@
+}
+SED
+try "ob_hook_copy_in_mount" "hook copy: it is the user.s alone, lies in no mount and is gone after the session" "$CLI" "$HOOKS_BATS"
+
+# A session of the release before is not told to end.
+cat > "$SED_TMP" << 'SED'
+s@^_HELPER_GEN=2$@_HELPER_GEN=1@
+SED
+try "ob_hook_helper_gen" "hook copy: a session whose bridge reads the host.s own hooks is named" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# The copy stays behind after its session.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^    _hook_settings_copy_drop$@    :@
+}
+SED
+try "ob_hook_copy_goes" "hook copy: it is the user.s alone, lies in no mount and is gone after the session" "$CLI" "$HOOKS_BATS"
+
+# A copy that failed starts a bridge all the same.
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_may_start()/,/^}$/{
+  s@^  return 1$@  return 0@
+}
+SED
+try "ob_hook_copy_failed_bars" "hook copy: none is left when another terminal serves the box" "$CLI" "$HOOKS_BATS"
+
+# The session is left without a bridge when the other terminal has just ended.
+cat > "$SED_TMP" << 'SED'
+s@^    elif \[\[ -n "[$]_HOOK_SETTINGS_COPY" \]\] || _hook_settings_copy_take "[$]cname"; then$@    elif [[ -n "$_HOOK_SETTINGS_COPY" ]]; then@
+SED
+try "ob_hook_copy_retaken" "hook copy: a terminal that ended between the two looks leaves this session its bridge" "$CLI" "$HOOKS_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

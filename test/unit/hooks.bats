@@ -537,7 +537,7 @@ EOF
   # test was written for.
   mkdir -p "${HOME}/.claude"
   printf '{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"echo"}]}]}}\n' > "${HOME}/.claude/settings.json"
-  run _has_host_hooks
+  run _has_host_hooks "$HOME/.claude/settings.json"
   assert_success
 }
 
@@ -786,7 +786,7 @@ EOF
   cat > "${HOME}/.claude/settings.json" << 'EOF'
 {"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo done"}]}]}}
 EOF
-  run _has_host_hooks
+  run _has_host_hooks "$HOME/.claude/settings.json"
   assert_success
 }
 
@@ -804,7 +804,7 @@ EOF
 {"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"echo"}]}]}}
 EOF
   _RESOLVED_PROJECT="$TEST_TEMP/project"
-  run _has_host_hooks
+  run _has_host_hooks "$HOME/.claude/settings.json"
   assert_failure
   # And it is named rather than ignored in silence.
   run _hook_project_files_with_hooks
@@ -822,7 +822,7 @@ EOF
 {"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo"}]}]}}
 EOF
   _RESOLVED_PROJECT="$TEST_TEMP/project"
-  run _has_host_hooks
+  run _has_host_hooks "$HOME/.claude/settings.json"
   assert_failure
   run _hook_project_files_with_hooks
   assert_output --partial ".claude/settings.local.json"
@@ -832,14 +832,14 @@ EOF
   mkdir -p "${HOME}/.claude"
   echo '{"permissions":{}}' > "${HOME}/.claude/settings.json"
   _RESOLVED_PROJECT="$TEST_TEMP/no-hooks"
-  run _has_host_hooks
+  run _has_host_hooks "$HOME/.claude/settings.json"
   assert_failure
 }
 
 @test "_has_host_hooks: false when settings.json is empty" {
   : > "${HOME}/.claude/settings.json" 2>/dev/null || true
   _RESOLVED_PROJECT="$TEST_TEMP/no-hooks"
-  run _has_host_hooks
+  run _has_host_hooks "$HOME/.claude/settings.json"
   assert_failure
 }
 
@@ -862,7 +862,7 @@ EOF
     > "${HOME}/.claude/settings.json"
 
   # Start watcher in background
-  _hook_bridge_watcher "$hooks_file" &
+  _hook_bridge_watcher "$hooks_file" "" "" "$HOME/.claude/settings.json" &
   local pid=$!
   sleep 0.3
 
@@ -2248,7 +2248,7 @@ _utf8_locale() {
     "$TEST_TEMP" > "$TEST_TEMP/project/.claude/settings.json"
   cp "$TEST_TEMP/project/.claude/settings.json" "$TEST_TEMP/project/.claude/settings.local.json"
   _RESOLVED_PROJECT="$TEST_TEMP/project"
-  run _has_host_hooks
+  run _has_host_hooks "$HOME/.claude/settings.json"
   assert_failure
 }
 
@@ -2256,7 +2256,7 @@ _utf8_locale() {
   mkdir -p "$HOME/.claude"
   printf '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"touch %s/USER-OWN"}]}]}}\n' \
     "$TEST_TEMP" > "$HOME/.claude/settings.json"
-  run _has_host_hooks
+  run _has_host_hooks "$HOME/.claude/settings.json"
   assert_success
   _execute_host_hooks '{"hook_event_name":"PreToolUse"}' "$HOME/.claude/settings.json"
   [ -f "$TEST_TEMP/USER-OWN" ] || { echo "the user's own host hook did not run"; return 1; }
@@ -2585,7 +2585,7 @@ EOF
   mkdir -p "$TEST_TEMP/project"
   local hooks_file="$TEST_TEMP/events.jsonl"
   : > "$hooks_file"
-  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" "" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   local bpid=$!
   # The watcher skips what the file held when it began, and how long it takes
   # to begin depends on the machine. So the event is written again each second
@@ -2615,7 +2615,7 @@ EOF
 EOF
   local hooks_file="$TEST_TEMP/events.jsonl"
   : > "$hooks_file"
-  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" "" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   local bpid=$!
   # Written again each second until the hook has seen one: the watcher skips
   # what the file held when it began.
@@ -2656,7 +2656,7 @@ EOF
   _RESOLVED_PROJECT="$TEST_TEMP/project"
   local hooks_file="$TEST_TEMP/events.jsonl"
   : > "$hooks_file"
-  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" "" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   local bpid=$!
   # The first event is written again each second until the host's hook has
   # seen one: the watcher skips what the file held when it began.
@@ -2698,7 +2698,7 @@ EOF
   sed 's/^set -euo pipefail$/:/' "$CLI" > "$TEST_TEMP/cli_stripped"
   cat > "$TEST_TEMP/hb_spawner.sh" <<EOF
 source "$TEST_TEMP/cli_stripped"
-_hook_bridge_watcher "$hooks_file" >/dev/null 2>&1 &
+_hook_bridge_watcher "$hooks_file" "" "" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
 echo "\$!" > "$TEST_TEMP/hb_pid"
 kill -9 \$\$
 EOF
@@ -2813,7 +2813,7 @@ EOF
   ln -s /dev/zero "$spool"
   _hb_parent=$$
   _portable_timeout 5 bash -c "true"     # ensure the helper exists before use
-  _hook_bridge_watcher "$spool" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$spool" "" "" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   local hpid=$!
   local i
   for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -2843,7 +2843,7 @@ EOF
   local spool="$TEST_TEMP/events.jsonl"
   mkfifo "$spool"
   _hb_parent=$$
-  _hook_bridge_watcher "$spool" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$spool" "" "" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   local hpid=$!
   local i
   for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -2860,7 +2860,7 @@ EOF
   local spool="$TEST_TEMP/events.jsonl"
   : > "$spool"
   _hb_parent=$$
-  _hook_bridge_watcher "$spool" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$spool" "" "" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   local hpid=$!
   sleep 1.2
   # A regular file, deliberately NOT /dev/zero: reading through a link to a
@@ -2908,7 +2908,7 @@ EOF
 _bridge_run_lines() {
   local hooks_file="$TEST_TEMP/events.jsonl" bpid i
   printf '%s' "${1%_}" > "$hooks_file"
-  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" "box-a" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" "box-a" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   bpid=$!
   sleep 0.7
   printf '%s' "${2%_}" >> "$hooks_file"
@@ -2948,7 +2948,7 @@ _host_hook_appends() {
   _HOOK_LINE_MAX=256
   local hooks_file="$TEST_TEMP/events.jsonl" bpid i
   : > "$hooks_file"
-  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" "box-a" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$hooks_file" "$TEST_TEMP/project" "box-a" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   bpid=$!
   sleep 0.7
   # No newline: the line is still going when the spool is replaced.
@@ -3115,7 +3115,7 @@ _host_hook_appends() {
     > "${HOME}/.claude/settings.json"
   : > "$hooks_file"
 
-  _hook_bridge_watcher "$hooks_file" &
+  _hook_bridge_watcher "$hooks_file" "" "" "$HOME/.claude/settings.json" &
   local pid=$!
   sleep 0.3
   # Half an event, then the rest a poll later.
@@ -3662,7 +3662,7 @@ _bypass_strict_refresh() {               # <cname> <project>
   # Under `set -u`, as the real binary runs it. The sourced suite strips strict
   # mode, which is exactly why a Mac saw this and the 3200-test run did not.
   set -u
-  _hook_bridge_watcher "$hooks_file" &
+  _hook_bridge_watcher "$hooks_file" "" "" "$HOME/.claude/settings.json" &
   local pid=$!
   set +u
   sleep 0.3
@@ -3845,7 +3845,7 @@ _spool_box() {   # makes $CLEAT_RUN_DIR/box-a/hooks/events.jsonl holding $1 byte
   local spool="$CLEAT_RUN_DIR/box-a/hooks/events.jsonl" bpid i
   mkdir -p "${spool%/*}"
   : > "$spool"
-  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   bpid=$!
   sleep 0.7
   # Far more lines than an unbudgeted pass handles inside the window below,
@@ -3866,7 +3866,7 @@ _spool_box() {   # makes $CLEAT_RUN_DIR/box-a/hooks/events.jsonl holding $1 byte
   local spool="$CLEAT_RUN_DIR/box-a/hooks/events.jsonl" bpid i
   mkdir -p "${spool%/*}"
   : > "$spool"
-  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" > "$TEST_TEMP/wlog" 2>&1 &
+  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json" > "$TEST_TEMP/wlog" 2>&1 &
   bpid=$!
   sleep 0.7
   head -c 300 /dev/zero | tr '\0' 'x' >> "$spool"
@@ -3913,7 +3913,7 @@ _spool_box() {   # makes $CLEAT_RUN_DIR/box-a/hooks/events.jsonl holding $1 byte
   _execute_host_hook_bg() { printf '%s\n' "$1" >> "$TEST_TEMP/ran"; }
   mkdir -p "${spool%/*}"
   : > "$spool"
-  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   bpid=$!
   sleep 0.7
   for i in 1 2 3 4; do
@@ -3944,7 +3944,7 @@ _spool_box() {   # makes $CLEAT_RUN_DIR/box-a/hooks/events.jsonl holding $1 byte
   local spool="$CLEAT_RUN_DIR/box-a/hooks/events.jsonl" bpid i
   mkdir -p "${spool%/*}"
   head -c 300 /dev/zero | tr '\0' 'x' > "$spool"
-  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   bpid=$!
   # The claim removes the spool before the discard is logged, so wait for the
   # log row too: killing the watcher between the two lost the row on a slow
@@ -4160,4 +4160,129 @@ _hook_payload() {                        # <id> <source>
   run _hook_sh env CLEAT_SESSION_FILE="$TEST_TEMP/clip/.session.42" sh -c "$c" <<< '{"session_id":"ABC-DEF"}'
   run test -e "$TEST_TEMP/clip/.session.42"
   assert_failure
+}
+
+# ── A session reads its own copy of the host's hooks ───────────────────
+
+# A session on <cname> whose box plays <script>: the real bridge runs, the
+# script stands where claude would. It finds the run folder in $RD. The bound
+# of a script is its own.
+_hb_play() {                             # <cname> <script>
+  local rd="$CLEAT_RUN_DIR/$1"
+  mkdir -p "$rd/hooks" "$TEST_TEMP/project"
+  cat > "$TEST_TEMP/play.sh" << SH
+#!/usr/bin/env bash
+case " \$* " in *" runuser "*" claude "*) ;; *) exit 0 ;; esac
+RD="$rd"; HOST="$HOME/.claude/settings.json"; T="$TEST_TEMP"
+event() { printf '{"hook_event_name":"Stop","cwd":"/workspace"}\n' >> "\$RD/hooks/events.jsonl"; }
+$2
+SH
+  chmod +x "$TEST_TEMP/play.sh"
+  export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/play.sh"
+  _host_open_cmd() { echo ""; }
+  _wait_for_coder_remap() { :; }
+  ACTIVE_CAPS=(hooks)
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  run exec_claude "$1" --dangerously-skip-permissions
+  export DOCKER_STUB_EXEC_SCRIPT=""
+}
+
+_hb_host_hook() {                        # <file the hook makes>
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"touch %s"}]}]}}\n' "$1" > "$HOME/.claude/settings.json"
+}
+
+@test "hook copy: a hook written into the host's settings after the bridge started does not run" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
+  _hb_host_hook "$TEST_TEMP/ran-copy"
+  _hb_play box-c '
+printf "{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"touch %s\"}]}]}}\n" "$T/ran-later" > "$HOST"
+i=0
+while [ ! -e "$T/ran-copy" ] && [ ! -e "$T/ran-later" ] && [ "$i" -lt 60 ]; do event; sleep 0.25; i=$((i + 1)); done'
+  assert_output --partial "Host hooks enabled."
+  run test -e "$TEST_TEMP/ran-copy"
+  assert_success
+  run test -e "$TEST_TEMP/ran-later"
+  assert_failure
+}
+
+@test "hook copy: it is the user's alone, lies in no mount and is gone after the session" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
+  local d="$CLEAT_RUN_DIR/box-c/hookbridge" dead live cname
+  mkdir -p "$d"
+  # The pid of a process that ended and of one that still runs.
+  dead="$(sh -c 'echo $$')"
+  sleep 60 >/dev/null 2>&1 3>&- &
+  live=$!
+  printf '{}\n' > "$d/settings.$dead.json"
+  printf '{}\n' > "$d/settings.$live.json"
+  _hb_host_hook "$TEST_TEMP/ran"
+  _hb_play box-c '
+find "$RD/hookbridge" -name "settings.*.json" -perm 600 -exec cat {} \; > "$T/copies"
+find "$RD/hookbridge" -name "settings.*.json" > "$T/names"
+find "$RD/hooks" -name "*settings*" > "$T/in-mount"'
+  run cat "$TEST_TEMP/copies"
+  assert_output --partial "touch $TEST_TEMP/ran"
+  run cat "$TEST_TEMP/names"
+  assert_line "$d/settings.$$.json"
+  assert_line "$d/settings.$live.json"
+  refute_line "$d/settings.$dead.json"
+  run cat "$TEST_TEMP/in-mount"
+  assert_output ""
+  run test -e "$d/settings.$$.json"
+  assert_failure
+  kill "$live" 2>/dev/null || true
+  wait "$live" 2>/dev/null || true
+  # The folder it lies in is no source of the box.
+  mock_docker_images "cleat"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run assert_docker_run_has "$cname" "$CLEAT_RUN_DIR/$cname/hooks:"
+  assert_success
+  run grep -F hookbridge "$DOCKER_CALLS"
+  assert_failure
+}
+
+@test "hook copy: none is left when another terminal serves the box and no bridge starts without one" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
+  local d="$CLEAT_RUN_DIR/box-c/hookbridge" live
+  mkdir -p "$d"
+  sleep 60 >/dev/null 2>&1 3>&- &
+  live=$!
+  printf 'gen=%s\n' "$_HELPER_GEN" > "$d/.bridge.$live"
+  _hb_host_hook "$TEST_TEMP/ran"
+  _hb_play box-c 'find "$RD/hookbridge" -type f > "$T/names"'
+  assert_success
+  # The hooks do run, by the other terminal's bridge.
+  assert_output --partial "Host hooks enabled."
+  run cat "$TEST_TEMP/names"
+  assert_output "$d/.bridge.$live"
+  kill "$live" 2>/dev/null || true
+  wait "$live" 2>/dev/null || true
+  # A copy that cannot be made: a file stands where its folder goes.
+  rm -rf "$CLEAT_RUN_DIR/box-d"
+  mkdir -p "$CLEAT_RUN_DIR/box-d"
+  : > "$CLEAT_RUN_DIR/box-d/hookbridge"
+  _hook_bridge_watcher() { : > "$TEST_TEMP/bridge-started"; }
+  _hb_play box-d ': > "$T/session"'
+  assert_success
+  assert_output --partial "! Your hooks could not be copied, so none of them run in this session."
+  assert_output --partial "is yours and has room."
+  refute_output --partial "Host hooks enabled."
+  run test -e "$TEST_TEMP/session"
+  assert_success
+  run test -e "$TEST_TEMP/bridge-started"
+  assert_failure
+}
+
+@test "hook copy: a terminal that ended between the two looks leaves this session its bridge" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge reads JSON with a tool this host lacks"
+  _hb_host_hook "$TEST_TEMP/ran"
+  : > "$TEST_TEMP/first-look"
+  _box_hook_bridge_live() { rm "$TEST_TEMP/first-look" 2>/dev/null; }
+  _hb_play box-c '
+i=0
+while [ ! -e "$T/ran" ] && [ "$i" -lt 60 ]; do event; sleep 0.25; i=$((i + 1)); done'
+  run test -e "$TEST_TEMP/ran"
+  assert_success
 }

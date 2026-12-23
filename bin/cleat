@@ -15082,8 +15082,8 @@ _clip_watch_dir() {
 # the markers that name it (.attached.<pid>, clipwatch/.watcher.<pid>,
 # hookbridge/.bridge.<pid>). cleat login writes .login.<pid> for the browser
 # watcher it starts. 1: the helpers and every tool they start stand in / and
-# no longer in the project.
-_HELPER_GEN=1
+# no longer in the project. 2: the hook bridge reads a copy of the host's hooks.
+_HELPER_GEN=2
 
 # _marker_gen FILE: the generation a marker carries in its first two lines,
 # 0 when it carries none (a cleat before generations) or is no regular file.
@@ -30811,11 +30811,14 @@ _WRITE_SECTION=""
 _WRITE_RES_SECTION=""
 _WRITE_EMPTY_SECTION=0
 
-# The ONE file a hook command may come from. It is NOT outside every mount: the
-# whole host ~/.claude is bound read-write into the box, and the box is kept off
-# this file only by the per-box settings overlay bound over the same path. A
-# host save that renames a new file over it detaches that overlay in a running
-# box until the box restarts (concept/41 residual 10, measured on Linux).
+# The ONE file a hook command may come from. It is NOT outside every mount: on
+# Linux the whole host ~/.claude is bound read-write into the box. Only the
+# per-box settings overlay bound over the same path keeps the box off this
+# file. A host save that renames a new file over it detaches that overlay in a
+# running box until the box restarts (concept/41 residual 10, measured on Linux).
+# So a session reads it once, before its bridge starts: the bridge and every
+# event read the copy of _hook_settings_copy_take, where no box has a mount. A
+# hook edited on the host counts from the next session.
 #
 # The bridge used to re-read the command from all three settings files on every
 # event, and two of them live inside the read-write /workspace mount. That is
@@ -30849,9 +30852,62 @@ _hook_project_files_with_hooks() {
   return 0
 }
 
-_has_host_hooks() {
-  [[ -s "$_HOOK_HOST_SETTINGS" ]] || return 1
-  jq -e '.hooks // empty | length > 0' "$_HOOK_HOST_SETTINGS" >/dev/null 2>&1
+# True when the settings <file> hold a hook.
+_has_host_hooks() {                      # <file>
+  [[ -s "$1" ]] || return 1
+  jq -e '.hooks // empty | length > 0' "$1" >/dev/null 2>&1
+}
+
+# The copy of the host's settings a session's hook bridge reads, into
+# hookbridge/settings.<pid>.json of the box's run folder, for the user alone.
+# hookbridge/ is in no mount. Sets _HOOK_SETTINGS_COPY to its path, empty when
+# there is none. A copy whose cleat is gone is removed first. A link at the
+# host's file is followed, since a dotfiles user keeps one there. rc 1 when the
+# host has no such file, rc 2 when it could not be copied, which is said: then
+# no hook runs in this session. It has no cap, like every read of that file.
+_HOOK_SETTINGS_COPY=""
+_hook_settings_copy_take() {             # <cname>
+  local d="$CLEAT_RUN_DIR/$1/hookbridge" f pid
+  _HOOK_SETTINGS_COPY=""
+  mkdir -p "$d" 2>/dev/null || true
+  for f in "$d"/settings.*.json; do
+    pid="${f##*/settings.}"
+    pid="${pid%.json}"
+    case "$pid" in ''|*[!0123456789]*) continue ;; esac
+    kill -0 "$pid" 2>/dev/null || rm -f "$f" 2>/dev/null || true
+  done
+  [[ -f "$_HOOK_HOST_SETTINGS" && -s "$_HOOK_HOST_SETTINGS" ]] || return 1
+  f="$d/settings.$$.json"
+  rm -f "$f" 2>/dev/null || true
+  if ( set -C; umask 077; cat "$_HOOK_HOST_SETTINGS" > "$f" ) 2>/dev/null; then
+    _HOOK_SETTINGS_COPY="$f"
+    return 0
+  fi
+  rm -f "$f" 2>/dev/null || true
+  warn "Your hooks could not be copied, so none of them run in this session."
+  _ui_path "$CLEAT_CONFIG_DIR"
+  _ui_say echo -e "    ${AMBER}Check that $(_sessions_safe_str "$_UI_T") is yours and has room.${RESET}"
+  return 2
+}
+
+# Whether a host hook will run for this session, asked once the host's own
+# file is known to hold one: it takes the copy and looks for a hook in it, so
+# what decides and what every event reads are the same bytes. Where another
+# terminal serves the box its bridge has a copy of its own, so none is taken.
+_hook_bridge_may_start() {               # <cname>
+  local rc=0
+  if _box_hook_bridge_live "$1"; then return 0; fi
+  _hook_settings_copy_take "$1" || rc=$?
+  if [[ $rc -eq 0 ]] && _has_host_hooks "$_HOOK_SETTINGS_COPY"; then return 0; fi
+  if [[ $rc -eq 2 ]]; then _ec_pre_notice=1; fi
+  _hook_settings_copy_drop
+  return 1
+}
+
+_hook_settings_copy_drop() {
+  [[ -n "$_HOOK_SETTINGS_COPY" ]] || return 0
+  rm -f "$_HOOK_SETTINGS_COPY" 2>/dev/null || true
+  _HOOK_SETTINGS_COPY=""
 }
 
 _hook_bridge_watcher() {
@@ -30864,15 +30920,18 @@ _hook_bridge_watcher() {
   # The box this bridge serves, recorded on every log line so the end-of-session
   # report counts this box's drops and not a concurrent session's in another.
   local _hb_cname="${3:-}"
+  # The settings the hook commands come from: the copy this session took of the
+  # host's own file. No default, so a bridge that is given none runs nothing.
+  local _hb_settings="${4:-}"
   # Orphan guard, as in _browser_watcher: a bridge whose cleat process died
   # without the cleanup trap must not keep executing host hooks for a dead
   # session. $$ is the spawning cleat process even in this backgrounded call.
   local _hb_parent=$$
-  # ONE settings file, and it is the host's. See _HOOK_HOST_SETTINGS: the two
-  # project files sit inside the read-write /workspace mount, so a command read
-  # from either is a command the box can write.
+  # ONE settings file: a copy of the host's. See _HOOK_HOST_SETTINGS:
+  # the two project files sit inside the read-write /workspace mount, so a
+  # command read from either is a command the box can write.
   local settings_files=()
-  [[ -s "$_HOOK_HOST_SETTINGS" ]] && settings_files+=("$_HOOK_HOST_SETTINGS")
+  [[ -s "$_hb_settings" ]] && settings_files+=("$_hb_settings")
   # On exit: kill all child hook processes
   trap '_hook_bridge_cleanup; exit 0' TERM INT HUP
   trap '_hook_bridge_cleanup' EXIT
@@ -30982,10 +31041,9 @@ _hook_bridge_watcher() {
         fi
         _hook_run_log "$_HOOK_EV_OUT" "$line" "$_hb_cname" "$_hb_lpos"
         # The +"..." form, because bash 3.2 (macOS) treats an EMPTY array under
-        # `set -u` as unbound and exits. settings_files is empty whenever
-        # ~/.claude/settings.json was not -s when the watcher started, which is
-        # every box whose host settings file is absent or empty: the bridge
-        # then died on its first forwarded event, on a Mac only.
+        # `set -u` as unbound and exits. settings_files is empty whenever the
+        # copy the watcher was given is gone or empty: the bridge then died on
+        # its first forwarded event, on a Mac only.
         _execute_host_hook_bg "$_HOOK_EV_OUT" "$_HOOK_EV_DIR" "$_hb_ws" "${settings_files[@]+"${settings_files[@]}"}"
       # Bounded in time as well as bytes. A FIFO the box swaps in between the
       # size read and this open blocks for the bound at most, and the next pass
@@ -31956,8 +32014,9 @@ _execute_host_hooks() {
   local tool_name
   tool_name="$(echo "$event_json" | jq -r '.tool_name // empty' 2>/dev/null)" || true
 
-  # Process hooks from the settings files the bridge was handed. That is
-  # ~/.claude/settings.json and nothing else (see _HOOK_HOST_SETTINGS): the two
+  # Process hooks from the settings files the bridge was handed. That is the
+  # session's copy of ~/.claude/settings.json and nothing else (see
+  # _HOOK_HOST_SETTINGS): the two
   # project files sit inside the read-write /workspace mount, so a command read
   # from either would be a command the box wrote.
   #
@@ -33026,6 +33085,8 @@ exec_claude() {
       wait "$_HOOK_BRIDGE_PID" 2>/dev/null || true
       _HOOK_BRIDGE_PID=""
     fi
+    # After the bridge that reads it.
+    _hook_settings_copy_drop
     _cleanup_spin
     # Quiet and fail-soft: every name past the prefix is the box's. It can be a
     # directory, which rm -f refuses with exit 1, and BSD rm prints a name it
@@ -33174,7 +33235,8 @@ exec_claude() {
   if cap_is_active hooks 2>/dev/null && ! command -v jq >/dev/null 2>&1; then
     warn "hooks cap is on but jq is not installed on the host, so no hooks are forwarded. Install jq to enable them."
     _ec_pre_notice=1
-  elif cap_is_active hooks 2>/dev/null && _has_host_hooks 2>/dev/null; then
+  elif cap_is_active hooks 2>/dev/null && _has_host_hooks "$_HOOK_HOST_SETTINGS" 2>/dev/null \
+    && _hook_bridge_may_start "$cname"; then
     # Say what enabling it means, on every session that will actually run a host
     # hook (EGRESS-SPEC H4). The same amber line the docker cap gets, because it
     # is the same class: the box's activity runs a command outside the cage. Here
@@ -33218,7 +33280,10 @@ exec_claude() {
       # Another terminal on this box already forwards this spool. A second
       # bridge would run every host hook a second time.
       _HOOK_BRIDGE_PID=""
-    else
+      _hook_settings_copy_drop
+    elif [[ -n "$_HOOK_SETTINGS_COPY" ]] || _hook_settings_copy_take "$cname"; then
+      # The copy is taken here when the terminal that served this box ended
+      # since the look above.
       # The marker lives beside hooks/, never in it. hooks/ is the box's own
       # read-write mount, and a marker planted there naming any live pid made
       # every session believe a bridge was running: no bridge started and the
@@ -33226,7 +33291,7 @@ exec_claude() {
       mkdir -p "$CLEAT_RUN_DIR/${cname}/hookbridge" 2>/dev/null || true
       ( umask 077; printf 'gen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$" ) 2>/dev/null || true
       _HOOK_BRIDGE_MARK="$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$"
-      _hook_bridge_watcher "$hooks_file" "$_hb_ws" "$cname" >>"$_watcher_log" 2>&1 &
+      _hook_bridge_watcher "$hooks_file" "$_hb_ws" "$cname" "$_HOOK_SETTINGS_COPY" >>"$_watcher_log" 2>&1 &
       _HOOK_BRIDGE_PID=$!
       disown "$_HOOK_BRIDGE_PID" 2>/dev/null || true
     fi

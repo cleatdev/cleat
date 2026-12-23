@@ -1664,3 +1664,17 @@ ${_WORK_HEAL_SH//\/workspace/$r}" )
   run _project_env_file "$p" work
   assert_output "$p/.cleat.work.env"
 }
+
+@test "hook copy: a session whose bridge reads the host's own hooks is named as one from before the update" {
+  local rd="$CLEAT_RUN_DIR/test-ctr" pid
+  mkdir -p "$rd"
+  _host_open_cmd() { echo ""; }
+  sleep 60 >/dev/null 2>&1 3>&- &
+  pid=$!
+  printf 'kind=claude exec=\ngen=1\n' > "$rd/.attached.$pid"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  assert_success
+  assert_output --partial "A session of this box from before the update still runs: end it."
+}

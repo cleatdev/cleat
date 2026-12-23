@@ -189,7 +189,7 @@ EOF
   echo '{"hook_event_name":"Stop","_cleat_ts":"old1"}' > "$spool"
   echo '{"hook_event_name":"Stop","_cleat_ts":"old2"}' >> "$spool"
   _execute_host_hook_bg() { echo "$1" >> "$processed"; }
-  _hook_bridge_watcher "$spool" "$TEST_TEMP" >/dev/null 2>&1 3>&- &
+  _hook_bridge_watcher "$spool" "$TEST_TEMP" "" "$HOME/.claude/settings.json" >/dev/null 2>&1 3>&- &
   bpid=$!
   sleep 0.5
   echo '{"hook_event_name":"Stop","_cleat_ts":"new1"}' >> "$spool"
@@ -4601,7 +4601,7 @@ _bridge_opens_from() {
   printf '{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"f=$(jq -r .tool_input.file_path); cat \\"$f\\" > %s/hook_out.part 2>/dev/null; mv %s/hook_out.part %s/hook_out"}]}]}}\n' \
     "$TEST_TEMP" "$TEST_TEMP" "$TEST_TEMP" > "$HOME/.claude/settings.json"
   : > "$spool"
-  ( cd "$launch" && _hook_bridge_watcher "$spool" "$ws" "box-a" ) >/dev/null 2>&1 &
+  ( cd "$launch" && _hook_bridge_watcher "$spool" "$ws" "box-a" "$HOME/.claude/settings.json" ) >/dev/null 2>&1 &
   bpid=$!
   sleep 0.7
   printf '%s\n' "$ev" >> "$spool"
@@ -7821,7 +7821,7 @@ REG
   local spool="$CLEAT_RUN_DIR/box-a/hooks/events.jsonl" bpid i
   mkdir -p "${spool%/*}"
   : > "$spool"
-  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   bpid=$!
   sleep 0.7
   # One event past the cap. Its translation is the only work the pass does.
@@ -7868,7 +7868,7 @@ REG
   # slower than in the product: a loaded runner took more than 10 seconds to
   # reach the claim, so the wait for the marker is up to 60 seconds and ends
   # as soon as the marker is there.
-  ( PATH="$TEST_TEMP/mv-bin:$PATH"; PS4='+${SECONDS}s ${FUNCNAME[0]:-}: '; set -x; _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" ) >/dev/null 2>"$TEST_TEMP/bridge.trace" &
+  ( PATH="$TEST_TEMP/mv-bin:$PATH"; PS4='+${SECONDS}s ${FUNCNAME[0]:-}: '; set -x; _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json" ) >/dev/null 2>"$TEST_TEMP/bridge.trace" &
   bpid=$!
   i=0
   while [ ! -e "$TEST_TEMP/moved" ] && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i+1)); done
@@ -7904,14 +7904,14 @@ REG
   printf 'x\n' > "$claims/.spool.$$.2"
   touch -t 202001010000 "$claims/.spool.$$.2"
   _HOOK_BRIDGE_MARK="$CLEAT_RUN_DIR/box-a/hookbridge/.bridge.$$"
-  printf 'gen=1\n' > "$_HOOK_BRIDGE_MARK"
+  printf 'gen=%s\n' "$_HELPER_GEN" > "$_HOOK_BRIDGE_MARK"
   touch -t 202101010000 "$_HOOK_BRIDGE_MARK"
   printf 'x\n' > "$claims/.spool.$$.3"
   printf 'x\n' > "$TEST_TEMP/elsewhere/kept"
   ln -s "$TEST_TEMP/elsewhere/kept" "$claims/.spool.99999999.4"
   mkdir "$claims/.spool.99999999.5"
   printf 'x\n' > "$claims/other.99999999"
-  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" >/dev/null 2>&1 &
+  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json" >/dev/null 2>&1 &
   bpid=$!
   i=0
   while { [ -e "$claims/.spool.99999999.1" ] || [ -e "$claims/.spool.$$.2" ]; } && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
@@ -8207,7 +8207,7 @@ EOF
   local spool="$CLEAT_RUN_DIR/box-a/hooks/events.jsonl" bpid
   mkdir -p "${spool%/*}"
   : > "$spool"
-  _rd_start _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a"
+  _rd_start _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json"
   bpid=$_RD_PID
   sleep 1.2
   rm -f "$spool"
@@ -8217,7 +8217,7 @@ EOF
   assert_failure
   : > "$spool"
   _hook_spool_cap() { rm -f "$1"; mkfifo "$1"; return 1; }
-  _rd_start _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a"
+  _rd_start _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json"
   bpid=$_RD_PID
   _rd_wait_pid 4 "$bpid" "$spool" || fail "the bridge opened the spool to size its start offset"
   run test -p "$spool"
@@ -8234,7 +8234,7 @@ EOF
   _BOX_FILE_READ_SECS=1
   # Before the bridge starts, which takes PATH with it.
   _rd_swap_on_open "$spool"
-  _rd_start _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a"
+  _rd_start _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" "$HOME/.claude/settings.json"
   bpid=$_RD_PID
   sleep 1.2
   printf '{"hook_event_name":"Stop"}\n' >> "$spool"
@@ -19527,7 +19527,7 @@ _wd_hook_run() {
     "$TEST_TEMP" > "$HOME/.claude/settings.json"
   _HOOK_HOST_SETTINGS="$HOME/.claude/settings.json"
   : > "$spool"
-  ( cd / && _hook_bridge_watcher "$spool" "$ws" "box-a" ) > /dev/null 2>&1 &
+  ( cd / && _hook_bridge_watcher "$spool" "$ws" "box-a" "$HOME/.claude/settings.json" ) > /dev/null 2>&1 &
   bpid=$!
   sleep 0.7
   printf '{"hook_event_name":"PostToolUse","transcript_path":"/t","cwd":"%s","tool_name":"Write","tool_input":{"file_path":"x","content":"x"}}\n' "$cwd" >> "$spool"

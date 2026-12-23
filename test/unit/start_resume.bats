@@ -814,7 +814,7 @@ s_live_pid() { sleep 300 & S_PID=$!; }
 s_marker() {                             # <pid> <sid> [<tty>]
   local d="$CLEAT_RUN_DIR/$(container_name_for "$S_P" main)"
   mkdir -p "$d"
-  printf 'kind=claude exec=\ngen=1\nsid=%s\ntty=%s\n' "$2" "${3:-}" > "$d/.attached.$1"
+  printf 'kind=claude exec=\ngen=%s\nsid=%s\ntty=%s\n' "$_HELPER_GEN" "$2" "${3:-}" > "$d/.attached.$1"
 }
 
 @test "resume --id: a live marker of that conversation refuses before Docker and names its terminal" {
@@ -912,7 +912,7 @@ s_marker() {                             # <pid> <sid> [<tty>]
   local d="$CLEAT_RUN_DIR/$cname"
   sleep 300 &
   local pid=$!
-  printf 'kind=claude exec=\ngen=1\nsid=%s\ntty=/dev/ttys009\n' "$_rs_mine" > "$d/.attached.$pid"
+  printf 'kind=claude exec=\ngen=%s\nsid=%s\ntty=/dev/ttys009\n' "$_HELPER_GEN" "$_rs_mine" > "$d/.attached.$pid"
   : > "$DOCKER_CALLS"
   run cmd_resume "$p"
   kill "$pid" 2>/dev/null || true

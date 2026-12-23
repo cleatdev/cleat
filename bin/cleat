@@ -17829,8 +17829,8 @@ _open_argv_of() {
   local a
   _OPEN_ARGV=""
   if [ -r "$_OPEN_PROC/$1/cmdline" ]; then
-    # The process can end between the look and the open, and the shell then says
-    # so. Its errors go first, the file is opened after that.
+    # The process can end between the look and the open. The shell then says so.
+    # Its errors go first, the file is opened after that.
     {
       while IFS= read -r -d '' a; do
         _OPEN_ARGV+="$a "

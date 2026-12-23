@@ -262,11 +262,13 @@ EOF
   mkdir -p "$TEST_TEMP/project"
   export DOCKER_EXIT_CODE=137
   export DOCKER_STDERR="Error response from daemon: container killed (OOM)"
+  # The list of the boxes is read, there is none yet: a start on a Mac asks.
+  export DOCKER_PS_EXIT_CODE=0
 
   run cmd_run "$TEST_TEMP/project"
   assert_failure
   assert_output --partial "OOM"
-  unset DOCKER_EXIT_CODE DOCKER_STDERR
+  unset DOCKER_EXIT_CODE DOCKER_STDERR DOCKER_PS_EXIT_CODE
 }
 
 @test "cmd_run: docker exit 127 (daemon not found) is reported" {
@@ -274,11 +276,13 @@ EOF
   mkdir -p "$TEST_TEMP/project"
   export DOCKER_EXIT_CODE=127
   export DOCKER_STDERR="Cannot connect to the Docker daemon"
+  # The list of the boxes is read, there is none yet: a start on a Mac asks.
+  export DOCKER_PS_EXIT_CODE=0
 
   run cmd_run "$TEST_TEMP/project"
   assert_failure
   assert_output --partial "Cannot connect"
-  unset DOCKER_EXIT_CODE DOCKER_STDERR
+  unset DOCKER_EXIT_CODE DOCKER_STDERR DOCKER_PS_EXIT_CODE
 }
 
 # ── Config file edge cases ─────────────────────────────────────────────────

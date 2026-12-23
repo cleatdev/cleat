@@ -338,7 +338,7 @@ teardown() { _common_teardown; }
   # On a Mac one more list names the boxes of an older Cleat, for all the rows.
   if _box_claude_home_own; then n_old=2; fi
   n_inspect="$(grep -c '^docker inspect ' "$DOCKER_CALLS" || true)"
-  # The only allowed `docker ps` else is the single outer list; no per-row ps for colour.
+  # The only allowed `docker ps` else is the single outer list, no per-row one for colour.
   n_ps="$(grep -c '^docker ps ' "$DOCKER_CALLS" || true)"
   [[ "$n_inspect" -eq 1 ]] || { echo "expected exactly 1 inspect, got $n_inspect"; cat "$DOCKER_CALLS"; return 1; }
   [[ "$n_ps" -eq "$n_old" ]] || { echo "expected exactly $n_old ps, got $n_ps"; cat "$DOCKER_CALLS"; return 1; }

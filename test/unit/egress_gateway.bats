@@ -461,6 +461,9 @@ caged_create() {
 }
 
 @test "egress: a caged create makes the volume, the policy, the gateway and the box in that order" {
+  # The engine of this test describes the box before it is made, with the mounts
+  # of a Linux host. On a Mac that is an old box, which goes before the create.
+  pin_box_linux
   caged_create
   docker() {
     if [ "$1" = run ] && [[ " $* " == *" --name $GW "* ]]; then

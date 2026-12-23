@@ -1978,6 +1978,7 @@ allow = registry.yarnpkg.com"
 }
 
 @test "egress picker: what was typed at the frame is dropped right before the review asks while nothing is dropped off a terminal" {
+  pin_host_linux
   mkdir -p "$CLEAT_CONFIG_DIR"
   _validated
   _rows_of 30
@@ -6166,6 +6167,7 @@ mode = strict"
 }
 
 @test "egress status: the auth mount is enumerated as an uncovered channel" {
+  pin_host_linux
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
   run cmd_egress status

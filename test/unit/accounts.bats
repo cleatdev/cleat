@@ -1484,6 +1484,7 @@ _acct_widest() {   # $1 = a file of frame lines
 _acct_hints() { printf '%s\n' "$output" | grep -c "⏎ switch or edit"; }
 
 @test "account: the list's frame is the title, the accounts directory, a row an account, the pane and the key hints" {
+  pin_host_linux
   ui_utf8
   _acct_window 24 80
   _account_ensure_dir lab-a
@@ -1513,6 +1514,7 @@ _acct_hints() { printf '%s\n' "$output" | grep -c "⏎ switch or edit"; }
 }
 
 @test "account: the word now marks the account the box uses and nothing else does" {
+  pin_host_linux
   # Ruling R4 of the screen kit's plan. Until 2026-11 a green bullet stood
   # beside the cursor on that row.
   ui_utf8
@@ -1534,6 +1536,7 @@ _acct_hints() { printf '%s\n' "$output" | grep -c "⏎ switch or edit"; }
 }
 
 @test "account: under the cursor the name is bold and the rest of the row loses its dim" {
+  pin_host_linux
   ui_utf8
   _acct_window 24 80
   _account_ensure_dir lab-a
@@ -1973,6 +1976,7 @@ one"
 }
 
 @test "account: the menu is the account's name, its login, four rows and the key hints" {
+  pin_host_linux
   ui_utf8
   _acct_window 24 80
   _account_ensure_dir lab-a
@@ -2763,6 +2767,7 @@ Use"
 }
 
 @test "account: a list with nothing to pick shows the head of the screen above the note about the first account and reads no key" {
+  pin_host_linux
   # With no named account and nothing in the trash there is no list to draw.
   # The note says how to make the first account. It stands under the head of
   # the screen, the title with the box and the accounts directory, so it
@@ -3751,6 +3756,7 @@ _trash_three_hours_and_two() {
 _acct_plain() { sed $'s/\033\\[[0-9;]*m//g' "$1"; }
 
 @test "account: the plain list keeps the row a script reads: the state as the word after the name and two lines under it" {
+  pin_host_linux
   # What a pipe, a window too small and cleat account list get. The scripts
   # of test/e2e and the manual release test read a row as words: the name,
   # then the state. So the list is held here whole, with its blank lines,

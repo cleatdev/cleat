@@ -121,6 +121,7 @@ _with_build_context() {
 # ── run: container creation ─────────────────────────────────────────────────
 
 @test "run: creates container with correct name, mounts, env, and limits" {
+  pin_host_linux
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
   local cname

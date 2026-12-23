@@ -176,6 +176,7 @@ EOF
 # ─────────────────────────────────────────────────────────────────────────────
 
 @test "stub virtiofs e2e: cleat start succeeds without a host ~/.claude/settings.json (target pre-created)" {
+  pin_host_linux
   export DOCKER_STUB_SIMULATE_VIRTIOFS=1
   # Deliberately do NOT create $HOME/.claude/settings.json: a fresh host that
   # never ran native claude.

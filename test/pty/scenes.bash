@@ -23,6 +23,9 @@
 #                 docker stub for this walk (vm8)
 #   SCENE_NO_COLOUR  optional: 1 walks the screen with NO_COLOR=1 (round N of
 #                 v1.7.0): its frames hold bold and dim and no colour
+#   SCENE_HOST       optional: linux walks the screen as a Linux host sees it on
+#                    every host. For a screen whose words follow the host: the
+#                    login the boxes share and the note about a shared folder
 #   SCENE_CONFIG  optional: "home" has the config directory under the scratch
 #                 home, ~/.config/cleat, where cleat has it by default. For a
 #                 screen that shows its paths through the screen kit's
@@ -76,6 +79,7 @@ _scene_reset() {
   SCENE_FORM=""
   SCENE_CONFIG=""
   SCENE_NO_COLOUR=0
+  SCENE_HOST=""
 }
 
 scene_egress_front() {
@@ -140,6 +144,7 @@ scene_egress_review() {
 }
 
 scene_egress_off_over_strict() {
+  SCENE_HOST=linux
   SCENE_SCREEN=egress
   SCENE_ABOUT="A strict policy on disk: the row it amounts to, its list, then No limits over it with the pause of a long review and the default no."
   SCENE_SIZES="24x80"
@@ -652,6 +657,7 @@ scene_session_small() {
 # wide and a printed line is not cut to the window.
 
 scene_account_list() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account: the list as it opens on the shared login, which the box uses now, the cursor on each of the two stored accounts, then q, which closes it with nothing printed under it."
   SCENE_SCREEN=account
   SCENE_SIZES="24x80"
@@ -662,6 +668,7 @@ scene_account_list() {
 }
 
 scene_account_menu() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account, enter on an account: its menu in the place of the list under the account's name, the cursor on Rename, then esc and the list again."
   SCENE_SCREEN=account
   SCENE_SIZES="24x80"
@@ -673,6 +680,7 @@ scene_account_menu() {
 }
 
 scene_account_trash() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account with an account in the trash: the list names it on its status line, the trash behind the right arrow, the left arrow and the list again."
   SCENE_SCREEN=account
   SCENE_SIZES="24x80"
@@ -683,6 +691,7 @@ scene_account_trash() {
 }
 
 scene_account_use() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account, the box put on an account: enter on lab-a, enter on Use here, the receipt in the place of the frame and the list again under it with the word now on lab-a."
   SCENE_SCREEN=account
   SCENE_SIZES="24x100"
@@ -694,6 +703,7 @@ scene_account_use() {
 }
 
 scene_account_rename() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account, an account renamed: enter on lab-a, down to Rename, enter, the line it asks for in the place of the frame, a name typed, then the receipt and the list again under it with the new name."
   SCENE_SCREEN=account
   SCENE_SIZES="24x80"
@@ -705,6 +715,7 @@ scene_account_rename() {
 }
 
 scene_account_remove() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account, an account removed: the last account, down to Remove in its menu, enter, the warning and its question in the place of the frame, yes, then the receipt and the list again under it, which now names the trash. Then the trash, where the removed one stands."
   SCENE_SCREEN=account
   SCENE_SIZES="24x80"
@@ -716,6 +727,7 @@ scene_account_remove() {
 }
 
 scene_account_restore() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account, an account put back: the trash, enter on its one account, the receipt and the trash again under it, now empty, then esc and the accounts with the one that came back."
   SCENE_SCREEN=account
   SCENE_SIZES="24x80"
@@ -727,6 +739,7 @@ scene_account_restore() {
 }
 
 scene_account_emptied() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account with no stored account left and one in the trash: it says so and opens on the trash, which is the first level then, with no way back among its key hints. Enter puts the account back and esc then goes to the accounts."
   SCENE_SCREEN=account
   SCENE_SIZES="24x80"
@@ -738,6 +751,7 @@ scene_account_emptied() {
 }
 
 scene_account_none() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account with no stored account and nothing in the trash: the head of the screen, the box in its title and the accounts directory under it, then the note that says how to make the first account. No key is read. In the narrowest window that draws the head, 44 columns, the note is folded under its own words."
   SCENE_SCREEN=account
   SCENE_FORM=note
@@ -748,6 +762,7 @@ scene_account_none() {
 }
 
 scene_account_short() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account in the shortest window that draws it, 11 rows: one account in the window and which of the three it is, then the second and its menu, which fits there too."
   SCENE_SCREEN=account
   SCENE_SIZES="11x80"
@@ -758,6 +773,7 @@ scene_account_short() {
 }
 
 scene_account_narrow() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account in the narrowest window that draws it, 44 columns: every login cut to the window, the status line and the key hints whole. Its menu and its trash with the key hints that fit, the key that leaves among them."
   SCENE_SCREEN=account
   SCENE_SIZES="24x44"
@@ -768,6 +784,7 @@ scene_account_narrow() {
 }
 
 scene_account_ctrl_c() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account left with Ctrl-C: the frame stays, one blank line under it and no closing line."
   SCENE_SCREEN=account
   SCENE_SIZES="24x80"
@@ -778,6 +795,7 @@ scene_account_ctrl_c() {
 }
 
 scene_account_small() {
+  SCENE_HOST=linux
   SCENE_ABOUT="cleat account in a window of 43 columns, one too few for the drawn screen: the line that says so, then the plain list under the same title with every row cut to the window, which names the verbs to use and reads no key."
   SCENE_SCREEN=account
   SCENE_FORM=typed

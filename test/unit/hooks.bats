@@ -641,6 +641,7 @@ EOF
 # ── Settings overlay mount ordering ─────────────────────────────────────
 
 @test "run: settings overlay mounts on top of ~/.claude" {
+  pin_host_linux
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
   mkdir -p "${HOME}/.claude"

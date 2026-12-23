@@ -592,6 +592,47 @@ yes_mkdir() {
   hash -r
 }
 
+# The host a test means. bin/cleat tells a Mac by OSTYPE or by `uname -s`, so
+# without a pin a test of what one host gets reads the host it runs on and says
+# another thing on every Mac runner. For a sourced test the function is
+# replaced. For the real binary OSTYPE is exported (bash takes it from its
+# environment) and a stand-in uname stands first on the PATH. It answers -s
+# alone, by OSTYPE. It hands any other call to the real one. Call it after
+# source_cli. The integration tests run on their real host and call neither.
+pin_host_linux() {
+  _is_macos() { return 1; }
+  _pin_host linux-gnu
+}
+
+# On a Mac cleat also asks the login Keychain and lists the boxes that mount the
+# whole Claude folder. Both answer with nothing here, unless the test planted
+# an answer of its own before the pin or plants one after it.
+pin_host_mac() {
+  _is_macos() { return 0; }
+  _pin_host darwin24
+  if [[ ! -e "$MOCK_BIN/security" ]]; then
+    printf '%s\n' '#!/bin/sh' 'exit 44' > "$MOCK_BIN/security"
+    chmod +x "$MOCK_BIN/security"
+  fi
+  if ! _ps_filter_planted "name=^cleat-" "volume=/home/coder/.claude"; then
+    mock_docker_ps_filter "" "name=^cleat-" "volume=/home/coder/.claude"
+  fi
+}
+
+_pin_host() {                            # <the OSTYPE of the host>
+  local real
+  OSTYPE="$1"
+  export OSTYPE
+  if [[ ! -e "$MOCK_BIN/uname" ]]; then
+    real="$(command -v uname)"
+    printf '%s\n' '#!/bin/sh' "if [ \"\$*\" != -s ]; then exec '$real' \"\$@\"; fi" \
+      'case "${OSTYPE:-}" in darwin*) echo Darwin ;; *) echo Linux ;; esac' > "$MOCK_BIN/uname"
+    chmod +x "$MOCK_BIN/uname"
+  fi
+  case ":$PATH:" in *":$MOCK_BIN:"*) ;; *) use_docker_stub ;; esac
+  hash -r
+}
+
 # Set mock docker responses by overriding the CLI's check functions directly.
 # This avoids all file/env/subshell race conditions.
 _MOCK_PS_MATCH=""
@@ -673,14 +714,21 @@ mock_docker_image_cached() {
 # The answer the stub gives `docker ps` for one set of --filter values, given
 # in the order the code passes them: mock_docker_ps_filter <output> <filter>...
 mock_docker_ps_filter() {
-  local out="$1" pf="" f k
+  local out="$1"
   shift
+  mkdir -p "$DOCKER_MOCK_DIR/ps_filter"
+  printf '%s\n' "$out" > "$DOCKER_MOCK_DIR/ps_filter/$(_ps_filter_key "$@")"
+}
+
+# The name of the file that holds the answer for these filters.
+_ps_filter_key() {
+  local pf="" f k
   for f in "$@"; do pf+="$f;"; done
   k="$(printf '%s' "$pf" | cksum)"
-  k="${k%% *}"
-  mkdir -p "$DOCKER_MOCK_DIR/ps_filter"
-  printf '%s\n' "$out" > "$DOCKER_MOCK_DIR/ps_filter/$k"
+  printf '%s' "${k%% *}"
 }
+
+_ps_filter_planted() { [[ -f "$DOCKER_MOCK_DIR/ps_filter/$(_ps_filter_key "$@")" ]]; }
 
 # Plant a measured uid answer for this engine (concept/45). The measurement is
 # Linux-only (macOS keeps the host's own ids), so a test that plants one is
@@ -752,6 +800,87 @@ docker_build_calls() {
 # depends on creation order. Anchoring removes the ordering dependency.
 docker_run_line_for() {
   grep "^docker run " "$DOCKER_CALLS" | grep -F -e "--name $1 " | tail -1
+}
+
+# One `cleat run` of the CLI at <cli> as a process of its own, on the host the
+# test pinned, from a home folder made fresh at one path. So two launches (of
+# two releases, or on two hosts) can be compared byte for byte. Modes: plain,
+# caps (every capability), a capability by its name, named (a second box),
+# fork, caged. Leaves in <out>: line (the recorded docker run of the box),
+# claude (names and kinds under ~/.claude), config (the names in Cleat's config
+# folder) and said (what cleat printed). HL_HOME and HL_PROJECT stay for a
+# look. A caged launch needs live enforcement and a validated engine, so there
+# the CLI is read by a shell of its own that stands in for those facts.
+HL_HOME="" HL_PROJECT="" HL_CNAME=""
+home_launch() {                          # <cli> <mode> <out>
+  local cli="$1" mode="$2" out="$3" root="$TEST_TEMP/hl" gw rc=0 caps="" a
+  local args=(run)
+  # What an earlier launch left goes aside whole.
+  if [[ -e "$root" ]]; then mv "$root" "$root.$(ls -d "$root"* | grep -c .)"; fi
+  HL_HOME="$root/home"
+  HL_PROJECT="$HL_HOME/work/p"
+  mkdir -p "$out" "$HL_PROJECT/.claude" "$HL_HOME/.claude" "$HL_HOME/.ssh" "$HL_HOME/.config/cleat/state"
+  printf 'one\n' > "$HL_PROJECT/file"
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HL_PROJECT/.claude/settings.json"
+  printf '[user]\n\tname = A\n' > "$HL_HOME/.gitconfig"
+  printf '{"model":"m","hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HL_HOME/.claude/settings.json"
+  printf 'my rules\n' > "$HL_HOME/.claude/CLAUDE.md"
+  # The uid of the box, as _common_setup plants it.
+  printf '%s\t-\t%s\t%s %s\n' "${DOCKER_HOST:-default}" "$(id -u)" "$(id -u)" "$(id -g)" \
+    > "$HL_HOME/.config/cleat/state/uidmap"
+  case "$mode" in
+    plain|named|fork|caged) ;;
+    caps) caps="git ssh gh hooks docker env" ;;
+    *) caps="$mode" ;;
+  esac
+  if [[ -n "$caps" ]]; then
+    printf '[caps]\n' > "$HL_HOME/.config/cleat/config"
+    for a in $caps; do printf '%s\n' "$a" >> "$HL_HOME/.config/cleat/config"; done
+  fi
+  HL_CNAME="$(_hl_cname "$HL_PROJECT")"
+  case "$mode" in
+    named) args=(run b2); HL_CNAME="$HL_CNAME-b2" ;;
+    fork) args=(run b2 --fork); HL_CNAME="$HL_CNAME-b2" ;;
+  esac
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  # One engine for every host: its memory pool is a VM.
+  mkdir -p "$DOCKER_MOCK_DIR/info"
+  printf 'Docker Desktop\n' > "$DOCKER_MOCK_DIR/info/OperatingSystem"
+  : > "$DOCKER_CALLS"
+  if [[ "$mode" == caged ]]; then
+    printf '[egress]\nmode = strict\n' > "$HL_HOME/.config/cleat/config"
+    gw="$(sed -n 's/^_GATEWAY_IMAGE="\(.*\)"$/\1/p' "$cli")"
+    mock_docker_image_cached "$gw"
+    ( cd "$HL_PROJECT" && unset SSH_AUTH_SOCK && HOME="$HL_HOME" DOCKER_STUB_STRICT=1 _portable_timeout 120 bash -c '
+        . "$1"
+        _image_spec_version() { printf "%s" "$_IMAGE_SPEC_VERSION"; }
+        _daemon_up() { return 0; }
+        _is_wsl() { return 1; }
+        _egress_engine_kind() { printf desktop-macos; }
+        _EGRESS_ENFORCING=1
+        _BOX=main
+        cmd_run "$2"' home-launch "$cli" "$HL_PROJECT" ) > "$out/said" 2>&1 < /dev/null || rc=$?
+  else
+    ( cd "$HL_PROJECT" && unset SSH_AUTH_SOCK && HOME="$HL_HOME" DOCKER_STUB_STRICT=1 _portable_timeout 120 "$cli" "${args[@]}" ) \
+      > "$out/said" 2>&1 < /dev/null || rc=$?
+  fi
+  docker_run_line_for "$HL_CNAME" > "$out/line"
+  if [[ ! -s "$out/line" ]]; then
+    echo "no docker run was recorded for $HL_CNAME ($mode, status $rc)" >&2
+    cat "$out/said" >&2
+    return 1
+  fi
+  ( cd "$HL_HOME/.claude" && find . \( -type d -exec printf 'dir %s\n' {} \; \) -o -exec printf 'other %s\n' {} \; ) \
+    | LC_ALL=C sort > "$out/claude"
+  ls -A "$HL_HOME/.config/cleat" | LC_ALL=C sort > "$out/config"
+}
+
+# The name of the main box of a folder, as the CLI makes it.
+_hl_cname() {
+  local n h
+  n="$(basename "$1" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g')"
+  h="$(printf '%s' "$1" | _md5 | cut -c1-8)"
+  printf 'cleat-%s-%s' "$n" "$h"
 }
 
 # Assert that a docker run call for a given container contains a substring.

@@ -1818,6 +1818,7 @@ STUB
 }
 
 @test "smoke: cleat run stops before docker run on a wrong-type instruction-surface target" {
+  pin_host_linux
   mkdir -p "$TEST_TEMP/project"
   printf '' > "$DOCKER_MOCK_DIR/ps_output"
   printf '' > "$DOCKER_MOCK_DIR/ps_a_output"

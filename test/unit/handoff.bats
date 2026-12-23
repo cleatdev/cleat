@@ -1540,6 +1540,7 @@ hb_render_copy() {
 }
 
 @test "handoff copy matches the golden file" {
+  pin_host_linux
   local got="$TEST_TEMP/copy.txt"
   hb_render_copy > "$got"
   if [[ "${CLEAT_UPDATE_GOLDEN:-}" == 1 ]]; then cp "$got" "$BATS_TEST_DIRNAME/../fixtures/handoff_copy.txt"; fi

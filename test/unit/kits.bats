@@ -566,6 +566,7 @@ EOF
 }
 
 @test "containment: a per-box state dir is never group or other writable, even under umask 002" {
+  pin_host_linux
   # Claude Code refuses a seed-admin dir with group or other write, on the host
   # and in the box alike. A umask of 002 is the default on many Linux hosts.
   umask 002
@@ -741,6 +742,7 @@ EOF
 }
 
 @test "kit: cmd_run generates the overlay and pre-creates the host targets" {
+  pin_host_linux
   mock_docker_images "cleat"
   rm -f "$HOME/.claude/CLAUDE.md"
   run cmd_run "$TEST_TEMP/project"
@@ -2933,6 +2935,7 @@ _claude_home_mount_audit() {
 }
 
 @test "containment: no writable mount under the box ~/.claude outside the allowlist" {
+  pin_host_linux
   # The masks are a list of leaves. A second writable bind of the host's
   # ~/.claude, or of anything inside it, sidesteps every one of them while
   # every per-name test stays green, so the guard is over the whole mount shape.
@@ -2944,6 +2947,7 @@ _claude_home_mount_audit() {
 }
 
 @test "containment: the docker cap adds only its host-path session key to the writable allowlist" {
+  pin_host_linux
   mock_docker_images "cleat"
   _CLI_CAPS=(docker)
   run cmd_run "$TEST_TEMP/project"

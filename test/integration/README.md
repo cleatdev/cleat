@@ -33,6 +33,8 @@ Every test starts with a `skip_if_no_docker` check. On machines without Docker
 test/integration/
   run.sh           is the runner script (invokes bats on *.bats files)
   accounts.bats    covers named Claude logins against a real box
+  claude_home.bats covers the box's own Claude folder on a Mac and skips elsewhere. Its helpers
+                   are in claude_home.bash and test/unit/claude_home_case.bats tests them
   egress.bats      covers egress control: the refusal on an engine that is not validated,
                    and the ten cases of EGRESS-SPEC.md 11.7 on one that is
   handoff.bats     covers the live account handoff

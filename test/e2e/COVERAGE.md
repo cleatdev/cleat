@@ -1059,3 +1059,9 @@ nobody signed in. The box with no cage and the box with the docker capability ar
 | C16 | A session of `cleat claude two` with `[claude] cleat-section = off` reads no section and keeps the box notes. `.cleat.work/.gitignore` reads `*` after it | none |
 | C17 | With the switch on again the section is back. A `.cleat.work` planted as a link to a folder of the box stays a link and the folder it points to stays empty | none |
 
+
+## The box's own Claude folder on a Mac: the case on a real engine
+
+| Case | What it proves on a real engine | Left to a person |
+|---|---|---|
+| `test/integration/claude_home.bats` | On a macOS runner, under Docker Desktop in `e2e-egress-macos` and under Colima in `colima-macos`: the host's Claude folder is no mount of the box, its login goes into the folder the boxes share, the box finds no file of the root of the host's folder and what it writes in its own leaves every name and every sum on the host as it was, before and after a stop and a start of the same container. The tag waits for the step of Docker Desktop, read by its name | OrbStack, which no leg of CI has. The sign-in with a real account |

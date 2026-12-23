@@ -829,8 +829,9 @@ jobs:
     name: integration (colima, macos intel)
     runs-on: macos-15-intel
     # 35 of the old 40 minutes on a slow day and one run killed at 40 with
-    # nothing printed. 55 for the job, 45 for the integration step.
-    timeout-minutes: 55
+    # nothing printed. 75 for the job: 45 for the integration step and 20 for
+    # the two after it.
+    timeout-minutes: 75
     needs: test-linux
     continue-on-error: true
     steps:
@@ -881,6 +882,35 @@ jobs:
         if: failure()
         run: |
           [ -e "$RUNNER_TEMP/integration.printed" ] || tail -n 400 "$RUNNER_TEMP/integration.log" 2>/dev/null || echo "no integration log was written"
+      - name: Claude folder of a box on Colima
+        # The case ran with the whole folder above. By itself its result can be
+        # read by the name of this step before a tag.
+        if: success() || failure()
+        timeout-minutes: 15
+        run: |
+          export TMPDIR="$HOME/colima-tmp"; mkdir -p "$TMPDIR"
+          export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+          rc=0; ./test/integration/run.sh claude_home.bats > "$RUNNER_TEMP/claude-home.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/claude-home.log"
+          grep -q '^ok 1 ' "$RUNNER_TEMP/claude-home.log" && ! grep -q '# skip' "$RUNNER_TEMP/claude-home.log" || rc=1
+          exit "$rc"
+      - name: What a folder mask does on this engine's share (measured, gates nothing)
+        # Read by a person. The last run counts when the first one printed
+        # REAL-FILE and REAL-FOLDER. A docker error, NOT MEASURED or no output
+        # is no result. It speaks for the mount type the
+        # second run prints, on this runner.
+        if: success() || failure()
+        timeout-minutes: 5
+        run: |
+          colima status 2>&1 || true
+          export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+          docker image inspect cleat >/dev/null 2>&1 || echo "NOT MEASURED: no image named cleat"
+          D="$HOME/colima-tmp/fold"; mkdir -p "$D/w/secrets" "$D/mask"
+          echo REAL-FILE > "$D/w/file"; echo REAL-FOLDER > "$D/w/secrets/key"
+          docker run --rm --entrypoint sh -v "$D/w:/w" cleat -c 'cat /w/FILE /w/SECRETS/key' || true
+          docker run --rm --entrypoint sh -v "$D/w:/w" cleat -c 'grep " /w " /proc/mounts' || true
+          docker run --rm --entrypoint sh -v "$D/w:/w" -v "$D/mask:/w/secrets:ro" cleat -c \
+            'for n in secrets SECRETS Secrets; do echo "[$n]"; cat "/w/$n/key"; done' || true
 
   # ── Integration tests against a ROOTLESS Docker daemon (Linux only) ──────────
   # The existing test-integration job runs against the runner's stock ROOTFUL
@@ -1069,7 +1099,7 @@ jobs:
   e2e-egress-macos:
     name: egress e2e (macos intel, Docker Desktop, the validated engine)
     runs-on: macos-15-intel
-    # The step limits below sum to 406 minutes, more than a hosted job may run
+    # The step limits below sum to 421 minutes, more than a hosted job may run
     # (360), so the job's own limit is what bounds a run. The harness step was
     # 60 minutes and the first run on this runner (46370929034) got through
     # 63 cases in them: a case takes five to ten times as long as on Linux
@@ -1216,6 +1246,19 @@ jobs:
           export DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
           rc=0; ./test/integration/run.sh egress.bats > "$RUNNER_TEMP/integration-b.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/integration-b.log"; exit "$rc"
+      - name: Claude folder of a box on Docker Desktop
+        # The gate of a tag reads this step by its name. It fails its job, which
+        # carries continue-on-error, so the run stays green and says nothing
+        # about it. run.sh answers 0 without a daemon and a skip reads as
+        # green, so the step wants the passed case in the log.
+        if: success() || failure()
+        timeout-minutes: 15
+        run: |
+          export DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
+          rc=0; ./test/integration/run.sh claude_home.bats > "$RUNNER_TEMP/claude-home.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/claude-home.log"
+          grep -q '^ok 1 ' "$RUNNER_TEMP/claude-home.log" && ! grep -q '# skip' "$RUNNER_TEMP/claude-home.log" || rc=1
+          exit "$rc"
 
       # ── Docker Desktop going away under a caged session ─────────────────────
       # Two steps of the manual release test end every container on a Mac.

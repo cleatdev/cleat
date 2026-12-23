@@ -1166,6 +1166,11 @@ Item 1 of the short list in `COVERAGE.md` is the harness on the Mac at a release
 
 ## CI
 
+The job `integration (colima, macos intel)` has two steps of the same kind after its integration
+step. `Claude folder of a box on Colima` runs that case alone. `What a folder mask does on this
+engine's share (measured, gates nothing)` prints what a box reads where a folder is bound over a folder
+of the share. It holds for Colima on that runner and for the mount type it prints.
+
 `.github/workflows/test.yml` has two jobs for this directory. Both are advisory and both have
 run in every CI run of the release branch from the second on.
 
@@ -1180,6 +1185,18 @@ run in every CI run of the release branch from the second on.
   and the PATH of the cases. In the sixth run the harness read 76 ok of 80 there, with E84 the
   one failure and 3 known gaps. On that day both were mended and E84 and the eight lifecycle
   cases passed on the runner. E84 had passed on the Docker Desktop of a Mac and on Linux before.
+  The step `Claude folder of a box on Docker Desktop` runs `test/integration/claude_home.bats`
+  there: one box on the real share, which must find none of the host's files, before and after a
+  stop and a start. **The tag waits for that step.** The job carries `continue-on-error`,
+  so the run is green when the step is red. Read the step by its name in the run of the commit to
+  be tagged. It must print `success` once: nothing printed or `skipped` is no pass. The answer
+  comes 20 jobs at a time, since 100 at a time gave an error of the API:
+
+  ```bash
+  gh api --paginate 'repos/cleatdev/cleat/actions/runs/<run id>/jobs?per_page=20' \
+    --jq '.jobs[] | select(.name | startswith("egress e2e (macos intel")) | .steps[]
+      | select(.name == "Claude folder of a box on Docker Desktop") | .conclusion'
+  ```
 - `e2e-egress-linux` runs the harness and `prove-bites.sh` on the Linux runner's own daemon
   with `--assume-validated`. Then it writes the owned-engine file and runs the owned, Claude
   and sign-in cases through `check.sh --full --native`, three layers of the quick check in a

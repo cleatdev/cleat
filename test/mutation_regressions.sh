@@ -31805,6 +31805,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "bs_inode_alone_asked_first" "approved copy: the inode alone costs no start of stat where a form gave the inode" "$CLI" "$TRUST_BATS"
 
+# The inode alone asked of the parent of the folder: every project of one
+# parent had one identity.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_folder_id()/,/^}$/{
+  s@^      i="\$(stat -"\${f:0:1}" "\${f:1}" "\$1" @      i="$(stat -"${f:0:1}" "${f:1}" "$1/.." @
+}
+SED
+try "bs_inode_alone_of_parent" "approved copy: two folders have two identities where stat gives the inode alone" "$CLI" "$TRUST_BATS"
+
 # Y3: with no birth time the approval asked about again at every start.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_store_ok()/,/^}$/{

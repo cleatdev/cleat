@@ -3157,14 +3157,42 @@ _y3_approve() {                          # <project>
 # stand-ins answer as the stat of busybox (Alpine Linux) and of chimerautils
 # (Chimera Linux) did when they were measured.
 @test "approved copy: the identity is the inode alone where stat takes no form with a birth time" {
+  local ino
+  ino="$(_id_inode "$TEST_TEMP")"
+  run printf '%s' "$ino"
+  assert_output --regexp '^[0123456789]+$'
   stat_of_host busybox
   run _cfg_folder_id "$TEST_TEMP"
   assert_success
-  assert_output "988245:"
+  assert_output "$ino:"
   stat_of_host chimera
   run _cfg_folder_id "$TEST_TEMP"
   assert_success
-  assert_output "987688:"
+  assert_output "$ino:"
+}
+
+# The inode of <folder>, read by no stat.
+_id_inode() {                            # <folder>
+  ls -di "$1" | awk '{ print $1 }'
+}
+
+# The identity is that of the folder named and of no other: with the inode of
+# the root or of the parent every project beside this one had the same. One of
+# the two names holds a blank.
+@test "approved copy: two folders have two identities where stat gives the inode alone, one folder keeps its own" {
+  local one="$TEST_TEMP/first of two" two="$TEST_TEMP/second" host id
+  mkdir -p "$one" "$two"
+  for host in busybox chimera; do
+    stat_of_host "$host"
+    id="$(_cfg_folder_id "$one")"
+    run printf '%s' "$id"
+    assert_output --regexp '^[0123456789]+:$'
+    run _cfg_folder_id "$two"
+    assert_output --regexp '^[0123456789]+:$'
+    refute_output "$id"
+    run _cfg_folder_id "$one"
+    assert_output "$id"
+  done
 }
 
 # An answer with status 0 is an inode only when it is digits. The stand-in
@@ -3231,11 +3259,10 @@ _id_starts() {                           # <host>
   export STAT_REAL
   ln -s "$TEST_DIR/fixtures/stat_of_host" "$TEST_TEMP/statbin/stat"
   STANDIN_PATH="$TEST_TEMP/statbin:$PATH"
+  ino="$(_id_inode "$p")"
   for host in busybox chimera; do
     export STAT_HOST="$host"
     export XDG_CONFIG_HOME="$TEST_TEMP/xdg-$host"
-    ino=988245
-    [ "$host" = busybox ] || ino=987688
     run standin_cleat 60 trust --yes "$p"
     assert_success
     assert_output --partial "Trusted"

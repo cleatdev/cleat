@@ -8680,3 +8680,45 @@ _eg_words() { _plain "$1" | tr -s ' \n' '  '; }
   assert_line --index 0 "  ${a}! ${b}Open egress, this session only${r}${a}${r}"
   refute_output --partial "${a}!${r} "
 }
+
+@test "egress: the question about a shared Claude folder is told while a box shares it" {
+  pin_host_mac
+  run _egress_off_confirm ""
+  assert_success
+  assert_output --partial "limits."
+  refute_output --partial "Every box shares"
+  mock_docker_ps_filter "cleat-x-0f459ff8" "name=^cleat-" "volume=/home/coder/.claude"
+  _OLD_BOXES_READ=""
+  run _egress_off_confirm ""
+  assert_output --partial "Every box shares ~/.claude, so a box with egress off runs any MCP"
+  run _egress_off_confirm "cleat-x-0f459ff8"
+  assert_output --partial "Every box shares ~/.claude, so this box will run any MCP server"
+  pin_host_linux
+  run _egress_off_confirm ""
+  assert_output --partial "Every box shares ~/.claude, so a box with egress off runs any MCP"
+}
+
+@test "egress status: the login row names the folder that holds the login of the box" {
+  local cn="cleat-proj-0f459ff8" shared='    !  auth      /home/coder/.cleat-login   rw   holds the login your boxes
+                        share, with a refresh token this policy cannot reach'
+  local own="    !  auth      /home/coder/.cleat-auth   rw   holds this box's OAuth store,
+                        including a refresh token this policy cannot reach"
+  _es_rows() { _egress_status_channels "$1" | sed $'s/\033\\[[0-9;]*m//g'; }
+  pin_host_mac
+  mock_docker_inspect_field "$cn" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' '/workspace\n/home/coder/.claude/settings.json'
+  run _es_rows "$cn"
+  assert_output --partial "$shared"
+  # A box pinned to an account and an old box hold their login elsewhere.
+  _account_ensure_dir work
+  _box_account_write "$cn" work
+  run _es_rows "$cn"
+  assert_output --partial "$own"
+  _box_account_write "$cn" default
+  rm -rf "$DOCKER_MOCK_DIR/inspect"
+  mock_docker_inspect_field "$cn" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' '/workspace\n/home/coder/.claude'
+  run _es_rows "$cn"
+  assert_output --partial "$own"
+  pin_host_linux
+  run _es_rows "$cn"
+  assert_output --partial "$own"
+}

@@ -27653,7 +27653,7 @@ try "vnext_accounts_empty_note_first_line_folded" "a list with nothing to pick s
 
 cat > "$SED_TMP" << 'SED'
 /^_accounts_empty_note()/,/^}$/{
-  s@^  _ui_say echo -e "    [$]{DIM}Until then every box @  echo -e "    ${DIM}Until then every box @
+  s@^    _ui_say echo -e "    [$]{DIM}Until then every box @    echo -e "    ${DIM}Until then every box @
 }
 SED
 try "vnext_accounts_empty_note_second_line_folded" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
@@ -37047,6 +37047,33 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "ch_chown_through_link" "the first line of a box's" "$CLI" "$REGRESSIONS"
+
+# A skill the settings name is said to be missing in a box that has it.
+cat > "$SED_TMP" << 'SED'
+/^_note_settings_home_paths() {/,/^}$/{
+  s/^      case \"[$]p\/\" in \/|agents.*$/      case \"$p\/\" in \/) continue ;; esac/
+}
+SED
+try "ch_settings_note_folders" "own home: the note about the settings leaves out the four folders the box has" "$CLI" "$TERMINAL_UX_BATS"
+
+# The note comes with every start in place of the create.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s/^  _note_settings_home_paths$/  :/
+}
+/^cmd_start() {/,/^}$/{
+  s/^  exec_claude /  _SETTINGS_SEEN="$(cat "${HOME}\/.claude\/settings.json" 2>\/dev\/null)"; _note_settings_home_paths\n&/
+}
+SED
+try "ch_settings_note_later" "own home: the note about the settings comes with the launch that makes the box and with no later one" "$CLI" "$TERMINAL_UX_BATS"
+
+# cleat status reads the login of the host's Claude folder for every box.
+cat > "$SED_TMP" << 'SED'
+/^_shared_login_file() {/,/^}$/{
+  s/^  if ! _box_claude_home_own; then/  if true; then/
+}
+SED
+try "ch_status_login_place" "own home: cleat status says which login a box uses" "$CLI" "$TERMINAL_UX_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

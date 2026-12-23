@@ -6444,3 +6444,40 @@ _unwritable_lock() {
   assert_output "$truth"
   refute_output "01:01"
 }
+
+@test "account: the words for the shared login follow the host" {
+  local want
+  _acct_window 24 80
+  pin_host_linux
+  _accounts_load_rows default
+  run _acct_text
+  assert_output --partial "shared      your own ~/.claude login"
+  run _account_say_shared main
+  assert_output --partial "is back on your shared login"
+  assert_output --partial "(~/.claude)"
+  pin_host_mac
+  _accounts_load_rows default
+  run _acct_text
+  assert_output --partial "shared      your boxes' shared login"
+  refute_output --partial "~/.claude login"
+  want="  ✔ main is back on your shared login"
+  run _account_say_shared main
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "$want"
+  run _handoff_say_result S1d main
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "$want"
+}
+
+@test "account: with no account yet the note names the login the boxes of the host share" {
+  _is_tty() { return 1; }
+  pin_host_mac
+  run _accounts_empty_note
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "    Until then every box uses the login your boxes share."
+  refute_output --partial "~/.claude"
+  pin_host_linux
+  run _accounts_empty_note
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "    Until then every box uses your shared login at ~/.claude."
+}

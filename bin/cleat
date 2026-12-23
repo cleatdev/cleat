@@ -7702,8 +7702,8 @@ _maybe_note_missing_kit_masks() {
 # No mask can close it. Every bind needs its target to exist on the host
 # (VirtioFS refuses a missing one and runc creates one), and a target that
 # exists at that path IS the file the host then loads in place of the user's
-# real config. The fix is the box-private ~/.claude that concept/41 records as
-# the direction. Until then this is visibility, not a boundary.
+# real config. A box with a Claude folder of its own (_box_claude_home_own)
+# cannot reach it. On the other hosts this is visibility, not a boundary.
 #
 # Stateless on purpose. A user whose real config still lives in that legacy
 # file is exposed the same way on every start, so the note repeats, which is
@@ -7715,6 +7715,16 @@ _host_global_config_present() {
 _maybe_note_host_global_config() {
   _host_global_config_present || return 0
   warn "${BOLD}~/.claude/.config.json${RESET} exists. Claude Code on this machine loads it as its global config and starts every MCP server it lists."
+  if _box_claude_home_own; then
+    # A box made now has no bind of that folder. One made before still has.
+    if _old_box_exists; then
+      echo -e "    ${AMBER}Cleat never creates it. A box of an older Cleat can still write it.${RESET}"
+    else
+      echo -e "    ${AMBER}Cleat never creates it. A box of an older Cleat could write it.${RESET}"
+    fi
+    echo -e "    ${AMBER}Read it before you run claude on this machine.${RESET}"
+    return 0
+  fi
   echo -e "    ${DIM}A box can write that file and Cleat cannot mask it. Cleat never creates it. If you did not either, read it before you run claude here.${RESET}"
 }
 
@@ -25302,13 +25312,16 @@ _egress_off_confirm() {                  # <cname or empty>
   echo -e "    Everything else about the cage is unchanged. No host credentials, no"
   echo -e "    home directory, the same read-only mounts and the same resource"
   echo -e "    limits."
-  echo ""
-  if [ -n "$1" ]; then
-    echo -e "    Every box shares ~/.claude, so this box will run any MCP server"
-    echo -e "    another box writes into ~/.claude/.config.json."
-  else
-    echo -e "    Every box shares ~/.claude, so a box with egress off runs any MCP"
-    echo -e "    server another box writes into ~/.claude/.config.json."
+  # On a Mac only a box of an older Cleat shares that folder with another.
+  if ! _box_claude_home_own || _old_box_exists; then
+    echo ""
+    if [ -n "$1" ]; then
+      echo -e "    Every box shares ~/.claude, so this box will run any MCP server"
+      echo -e "    another box writes into ~/.claude/.config.json."
+    else
+      echo -e "    Every box shares ~/.claude, so a box with egress off runs any MCP"
+      echo -e "    server another box writes into ~/.claude/.config.json."
+    fi
   fi
   kind="$(_egress_engine_kind)"
   if _egress_engine_validated "$kind"; then
@@ -26274,7 +26287,7 @@ _egress_status_render() {                # <cname>
         echo -e "                ${BOLD}cleat config${RESET}      the Egress row, which opens the same editor"
       fi
       echo ""
-      _egress_status_channels
+      _egress_status_channels "$cname"
       return 0 ;;
   esac
 
@@ -26401,7 +26414,7 @@ EOF
   fi
   echo ""
   _egress_not_enforced_lines
-  _egress_status_channels
+  _egress_status_channels "$cname"
   echo -e "  ${DIM}cleat account's own calls to api.anthropic.com run on the host, outside this${RESET}"
   echo -e "  ${DIM}policy, so they never appear in the log above.${RESET}"
   echo ""
@@ -26539,7 +26552,7 @@ _egress_status_shim_row() {              # <gateway>
 # What no egress policy covers, on every status screen. Under the user's
 # own mode auto the browser row says the state of [browser] in force for
 # the project's boxes (T2 of round T of v1.7.1): one line a state.
-_egress_status_channels() {
+_egress_status_channels() {              # <cname>
   local _bm _n
   echo -e "  Not covered by egress policy"
   _bm="$(_browser_bridge_mode)"
@@ -26578,8 +26591,22 @@ _egress_status_channels() {
         echo -e "                        cleat browser origins"
       fi ;;
   esac
-  echo -e "    ${AMBER}!${RESET}  auth      ${_ACCOUNT_BOX_DIR}   rw   holds this box's OAuth store,"
-  echo -e "                        including a refresh token this policy cannot reach"
+  _bm=""
+  if _box_claude_home_own; then
+    if [ -z "${1:-}" ]; then
+      _bm=shared
+    elif [ "$(_box_account_read "$1")" = "$_ACCOUNT_DEFAULT" ]; then
+      _box_home_state "$1"
+      if [ "$_BOX_HOME" != old ]; then _bm=shared; fi
+    fi
+  fi
+  if [ "$_bm" = shared ]; then
+    echo -e "    ${AMBER}!${RESET}  auth      ${_LOGIN_BOX_DIR}   rw   holds the login your boxes"
+    echo -e "                        share, with a refresh token this policy cannot reach"
+  else
+    echo -e "    ${AMBER}!${RESET}  auth      ${_ACCOUNT_BOX_DIR}   rw   holds this box's OAuth store,"
+    echo -e "                        including a refresh token this policy cannot reach"
+  fi
   echo -e "    ${AMBER}!${RESET}  search    Claude Code's web search runs on Anthropic's servers, so the"
   echo -e "                        proxy sees one allowed connection and not the search"
   echo -e "    ${AMBER}!${RESET}  clipboard text the box copies is put on your host clipboard with no"
@@ -35500,6 +35527,7 @@ cmd_run() {
   local settings_overlay_dir="$CLEAT_RUN_DIR/${cname}/settings"
   rm -rf "$settings_overlay_dir"
   mkdir -p "$settings_overlay_dir"
+  _SETTINGS_SEEN=""
   local _overlay_ok=false
   if [[ -f "${HOME}/.claude/settings.json" ]] && [[ -s "${HOME}/.claude/settings.json" ]]; then
     if command -v jq &>/dev/null; then
@@ -35518,6 +35546,7 @@ cmd_run() {
         ' "${HOME}/.claude/settings.json" 2>/dev/null)" || true
         [[ -z "$_forwarded" ]] || _forwarded="$(_session_hook_json "$_forwarded")"
         if [[ -n "$_forwarded" ]]; then
+          _SETTINGS_SEEN="$_forwarded"
           echo "$_forwarded" > "$settings_overlay_dir/settings.json"
           _overlay_ok=true
         fi
@@ -35526,6 +35555,7 @@ cmd_run() {
         _stripped="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || true
         [[ -z "$_stripped" ]] || _stripped="$(_session_hook_json "$_stripped")"
         if [[ -n "$_stripped" ]]; then
+          _SETTINGS_SEEN="$_stripped"
           echo "$_stripped" > "$settings_overlay_dir/settings.json"
           _overlay_ok=true
         fi
@@ -36036,6 +36066,7 @@ cmd_run() {
 
   # Before anything of a user runs in the box, [setup] too.
   if _box_claude_home_own; then _claude_home_chown "$cname" "$_bx_uid" "$_bx_gid"; fi
+  _note_settings_home_paths
 
   # A --desc set at creation time (host-side, keyed by cname; never recreates).
   if [[ "${_CLI_DESC_SET:-0}" == "1" ]]; then
@@ -36055,6 +36086,49 @@ cmd_run() {
 _claude_home_chown() {                   # <cname> <uid> <gid>
   _run_bounded "$_EGRESS_PROBE_BOUND_S" docker exec -u 0 "$1" \
     chown -h "$2:$3" /home/coder/.claude >/dev/null 2>&1 || true
+}
+
+# A box with a Claude folder of its own does not hold what the user keeps at
+# the root of ~/.claude: a script of the status line, a helper that prints a
+# key. When the settings such a box gets name a path there, the launch that
+# makes it names the path. An info line, since the box works without it. The
+# settings are the text cmd_run wrote for the box (_SETTINGS_SEEN), so nothing
+# is read for it and no path is looked at. Hooks are left out: their
+# commands run on the host.
+_SETTINGS_SEEN=""
+_note_settings_home_paths() {
+  _box_claude_home_own || return 0
+  [[ -n "$_SETTINGS_SEEN" ]] || return 0
+  command -v jq &>/dev/null || return 0
+  local all l p rest pre n=0 seen=$'\n' rows="" t='~/.claude/' h='$HOME/.claude/' hb='${HOME}/.claude/'
+  local stop=$' \t"\'`;&|<>()'
+  all="$(jq -r '[.statusLine.command?, .apiKeyHelper?, .awsAuthRefresh?, .awsCredentialExport?, .otelHeadersHelper?]
+    | .[] | strings | split("\n") | join(" ")' <<< "$_SETTINGS_SEEN" 2>/dev/null)" || return 0
+  while IFS= read -r l; do
+    # A command is short. The bound keeps a long text from costing its square.
+    l="${l:0:4096}"
+    for pre in "$h" "$hb" "${HOME%/}/.claude/"; do l="${l//"$pre"/$t}"; done
+    while [[ "$l" == *"$t"* ]]; do
+      rest="${l#*"$t"}"
+      p="${rest%%[$stop]*}"
+      l="$rest"
+      # The box has these four, from the host or as a copy.
+      case "$p/" in /|agents/*|commands/*|skills/*|plugins/*) continue ;; esac
+      case "$seen" in *$'\n'"$p"$'\n'*) continue ;; esac
+      seen+="$p"$'\n'
+      n=$((n + 1))
+      # PLACE: a read-only copy of one named file.
+      if [[ $n -le 3 ]]; then
+        _ui_cut "$(_sessions_safe_str "$p")" 64
+        rows+="    ${DIM}~/.claude/${_UI_T}${RESET}"$'\n'
+      fi
+    done
+  done <<< "$all"
+  [[ $n -gt 0 ]] || return 0
+  info "Your Claude settings name a file this box does not have:"
+  printf '%b' "$rows"
+  if [[ $n -gt 3 ]]; then echo -e "    ${DIM}and $((n - 3)) more${RESET}"; fi
+  return 0
 }
 
 # Re-create the nested mount targets inside the base ~/.claude bind source
@@ -36965,7 +37039,12 @@ cmd_login() {
 
   [[ $login_rc -eq 0 ]] || return "$login_rc"
   if [[ "$_login_acct" == "$_ACCOUNT_DEFAULT" ]]; then
-    success "Auth saved to ~/.claude, the shared login of every box not pinned to an account."
+    if _box_claude_home_own; then _box_home_state "$cname"; fi
+    if _box_claude_home_own && [[ "$_BOX_HOME" != old ]]; then
+      success "Auth saved. Every box not pinned to an account shares this login."
+    else
+      success "Auth saved to ~/.claude, the shared login of every box not pinned to an account."
+    fi
   elif [[ $_login_harvest -eq 0 && "$(_account_auth_state "$_login_acct")" != "signed out" ]]; then
     success "Auth saved to account ${BOLD}${_login_acct}${RESET}."
   elif [[ $_login_harvest -eq 2 ]]; then
@@ -37276,9 +37355,14 @@ cmd_status() {
     # Non-empty is not the same as usable. On invalid_grant the client writes
     # EMPTY tokens back to disk, so the file survives a logout and the old
     # check called that "logged in".
-    if [[ -s "${HOME}/.claude/.credentials.json" ]] \
-       && _account_cred_plausible "${HOME}/.claude/.credentials.json"; then
-      echo -e "  ${BOLD}Auth:${RESET}      ${GREEN}● logged in${RESET} ${DIM}(via ~/.claude)${RESET}"
+    local _status_cred _status_via="via ~/.claude"
+    if _box_claude_home_own; then
+      _box_home_state "$_status_cname"
+      if [[ "$_BOX_HOME" != old ]]; then _status_via="the login your boxes share"; fi
+    fi
+    _status_cred="$(_shared_login_file "$_status_cname")"
+    if [[ -s "$_status_cred" ]] && _account_cred_plausible "$_status_cred"; then
+      echo -e "  ${BOLD}Auth:${RESET}      ${GREEN}● logged in${RESET} ${DIM}(${_status_via})${RESET}"
     else
       echo -e "  ${BOLD}Auth:${RESET}      ${YELLOW}○ not configured${RESET} ${DIM}(cleat login)${RESET}"
     fi
@@ -38674,7 +38758,7 @@ cmd_nuke() {
   echo ""
   warn "This will remove ${BOLD}ALL${RESET} Cleat containers and images."
   _ui_say echo -e "  ${DIM}It also clears the shared Docker build cache used by all projects (regenerable).${RESET}"
-  echo -e "  ${DIM}Your project files and ~/.claude auth are safe (they live on the host).${RESET}"
+  echo -e "  ${DIM}Your project files and the login of your boxes stay on this machine.${RESET}"
   echo ""
   # `|| true` so a closed or non-terminal stdin is the SAFE answer: the typed
   # line is then empty. Without it the line returns non-zero at EOF and strict
@@ -42346,7 +42430,7 @@ _account_release_staged_locked() {
 # Refuse to remove a directory that IS, or that contains, the named-account
 # store. Every state wipe in this file goes through it.
 #
-# `cmd_nuke` prints "your project files and ~/.claude auth are safe" and then
+# `cmd_nuke` prints that the login of the boxes stays on this machine and then
 # removes four state directories. Today the accounts tree is merely a SIBLING
 # of all four, so the promise holds by directory layout and by nothing else:
 # there is no guard to break, which also means there is nothing a mutation can
@@ -44378,6 +44462,16 @@ _handoff_say() {
 # copy printers keep every user-visible line in one place so the golden-file
 # test can diff them and the site mockups can copy them.
 
+# A box went back to the login its fellows share. Where that login lies is
+# said on Linux and WSL2 alone: there it is the user's own ~/.claude.
+_account_say_shared() {                  # <box>
+  if _box_claude_home_own; then
+    success "${BOLD}$1${RESET} is back on your shared login"
+  else
+    success "${BOLD}$1${RESET} is back on your shared login ${DIM}(~/.claude)${RESET}"
+  fi
+}
+
 # The account name as it reads bare in a sentence ("b", "your shared login"),
 # and its possessive ("b's", "that login's"). _handoff_acct_phrase (defined with
 # the T lines) gives the "account b" form the result headers use.
@@ -44955,7 +45049,7 @@ _handoff_say_result() {
   local id="$1" box="$2" x="${3:-}" n="${4:-1}"
   case "$id" in
     S1)  success "${BOLD}${box}${RESET} is now on account ${BOLD}${x}${RESET}" ;;
-    S1d) success "${BOLD}${box}${RESET} is back on your shared login ${DIM}(~/.claude)${RESET}" ;;
+    S1d) _account_say_shared "$box" ;;
     S3)  echo -e "    ${DIM}The session in the other terminal is reopening on $(_handoff_acct_bare "$x").${RESET}" ;;
     S3m) echo -e "    ${DIM}The ${n} sessions in other terminals are reopening on $(_handoff_acct_bare "$x").${RESET}" ;;
     S4r) echo -e "    ${DIM}It has no login yet. Run ${BOLD}cleat login${RESET}${DIM} to sign in. It is remembered under this name.${RESET}" ;;
@@ -45488,7 +45582,7 @@ _account_do_switch() {
     _account_switch_locked "$acct" "$box" "$cname" "$project" || return 1
     _account_switch_identity "$acct" "$box" "$cname" "$project" "$_SWITCH_CURRENT"
     local _id_rc=$_SWITCH_ID_RC
-    success "${BOLD}${box}${RESET} is back on your shared login ${DIM}(~/.claude)${RESET}"
+    _account_say_shared "$box"
     if [[ $_id_rc -eq 3 ]]; then
       # This branch always invalidates, so running it again finishes the job.
       warn "A Claude session started in ${BOLD}${box}${RESET} during the switch, so the account name it shows was left as it was."
@@ -46048,7 +46142,8 @@ _accounts_load_rows() {
   _ACCT_NAME[0]="$_ACCOUNT_DEFAULT"
   _ACCT_AUTH[0]="shared"
   _ACCT_WHO[0]="your own ~/.claude login"
-  _ACCT_DESC[0]="shared      your own ~/.claude login"
+  if _box_claude_home_own; then _ACCT_WHO[0]="your boxes' shared login"; fi
+  _ACCT_DESC[0]="shared      ${_ACCT_WHO[0]}"
   if [[ "$active" == "$_ACCOUNT_DEFAULT" ]]; then _ACCT_MARK[0]=1; else _ACCT_MARK[0]=0; fi
   _ACCT_D1[0]="what every box uses until you pin it to a named account"
   _ACCT_D2[0]="cannot be renamed or removed"
@@ -46624,7 +46719,11 @@ _accounts_empty_note() {
   local box="$1"
   info "No named accounts yet."
   _ui_say echo -e "    ${DIM}Make one with ${BOLD}cleat account <name>${RESET}${DIM}, then start the box and run ${BOLD}/login${RESET}${DIM}.${RESET}"
-  _ui_say echo -e "    ${DIM}Until then every box uses your shared login at ~/.claude.${RESET}"
+  if _box_claude_home_own; then
+    _ui_say echo -e "    ${DIM}Until then every box uses the login your boxes share.${RESET}"
+  else
+    _ui_say echo -e "    ${DIM}Until then every box uses your shared login at ~/.claude.${RESET}"
+  fi
   return 0
 }
 
@@ -46824,7 +46923,7 @@ cmd_account() {
       echo "                                        A live session in that box restarts on it and reopens its conversation"
       echo "       cleat account <name> --yes       Restart a live session without asking (anything typed there but not sent is lost)"
       echo "       cleat account <name> --now       Restart it even mid-turn or at a question (its reply so far is lost)"
-      echo "       cleat account default [box]      Unpin a box, back to your shared ~/.claude login"
+      echo "       cleat account default [box]      Unpin a box, back to your shared login"
       echo "       cleat account list [box]         Plain list, marking the pinned one"
       echo "       cleat account rename <old> <new> Rename a stored login"
       echo "       cleat account rm <name> [--yes]  Move it to the trash"

@@ -3500,3 +3500,26 @@ ROWS
   run assert_docker_run_lacks "$CNAME" "/home/coder/.claude/plans"
   assert_success
 }
+
+@test "host global config: on a Mac the note says which box could write the file" {
+  printf '{}\n' > "$HOME/.claude/.config.json"
+  pin_host_mac
+  run _maybe_note_host_global_config
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 1 "    Cleat never creates it. A box of an older Cleat could write it."
+  assert_line --index 2 "    Read it before you run claude on this machine."
+  # A box made before still has the folder.
+  mock_docker_ps_filter "cleat-x-0f459ff8" "name=^cleat-" "volume=/home/coder/.claude"
+  _OLD_BOXES_READ=""
+  run _maybe_note_host_global_config
+  # The whole warning is amber.
+  assert_line --index 1 --partial "$(echo -e "${AMBER}")Cleat never creates it."
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 1 "    Cleat never creates it. A box of an older Cleat can still write it."
+  assert_line --index 2 "    Read it before you run claude on this machine."
+  # On Linux every box can.
+  pin_host_linux
+  run _maybe_note_host_global_config
+  assert_output --partial "A box can write that file and Cleat cannot mask it."
+}

@@ -1713,3 +1713,196 @@ stty_modes_standin() {
   run pty_verdict
   assert_output --partial "terminal sane"
 }
+
+# ── What a box with a Claude folder of its own does not hold, by its settings ──
+
+# Settings that name files at the root of the user's Claude folder, by every
+# spelling of it.
+_hp_settings() {                         # <jq object>
+  mkdir -p "$HOME/.claude" "$TEST_TEMP/project"
+  printf '%s\n' "$1" > "$HOME/.claude/settings.json"
+}
+
+_hp_plain() { sed $'s/\033\\[[0-9;]*m//g' <<< "$1"; }
+
+# Exactly what the launch wrote about them.
+_hp_rows() {
+  _hp_plain "$1" | awk '/Your Claude settings name/ { p = 1; print; next } p && /^    (~|and [0-9])/ { print; next } { p = 0 }'
+}
+
+@test "own home: a launch that makes a box names the files of the Claude settings the box does not have" {
+  pin_host_mac
+  _hp_settings '{"statusLine":{"command":"bash ~/.claude/line.sh; $HOME/.claude/two.sh \"'"$HOME"'/.claude/three.sh\""},
+    "apiKeyHelper":"~/.claude/line.sh","awsAuthRefresh":"${HOME}/.claude/four.sh","awsCredentialExport":"~/.claude/five.sh",
+    "otelHeadersHelper":"~/.claude/skills/a.sh ~/.claude/agents/b ~/.claude/commands/c ~/.claude/plugins/d",
+    "hooks":{"Stop":[{"hooks":[{"type":"command","command":"~/.claude/hook.sh"}]}]}}'
+  mock_docker_images "cleat"
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run _hp_rows "$output"
+  assert_output "  ▸ Your Claude settings name a file this box does not have:
+    ~/.claude/line.sh
+    ~/.claude/two.sh
+    ~/.claude/three.sh
+    and 2 more"
+}
+
+@test "own home: the note about the settings leaves out the four folders the box has and names a path once" {
+  pin_host_mac
+  _SETTINGS_SEEN='{"statusLine":{"command":"~/.claude/skills/a.sh ~/.claude/agents ~/.claude/commands/c ~/.claude/plugins/d"}}'
+  run _note_settings_home_paths
+  assert_success
+  assert_output ""
+  _SETTINGS_SEEN='{"statusLine":{"command":"~/.claude/x.sh|~/.claude/x.sh"},"apiKeyHelper":"$HOME/.claude/x.sh"}'
+  run _note_settings_home_paths
+  run _hp_plain "$output"
+  assert_output "  ▸ Your Claude settings name a file this box does not have:
+    ~/.claude/x.sh"
+  # Nothing at the folder itself and no other home's folder.
+  _SETTINGS_SEEN='{"statusLine":{"command":"ls ~/.claude/ /opt/.claude/x.sh"}}'
+  run _note_settings_home_paths
+  assert_output ""
+}
+
+@test "own home: a path of the settings is made safe and cut to the line" {
+  pin_host_mac
+  local long
+  long="$(printf '%070d' 7)"
+  _SETTINGS_SEEN='{"statusLine":{"command":"~/.claude/a\u001b[31mb\\c.sh ~/.claude/'"$long"'"}}'
+  run _note_settings_home_paths
+  assert_success
+  refute_output --partial $'\033[31m'
+  run _hp_plain "$output"
+  assert_line --index 1 '    ~/.claude/a[31mb\c.sh'
+  assert_line --index 2 "    ~/.claude/${long:0:62}…"
+  # A value of another kind and a text that is no settings say nothing.
+  for _SETTINGS_SEEN in '{"statusLine":7,"apiKeyHelper":["~/.claude/x"]}' '[]' 'x' ''; do
+    run _note_settings_home_paths
+    assert_success
+    assert_output ""
+  done
+}
+
+@test "own home: on Linux nothing is said about the files the settings name" {
+  pin_host_linux
+  _hp_settings '{"statusLine":{"command":"~/.claude/line.sh"}}'
+  mock_docker_images "cleat"
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  refute_output --partial "Your Claude settings name"
+}
+
+# What a launch writes and nothing a session does. The box of the project is
+# there after it.
+_hp_launch() {                           # <verb>
+  exec_claude() { echo "SESSION"; }
+  _print_summary_block() { true; }
+  run "$1" "$TEST_TEMP/project"
+}
+
+@test "own home: the note about the settings comes with the launch that makes the box and with no later one" {
+  pin_host_mac
+  _hp_settings '{"statusLine":{"command":"~/.claude/line.sh"}}'
+  mock_docker_images "cleat"
+  local v cname
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  # Each verb that ends in a create says it once.
+  for v in cmd_run cmd_start; do
+    mock_docker_ps ""
+    mock_docker_ps_a ""
+    _hp_launch "$v"
+    run grep -c "Your Claude settings name" <<< "$output"
+    assert_output "1"
+  done
+  # The box is there: a start, a resume and a second session say nothing.
+  mock_docker_ps_a "$cname"
+  mock_docker_inspect_field "$cname" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' '/workspace\n/home/coder/.claude/settings.json'
+  for v in cmd_start cmd_resume cmd_claude; do
+    mock_docker_ps ""
+    if [ "$v" = cmd_claude ]; then mock_docker_ps "$cname"; fi
+    _hp_launch "$v"
+    assert_output --partial "SESSION"
+    refute_output --partial "Your Claude settings name"
+  done
+}
+
+@test "own home: the note about the settings stands before the first line of [setup]" {
+  pin_host_mac
+  _hp_settings '{"statusLine":{"command":"~/.claude/line.sh"}}'
+  mock_docker_images "cleat"
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  _maybe_run_setup() { echo "SETUP"; }
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run _hp_plain "$output"
+  assert_output --partial "    ~/.claude/line.sh
+SETUP"
+}
+
+# ── The words about the login, on each host ──
+
+@test "own home: cleat status says which login a box uses" {
+  local cname old='/workspace\n/home/coder/.claude' own='/workspace\n/home/coder/.claude/settings.json'
+  local tok='{"claudeAiOauth":{"accessToken":"a","refreshToken":"r","expiresAt":1}}'
+  mkdir -p "$TEST_TEMP/project" "$HOME/.claude" "$CLEAT_LOGIN_DIR"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_ps "$cname"
+  mock_docker_ps_a "$cname"
+  # A box of its own folder reads the login folder and nothing of the host's.
+  pin_host_mac
+  mock_docker_inspect_field "$cname" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' "$own"
+  printf '%s\n' "$tok" > "$HOME/.claude/.credentials.json"
+  mkdir -p "$CLEAT_STATE_DIR"
+  : > "$CLEAT_STATE_DIR/login-copied"
+  run cmd_status "$TEST_TEMP/project"
+  run _hp_plain "$output"
+  refute_output --partial "logged in ("
+  printf '%s\n' "$tok" > "$CLEAT_LOGIN_DIR/.credentials.json"
+  run cmd_status "$TEST_TEMP/project"
+  run _hp_plain "$output"
+  assert_line "  Auth:      ● logged in (the login your boxes share)"
+  # An old box still uses the one in the Claude folder.
+  _BOX_HOME_OF=""
+  rm -rf "$DOCKER_MOCK_DIR/inspect"
+  mock_docker_inspect_field "$cname" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' "$old"
+  rm -f "$CLEAT_LOGIN_DIR/.credentials.json"
+  run cmd_status "$TEST_TEMP/project"
+  run _hp_plain "$output"
+  assert_line "  Auth:      ● logged in (via ~/.claude)"
+  # And so does every box on Linux.
+  _BOX_HOME_OF=""
+  pin_host_linux
+  run cmd_status "$TEST_TEMP/project"
+  run _hp_plain "$output"
+  assert_line "  Auth:      ● logged in (via ~/.claude)"
+}
+
+@test "own home: cleat login says whose login it saved" {
+  local cname old='/workspace\n/home/coder/.claude' own='/workspace\n/home/coder/.claude/settings.json'
+  mkdir -p "$TEST_TEMP/project" "$HOME/.claude"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_images "cleat"
+  mock_docker_ps "$cname"
+  mock_docker_ps_a "$cname"
+  pin_host_mac
+  mock_docker_inspect_field "$cname" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' "$own"
+  run cmd_login "$TEST_TEMP/project"
+  run _hp_plain "$output"
+  assert_line "  ✔ Auth saved. Every box not pinned to an account shares this login."
+  _BOX_HOME_OF=""
+  rm -rf "$DOCKER_MOCK_DIR/inspect"
+  mock_docker_inspect_field "$cname" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' "$old"
+  run cmd_login "$TEST_TEMP/project"
+  run _hp_plain "$output"
+  assert_line "  ✔ Auth saved to ~/.claude, the shared login of every box not pinned to an account."
+  _BOX_HOME_OF=""
+  pin_host_linux
+  run cmd_login "$TEST_TEMP/project"
+  run _hp_plain "$output"
+  assert_line "  ✔ Auth saved to ~/.claude, the shared login of every box not pinned to an account."
+}

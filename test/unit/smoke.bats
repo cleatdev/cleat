@@ -4886,3 +4886,35 @@ VERBS
   run grep -E "^docker rm .*$cname" "$DOCKER_CALLS"
   assert_success
 }
+
+# The real binary on a Mac: a box with a Claude folder of its own.
+@test "smoke: cleat run, start, status and login run through on a Mac under strict mode" {
+  local v cname
+  mkdir -p "$TEST_TEMP/project" "$HOME/.claude"
+  printf '{"statusLine":{"command":"~/.claude/line.sh"}}\n' > "$HOME/.claude/settings.json"
+  pin_host_mac
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  export CLEAT_NO_CLIPBOARD_IMAGE=1
+  cname="$(_compute_cname "$TEST_TEMP/project")"
+  cd "$TEST_TEMP/project"
+  for v in run start status login; do
+    if [ "$v" = status ]; then
+      # The box is there now.
+      printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+      printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+      mock_docker_inspect_field "$cname" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' '/workspace\n/home/coder/.claude/settings.json'
+    fi
+    run cleat_bin_timeout 30 "$v"
+    assert_success
+    refute_output --partial "unbound variable"
+    refute_output --partial "command not found"
+    refute_output --partial "syntax error"
+    if [ "$v" = run ]; then assert_output --partial "Your Claude settings name a file"; fi
+  done
+  run grep -c '^docker run .*/home/coder/.cleat-login' "$DOCKER_CALLS"
+  assert_output "2"
+  run grep -E '^docker run .*:/home/coder/[.]claude( |$)' "$DOCKER_CALLS"
+  assert_failure 1
+}

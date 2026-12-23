@@ -50,7 +50,7 @@ _run_nuke_with_input() {
 
 @test "nuke: reassures user that project files and auth are safe" {
   _run_nuke_with_input "nuke"
-  assert_output --partial "safe"
+  assert_output --partial "Your project files and the login of your boxes stay on this machine."
   assert_output --partial "cleat start"
 }
 
@@ -81,7 +81,7 @@ _run_nuke_with_input() {
   assert_line "  ! This will remove ALL Cleat containers and images."
   assert_line "  It also clears the shared Docker build cache used by all projects"
   assert_line "  (regenerable)."
-  assert_line "  Your project files and ~/.claude auth are safe (they live on the host)."
+  assert_line "  Your project files and the login of your boxes stay on this machine."
 }
 
 @test "nuke: a piped answer still gets the prompt on stdout, the label whole at two spaces" {

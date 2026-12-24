@@ -37662,6 +37662,33 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "od_plugins_line_path" "old box: a folder the new box needs that cannot be made keeps the old one" "$CLI" "$START_RESUME_BATS"
 
+# The marker of a session keeps a box that does not run any more.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_in_use() {/,/^}$/{
+  s/^  if \[\[ [$]up -eq 1 \]\]; then return 1; fi$/  :/
+  s/^  if \[\[ [$]up -ne 0 \]\]; then return 0; fi$/  :/
+  s/ || _box_has_live_agent "[$]1"$/ || { [[ $up -eq 0 ]] \&\& _box_has_live_agent "$1"; }/
+}
+SED
+try "od_marker_of_a_stopped_box" "old box: a yes makes the box again that stopped and left the marker of a session" "$CLI" "$START_RESUME_BATS"
+
+# A box Docker does not say of whether it runs counts as one nobody is in.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_in_use() {/,/^}$/{
+  /^  if \[\[ [$]up -ne 0 \]\]; then return 0; fi$/d
+}
+SED
+try "od_unlisted_is_in_use" "old box: a yes stops nothing when Docker does not say whether the box runs" "$CLI" "$START_RESUME_BATS"
+
+# A verb goes into a box that stopped while the question stood.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  /^      case "[$]3" in claude|shell|login) require_running /d
+  s/^    if \[\[ "[$]_OLD_BOX_YES" == 1 .*$/&  :/
+}
+SED
+try "od_stopped_behind_a_yes" "old box: after a yes that removed nothing no verb goes into a box that stopped" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

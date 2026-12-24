@@ -12735,10 +12735,15 @@ _old_box_up() {                          # <cname>
 # how the box was made nothing is started, removed or stopped. A verb that
 # enters a running box goes on with one line.
 # _OLD_BOX_REMADE is 1 once the gate removed the box, for the verb to create it.
+# _OLD_BOX_YES is 1 once a yes was given at the question. When the yes removed
+# nothing, claude, shell and login ask once more whether the box runs, since it
+# can have stopped while the question stood. start, resume and run have a look of
+# their own.
 # The verb is create for the call right before a create, which goes on to
 # remove whatever box of that name stands. start, resume and create ask whether
 # the box runs. The others got that answer before they came here.
 _OLD_BOX_REMADE=0
+_OLD_BOX_YES=0
 _old_box_gate() {                        # <cname> <project> <verb>
   _box_claude_home_own || return 0
   local up=0 b="${_BOX:-main}"
@@ -12752,7 +12757,14 @@ _old_box_gate() {                        # <cname> <project> <verb>
   _box_home_state "$1"
   case "$_BOX_HOME" in old|unread) ;; *) return 0 ;; esac
   case "$3" in start|resume|create) _old_box_up "$1" || up=$? ;; esac
-  if [[ $up -eq 0 && "$3" != create ]]; then _old_box_runs "$1" "$2" "$3"; return 0; fi
+  if [[ $up -eq 0 && "$3" != create ]]; then
+    _OLD_BOX_YES=0
+    _old_box_runs "$1" "$2" "$3"
+    if [[ "$_OLD_BOX_YES" == 1 && "$_OLD_BOX_REMADE" != 1 ]]; then
+      case "$3" in claude|shell|login) require_running "$1" "$3" ;; esac
+    fi
+    return 0
+  fi
   if [[ "$_BOX_HOME" == unread || $up -ne 1 ]]; then _old_box_unread; exit 1; fi
   # A refusal the create would meet comes first and keeps the box. The caps are
   # resolved but for the create.
@@ -12809,6 +12821,7 @@ _old_box_runs() {                        # <cname> <project> <verb>
   # A key typed before the question was on the screen is no answer to it.
   _ui_drain
   if _ui_ask y "Recreate box ${BOLD}${b}${RESET} now?"; then
+    _OLD_BOX_YES=1
     _BOX_HOME_OF=""
     _BOX_MOUNTS_OF=""
     _box_home_state "$1"
@@ -12839,14 +12852,15 @@ _old_box_runs() {                        # <cname> <project> <verb>
 }
 
 # True when something lives in the box: a session, a forward or an agent. The
-# process list of a box that stopped reads as an agent (_box_has_live_agent),
-# so that answer counts only while the box runs.
+# three count only while the box runs: a marker outlives the box it stood for and
+# the process list of a stopped one reads as an agent (_box_has_live_agent). No
+# answer about that counts as a box that runs.
 _old_box_in_use() {                      # <cname>
   local up=0
-  if _box_has_attached_session "$1" "$$" || _box_has_live_forward "$1"; then return 0; fi
-  _box_has_live_agent "$1" || return 1
   _old_box_up "$1" || up=$?
-  [[ $up -ne 1 ]]
+  if [[ $up -eq 1 ]]; then return 1; fi
+  if [[ $up -ne 0 ]]; then return 0; fi
+  _box_has_attached_session "$1" "$$" || _box_has_live_forward "$1" || _box_has_live_agent "$1"
 }
 
 # The receipt of a box that stays old.

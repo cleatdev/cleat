@@ -1750,6 +1750,15 @@ _ob_yes_after() {                        # <verb> <what>
       agent) mock_docker_top "UID PID CMD" "501 7 claude --dangerously-skip-permissions" ;;
       mute) : > "$BOX_ENGINE/fail-inspect" ;;
       stopped) echo exited > "$BOX_ENGINE/boxes/$cname/state"; rm -f "$DOCKER_MOCK_DIR/top_output" ;;
+      # Its session stands on the host still.
+      stopped-session)
+        echo exited > "$BOX_ENGINE/boxes/$cname/state"
+        printf 'kind=claude exec=\ngen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/$cname/.attached.$OB_PID" ;;
+      remade-stopped) engine_box "$cname" exited own ;;
+      mute-stopped) echo exited > "$BOX_ENGINE/boxes/$cname/state"; : > "$BOX_ENGINE/fail-inspect" ;;
+      unlisted) : > "$BOX_ENGINE/fail-ps" ;;
+      # It stops right after an agent was seen in it.
+      ending) _box_has_live_agent() { echo exited > "$BOX_ENGINE/boxes/$cname/state"; } ;;
       gone) [[ ! -d "$BOX_ENGINE/boxes/$cname" ]] || [[ -e "$TEST_TEMP/went" ]] || rm -r "$BOX_ENGINE/boxes/$cname"; : > "$TEST_TEMP/went" ;;
     esac
     if [[ "$OB_WHAT" == remade ]]; then engine_box "$cname" running own; fi
@@ -1841,6 +1850,89 @@ _ob_yes_after() {                        # <verb> <what>
       run engine_state "$cname"
       assert_output "running"
     done
+  done
+}
+
+@test "old box: a yes makes the box again that stopped and left the marker of a session on the host" {
+  local v
+  sleep 200 >/dev/null 2>&1 3>&- &
+  OB_PID=$!
+  for v in start resume run claude shell login; do
+    _ob_box running old
+    _ob_yes_after "$v" stopped-session
+    assert_success
+    run _om_plain
+    assert_output --partial "  ▸ Recreating box main."
+    refute_output --partial "Kept box"
+    run _ob_calls run
+    assert_output "1"
+    run engine_state "$cname"
+    assert_output "running"
+  done
+}
+
+@test "old box: a yes stops nothing when Docker does not say whether the box runs" {
+  local v
+  for v in start resume claude shell login; do
+    _ob_box running old
+    rm -f "$BOX_ENGINE/fail-ps"
+    _ob_yes_after "$v" unlisted
+    assert_failure 1
+    run _om_plain
+    assert_output --partial "  ▸ Kept box main. The next launch asks again."
+    refute_output --partial "Recreating box"
+    refute_output --partial "is made again"
+    _ob_no_removal
+  done
+}
+
+# The two lines of a verb that needs a running box, for the output of the run.
+_ob_not_running() {                      # <verb>
+  if [[ "$1" == login ]]; then
+    assert_output --partial "  ✖ Container $cname is not running.
+    Start it:  cleat start
+    Then sign in from inside the session with /login"
+  else
+    assert_output --partial "  ✖ Container $cname is not running.
+    Start it with: cleat start"
+  fi
+}
+
+@test "old box: after a yes that removed nothing no verb goes into a box that stopped meanwhile" {
+  local v how
+  for how in remade-stopped mute-stopped ending; do
+    for v in claude shell login; do
+      _ob_box running old
+      rm -f "$BOX_ENGINE/fail-inspect"
+      _ob_yes_after "$v" "$how"
+      assert_failure 1
+      run _om_plain
+      assert_output --partial "    Recreate box main now? [Y/n]"
+      refute_output --partial "Recreating box"
+      case "$how" in
+        mute-stopped) assert_output --partial "  ! Docker did not say how box main was made." ;;
+        ending) assert_output --partial "  ▸ Kept box main. The next launch asks again." ;;
+      esac
+      _ob_not_running "$v"
+      run grep -c "^docker exec" "$DOCKER_CALLS"
+      assert_output "0"
+      _ob_untouched exited
+    done
+  done
+  # A start has a look of its own: it starts the new box as it is.
+  for v in start resume; do
+    _ob_box running old
+    rm -f "$BOX_ENGINE/fail-inspect"
+    _ob_yes_after "$v" remade-stopped
+    assert_success
+    assert_output --partial "SESSION"
+    refute_output --partial "is not running"
+    run _ob_calls start
+    assert_output "1"
+    run _ob_calls rm
+    assert_output "0"
+    run _ob_calls run
+    assert_output "0"
   done
 }
 

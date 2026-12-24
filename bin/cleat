@@ -37601,6 +37601,10 @@ cmd_claude() {
   _box_image_branch "$cname" claude
   if ! container_exists "$cname"; then
     cmd_run "$project"
+  elif [[ "$_OLD_BOX_REMADE" == 1 ]]; then
+    # The gate left no box of this name, so another terminal made this one. It
+    # is entered once it runs.
+    require_running "$cname" claude
   fi
   # The egress gate (EGRESS-SPEC.md 5.7): after resolve_caps, before anything
   # execs into the box and before the summary.

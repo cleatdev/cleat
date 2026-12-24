@@ -2151,6 +2151,67 @@ _ob_nothing_taken() {
   done
 }
 
+# cleat claude is told yes and the box is gone or was removed by the gate. Then
+# <placed> stands under the name: a box of another terminal in that state, or
+# none.
+_ob_placed() {                           # <gone|old> <created|exited|running|none>
+  local take=0
+  OB_PLACED="$2"
+  _ob_box running old
+  _ob_policy_pieces
+  _is_interactive() { return 0; }
+  _ob_place() { [[ "$OB_PLACED" == none ]] || engine_box "$cname" "$OB_PLACED" own; }
+  if [[ "$1" == gone ]]; then
+    _ui_drain() { rm -r "$BOX_ENGINE/boxes/$cname"; }
+    # Right after Docker said there is none.
+    _egress_box_absent() { _ob_place; }
+  else
+    take=1
+    _ui_drain() { :; }
+    # Right after the removal.
+    _egress_teardown() { docker rm -f "$1" > /dev/null; _ob_place; }
+  fi
+  run _ob_verb claude <<< y
+  # Read before the asserts, which run commands of their own.
+  OB_RC="$status"
+  OB_OUT="$(_om_plain)"
+  run _ob_calls rm
+  assert_output "$take"
+}
+
+@test "old box: cleat claude enters a box another terminal made meanwhile only when it runs" {
+  local how st
+  for how in gone old; do
+    # A box between its create and its start, or one that ended at once.
+    for st in created exited; do
+      _ob_placed "$how" "$st"
+      assert_equal "$OB_RC" 1
+      output="$OB_OUT"
+      assert_output --partial "  ▸ Recreating box main."
+      _ob_not_running claude
+      refute_output --partial "SESSION"
+      run grep -cE '^docker (exec|run|create|start) ' "$DOCKER_CALLS"
+      assert_output "0"
+      run engine_state "$cname"
+      assert_output "$st"
+    done
+    _ob_placed "$how" running
+    assert_equal "$OB_RC" 0
+    output="$OB_OUT"
+    assert_output --partial "SESSION"
+    run _ob_calls run
+    assert_output "0"
+    _ob_placed "$how" none
+    assert_equal "$OB_RC" 0
+    output="$OB_OUT"
+    assert_output --partial "SESSION"
+    run _ob_calls run
+    assert_output "1"
+    run engine_state "$cname"
+    assert_output "running"
+  done
+}
+
 @test "old box: a box that is gone leaves what a removal leaves for the verb" {
   _ob_box running old
   _is_interactive() { return 0; }

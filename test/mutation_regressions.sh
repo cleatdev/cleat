@@ -37804,6 +37804,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "oe_new_and_running_leaves_the_list" "old box: a stopped box that another terminal made again and started meanwhile is entered" "$CLI" "$START_RESUME_BATS"
 
+# cleat claude goes into a box that stands and does not run yet.
+cat > "$SED_TMP" << 'SED'
+/^cmd_claude() {/,/^}$/{
+  s/^    require_running "[$]cname" claude$/    :/
+}
+SED
+try "oe_claude_waits_for_a_box_that_runs" "old box: cleat claude enters a box another terminal made meanwhile only when it runs" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -57,10 +57,11 @@ CLAUDE.MD"
   ch_plant "$FOLDER"
   run ch_host_state "$FOLDER"
   assert_output "$before"
-  : > "$FOLDER/Loop.md"
+  # A new file under a name of its own: a new file on any disk a test runs on.
+  : > "$FOLDER/other.md"
   run ch_host_state "$FOLDER"
   refute_output "$before"
-  rm -f "$FOLDER/Loop.md" "$FOLDER/daemon.json"
+  rm -f "$FOLDER/other.md" "$FOLDER/daemon.json"
   run ch_host_state "$FOLDER"
   refute_output "$before"
   # An empty folder more counts too.
@@ -71,12 +72,18 @@ CLAUDE.MD"
 }
 
 @test "claude home case: the look in the box names what it finds and writes each name" {
-  local probe
+  local probe first
   mkdir -p "$FOLDER"
   probe="${CH_PROBE/\/home\/coder\/.claude/$FOLDER}"
-  run sh -c "$probe" <<< "$(ch_all_names)"
+  # The first look asks for nine names, one for each name of the list, so
+  # that none is there before its own write on any disk a test runs on.
+  first="$(printf '%s\n' $CH_NAMES | LC_ALL=C tr 'abcdefghijklmnopqrstuvwxyz' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')"
+  run sh -c "$probe" <<< "$first"
   assert_success
   assert_output "done"
+  # Nine names were asked for and each was written.
+  run ls -A "$FOLDER"
+  assert_equal "${#lines[@]}" 9
   run cat "$FOLDER/SETTINGS.JSON"
   assert_output "written"
   # A second look sees what stands there.

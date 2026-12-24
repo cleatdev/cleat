@@ -37689,6 +37689,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "od_stopped_behind_a_yes" "old box: after a yes that removed nothing no verb goes into a box that stopped" "$CLI" "$START_RESUME_BATS"
 
+# A box that is gone is removed by its name.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_remove() {/,/^}$/{
+  /^  \[\[ "[$]_BOX_HOME" == old \]\] || return 0$/d
+}
+SED
+try "od_gone_is_not_removed" "old box: a yes at a box that is gone stops and removes nothing by its name" "$CLI" "$START_RESUME_BATS"
+
+# And stopped by its name.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  s/^    if \[\[ "[$]_BOX_HOME" == old \]\]; then$/    if true; then/
+}
+SED
+try "od_gone_is_not_stopped" "old box: a yes at a box that is gone stops and removes nothing by its name" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

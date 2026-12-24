@@ -12834,8 +12834,10 @@ _old_box_runs() {                        # <cname> <project> <verb>
     _ensure_own_home_sources || exit 1
     _old_box_session_dir "$2" || exit 1
     _ui_say info "Recreating box ${BOLD}${b}${RESET}."
-    docker stop "$1" >/dev/null 2>&1 || true
-    _egress_stop "$1"
+    if [[ "$_BOX_HOME" == old ]]; then
+      docker stop "$1" >/dev/null 2>&1 || true
+      _egress_stop "$1"
+    fi
     _old_box_remove "$1"
     # What the box image question read is of no box now.
     _BOX_SPEC_CN=""
@@ -12894,14 +12896,17 @@ _old_box_session_dir() {                 # <project>
 }
 
 # Removes the box for the verb to make again. What was read of it speaks of no
-# box now.
+# box now. Only one that was old at the last read is removed, since the removal
+# goes by the name. When that read said it is gone another terminal can have made
+# the new one under the same name since, so nothing is asked of Docker.
 _old_box_remove() {                      # <cname>
-  _egress_teardown "$1" keep || { error "Could not remove the stopped container ${BOLD}${1}${RESET}."; exit 1; }
   _BOX_MOUNTS_OF=""
-  _BOX_HOME=absent
   _BOX_HOME_OF="$1"
   _old_boxes_set "$1"
   _OLD_BOX_REMADE=1
+  [[ "$_BOX_HOME" == old ]] || return 0
+  _egress_teardown "$1" keep || { error "Could not remove the stopped container ${BOLD}${1}${RESET}."; exit 1; }
+  _BOX_HOME=absent
 }
 
 _old_box_unread() {

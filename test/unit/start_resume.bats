@@ -1886,6 +1886,64 @@ _ob_yes_after() {                        # <verb> <what>
   done
 }
 
+# The pieces of a box behind a policy that stand on the host: with them a
+# removal and a stop go to the gateway of the box too.
+_ob_policy_pieces() { mkdir -p "$(_egress_policy_dir "$cname")"; }
+
+# Nothing was stopped or removed by any name.
+_ob_nothing_taken() {
+  run grep -E '^docker (stop|rm|volume rm) ' "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "old box: a yes at a box that is gone stops and removes nothing by its name" {
+  local v
+  for v in start resume run claude shell login; do
+    _ob_box running old
+    _ob_policy_pieces
+    rm -f "$TEST_TEMP/went"
+    _ob_yes_after "$v" gone
+    assert_success
+    run _om_plain
+    assert_output --partial "  ▸ Recreating box main."
+    _ob_nothing_taken
+    run _ob_calls run
+    assert_output "1"
+    run engine_state "$cname"
+    assert_output "running"
+  done
+  # Another terminal makes the new box right after Docker said there is none.
+  # cleat run makes a box in every case, so it is not among them.
+  for v in start resume claude shell login; do
+    _ob_box running old
+    _ob_policy_pieces
+    rm -f "$TEST_TEMP/went"
+    _egress_box_absent() { engine_box "$cname" running own; }
+    _ob_yes_after "$v" gone
+    assert_success
+    _ob_went_on "$v"
+    _ob_nothing_taken
+    run _ob_calls run
+    assert_output "0"
+    run engine_state "$cname"
+    assert_output "running"
+    run _ob_mounts_whole_folder
+    assert_failure
+  done
+}
+
+@test "old box: a box that is gone leaves what a removal leaves for the verb" {
+  _ob_box running old
+  _is_interactive() { return 0; }
+  _ui_drain() { rm -r "$BOX_ENGINE/boxes/$cname"; }
+  _OLD_BOXES_READ=1
+  _OLD_BOXES="$cname|running"$'\n'"cleat-other-0a0a0a0a|running"$'\n'
+  _old_box_gate "$cname" "$TEST_TEMP/project" claude <<< y > /dev/null
+  assert_equal "$_OLD_BOX_REMADE" 1
+  assert_equal "$_OLD_BOXES" "cleat-other-0a0a0a0a|running"$'\n'
+  assert_equal "$_BOX_HOME_OF $_BOX_HOME $_BOX_MOUNTS_OF" "$cname absent "
+}
+
 # The two lines of a verb that needs a running box, for the output of the run.
 _ob_not_running() {                      # <verb>
   if [[ "$1" == login ]]; then

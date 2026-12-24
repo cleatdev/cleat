@@ -174,8 +174,12 @@ jobs:
     # first of two shards 68 on 2026-11-29. Four shards since, see test-linux.
     # 2026-12-21: door.bats alone took 44 minutes here (2610 s) against a
     # step cap of 65. Six shards since, as test-linux, the heaviest of the
-    # rest about 25 minutes. The caps are those of test-linux.
-    timeout-minutes: 85
+    # rest about 25 minutes. The caps were those of test-linux.
+    # 2026-12-24: door.bats took 57 to 60 minutes here in three runs of
+    # 2026-12-23 (3629 s in run 51429418334), up from 44 and four fifths of
+    # a step cap of 75. The step's cap is 90 so that it needs at most two
+    # thirds of it, the rule of the macOS leg. The job's is 100.
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -200,7 +204,7 @@ jobs:
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
           TEST_SHOW_TIMES: '1'
-        timeout-minutes: 75
+        timeout-minutes: 90
         run: |
           rc=0; LIN_TIMES="$RUNNER_TEMP/lin-times.txt" TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
@@ -374,7 +378,11 @@ jobs:
     # The second run that day: door.bats 4013 s (67 minutes), 70 percent of
     # the step. The step's cap is 110 so that it needs at most two thirds of
     # it. The job's is 120. The heaviest of the other five shards took 42.
-    timeout-minutes: 120
+    # 2026-12-24: door.bats took 88 to 89 minutes here in three runs of
+    # 2026-12-23 (5292 s in run 51429418334), up from 67 and four fifths of
+    # the step. By the same rule the step's cap is 135 and the job's 145.
+    # The heaviest of the other five shards took 53.
+    timeout-minutes: 145
     strategy:
       fail-fast: false
       # At most four of the six shards at a time. With six the workflow asked
@@ -419,7 +427,7 @@ jobs:
           # and the macOS leg exists to cover the polling fallback instead.
           TEST_MAX_SKIPPED: '1'
           TEST_SHOW_TIMES: '1'
-        timeout-minutes: 110
+        timeout-minutes: 135
         run: |
           rc=0; LIN_TIMES="$RUNNER_TEMP/lin-times.txt" TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" /bin/bash ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"

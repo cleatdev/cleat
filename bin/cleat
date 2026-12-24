@@ -12779,6 +12779,15 @@ _old_box_gate() {                        # <cname> <project> <verb>
   # removed.
   up=0
   _old_box_up "$1" || up=$?
+  # One that runs can be the new one of another terminal, so it is read again
+  # and start and resume enter that one as it stands. A create would go on to
+  # remove it, so there the refusal below keeps it.
+  if [[ $up -eq 0 && "$3" != create ]]; then
+    _BOX_HOME_OF=""
+    _BOX_MOUNTS_OF=""
+    _box_home_state "$1"
+    if [[ "$_BOX_HOME" == own ]]; then _old_boxes_set "$1"; return 0; fi
+  fi
   if [[ $up -ne 1 ]]; then _old_box_unread; exit 1; fi
   # What the create binds has to be there too, or its refusal costs the box.
   _ensure_own_home_sources || exit 1

@@ -1594,14 +1594,20 @@ task"
 }
 
 @test "old box: a box that runs by the time it would be removed is kept" {
-  local v
-  for v in start run; do
-    _ob_box exited old
-    # The refusal that comes first can take as long as a pull.
-    _egress_refuse_before_teardown() { echo running > "$BOX_ENGINE/boxes/$cname/state"; }
-    run "cmd_$v" "$TEST_TEMP/project"
-    assert_failure 1
-    _ob_untouched running
+  local v how
+  # The same where Docker does not say how that box was made, or whether it runs.
+  for how in started started-mute unlisted; do
+    for v in start resume run; do
+      _ob_box exited old
+      _ob_meanwhile "$how"
+      run "cmd_$v" "$TEST_TEMP/project"
+      assert_failure 1
+      run _om_plain
+      assert_output --partial "  ✖ Docker did not say how box main was made.
+    Check that Docker is healthy, then run the command again."
+      refute_output --partial "is made again"
+      if [[ "$how" == unlisted ]]; then _ob_untouched exited; else _ob_untouched running; fi
+    done
   done
 }
 
@@ -1609,12 +1615,16 @@ task"
 # which can take as long as a pull.
 _ob_meanwhile() {                        # <what>
   OB_WHAT="$1"
-  rm -f "$TEST_TEMP/meanwhile" "$BOX_ENGINE/fail-inspect"
+  rm -f "$TEST_TEMP/meanwhile" "$BOX_ENGINE"/fail-*
   _egress_refuse_before_teardown() {
     [[ ! -e "$TEST_TEMP/meanwhile" ]] || return 0
     : > "$TEST_TEMP/meanwhile"
     case "$OB_WHAT" in
       remade) engine_box "$cname" exited own ;;
+      remade-running) engine_box "$cname" running own ;;
+      started) echo running > "$BOX_ENGINE/boxes/$cname/state" ;;
+      started-mute) echo running > "$BOX_ENGINE/boxes/$cname/state"; : > "$BOX_ENGINE/fail-inspect" ;;
+      unlisted) : > "$BOX_ENGINE/fail-ps" ;;
       mute) : > "$BOX_ENGINE/fail-inspect" ;;
       gone) rm -r "$BOX_ENGINE/boxes/$cname" ;;
     esac
@@ -1658,6 +1668,56 @@ _ob_meanwhile() {                        # <what>
   assert_output ""
   assert_equal "$_OLD_BOXES" "cleat-other-0a0a0a0a|running"$'\n'
   assert_equal "$_OLD_BOX_REMADE" 0
+}
+
+@test "old box: a stopped box that another terminal made again and started meanwhile is entered" {
+  local v
+  for v in start resume; do
+    _ob_box exited old
+    _ob_meanwhile remade-running
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_success
+    assert_output --partial "SESSION"
+    refute_output --partial "is made again"
+    refute_output --partial "Docker did not say"
+    _ob_untouched running
+    run _ob_mounts_whole_folder
+    assert_failure
+    # The same at the second call of the gate, for a box that ran at the first.
+    _ob_box running old
+    _ob_meanwhile remade-running
+    _resolve_config_drift() { echo exited > "$BOX_ENGINE/boxes/$cname/state"; }
+    run "cmd_$v" "$TEST_TEMP/project"
+    _resolve_config_drift() { :; }
+    assert_success
+    assert_output --partial "SESSION"
+    refute_output --partial "Docker did not say"
+    _ob_no_removal
+    run _ob_mounts_whole_folder
+    assert_failure
+  done
+  # It leaves the list of old boxes and nothing says it was removed.
+  _ob_box exited old
+  _ob_meanwhile remade-running
+  _OLD_BOX_REMADE=0
+  _OLD_BOXES_READ=1
+  _OLD_BOXES="$cname|exited"$'\n'"cleat-other-0a0a0a0a|running"$'\n'
+  _old_box_gate "$cname" "$TEST_TEMP/project" start > "$TEST_TEMP/said" 2>&1
+  run cat "$TEST_TEMP/said"
+  assert_output ""
+  assert_equal "$_OLD_BOXES" "cleat-other-0a0a0a0a|running"$'\n'
+  assert_equal "$_OLD_BOX_REMADE" 0
+}
+
+@test "old box: cleat run keeps a box that another terminal made again and started meanwhile" {
+  _ob_box exited old
+  _ob_meanwhile remade-running
+  run cmd_run "$TEST_TEMP/project"
+  assert_failure 1
+  run _om_plain
+  assert_output --partial "  ✖ Docker did not say how box main was made.
+    Check that Docker is healthy, then run the command again."
+  _ob_untouched running
 }
 
 @test "old box: a stopped box Docker does not describe any more right before the removal is kept" {

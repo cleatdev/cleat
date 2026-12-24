@@ -37654,6 +37654,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "od_control_character" "box home: the state of one box is read from its mounts and an answer that did not come is unread" "$CLI" "$START_RESUME_BATS"
 
+# The two lines about the folder of plugins print the whole path of the home.
+cat > "$SED_TMP" << 'SED'
+/^_ensure_own_home_sources() {/,/^}$/{
+  s@^    error "~/[.]claude/plugins is @    error "${_t} is @
+}
+SED
+try "od_plugins_line_path" "old box: a folder the new box needs that cannot be made keeps the old one" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

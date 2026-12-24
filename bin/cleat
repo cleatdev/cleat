@@ -7861,12 +7861,12 @@ _ensure_own_home_sources() {
   local _t="${HOME}/.claude/plugins"
   if [[ -L "$_t" && ! -e "$_t" ]]; then
     _spin_clear
-    error "${_t/#${HOME}/~} is a broken symlink. Fix or remove it, then rerun."
+    error "~/.claude/plugins is a broken symlink. Fix or remove it, then rerun."
     return 1
   fi
   if [[ -e "$_t" && ! -d "$_t" ]]; then
     _spin_clear
-    error "${_t/#${HOME}/~} is not a directory. Move or remove it, then rerun."
+    error "~/.claude/plugins is not a directory. Move or remove it, then rerun."
     return 1
   fi
   if ! mkdir -p "$_t" 2>/dev/null; then

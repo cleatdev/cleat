@@ -1571,7 +1571,16 @@ task"
     ln -s "$TEST_TEMP/nowhere" "$HOME/.claude/plugins"
     run "cmd_$v" "$TEST_TEMP/project"
     assert_failure 1
-    assert_output --partial "is a broken symlink."
+    run _om_plain
+    assert_line "  ✖ ~/.claude/plugins is a broken symlink. Fix or remove it, then rerun."
+    _ob_untouched exited
+    rm -f "$HOME/.claude/plugins"
+    # A file stands there.
+    : > "$HOME/.claude/plugins"
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    run _om_plain
+    assert_line "  ✖ ~/.claude/plugins is not a directory. Move or remove it, then rerun."
     _ob_untouched exited
     rm -f "$HOME/.claude/plugins"
     # The folder cannot be made at all: a file stands where its parent goes.

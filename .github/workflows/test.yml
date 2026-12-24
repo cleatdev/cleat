@@ -841,9 +841,11 @@ jobs:
     name: integration (colima, macos intel)
     runs-on: macos-15-intel
     # 35 of the old 40 minutes on a slow day and one run killed at 40 with
-    # nothing printed. 75 for the job: 45 for the integration step and 20 for
-    # the two after it.
-    timeout-minutes: 75
+    # nothing printed. A later run was cut at 55 with its suite whole: the
+    # install and the start had taken 20 minutes of it. 90 for the job: 20 for
+    # the install and the start, 45 for the integration step and 20 for the
+    # two after it.
+    timeout-minutes: 90
     needs: test-linux
     continue-on-error: true
     steps:

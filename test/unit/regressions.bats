@@ -20539,7 +20539,8 @@ _ob_release_before() {                   # <root>
 # The docker calls of one run of <cli> <verb> on a Linux box that is there, in
 # <file>. The look at .host-ready is made by a helper in the background, so
 # where it stands in the list says nothing. A pid and the id of a new
-# conversation are no difference.
+# conversation are no difference. Nor is the version in the label of a box:
+# every release moves it.
 _ob_linux_calls() {                      # <cli> <verb> <state> <file>
   rm -rf "${BOX_ENGINE:?}/boxes" "${CLEAT_CONFIG_DIR:?}"
   mkdir -p "$CLEAT_CONFIG_DIR"
@@ -20551,6 +20552,7 @@ _ob_linux_calls() {                      # <cli> <verb> <state> <file>
   : > "$DOCKER_CALLS"
   ( cd "$TEST_TEMP/project" && _portable_timeout 60 "$1" "$2" ) < /dev/null > "$4.out" 2>&1 || echo "exit $?" > "$4.rc"
   grep -v '[.]host-ready' "$DOCKER_CALLS" | sed -E -e 's/--session-id [0-9a-f-]+/--session-id ID/' \
+    -e 's/(--label sh[.]cleat[.]version=)[^ ]+/\1V/' \
     -e 's/([.-])[0-9]{3,}([^0-9a-f]|$)/\1PID\2/g' > "$4"
 }
 

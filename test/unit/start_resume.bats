@@ -1893,9 +1893,14 @@ _ob_meanwhile() {                        # <what>
 }
 
 # What another terminal does while the question of the gate stands: the box is
-# asked about, <what> happens and the yes is read after it.
+# asked about, <what> happens and the answer is read after it.
 _ob_yes_after() {                        # <verb> <what>
-  OB_WHAT="$2"
+  _ob_question "$2"
+  run _ob_verb "$1" <<< y
+}
+
+_ob_question() {                         # <what>
+  OB_WHAT="$1"
   _is_interactive() { return 0; }
   _box_has_live_forward() { [[ -e "$TEST_TEMP/forward" ]]; }
   _ui_drain() {
@@ -1918,7 +1923,6 @@ _ob_yes_after() {                        # <verb> <what>
     esac
     if [[ "$OB_WHAT" == remade ]]; then engine_box "$cname" running own; fi
   }
-  run _ob_verb "$1" <<< y
 }
 
 @test "old box: a yes stops nothing when a session, a forward or an agent came while the question stood" {
@@ -2146,6 +2150,68 @@ _ob_not_running() {                      # <verb>
     assert_output "0"
     run _ob_calls run
     assert_output "0"
+  done
+}
+
+@test "old box: after a no or no answer no verb goes into a box that stopped meanwhile" {
+  local v said
+  for said in no end; do
+    for v in claude shell login; do
+      _ob_box running old
+      _ob_question stopped
+      if [[ "$said" == no ]]; then
+        run _ob_verb "$v" <<< n
+      else
+        run _ob_verb "$v" < /dev/null
+      fi
+      assert_failure 1
+      run _om_plain
+      assert_output --partial "    Recreate box main now? [Y/n]"
+      refute_output --partial "Recreating box"
+      if [[ "$said" == no ]]; then
+        assert_output --partial "  ▸ Kept box main. The next launch asks again."
+      else
+        refute_output --partial "Kept box"
+      fi
+      _ob_not_running "$v"
+      run grep -c "^docker exec" "$DOCKER_CALLS"
+      assert_output "0"
+      _ob_untouched exited
+    done
+  done
+}
+
+# How often docker was asked whether the box runs, by its name.
+_ob_looks() { grep -cFx "docker ps --filter name=^${cname}\$ --format {{.Names}}" "$DOCKER_CALLS"; }
+
+@test "old box: the look behind the question is made once and only where it was put" {
+  local v how
+  sleep 200 >/dev/null 2>&1 3>&- &
+  OB_PID=$!
+  for v in claude shell login; do
+    # Off a terminal, with a session in the box and where Docker does not
+    # describe it nothing is asked. The one look is that of the verb.
+    for how in off session mute; do
+      _ob_box running old
+      _is_interactive() { [[ "$how" != off ]]; }
+      case "$how" in
+        session) printf 'kind=claude exec=\ngen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/$cname/.attached.$OB_PID" ;;
+        mute) : > "$BOX_ENGINE/fail-inspect" ;;
+      esac
+      run _ob_verb "$v" <<< n
+      assert_success
+      refute_output --partial "[Y/n]"
+      run _ob_looks
+      assert_output "1"
+      rm -f "$BOX_ENGINE/fail-inspect"
+    done
+    _ob_box running old
+    _is_interactive() { return 0; }
+    run _ob_verb "$v" <<< n
+    assert_success
+    assert_output --partial "[Y/n]"
+    run _ob_looks
+    assert_output "2"
   done
 }
 

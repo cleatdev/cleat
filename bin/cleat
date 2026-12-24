@@ -12737,15 +12737,15 @@ _old_box_up() {                          # <cname>
 # how the box was made nothing is started, removed or stopped. A verb that
 # enters a running box goes on with one line.
 # _OLD_BOX_REMADE is 1 once the gate removed the box, for the verb to create it.
-# _OLD_BOX_YES is 1 once a yes was given at the question. When the yes removed
-# nothing, claude, shell and login ask once more whether the box runs, since it
-# can have stopped while the question stood. start, resume and run have a look of
-# their own.
+# _OLD_BOX_ASKED is 1 once the question was put. When the box was not removed
+# behind it, claude, shell and login ask once more whether the box runs, whatever
+# the answer was: it can have stopped while the question stood. start, resume and
+# run have a look of their own.
 # The verb is create for the call right before a create, which goes on to
 # remove whatever box of that name stands. start, resume and create ask whether
 # the box runs. The others got that answer before they came here.
 _OLD_BOX_REMADE=0
-_OLD_BOX_YES=0
+_OLD_BOX_ASKED=0
 _old_box_gate() {                        # <cname> <project> <verb>
   _box_claude_home_own || return 0
   local up=0 b="${_BOX:-main}"
@@ -12760,9 +12760,9 @@ _old_box_gate() {                        # <cname> <project> <verb>
   case "$_BOX_HOME" in old|unread) ;; *) return 0 ;; esac
   case "$3" in start|resume|create) _old_box_up "$1" || up=$? ;; esac
   if [[ $up -eq 0 && "$3" != create ]]; then
-    _OLD_BOX_YES=0
+    _OLD_BOX_ASKED=0
     _old_box_runs "$1" "$2" "$3"
-    if [[ "$_OLD_BOX_YES" == 1 && "$_OLD_BOX_REMADE" != 1 ]]; then
+    if [[ "$_OLD_BOX_ASKED" == 1 && "$_OLD_BOX_REMADE" != 1 ]]; then
       case "$3" in claude|shell|login) require_running "$1" "$3" ;; esac
     fi
     return 0
@@ -12829,10 +12829,10 @@ _old_box_runs() {                        # <cname> <project> <verb>
   else
     _ui_say echo -e "    ${AMBER}What was installed in the box goes.${RESET}"
   fi
+  _OLD_BOX_ASKED=1
   # A key typed before the question was on the screen is no answer to it.
   _ui_drain
   if _ui_ask y "Recreate box ${BOLD}${b}${RESET} now?"; then
-    _OLD_BOX_YES=1
     _BOX_HOME_OF=""
     _BOX_MOUNTS_OF=""
     _box_home_state "$1"

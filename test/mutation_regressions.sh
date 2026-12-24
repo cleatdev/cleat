@@ -37684,7 +37684,7 @@ try "od_unlisted_is_in_use" "old box: a yes stops nothing when Docker does not s
 cat > "$SED_TMP" << 'SED'
 /^_old_box_gate() {/,/^}$/{
   /^      case "[$]3" in claude|shell|login) require_running /d
-  s/^    if \[\[ "[$]_OLD_BOX_YES" == 1 .*$/&  :/
+  s/^    if \[\[ "[$]_OLD_BOX_ASKED" == 1 .*$/&  :/
 }
 SED
 try "od_stopped_behind_a_yes" "old box: after a yes that removed nothing no verb goes into a box that stopped" "$CLI" "$START_RESUME_BATS"
@@ -37754,6 +37754,23 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "oe_no_other_byte" "box home: a byte below a blank or a delete makes an answer no list of paths" "$CLI" "$START_RESUME_BATS"
+
+# After a no a verb goes into a box that stopped while the question stood.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_runs() {/,/^}$/{
+  /^  _OLD_BOX_ASKED=1$/d
+  s/^    _BOX_HOME_OF=""$/    _OLD_BOX_ASKED=1; _BOX_HOME_OF=""/
+}
+SED
+try "oe_stopped_behind_a_no" "old box: after a no or no answer no verb goes into a box that stopped meanwhile" "$CLI" "$START_RESUME_BATS"
+
+# A verb that asked nothing looks once more all the same.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  s/^    if \[\[ "[$]_OLD_BOX_ASKED" == 1 && /    if [[ /
+}
+SED
+try "oe_one_look_more_behind_a_question" "old box: the look behind the question is made once and only where it was put" "$CLI" "$START_RESUME_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

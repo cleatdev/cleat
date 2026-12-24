@@ -37705,6 +37705,38 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "od_gone_is_not_stopped" "old box: a yes at a box that is gone stops and removes nothing by its name" "$CLI" "$START_RESUME_BATS"
 
+# A stopped box is removed on the first answer, however old that is by then.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  /^  _BOX_HOME_OF=""$/d
+}
+SED
+try "od_gate_reads_again" "old box: a stopped box that another terminal made again meanwhile is started as it is" "$CLI" "$START_RESUME_BATS"
+
+# The new box stays on the list of old boxes.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  s/^    own) _old_boxes_set "[$]1"; return 0 ;;$/    own) return 0 ;;/
+}
+SED
+try "od_gate_leaves_the_list" "old box: a stopped box that another terminal made again meanwhile is started as it is" "$CLI" "$START_RESUME_BATS"
+
+# No answer right before the removal reads as a box that is old.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_gate() {/,/^}$/{
+  /^    unread) _old_box_unread; exit 1 ;;$/d
+}
+SED
+try "od_gate_unread_keeps" "old box: a stopped box Docker does not describe any more right before the removal is kept" "$CLI" "$START_RESUME_BATS"
+
+# A stopped box that went meanwhile is removed by its name.
+cat > "$SED_TMP" << 'SED'
+/^_old_box_remove() {/,/^}$/{
+  /^  \[\[ "[$]_BOX_HOME" == old \]\] || return 0$/d
+}
+SED
+try "od_gate_gone_is_not_removed" "old box: a stopped box that went meanwhile is made and nothing is removed by its name" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -12781,6 +12781,15 @@ _old_box_gate() {                        # <cname> <project> <verb>
   # What the create binds has to be there too, or its refusal costs the box.
   _ensure_own_home_sources || exit 1
   _old_box_session_dir "$2" || exit 1
+  # Read once more right before the removal: another terminal can have made the
+  # box again in that time. The verb goes on with the new one as it finds it.
+  _BOX_HOME_OF=""
+  _BOX_MOUNTS_OF=""
+  _box_home_state "$1"
+  case "$_BOX_HOME" in
+    own) _old_boxes_set "$1"; return 0 ;;
+    unread) _old_box_unread; exit 1 ;;
+  esac
   _ui_say info "Box ${BOLD}${b}${RESET} is made again: its mounts are old."
   _old_box_remove "$1"
 }

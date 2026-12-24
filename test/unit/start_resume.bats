@@ -1555,6 +1555,111 @@ task"
   done
 }
 
+# What another terminal does once while the refusal of the gate is looked for,
+# which can take as long as a pull.
+_ob_meanwhile() {                        # <what>
+  OB_WHAT="$1"
+  rm -f "$TEST_TEMP/meanwhile" "$BOX_ENGINE/fail-inspect"
+  _egress_refuse_before_teardown() {
+    [[ ! -e "$TEST_TEMP/meanwhile" ]] || return 0
+    : > "$TEST_TEMP/meanwhile"
+    case "$OB_WHAT" in
+      remade) engine_box "$cname" exited own ;;
+      mute) : > "$BOX_ENGINE/fail-inspect" ;;
+      gone) rm -r "$BOX_ENGINE/boxes/$cname" ;;
+    esac
+  }
+}
+
+@test "old box: a stopped box that another terminal made again meanwhile is started as it is" {
+  local v
+  for v in start resume; do
+    _ob_box exited old
+    _ob_meanwhile remade
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_success
+    assert_output --partial "SESSION"
+    refute_output --partial "is made again"
+    refute_output --partial "No container for this project."
+    run _ob_calls start
+    assert_output "1"
+    run _ob_calls rm
+    assert_output "0"
+    run _ob_calls run
+    assert_output "0"
+    run _ob_mounts_whole_folder
+    assert_failure
+  done
+  # cleat run says no such line either. It makes a stopped box again in every
+  # case, so what the gate itself did is asked of the gate.
+  _ob_box exited old
+  _ob_meanwhile remade
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  refute_output --partial "its mounts are old"
+  _ob_box exited old
+  _ob_meanwhile remade
+  _OLD_BOX_REMADE=0
+  _OLD_BOXES_READ=1
+  _OLD_BOXES="$cname|exited"$'\n'"cleat-other-0a0a0a0a|running"$'\n'
+  _old_box_gate "$cname" "$TEST_TEMP/project" create > "$TEST_TEMP/said" 2>&1
+  _ob_untouched exited
+  run cat "$TEST_TEMP/said"
+  assert_output ""
+  assert_equal "$_OLD_BOXES" "cleat-other-0a0a0a0a|running"$'\n'
+  assert_equal "$_OLD_BOX_REMADE" 0
+}
+
+@test "old box: a stopped box Docker does not describe any more right before the removal is kept" {
+  local v
+  for v in start resume run; do
+    _ob_box exited old
+    _ob_meanwhile mute
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_failure 1
+    run _om_plain
+    assert_output --partial "  ✖ Docker did not say how box main was made.
+    Check that Docker is healthy, then run the command again."
+    refute_output --partial "is made again"
+    _ob_untouched exited
+  done
+}
+
+@test "old box: a stopped box that went meanwhile is made and nothing is removed by its name" {
+  local v
+  for v in start resume run; do
+    _ob_box exited old
+    _ob_policy_pieces
+    _ob_meanwhile gone
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_success
+    run _om_plain
+    assert_line "  ▸ Box main is made again: its mounts are old."
+    refute_output --partial "No container for this project."
+    _ob_nothing_taken
+    run _ob_calls run
+    assert_output "1"
+    run engine_state "$cname"
+    assert_output "running"
+  done
+  # Another terminal makes the new one right after Docker said there is none.
+  # It is entered as it stands. cleat run makes a box in every case.
+  for v in start resume; do
+    _ob_box exited old
+    _ob_policy_pieces
+    _ob_meanwhile gone
+    _egress_box_absent() { engine_box "$cname" running own; }
+    run "cmd_$v" "$TEST_TEMP/project"
+    assert_success
+    assert_output --partial "SESSION"
+    _ob_nothing_taken
+    run _ob_calls run
+    assert_output "0"
+    run engine_state "$cname"
+    assert_output "running"
+  done
+}
+
 @test "old box: a folder the new box needs that cannot be made keeps the old one" {
   local v
   for v in start resume run; do

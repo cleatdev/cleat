@@ -1023,7 +1023,17 @@ _BH_FILTER=("name=^cleat-" "volume=/home/coder/.claude")
   mock_docker_inspect_field cleat-words "$_BH_DESTS" 'error reading /var/lib/x'
   mock_docker_inspect_field cleat-half "$_BH_DESTS" '/workspace\n/home/coder/.claude\ntemplate: no such field'
   mock_docker_inspect_field cleat-gaps "$_BH_DESTS" '\n/workspace\n\n/home/coder/.claude.json\n\n'
-  printf '%s\n' cleat-old cleat-own cleat-empty cleat-mute cleat-words cleat-half cleat-gaps > "$DOCKER_MOCK_DIR/ps_a_output"
+  # Nor is a list with a control character in it: the whole folder is mounted
+  # in the first of them and its line does not say so. The stand-in takes \n for
+  # a line break and any other byte as it is.
+  mock_docker_inspect_field cleat-cr "$_BH_DESTS" $'/workspace\r\\n/home/coder/.claude\r\\n/home/coder/.claude.json\r'
+  mock_docker_inspect_field cleat-tab "$_BH_DESTS" $'/workspace\\n/home/coder/.claude\t/x\\n/home/coder/.claude.json'
+  mock_docker_inspect_field cleat-esc "$_BH_DESTS" $'/workspace\\n/home/coder/.claude\033[0m\\n/home/coder/.claude.json'
+  mock_docker_inspect_field cleat-end "$_BH_DESTS" $'/workspace\\n/home/coder/.claude\\n/home/coder/.claude.json\r'
+  # A blank and a letter with an accent are none.
+  mock_docker_inspect_field cleat-names "$_BH_DESTS" $'/workspace\\n/srv/a b\\n/srv/\303\251\\n/home/coder/.claude'
+  printf '%s\n' cleat-old cleat-own cleat-empty cleat-mute cleat-words cleat-half cleat-gaps \
+    cleat-cr cleat-tab cleat-esc cleat-end cleat-names > "$DOCKER_MOCK_DIR/ps_a_output"
   while read -r n want; do
     _box_home_state "$n"
     assert_equal "$n $_BOX_HOME $_BOX_HOME_OF" "$n $want $n"
@@ -1035,6 +1045,11 @@ cleat-mute unread
 cleat-words unread
 cleat-half unread
 cleat-gaps own
+cleat-cr unread
+cleat-tab unread
+cleat-esc unread
+cleat-end unread
+cleat-names old
 cleat-gone absent
 ROWS
   # Docker that answers neither question proves nothing.

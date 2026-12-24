@@ -37643,6 +37643,17 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "oc_stub_lists_paths" "stub: a box a test planted nothing about has the mounts a Mac gives it" "$MOCK_DOCKER" "$STUB_VALIDATION_BATS"
 
+# ── The last look at an old box before it is removed ────────────────────────
+
+# A list whose lines end in a carriage return reads as a box with a folder of
+# its own.
+cat > "$SED_TMP" << 'SED'
+/^_lines_are_paths() {/,/^}$/{
+  /^  case "[$]1" in /d
+}
+SED
+try "od_control_character" "box home: the state of one box is read from its mounts and an answer that did not come is unread" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

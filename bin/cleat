@@ -12567,16 +12567,20 @@ _emd_box_dests() {                       # <cname>
   _BOX_MOUNT_DESTS="$_EMD_DESTS"
 }
 
-# True when every line that is not empty is an absolute path.
+# True when every line that is not empty is an absolute path and none holds a
+# control character. The bytes are spelled out, with the line break left out: the
+# class would follow the locale. Taking the breaks out first costs bash 3.2
+# minutes on a list of some thousand lines.
 _lines_are_paths() {                     # <text>
   case $'\n'"$1" in *$'\n'[!/$'\n']*) return 1 ;; esac
+  case "$1" in *[$'\001\002\003\004\005\006\007\010\011\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177']*) return 1 ;; esac
 }
 
 # How the Claude folder of a box was given to it, into _BOX_HOME, for the box
 # _BOX_HOME_OF names: old (the host's whole folder is mounted there), own (it
 # has one of its own), absent (Docker says there is no such box) or unread. An
 # answer that did not come, or came empty, is never "not old": every box has
-# mounts. Nor is an answer with a line that is no path. Asked only where a box
+# mounts. Nor is an answer that is no list of paths. Asked only where a box
 # made now gets a folder of its own (_box_claude_home_own), since on Linux every
 # box mounts the whole folder. Asked again for the same box it answers with no
 # docker call.

@@ -37772,37 +37772,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "oe_one_look_more_behind_a_question" "old box: the look behind the question is made once and only where it was put" "$CLI" "$START_RESUME_BATS"
 
-# A box of another terminal that runs by now ends a start on the refusal.
+# start and resume go on with a new box of another terminal that runs by now.
 cat > "$SED_TMP" << 'SED'
 /^_old_box_gate() {/,/^}$/{
-  /^    if \[\[ "[$]_BOX_HOME" == own \]\]; then _old_boxes_set /d
+  s/^  if \[\[ [$]up -ne 1 \]\]; then _old_box_unread; exit 1; fi$/  if [[ $up -eq 0 \&\& "$3" != create ]]; then _BOX_HOME_OF=""; _BOX_MOUNTS_OF=""; _box_home_state "$1"; if [[ "$_BOX_HOME" == own ]]; then return 0; fi; fi; if [[ $up -ne 1 ]]; then _old_box_unread; exit 1; fi/
 }
 SED
-try "oe_new_and_running_is_entered" "old box: a stopped box that another terminal made again and started meanwhile is entered" "$CLI" "$START_RESUME_BATS"
-
-# So does one read on what was kept of the box before.
-cat > "$SED_TMP" << 'SED'
-/^_old_box_gate() {/,/^}$/{
-  /^    _BOX_HOME_OF=""$/d
-}
-SED
-try "oe_new_and_running_is_read" "old box: a stopped box that another terminal made again and started meanwhile is entered" "$CLI" "$START_RESUME_BATS"
-
-# A create goes on over the box of another terminal that runs.
-cat > "$SED_TMP" << 'SED'
-/^_old_box_gate() {/,/^}$/{
-  s/^  if \[\[ [$]up -eq 0 && "[$]3" != create \]\]; then$/  if [[ $up -eq 0 ]]; then/
-}
-SED
-try "oe_create_keeps_a_running_box" "old box: cleat run keeps a box that another terminal made again and started meanwhile" "$CLI" "$START_RESUME_BATS"
-
-# It stays on the list of old boxes.
-cat > "$SED_TMP" << 'SED'
-/^_old_box_gate() {/,/^}$/{
-  s/ == own \]\]; then _old_boxes_set "[$]1"; return 0; fi$/ == own ]]; then return 0; fi/
-}
-SED
-try "oe_new_and_running_leaves_the_list" "old box: a stopped box that another terminal made again and started meanwhile is entered" "$CLI" "$START_RESUME_BATS"
+try "oe_new_and_running_is_kept" "old box: start and resume keep a box that another terminal made again and started meanwhile" "$CLI" "$START_RESUME_BATS"
 
 # cleat claude goes into a box that stands and does not run yet.
 cat > "$SED_TMP" << 'SED'

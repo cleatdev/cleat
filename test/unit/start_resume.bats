@@ -1670,43 +1670,50 @@ _ob_meanwhile() {                        # <what>
   assert_equal "$_OLD_BOX_REMADE" 0
 }
 
-@test "old box: a stopped box that another terminal made again and started meanwhile is entered" {
-  local v
-  for v in start resume; do
-    _ob_box exited old
-    _ob_meanwhile remade-running
-    run "cmd_$v" "$TEST_TEMP/project"
-    assert_success
-    assert_output --partial "SESSION"
-    refute_output --partial "is made again"
-    refute_output --partial "Docker did not say"
-    _ob_untouched running
-    run _ob_mounts_whole_folder
-    assert_failure
-    # The same at the second call of the gate, for a box that ran at the first.
-    _ob_box running old
-    _ob_meanwhile remade-running
-    _resolve_config_drift() { echo exited > "$BOX_ENGINE/boxes/$cname/state"; }
-    run "cmd_$v" "$TEST_TEMP/project"
-    _resolve_config_drift() { :; }
-    assert_success
-    assert_output --partial "SESSION"
-    refute_output --partial "Docker did not say"
-    _ob_no_removal
-    run _ob_mounts_whole_folder
-    assert_failure
+# The verb found the box stopped by then. What it would do next is for a box it
+# starts itself.
+@test "old box: start and resume keep a box that another terminal made again and started meanwhile" {
+  local v how d
+  local sources='{{range .Mounts}}{{.Type}}|{{.Source}}{{"\n"}}{{end}}'
+  # At the first call of the gate and at the second one, for a box that ran at
+  # the first and stopped before the second. There also with a folder of the
+  # host gone that the new box binds and with a conversation to open.
+  for how in first second second-source second-conversation; do
+    for v in start resume; do
+      _resolve_config_drift() { :; }
+      if [[ "$how" == first ]]; then
+        _ob_box exited old
+      else
+        _ob_box running old
+        _resolve_config_drift() { echo exited > "$BOX_ENGINE/boxes/$cname/state"; }
+      fi
+      case "$how" in
+        second-source) mock_docker_inspect_field "$cname" "$sources" "bind|$TEST_TEMP/gone" ;;
+        second-conversation)
+          mock_docker_inspect_field "$cname" "$sources" ""
+          d="$(_sessions_key_dir "$TEST_TEMP/project" main)"
+          _rs_conv "$d" "$_rs_mine" claude-opus-4-8 claude-opus-4-8 ;;
+      esac
+      _ob_meanwhile remade-running
+      run "cmd_$v" "$TEST_TEMP/project"
+      assert_failure 1
+      run _om_plain
+      assert_output --partial "  ✖ Docker did not say how box main was made.
+    Check that Docker is healthy, then run the command again."
+      refute_output --partial "is made again"
+      refute_output --partial "SESSION"
+      if [[ "$how" == first ]]; then
+        refute_output --partial "needs a recreate"
+      else
+        assert_output --partial "Box main needs a recreate: its mounts are old."
+      fi
+      _ob_untouched running
+      run grep -c "^docker exec " "$DOCKER_CALLS"
+      assert_output "0"
+      run _ob_mounts_whole_folder
+      assert_failure
+    done
   done
-  # It leaves the list of old boxes and nothing says it was removed.
-  _ob_box exited old
-  _ob_meanwhile remade-running
-  _OLD_BOX_REMADE=0
-  _OLD_BOXES_READ=1
-  _OLD_BOXES="$cname|exited"$'\n'"cleat-other-0a0a0a0a|running"$'\n'
-  _old_box_gate "$cname" "$TEST_TEMP/project" start > "$TEST_TEMP/said" 2>&1
-  run cat "$TEST_TEMP/said"
-  assert_output ""
-  assert_equal "$_OLD_BOXES" "cleat-other-0a0a0a0a|running"$'\n'
-  assert_equal "$_OLD_BOX_REMADE" 0
 }
 
 @test "old box: cleat run keeps a box that another terminal made again and started meanwhile" {

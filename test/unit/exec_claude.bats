@@ -1385,12 +1385,19 @@ SH
 @test "marker: the relaunch after a live switch writes the marker again with the conversation it resumes" {
   rl_setup
   _session_tty() { printf '/dev/ttys004'; }
-  # The fixture copies the marker before it answers each exec of claude.
+  # The fixture copies the marker before it answers each exec of claude. The
+  # text sed adds ends in a newline of its own: BSD sed writes the text as it
+  # stands, so without one the next line of the fixture followed on the same
+  # line, the count of execs stayed at 1 and the plan never moved on.
   sed -i.bak '/^case .*clip-daemon/a\
-cat "$HB_RUN_DIR"/.attached.* >> "$HB_RUN_DIR/../markers.log" 2>/dev/null; echo --- >> "$HB_RUN_DIR/../markers.log"' "$TEST_TEMP/exec.sh"
+cat "$HB_RUN_DIR"/.attached.* >> "$HB_RUN_DIR/../markers.log" 2>/dev/null; echo --- >> "$HB_RUN_DIR/../markers.log"
+' "$TEST_TEMP/exec.sh"
   printf '143 ready\n0\n' > "$HB_PLAN"
   run exec_claude "$CN" --dangerously-skip-permissions
   assert_success
+  # Two execs and no more: the one that ends in the switch and the relaunch.
+  run cat "$HB_EXEC_COUNT"
+  assert_output "2"
   run grep -c "^sid=$SID$" "$HB_RUN_DIR/../markers.log"
   assert_output "1"
   run grep -c "^tty=/dev/ttys004$" "$HB_RUN_DIR/../markers.log"

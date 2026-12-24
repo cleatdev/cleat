@@ -2471,11 +2471,14 @@ _ob_looks() { grep -cFx "docker ps --filter name=^${cname}\$ --format {{.Names}}
 @test "linked file: a launch that makes a box on a Mac names the target whose text the box gets" {
   local esc=$'\033'
   _ob_box exited own
-  mkdir -p "$TEST_TEMP/dots"
-  printf 'memory\n' > "$TEST_TEMP/dots/mem${esc}[2J.md"
+  # The target lies in the home folder of the test, so the line that names
+  # it is as long under every temp folder. Under the one of a Mac a target
+  # in the temp folder is cut at 72 columns before its name.
+  mkdir -p "$HOME/dots"
+  printf 'memory\n' > "$HOME/dots/mem${esc}[2J.md"
   printf '{}\n' > "$HOME/.claude/base.json"
   rm -f "$HOME/.claude/CLAUDE.md" "$HOME/.claude/settings.json"
-  ln -s "$TEST_TEMP/dots/mem${esc}[2J.md" "$HOME/.claude/CLAUDE.md"
+  ln -s "$HOME/dots/mem${esc}[2J.md" "$HOME/.claude/CLAUDE.md"
   ln -s base.json "$HOME/.claude/settings.json"
   # A box that is only started again gets no line.
   run cmd_start "$TEST_TEMP/project"
@@ -2492,7 +2495,7 @@ _ob_looks() { grep -cFx "docker ps --filter name=^${cname}\$ --format {{.Names}}
   assert_line "  ! ~/.claude/CLAUDE.md is a link. This box gets the text of its target:"
   assert_line "  ! ~/.claude/settings.json is a link. This box gets the text of its target:"
   assert_line "    ~/.claude/base.json"
-  assert_line --partial "/mem[2J.md"
+  assert_line "    ~/dots/mem[2J.md"
   # A plain file and a link to nothing hand over no other file's text.
   rm -f "$HOME/.claude/CLAUDE.md" "$HOME/.claude/settings.json"
   printf 'mine\n' > "$HOME/.claude/CLAUDE.md"

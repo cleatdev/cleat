@@ -12568,12 +12568,15 @@ _emd_box_dests() {                       # <cname>
 }
 
 # True when every line that is not empty is an absolute path and none holds a
-# control character. The bytes are spelled out, with the line break left out: the
-# class would follow the locale. Taking the breaks out first costs bash 3.2
-# minutes on a list of some thousand lines.
+# control character. Line by line, so the line break itself is no such one.
+# Taking the breaks out of the text costs bash 3.2 minutes on a list of some
+# thousand lines.
 _lines_are_paths() {                     # <text>
+  local l
   case $'\n'"$1" in *$'\n'[!/$'\n']*) return 1 ;; esac
-  case "$1" in *[$'\001\002\003\004\005\006\007\010\011\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177']*) return 1 ;; esac
+  while IFS= read -r l; do
+    case "$l" in *[[:cntrl:]]*) return 1 ;; esac
+  done <<< "$1"
 }
 
 # How the Claude folder of a box was given to it, into _BOX_HOME, for the box

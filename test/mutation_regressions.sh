@@ -37649,7 +37649,7 @@ try "oc_stub_lists_paths" "stub: a box a test planted nothing about has the moun
 # its own.
 cat > "$SED_TMP" << 'SED'
 /^_lines_are_paths() {/,/^}$/{
-  /^  case "[$]1" in /d
+  s/[*]\[\[:cntrl:\]\][*]) return 1 ;;/*[[:cntrl:]]*) ;;/
 }
 SED
 try "od_control_character" "box home: the state of one box is read from its mounts and an answer that did not come is unread" "$CLI" "$START_RESUME_BATS"

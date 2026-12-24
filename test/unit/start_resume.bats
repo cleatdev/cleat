@@ -1015,7 +1015,7 @@ _BH_DESTS='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}'
 _BH_FILTER=("name=^cleat-" "volume=/home/coder/.claude")
 
 @test "box home: the state of one box is read from its mounts and an answer that did not come is unread" {
-  local n want
+  local n want loc
   mock_docker_inspect_field cleat-old "$_BH_DESTS" '/workspace\n/home/coder/.claude\n/home/coder/.claude/settings.json'
   mock_docker_inspect_field cleat-own "$_BH_DESTS" '/workspace\n/home/coder/.claude/settings.json\n/home/coder/.claude.json'
   mock_docker_inspect_field cleat-empty "$_BH_DESTS" '\n'
@@ -1032,12 +1032,26 @@ _BH_FILTER=("name=^cleat-" "volume=/home/coder/.claude")
   mock_docker_inspect_field cleat-end "$_BH_DESTS" $'/workspace\\n/home/coder/.claude\\n/home/coder/.claude.json\r'
   # A blank and a letter with an accent are none.
   mock_docker_inspect_field cleat-names "$_BH_DESTS" $'/workspace\\n/srv/a b\\n/srv/\303\251\\n/home/coder/.claude'
+  # Nor is a letter whose bytes read as control characters in some locale: a
+  # next line sign and an upper case letter with an accent.
+  mock_docker_inspect_field cleat-nel "$_BH_DESTS" $'/workspace\\n/srv/a\302\205b\\n/home/coder/.claude.json'
+  mock_docker_inspect_field cleat-nel-old "$_BH_DESTS" $'/workspace\\n/srv/a\302\205b\\n/home/coder/.claude'
+  mock_docker_inspect_field cleat-upper "$_BH_DESTS" $'/workspace\\n/srv/\303\211t\303\251\\n/home/coder/.claude.json'
+  mock_docker_inspect_field cleat-upper-old "$_BH_DESTS" $'/workspace\\n/srv/\303\211t\303\251\\n/home/coder/.claude'
   printf '%s\n' cleat-old cleat-own cleat-empty cleat-mute cleat-words cleat-half cleat-gaps \
-    cleat-cr cleat-tab cleat-esc cleat-end cleat-names > "$DOCKER_MOCK_DIR/ps_a_output"
-  while read -r n want; do
-    _box_home_state "$n"
-    assert_equal "$n $_BOX_HOME $_BOX_HOME_OF" "$n $want $n"
-  done <<ROWS
+    cleat-cr cleat-tab cleat-esc cleat-end cleat-names cleat-nel cleat-nel-old \
+    cleat-upper cleat-upper-old > "$DOCKER_MOCK_DIR/ps_a_output"
+  # The same answer whatever the locale of the user is, with the collation the
+  # top of the CLI pins.
+  for loc in C "$(ui_utf8_locale)"; do
+    unset LC_ALL
+    export LC_CTYPE="$loc"
+    while read -r n want; do
+      _BOX_HOME_OF=""
+      _BOX_MOUNTS_OF=""
+      _box_home_state "$n"
+      assert_equal "$loc $n $_BOX_HOME $_BOX_HOME_OF" "$loc $n $want $n"
+    done <<ROWS
 cleat-old old
 cleat-own own
 cleat-empty unread
@@ -1050,12 +1064,48 @@ cleat-tab unread
 cleat-esc unread
 cleat-end unread
 cleat-names old
+cleat-nel own
+cleat-nel-old old
+cleat-upper own
+cleat-upper-old old
 cleat-gone absent
 ROWS
+  done
   # Docker that answers neither question proves nothing.
   export DOCKER_PS_EXIT_CODE=1
   _box_home_state cleat-gone2
   assert_equal "$_BOX_HOME" unread
+}
+
+# Every byte but the one that ends a text stands alone in the middle of a path.
+@test "box home: a byte below a blank or a delete makes an answer no list of paths and no other byte does" {
+  local i oct ch loc took want=""
+  for ((i = 32; i < 256; i++)); do [[ $i -eq 127 ]] || want+=" $i"; done
+  # The line break parts two paths here.
+  want=" 10$want"
+  for loc in C "$(ui_utf8_locale)"; do
+    unset LC_ALL
+    export LC_CTYPE="$loc"
+    took=""
+    for ((i = 1; i < 256; i++)); do
+      printf -v oct '%03o' "$i"
+      printf -v ch "\\$oct"
+      if _lines_are_paths "/srv/a${ch}/b"; then took+=" $i"; fi
+    done
+    assert_equal "$loc$took" "$loc$want"
+  done
+}
+
+@test "box home: a list of some thousand mounts is read at once" {
+  local i list=""
+  for ((i = 0; i < 4000; i++)); do list+="/srv/some/long/path/of/a/mount/$i"$'\n'; done
+  SECONDS=0
+  run _lines_are_paths "$list"
+  assert_success
+  run _lines_are_paths "$list/srv/a"$'\r'
+  assert_failure
+  run test "$SECONDS" -lt 20
+  assert_success
 }
 
 @test "box home: the state of a box is asked once and the empty answer is kept for nobody" {

@@ -12568,15 +12568,14 @@ _emd_box_dests() {                       # <cname>
 }
 
 # True when every line that is not empty is an absolute path and none holds a
-# control character. Line by line, so the line break itself is no such one.
-# Taking the breaks out of the text costs bash 3.2 minutes on a list of some
-# thousand lines.
+# control character: a byte from 1 to 31 but the line break, or 127. No other
+# byte counts, under any locale: a letter with an accent in the path of a
+# project is no such byte. The class of control characters follows the locale of
+# the user, so it is not asked. The two ranges are read by the byte, since the
+# top of this file pins the collation.
 _lines_are_paths() {                     # <text>
-  local l
   case $'\n'"$1" in *$'\n'[!/$'\n']*) return 1 ;; esac
-  while IFS= read -r l; do
-    case "$l" in *[[:cntrl:]]*) return 1 ;; esac
-  done <<< "$1"
+  case "$1" in *[$'\001'-$'\011'$'\013'-$'\037'$'\177']*) return 1 ;; esac
 }
 
 # How the Claude folder of a box was given to it, into _BOX_HOME, for the box

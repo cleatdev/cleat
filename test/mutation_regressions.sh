@@ -37649,7 +37649,7 @@ try "oc_stub_lists_paths" "stub: a box a test planted nothing about has the moun
 # its own.
 cat > "$SED_TMP" << 'SED'
 /^_lines_are_paths() {/,/^}$/{
-  s/[*]\[\[:cntrl:\]\][*]) return 1 ;;/*[[:cntrl:]]*) ;;/
+  /^  case "[$]1" in [*]\[.*return 1 ;; esac$/d
 }
 SED
 try "od_control_character" "box home: the state of one box is read from its mounts and an answer that did not come is unread" "$CLI" "$START_RESUME_BATS"
@@ -37736,6 +37736,24 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "od_gate_gone_is_not_removed" "old box: a stopped box that went meanwhile is made and nothing is removed by its name" "$CLI" "$START_RESUME_BATS"
+
+# ── A path in any script, a no at the question and a box made meanwhile ─────
+
+# The class of control characters of the locale of the user is asked again.
+cat > "$SED_TMP" << 'SED'
+/^_lines_are_paths() {/,/^}$/{
+  s/^  case "[$]1" in [*]\[.*return 1 ;; esac$/  while IFS= read -r l; do case "$l" in *[[:cntrl:]]*) return 1 ;; esac; done <<< "$1"/
+}
+SED
+try "oe_no_locale_asked" "box home: the state of one box is read from its mounts and an answer that did not come is unread" "$CLI" "$START_RESUME_BATS"
+
+# A byte of the upper half counts as a control character.
+cat > "$SED_TMP" << 'SED'
+/^_lines_are_paths() {/,/^}$/{
+  s/[$]'.177'\]/$'\\177'$'\\303']/
+}
+SED
+try "oe_no_other_byte" "box home: a byte below a blank or a delete makes an answer no list of paths" "$CLI" "$START_RESUME_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

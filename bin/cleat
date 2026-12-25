@@ -666,12 +666,12 @@ _cleat_safe_env() {
       # word as a folder.
       _val="${!_v}"
       # Split by read, so no word is taken as a pattern of file names.
-      IFS=$' \t\n' read -r -a _o <<< "$_val" || true
+      IFS=$' \t\n' LC_ALL=C read -r -a _o <<< "$_val" || true
       for _w in ${_o[@]+"${_o[@]}"}; do
         _w="${_w#-}"
         _l=()
         case "$_w" in
-          [Mm]lib=*) IFS=, read -r -a _l <<< "${_w#?lib=}" || true ;;
+          [Mm]lib=*) IFS=, LC_ALL=C read -r -a _l <<< "${_w#?lib=}" || true ;;
           [Mm]blib=*) _l=("${_w#?blib=}") ;;
           M* | m*) continue ;;
           *I*) _l=("${_w#*I}") ;;
@@ -2608,7 +2608,7 @@ _ui_refold() {                           # <text> [<room>]
   # such cut the length of the rest, so a list of 990 names cost the square
   # of its line, seconds a frame (round T2).
   lines=()
-  while IFS= read -r line; do lines+=("$line"); done <<< "$1"
+  while IFS= LC_ALL=C read -r line; do lines+=("$line"); done <<< "$1"
   ln=${#lines[@]}
   li=0
   while [ "$li" -lt "$ln" ]; do
@@ -2626,7 +2626,7 @@ _ui_refold() {                           # <text> [<room>]
     row=""
     rl=-1
     words=()
-    while IFS= read -r -d ' ' word; do words+=("$word"); done <<< "$line"
+    while IFS= LC_ALL=C read -r -d ' ' word; do words+=("$word"); done <<< "$line"
     words+=("${word%$'\n'}")
     wn=${#words[@]}
     wi=0
@@ -2743,7 +2743,7 @@ _ui_ask() {                              # <y|n> <question>
   shown="$_UI_T"
   printf '%s ' "$shown"
   _UI_ASK_EOF=1
-  read -r a || return 1
+  LC_ALL=C read -r a || return 1
   _UI_ASK_EOF=0
   case "$a" in
     [yY]|[yY][eE][sS]) return 0 ;;
@@ -2809,7 +2809,7 @@ _ui_ask_line() {                         # <label>
   _restore_terminal save
   if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
   echo -en "  ${1:-} "
-  read -r _UI_IN || { _UI_IN=""; return 1; }
+  LC_ALL=C read -r _UI_IN || { _UI_IN=""; return 1; }
   return 0
 }
 
@@ -4036,7 +4036,7 @@ _find_cleat_installs() {
 ${HOME:-}/.local/bin
 /opt/homebrew/bin
 /home/linuxbrew/.linuxbrew/bin"
-  while IFS= read -r d; do
+  while IFS= LC_ALL=C read -r d; do
     [[ -n "$d" ]] || continue
     p="$d/cleat"
     [[ -x "$p" ]] || continue
@@ -4053,7 +4053,7 @@ ${HOME:-}/.local/bin
 # $2 = the physical path of the running binary.
 _render_install_shadow_list() {
   local _installs="$1" _self_phys="$2" _p _phys _kind _mark
-  while IFS=$'\t' read -r _p _phys; do
+  while IFS=$'\t' LC_ALL=C read -r _p _phys; do
     [[ -n "$_p" ]] || continue
     case "$_phys" in
       */Cellar/*) _kind="Homebrew" ;;
@@ -4090,7 +4090,7 @@ _maybe_warn_multiple_installs() {
   # acts on the RUNNING binary, never a shadow. Fall back to the generic line for
   # 3+ installs or the same-file-via-two-symlinks case (zero shadows).
   local _p _phys _nshadow=0 _shadow_bin="" _shadow_phys=""
-  while IFS=$'\t' read -r _p _phys; do
+  while IFS=$'\t' LC_ALL=C read -r _p _phys; do
     [[ -n "$_p" ]] || continue
     [[ "$_phys" == "$_self_phys" ]] && continue
     _nshadow=$(( _nshadow + 1 )); _shadow_bin="$_p"; _shadow_phys="$_phys"
@@ -4124,7 +4124,7 @@ _maybe_warn_multiple_installs() {
 _refuse_other_installs() {
   local ours="$1" force="${2:-}"
   local p phys brews="" links="" files=""
-  while IFS=$'\t' read -r p phys; do
+  while IFS=$'\t' LC_ALL=C read -r p phys; do
     [[ -n "$p" ]] || continue
     [[ "$p" == "$ours" ]] && continue
     case "$phys" in
@@ -4161,7 +4161,7 @@ _refuse_other_installs() {
     return 1
   fi
 
-  while IFS= read -r p; do
+  while IFS= LC_ALL=C read -r p; do
     [[ -n "$p" ]] || continue
     warn "Replacing the install at ${BOLD}${p}${RESET}"
     if [[ -w "$(dirname "$p")" ]]; then
@@ -4175,7 +4175,7 @@ _refuse_other_installs() {
 
 _print_install_list() {
   local _line
-  while IFS= read -r _line; do
+  while IFS= LC_ALL=C read -r _line; do
     [[ -n "$_line" ]] || continue
     echo -e "    ${BOLD}${_line}${RESET}"
   done <<< "$1"
@@ -4277,7 +4277,7 @@ _box_identity_cached() {
   local f k e h rest u g
   f="$(_uid_map_cache_file)"
   [ -r "$f" ] || return 1
-  IFS="$(printf '\t')" read -r k e h rest < "$f" 2>/dev/null || return 1
+  IFS="$(printf '\t')" LC_ALL=C read -r k e h rest < "$f" 2>/dev/null || return 1
   [ "$k" = "$(_uid_map_key)" ] || return 1
   [ "$h" = "$(id -u)" ] || return 1
   # Validate what was read. A truncated, hand-edited or half-written line must
@@ -4297,7 +4297,7 @@ _box_identity_cached_endpoint() {
   local f k e h rest
   f="$(_uid_map_cache_file)"
   [ -r "$f" ] || return 1
-  IFS="$(printf '\t')" read -r k e h rest < "$f" 2>/dev/null || return 1
+  IFS="$(printf '\t')" LC_ALL=C read -r k e h rest < "$f" 2>/dev/null || return 1
   printf '%s' "$e"
 }
 
@@ -4894,7 +4894,7 @@ _pkg_manager_busy() {
   # No pgrep (a minimal image without procps): read the command-name column from
   # ps and strip any leading path, which is the same comparison pgrep -x makes.
   command -v ps > /dev/null 2>&1 || return 1
-  while IFS= read -r comm; do
+  while IFS= LC_ALL=C read -r comm; do
     comm="${comm##*/}"
     for want in $_PKG_LOCK_PROCS; do
       if [ "$comm" = "$want" ]; then
@@ -5597,7 +5597,7 @@ _cleat_section_present() {
   # process substitution would then still be writing (rule 16). The braces
   # keep bash 5's warning about a NUL byte the box wrote off the terminal.
   { _text="$(_read_bounded "$file" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
     case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
@@ -5636,7 +5636,7 @@ _read_caps_from_file() {
   # hand-edited .cleat/config files, e.g. `printf '[caps]\nenv'`) is still read;
   # without it `read` returns non-zero at EOF and the last capability is silently
   # dropped. Matches the env-file parser (_parse_env_file).
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
     # Strip carriage return (CRLF from Windows editors)
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
@@ -5676,7 +5676,7 @@ _read_setup_from_file() {
   [[ -f "$file" && -r "$file" ]] || return 0
   local _want; _want="[$(_scoped_section "$file" "$_box" setup)]"
   local in_setup=false
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
@@ -5768,7 +5768,7 @@ _door_within() {                         # <file> <size or empty> <cfg|script>
   # A config of a size the awk reads: a NUL in it, by the shell's own read,
   # which stops at the first. A script keeps the measure of the awk alone.
   if [[ "$z" == 1 && -n "${2:-}" && "$2" -le "$b" ]]; then
-    if IFS= read -r -d '' r < "$1"; then h=1; fi
+    if IFS= LC_ALL=C read -r -d '' r < "$1"; then h=1; fi
     r=""
   fi
   out="$(LC_ALL=C awk -v B="$b" -v L="$l" -v W="$w" -v X="$x" -v Y="$y" -v Z="$z" -v S="${2:-}" -v H="$h" '
@@ -5937,7 +5937,7 @@ _write_caps_to_file() {
     # silently dropped from `preserved`: without the guard `read` returns non-zero
     # at EOF and the last line is lost, corrupting a section this writer must keep
     # byte-for-byte. Matches _read_section_from_file / _write_kits_to_file / _write_resources_to_file.
-    while IFS= read -r line || [[ -n "$line" ]]; do
+    while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
       case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
       case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, same hygiene as the readers
       # Match the header the way every READER does: trimmed. Comparing the raw
@@ -6104,7 +6104,7 @@ _write_resources_to_file() {
     # `|| [[ -n "$line" ]]` and the `\r` strip mirror the caps/kits writers: keep a
     # no-trailing-newline final section, and match a CRLF `[resources]\r` header so
     # the old section is REPLACED (not duplicated into two [resources] blocks).
-    while IFS= read -r line || [[ -n "$line" ]]; do
+    while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
       case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
       case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, same hygiene as the readers
       # Trimmed header match, same parity fix as _write_caps_to_file. Here the
@@ -6220,7 +6220,7 @@ _build_setup_payload() {
   # writer behind a process substitution would then still be writing.
   _lines="$(_read_setup_from_file "$caps_file" "$box")" || _lines=""
   [[ -n "$_lines" ]] || return 0
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     case "$line" in
       # Any whitespace after the directive, not just a space. A tab fell
       # through to the default arm and was handed to the shell as a command
@@ -6363,7 +6363,7 @@ _read_section_from_file() {
   # `.cleat` ending in `memory = 8g`) is still read; without it `read` returns
   # non-zero at EOF and the configured value is silently dropped, falling back
   # to the default. Matches _read_caps_from_file and _parse_env_file.
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
@@ -6930,13 +6930,13 @@ CLEAT_SECTION_EOF
 _cleat_section_bullet() {                # <lines of the bullet>
   local b="$1" l wide=0 out="" w word="" tick=0 ticks i
   local words=()
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [[ ${#l} -le 78 ]] || wide=1
   done <<< "$b"
   if [[ $wide -eq 0 ]]; then printf '%s\n' "$b"; return 0; fi
   # Split by read, never by an unquoted expansion: a word such as `*` would
   # be taken as a pattern of file names.
-  read -r -a words <<< "${b//$'\n'/ }"
+  LC_ALL=C read -r -a words <<< "${b//$'\n'/ }"
   for (( i = 0; i < ${#words[@]}; i++ )); do
     w="${words[$i]}"
     if [[ -n "$word" ]]; then word="$word $w"; else word="$w"; fi
@@ -6970,7 +6970,7 @@ _cleat_section_claude_md() {             # <box> <host> <fork 0|1> <docker 0|1> 
   local p_open='`cleat open <port>`' r_open='`cleat open <port>`'
   [[ "$box" == main ]] || r_open="\`cleat open --box ${box} <port>\`"
   if [[ -n "$list" ]]; then holds=", and: ${list}"; else holds=" and nothing else"; fi
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     case "$line" in
       "[box other than main"*) continue ;;
       "[not a fork box]") pending=nofork; continue ;;
@@ -7256,7 +7256,7 @@ _egress_fragment_resolution() {          # <cname>
 # a new line before a name that would pass 78 columns.
 _egress_fragment_hosts() {               # <hosts>
   local line="" h
-  while IFS= read -r h; do
+  while IFS= LC_ALL=C read -r h; do
     [ -n "$h" ] || continue
     if [ -z "$line" ]; then
       line="  $h"
@@ -7426,7 +7426,7 @@ _box_project_of() {                      # <cname>
     esac
     [[ -f "$d/path" && ! -L "$d/path" ]] || continue
     p=""
-    { IFS= read -r p < "$d/path"; } 2>/dev/null || true
+    { IFS= LC_ALL=C read -r p < "$d/path"; } 2>/dev/null || true
     [[ -n "$p" ]] || continue
     if [[ "$(container_name_for "$p")" == "$1" ]]; then
       printf '%s' "$p"
@@ -8551,7 +8551,7 @@ _run_names_safe() {
   local _f _rc=0 _l _n=0
   _f="$(mktemp "${TMPDIR:-/tmp}/cleat-err.XXXXXX" 2>/dev/null)" || { "$@" 2>/dev/null; return; }
   "$@" 2>"$_f" || _rc=$?
-  while [[ "$_n" -lt 3 ]] && IFS= read -r _l; do
+  while [[ "$_n" -lt 3 ]] && IFS= LC_ALL=C read -r _l; do
     echo -e "    ${DIM}$(_sessions_safe_str "$_l")${RESET}" >&2
     _n=$(( _n + 1 ))
   done < "$_f"
@@ -8683,7 +8683,7 @@ _read_section_all_from_file() {
   local file="$1" section="$2" key="$3"
   [[ -f "$file" && -r "$file" ]] || return 0
   local in_section=false line k v
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
@@ -8838,7 +8838,7 @@ _fork_live_writers() {
   [[ -n "$names" ]] || return 0
   h="$(printf '%s' "$project" | _md5 | head -c 8)"
   tree="$(_phys_or_best "$project")"
-  while IFS= read -r n; do
+  while IFS= LC_ALL=C read -r n; do
     [[ -n "$n" ]] || continue
     _box_is_fork "$n" && continue
     case "$n" in
@@ -8846,7 +8846,7 @@ _fork_live_writers() {
     esac
     srcs="$(docker inspect --format '{{range .Mounts}}{{if .RW}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$n" 2>/dev/null)" || continue
     hit=0
-    while IFS= read -r s; do
+    while IFS= LC_ALL=C read -r s; do
       [[ -n "$s" ]] || continue
       _bind_source_host_form "$s"
       s="$(_phys_or_best "$_BIND_SRC_HOST")"
@@ -8905,7 +8905,7 @@ _fork_copy_quiesced() {
     _fq_done=""
     trap '_fork_unpause "$_fq_done"' EXIT
     trap 'exit 130' INT TERM HUP
-    while IFS= read -r _fq_w; do
+    while IFS= LC_ALL=C read -r _fq_w; do
       [[ -n "$_fq_w" ]] || continue
       docker pause "$_fq_w" >/dev/null 2>&1 || exit 75
       _fq_done="$_fq_done $_fq_w"
@@ -8927,7 +8927,7 @@ _fork_prune_excludes() {
   local dst="$1" project="$2" box="${3:-main}" e _root _parent _target _exfile
   _exfile="$(_project_caps_file "$project")"
   _root="$(cd -P "$dst" 2>/dev/null && pwd -P)" || return 0
-  while IFS= read -r e; do
+  while IFS= LC_ALL=C read -r e; do
     [[ -n "$e" ]] || continue
     # Cheap syntactic refusals first.
     case "$e" in
@@ -9070,9 +9070,9 @@ _cfg_store_ok() {                        # <project>
   [[ -d "$_CFG_D" && ! -L "$_CFG_D" ]] || return 1
   [[ -f "$_CFG_D/path" && ! -L "$_CFG_D/path" ]] || return 1
   [[ -f "$_CFG_D/ino" && ! -L "$_CFG_D/ino" ]] || return 1
-  { IFS= read -r p < "$_CFG_D/path"; } 2>/dev/null || true
+  { IFS= LC_ALL=C read -r p < "$_CFG_D/path"; } 2>/dev/null || true
   [[ -n "$p" && "$p" == "$1" ]] || return 1
-  { IFS= read -r i < "$_CFG_D/ino"; } 2>/dev/null || true
+  { IFS= LC_ALL=C read -r i < "$_CFG_D/ino"; } 2>/dev/null || true
   cur="$(_cfg_folder_id "$1/.")"
   [[ -n "$cur" && "$i" == "$cur" ]] || return 1
   return 0
@@ -9272,7 +9272,7 @@ _cfg_commit() {                          # <project> <stage> [<memo line>] [fill
     _cfg_stage_fill "$1" "$2"
     if [[ -f "$2/env.set" ]]; then
       local _en="" _ev=""
-      { IFS=$'\t' read -r _en _ev < "$2/env.set"; } 2>/dev/null || true
+      { IFS=$'\t' LC_ALL=C read -r _en _ev < "$2/env.set"; } 2>/dev/null || true
       rm -f "$2/env.set" 2>/dev/null || true
       if [[ -n "$_en" ]]; then _cfg_stage_env "$2" "$_en" "$_ev"; fi
     fi
@@ -9378,7 +9378,7 @@ _cfg_boxes_of() {                        # <file>
   local line name b k _text out=""
   [[ -f "$1" ]] || return 0
   { _text="$(_read_bounded "$1" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
     # A strip that finds nothing costs bash the square of the line: only a
     # line that has the CR or the BOM is stripped (round T, T1).
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
@@ -9415,7 +9415,7 @@ _read_section_lines() {                  # <file> <sec>
   local file="$1" in_section=false line _text
   [[ -f "$file" && -r "$file" ]] || return 0
   { _text="$(_read_bounded "$file" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
     case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
@@ -9444,7 +9444,7 @@ _cfg_ports_of() {                        # <lines>
   _CFG_PORTS_OK=""
   _CFG_PORTS_BAD=""
   _CFG_PORTS_N=0
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [[ -n "$l" ]] || continue
     case "$l" in
       0*|*[!0123456789]*) _CFG_PORTS_BAD+="$l"$'\n'; continue ;;
@@ -9454,7 +9454,7 @@ _cfg_ports_of() {                        # <lines>
   done <<< "$1"
   [[ -n "$out" ]] || return 0
   out="$(printf '%s' "$out" | LC_ALL=C sort -n -u)"
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     n=$(( n + 1 ))
     if [[ $n -le $_CFG_PORTS_MAX ]]; then _CFG_PORTS_OK+="$l"$'\n'; k=$(( k + 1 )); fi
   done <<< "$out"
@@ -9481,7 +9481,7 @@ _cfg_hosts_of() {                        # <values>
   _CFG_HOSTS_BAD=""
   _CFG_HOSTS_N=0
   _CFG_HOSTS_T=0
-  while IFS= read -r e; do
+  while IFS= LC_ALL=C read -r e; do
     [[ -n "$e" ]] || continue
     r=$(( r + 1 ))
     [[ $r -le $_CFG_HOSTS_READ ]] || continue
@@ -9493,7 +9493,7 @@ _cfg_hosts_of() {                        # <values>
   _CFG_HOSTS_T=$r
   [[ -n "$out" ]] || return 0
   out="$(printf '%s' "$out" | LC_ALL=C sort -u)"
-  while IFS= read -r h; do
+  while IFS= LC_ALL=C read -r h; do
     n=$(( n + 1 ))
     if [[ $n -le $_CFG_HOSTS_MAX ]]; then _CFG_HOSTS_OK+="$h"$'\n'; fi
   done <<< "$out"
@@ -9527,7 +9527,7 @@ _cfg_browser_of() {                      # <lines>
   _CFG_BR_CANON=""
   _CFG_BR_BADWORD=""
   _CFG_BR_BADLINE=""
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [[ -n "$l" ]] || continue
     case "$l" in
       *=*) ;;
@@ -9566,7 +9566,7 @@ _cfg_browser_of() {                      # <lines>
   elif [[ -n "$vals" || $lst -eq 1 ]]; then
     _CFG_BR_STATE=list
     _CFG_BR_CANON="allow = only"
-    while IFS= read -r v; do
+    while IFS= LC_ALL=C read -r v; do
       [[ -n "$v" ]] || continue
       _CFG_BR_CANON+=$'\n'"origin = $v"
     done <<< "$_CFG_HOSTS_OK"
@@ -9584,7 +9584,7 @@ _cfg_body() {                            # <file> <box or empty> <kind>
   _cleat_section_present "$f" "$sec" || return 1
   case "$k" in
     caps)
-      while IFS= read -r c; do
+      while IFS= LC_ALL=C read -r c; do
         [[ -n "$c" ]] || continue
         _cap_is_known "$c" || continue
         out+="$c"$'\n'
@@ -9599,7 +9599,7 @@ _cfg_body() {                            # <file> <box or empty> <kind>
     setup)
       out="$(_read_setup_from_file "$f" "$b")" ;;
     fork)
-      while IFS= read -r v; do
+      while IFS= LC_ALL=C read -r v; do
         if [[ -n "$v" ]]; then out+="exclude = $v"$'\n'; fi
       done <<< "$(_read_section_all_from_file "$f" "$sec" exclude)"
       out="$(printf '%s' "$out" | LC_ALL=C sort -u)" ;;
@@ -9657,9 +9657,9 @@ _cfg_canon() {                           # <p file> <s file> [<only>] [<h file>|
   ip=""
   is=""
   ih=""
-  if [[ -n "$dp" ]]; then IFS= read -r -d '' ip < "$dp/index" || true; fi
-  if [[ -n "$ds" ]]; then IFS= read -r -d '' is < "$ds/index" || true; fi
-  if [[ -n "$dh" ]]; then IFS= read -r -d '' ih < "$dh/index" || true; fi
+  if [[ -n "$dp" ]]; then IFS= LC_ALL=C read -r -d '' ip < "$dp/index" || true; fi
+  if [[ -n "$ds" ]]; then IFS= LC_ALL=C read -r -d '' is < "$ds/index" || true; fi
+  if [[ -n "$dh" ]]; then IFS= LC_ALL=C read -r -d '' ih < "$dh/index" || true; fi
   for b in "" $boxes; do
     for k in caps resources setup fork ports browser; do
       [[ "$k" != browser || -z "$b" ]] || continue
@@ -9706,7 +9706,7 @@ _cfg_canon() {                           # <p file> <s file> [<only>] [<h file>|
 # put back where <h>'s section of that name holds it.
 _cfg_caps_rm() {                         # <body> <h|-> <dh> <ih> <box> <sec>
   local l out="" rm=0 n f
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [[ -n "$l" && "$l" != even-more-dangerous ]] || continue
     out+="$l"$'\n'
   done <<< "$1"
@@ -9747,7 +9747,7 @@ _cfg_parts() {                           # <canon>
   _CFG_PT_S=""
   _CFG_PT_H=""
   [[ -n "$1" ]] || return 0
-  while IFS= read -r l || [[ -n "$l" ]]; do
+  while IFS= LC_ALL=C read -r l || [[ -n "$l" ]]; do
     case "$l" in
       "["*"]")
         hd="$l"
@@ -9839,7 +9839,7 @@ _CFG_SECC_B=()
 _cfg_secs_load() {                       # <file> <p|c>
   local l n=-1 h=() b=()
   if [[ -f "$1" ]]; then
-    while IFS= read -r l || [[ -n "$l" ]]; do
+    while IFS= LC_ALL=C read -r l || [[ -n "$l" ]]; do
       if [[ "$l" == "["*"]" ]]; then
         n=$(( n + 1 ))
         h[$n]="$l"
@@ -9937,7 +9937,7 @@ _cfg_payloads() {                        # <file> <project> [loud] [<box>]
   # The file cut into its sections once: a box's setup is built from its
   # section's own file, never by a read of the whole file a box (round T2).
   d="$(_cfg_split "$f")" || d=""
-  if [[ -n "$d" ]]; then IFS= read -r -d '' idx < "$d/index" || true; idx=$'\n'"$idx"; fi
+  if [[ -n "$d" ]]; then IFS= LC_ALL=C read -r -d '' idx < "$d/index" || true; idx=$'\n'"$idx"; fi
   if [[ -n "${4:-}" ]]; then
     stop=setup
     case "$idx" in *$'\n'"[box.$4.setup]"$'\t'*) stop="box.$4.setup" ;; esac
@@ -10027,7 +10027,7 @@ _cfg_store_setup() {                     # <project>
 _cfg_setup_approved() {                  # <project> <hash>
   local l
   [[ -n "$2" ]] || return 1
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     if [[ "$l" == "$2" ]]; then return 0; fi
   done <<< "$(_cfg_store_setup "$1")"
   return 1
@@ -10039,7 +10039,7 @@ _cfg_env_names() {                       # <project> <env file name>
   local n="" v
   _cfg_has_copy "$1" || return 0
   [[ -f "$_CFG_D/env" && ! -L "$_CFG_D/env" ]] || return 0
-  while IFS=$'\t' read -r n v; do
+  while IFS=$'\t' LC_ALL=C read -r n v; do
     if [[ "$n" == "$2" ]]; then
       printf '%s\n' "$v" | tr ',' '\n' | awk 'NF'
       return 0
@@ -10107,7 +10107,7 @@ _cfg_approve() {                         # <project> <P|S|PS|PSH> [<env file nam
   # A copy's item of class H that it does not hold is not honoured.
   if [[ "$hf" == "$_CFG_SNAP" ]]; then
     t=""
-    { IFS= read -r -d '' t < "$st/config"; } 2>/dev/null || true
+    { IFS= LC_ALL=C read -r -d '' t < "$st/config"; } 2>/dev/null || true
     _cfg_parts "$t"
     if ! ( umask 077 && _cfg_h_items "$_CFG_PT_H" > "$st/person" ) 2>/dev/null; then
       rm -rf "$st" 2>/dev/null
@@ -10124,7 +10124,7 @@ _cfg_approve() {                         # <project> <P|S|PS|PSH> [<env file nam
 _cfg_h_items() {                         # <h text>
   local l hd=""
   [[ -n "$1" ]] || return 0
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     case "$l" in
       "["*"]") hd="$l" ;;
       "") ;;
@@ -10169,7 +10169,7 @@ _cfg_h_view() {                          # <project>
   _CFG_HV=""
   _CFG_HV_OF="$1"
   _cfg_has_copy "$1" || return 0
-  { IFS= read -r -d '' t < "$_CFG_D/config"; } 2>/dev/null || true
+  { IFS= LC_ALL=C read -r -d '' t < "$_CFG_D/config"; } 2>/dev/null || true
   _cfg_parts "$t"
   [[ -n "$_CFG_PT_H" ]] || return 0
   _cfg_parts "$(_cfg_eff "$t" "$1")"
@@ -10195,7 +10195,7 @@ _cfg_hv_sec() {                          # <sec>
   local l in=0 found=1
   _CFG_HV_T=""
   [[ -n "$_CFG_HV" ]] || return 1
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     case "$l" in
       "["*"]")
         in=0
@@ -10253,7 +10253,7 @@ _cfg_box_hosts() {                       # <project>
   _CFG_BOX_BR_STATE=safe
   [[ "$_CFG_HV_OF" == "$1" ]] || _cfg_h_view "$1"
   _cfg_hv_sec browser || return 0
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     case "$l" in
       "allow = no") st=no ;;
       "allow = yes") [[ "$st" == no ]] || st=yes ;;
@@ -10294,7 +10294,7 @@ _cfg_box_key() {                         # <box>
 _cfg_memo_merge() {                      # <dir> <key fp> <out>
   local l out="" n=0 kept=0 key="${2%% *}"
   if [[ -f "$1/declined" && ! -L "$1/declined" ]]; then
-    while IFS= read -r l && [[ $n -lt $_CFG_DECLINED_MAX ]]; do
+    while IFS= LC_ALL=C read -r l && [[ $n -lt $_CFG_DECLINED_MAX ]]; do
       n=$(( n + 1 ))
       case "$l" in "$key "*) continue ;; esac
       _cfg_memo_line_ok "$l" || continue
@@ -10353,7 +10353,7 @@ _cfg_migrate() {
     if [[ "$n" -gt "$_CFG_MIGRATE_SAY_OVER" ]]; then
       _ui_say info "${DIM}Moving the approvals of ${n} projects to the new store, once.${RESET}" >&2
     fi
-    while IFS= read -r p; do
+    while IFS= LC_ALL=C read -r p; do
       [[ -n "$p" ]] || continue
       _cfg_migrate_one "$p" || true
       _cfg_migrate_between "$p"
@@ -10409,7 +10409,7 @@ _cfg_migrate_one() {                     # <project>
     NF >= 3 { print $2 "\t" $3 "\t" $4; next }
     NF == 2 { print "main\t" $2 "\t" }
   ' "$CLEAT_TRUST_FILE" 2>/dev/null)"
-  while IFS=$'\t' read -r b h3 h4; do
+  while IFS=$'\t' LC_ALL=C read -r b h3 h4; do
     [[ -n "$b" ]] || continue
     [[ "$b" == main ]] || _validate_box_name "$b" || continue
     _project_caps_view "$_CFG_SNAP" "$b"
@@ -10445,7 +10445,7 @@ _cfg_migrate_one() {                     # <project>
   # [resources] and [fork] as they stand, every box's too (M-9 of the
   # maintainer's list: carried without a question, said once). To ask about
   # them instead, leave them out of only here.
-  while IFS= read -r s; do
+  while IFS= LC_ALL=C read -r s; do
     case "$s" in
       resources|box.*.resources|fork|box.*.fork) only+="$s"$'\n' ;;
     esac
@@ -10468,7 +10468,7 @@ _cfg_migrate_one() {                     # <project>
   st="$(_cfg_stage "$p")" || { _cfg_snap_drop; return 0; }
   ( umask 077 && _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" "$only" > "$st/config" && cp "$_CFG_SNAP" "$st/raw" ) 2>/dev/null || { rm -rf "$st"; _cfg_snap_drop; return 0; }
   if [[ -n "$empty" ]]; then
-    while IFS= read -r s; do
+    while IFS= LC_ALL=C read -r s; do
       [[ -n "$s" ]] || continue
       _cfg_sec_put "$st/config" "$s" "" 2>/dev/null || true
     done <<< "$empty"
@@ -10477,11 +10477,11 @@ _cfg_migrate_one() {                     # <project>
   ( umask 077 && printf '%s' "$hashes" | awk 'NF' | LC_ALL=C sort -u > "$st/setup" ) 2>/dev/null || true
   if [[ -n "$envs" ]]; then ( umask 077 && printf '%s' "$envs" > "$st/env" ) 2>/dev/null || true; fi
   # The words of W9: what of [resources] and [fork] the copy now holds.
-  while IFS= read -r s; do
+  while IFS= LC_ALL=C read -r s; do
     case "$s" in
       resources|box.*.resources)
         v="$(_cfg_sec "$st/config" "$s")" || v=""
-        while IFS= read -r v; do
+        while IFS= LC_ALL=C read -r v; do
           case "$v" in
             "memory = "*) mem="${mem:+$mem, }${v#memory = }" ;;
             "cpus = "*) cpu="${cpu:+$cpu, }${v#cpus = }" ;;
@@ -10489,7 +10489,7 @@ _cfg_migrate_one() {                     # <project>
         done <<< "$v" ;;
       fork|box.*.fork)
         v="$(_cfg_sec "$st/config" "$s")" || v=""
-        while IFS= read -r v; do
+        while IFS= LC_ALL=C read -r v; do
           if [[ -n "$v" ]]; then nx=$((nx + 1)); fi
         done <<< "$v" ;;
     esac
@@ -10509,7 +10509,7 @@ _cfg_migrate_one() {                     # <project>
 # the host variable names of the env file count.
 _cfg_env_gate() {                        # <box> <proposal> <copy>
   local c
-  while IFS= read -r c; do
+  while IFS= LC_ALL=C read -r c; do
     if [[ "$c" == env ]]; then return 0; fi
   done <<< "$(_read_caps_from_file "$CLEAT_GLOBAL_CONFIG")"$'\n'"$(_read_caps_from_file "$2" "$1")"$'\n'"$(_read_caps_from_file "$3" "$1")"
   for c in ${_CLI_CAPS[@]+"${_CLI_CAPS[@]}"}; do
@@ -10553,7 +10553,7 @@ _cfg_fits() {                            # <text>
   case "$cols" in ""|*[!0123456789]*|0) cols=80 ;; esac
   rows="${sz%% *}"
   case "$rows" in ""|*[!0123456789]*) rows=0 ;; esac
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     _ui_plain "$l"
     [[ ${#_UI_T} -le $(( rows * cols )) ]] || return 1
     if [[ ${#_UI_T} -gt 256 ]]; then
@@ -10617,7 +10617,7 @@ _cfg_row() {                             # <label> <value> [<hang>]
     v="$_UI_T"
     if [[ ${#v} -gt $(( cols - 21 )) ]]; then
       w=0
-      while IFS= read -r -d ' ' word; do
+      while IFS= LC_ALL=C read -r -d ' ' word; do
         # A character takes one column at least and two at most: only a
         # word of fewer characters than the room is measured.
         [[ ${#word} -le $(( cols - 21 )) ]] || { w=1; break; }
@@ -10673,7 +10673,7 @@ _cfg_row_one() {
 
 _cfg_rows_count() {                      # <text>
   local l n=0
-  while IFS= read -r l; do n=$(( n + 1 )); done <<< "$1"
+  while IFS= LC_ALL=C read -r l; do n=$(( n + 1 )); done <<< "$1"
   _CFG_FRAME_N=$(( _CFG_FRAME_N + n ))
   if [[ $_CFG_FRAME_MAXROWS -gt 0 && $_CFG_FRAME_N -gt $_CFG_FRAME_MAXROWS ]]; then _CFG_FRAME_OVER=1; fi
   return 0
@@ -10687,7 +10687,7 @@ _cfg_rows_count() {                      # <text>
 _cfg_list() {                            # <text>
   local l b=() n=0 max=0 out="" part
   if [[ $_CFG_FRAME_MAXROWS -gt 0 ]]; then max=$(( _CFG_FRAME_MAXROWS * ${_CFG_FRAME_COLS:-80} )); fi
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [[ -n "$l" ]] || continue
     b[${#b[@]}]="$l"
     n=$(( n + ${#l} + 2 ))
@@ -10712,7 +10712,7 @@ _cfg_list() {                            # <text>
 # headline names what the boxes get beyond the bare section.
 _cfg_box_caps_list() {                   # <file> [<except>]
   local c list=""
-  while IFS= read -r c; do
+  while IFS= LC_ALL=C read -r c; do
     # The rm capability has a row of its own (Deletes), round H.
     [[ -n "$c" && "$c" != even-more-dangerous ]] || continue
     case $'\n'"${2:-}"$'\n' in *$'\n'"$c"$'\n'*) continue ;; esac
@@ -10748,7 +10748,7 @@ _CFG_FRAME_OVER=0
 # amber with the words of the summary, the rest as they are.
 _cfg_cap_words() {                       # <names>
   local c out=""
-  while IFS= read -r c; do
+  while IFS= LC_ALL=C read -r c; do
     [[ -n "$c" ]] || continue
     if [[ "$c" == docker ]]; then
       out="${out:+$out, }${AMBER}docker (breaks isolation)${RESET}"
@@ -10809,7 +10809,7 @@ _cfg_browser_row() {                     # <canonical lines of [browser]>
       # short of the last, as the rows of round H did.
       local _UI_SAY_EDGE=2
       if [[ $cols -ge 60 ]]; then
-        while IFS= read -r h; do
+        while IFS= LC_ALL=C read -r h; do
           [[ $(( ${#h} + 1 )) -le $(( cols - 44 )) ]] || { fit=0; break; }
         done <<< "$hosts"
         if [[ $fit -eq 1 ]]; then hang=42; fi
@@ -10864,7 +10864,7 @@ _cfg_frame_payload() {                   # <sec> <raw lines> <limit>
   off=""
   printf -v on '%b' "                    ${BOLD}"
   [[ -z "$RESET" ]] || printf -v off '%b' "$RESET"
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     [[ -n "$line" ]] || continue
     [[ $_CFG_FRAME_OVER != 1 ]] || break
     if [[ "$3" -gt 0 && $_CFG_FRAME_PL -ge "$3" ]]; then
@@ -11252,7 +11252,7 @@ _cfg_frame_rows() {                      # <project> <prop> <copy> <first|change
             done
             [[ -n "$h" ]] || continue
             _cfg_setup_approved "$project" "$h" && continue
-            while IFS= read -r l; do
+            while IFS= LC_ALL=C read -r l; do
               case "$l" in
                 "script "*) l="${l#script }"; _cfg_frame_row "Setup script" "$(_sanitize_repo_str "$l" tabs) changed" ;;
               esac
@@ -11296,7 +11296,7 @@ _cfg_no_rm() {                           # <caps lines|__none__>
   _CFG_NORM_T="$1"
   [[ "$1" != __none__ ]] || return 0
   case $'\n'"$1"$'\n' in *$'\n'even-more-dangerous$'\n'*) ;; *) return 0 ;; esac
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [[ "$l" != even-more-dangerous ]] || continue
     out+="$l"$'\n'
   done <<< "$1"
@@ -11456,7 +11456,7 @@ _cfg_box_view() {                        # <file> <box> <p|s|h>
     return 0
   fi
   if [[ "$3" == h ]]; then
-    while IFS= read -r c; do
+    while IFS= LC_ALL=C read -r c; do
       [[ "$c" != even-more-dangerous ]] || rm=1
     done <<< "$(_read_caps_from_file "$f" "$b")"
     printf '[rm]\n%s\n[ports]\n' "$rm"
@@ -11541,7 +11541,7 @@ _CFG_KEY_T=""
 _cfg_key_of() {                          # <body> <key>
   local l
   _CFG_KEY_T=""
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     case "$l" in "$2 = "*) _CFG_KEY_T="${l#"$2 = "}"; return 0 ;; esac
   done <<< "$1"
   return 1
@@ -11626,7 +11626,7 @@ _cfg_declined_is() {                     # <project> <box> <fp>
   _cfg_store_ok "$1" || return 1
   [[ -f "$_CFG_D/declined" && ! -L "$_CFG_D/declined" ]] || return 1
   want="$(_cfg_box_key "$2") $3"
-  while IFS= read -r m && [[ $n -lt $_CFG_DECLINED_MAX ]]; do
+  while IFS= LC_ALL=C read -r m && [[ $n -lt $_CFG_DECLINED_MAX ]]; do
     n=$(( n + 1 ))
     [[ "$m" != "$want" ]] || return 0
   done < "$_CFG_D/declined" 2>/dev/null
@@ -11680,10 +11680,10 @@ _cfg_p_moves_h() {                       # <project> <box> <cc> <copy>
     _cfg_parts "$_tn"
     if [[ -n "$_CFG_PT_H" ]]; then _tn="$(_cfg_eff "$_tn" "$project")"; fi
     _cfg_canon_put "$_tn" > "$_tf" 2>/dev/null || true
-    while IFS= read -r _tl; do
+    while IFS= LC_ALL=C read -r _tl; do
       case "$_tl" in "[box."*) _tl="${_tl#\[box.}"; _tb+=$'\n'"${_tl%%.*}" ;; esac
     done <<< "$cc"$'\n'"$_tn"
-    while IFS= read -r _tl; do
+    while IFS= LC_ALL=C read -r _tl; do
       [[ -n "$_tl" && -z "$_tw" ]] || continue
       _tw="$(_cfg_box_h_kinds "$(_cfg_box_view "$_tf" "$_tl" h)" "$(_cfg_box_view "$_te" "$_tl" h)")"
     done <<< "$_tb"$'\n'"$box"
@@ -11778,7 +11778,7 @@ _resolve_project_config() {              # <project> <prompt|readonly>
   # W9, once per project after the upgrade.
   if [[ "$mode" != readonly ]] && _cfg_store_ok "$project" && [[ -f "$_CFG_D/carried" && ! -L "$_CFG_D/carried" ]]; then
     w=""
-    { IFS= read -r w < "$_CFG_D/carried"; } 2>/dev/null || true
+    { IFS= LC_ALL=C read -r w < "$_CFG_D/carried"; } 2>/dev/null || true
     rm -f "$_CFG_D/carried" 2>/dev/null || true
     if [[ -n "$w" ]]; then _ui_say info "${DIM}Carried over: $(_sanitize_repo_str "$w"). A change of them now asks first.${RESET}"; fi
   fi
@@ -12031,7 +12031,7 @@ _project_caps_view() {
   _PCAPS_OF="$file|$box"
   [[ -f "$file" ]] || return 0
   raw="$(_read_caps_from_file "$file" "$box" asis)"
-  while IFS= read -r c; do
+  while IFS= LC_ALL=C read -r c; do
     [[ -n "$c" ]] || continue
     _cap_canon "$c"
     if [[ "$_CAP_C" == even-more-dangerous ]]; then
@@ -12090,7 +12090,7 @@ _warn_unknown_project_caps() {
   [[ -n "$names" ]] || return 0
   case "$_WARNED_UNKNOWN_CAPS" in *"|$file|$box|"*) return 0 ;; esac
   _WARNED_UNKNOWN_CAPS="${_WARNED_UNKNOWN_CAPS}|$file|$box|"
-  while IFS= read -r n; do
+  while IFS= LC_ALL=C read -r n; do
     [[ -n "$n" ]] || continue
     count=$((count + 1))
     if [[ $count -le 3 ]]; then
@@ -12170,7 +12170,7 @@ _warn_unknown_cleat_sections() {
   # A snapshot speaks for the file it was taken of, under that file's name.
   base="${shown_as:-$(basename "$file")}"
   local line name
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
     case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
@@ -12275,9 +12275,9 @@ _warn_project_h_lines() {                # <snap> <file> <sections>
   # The file cut into its sections once: a read of the whole file for each
   # of 32 sections of ports cost a launch seconds (round H).
   d="$(_cfg_split "$1")" || d=""
-  if [[ -n "$d" ]]; then IFS= read -r -d '' idx < "$d/index" || true; fi
+  if [[ -n "$d" ]]; then IFS= LC_ALL=C read -r -d '' idx < "$d/index" || true; fi
   idx=$'\n'"$idx"
-  while IFS= read -r sec; do
+  while IFS= LC_ALL=C read -r sec; do
     [[ -n "$sec" && "$sec" != browser ]] || continue
     f="$1"
     if [[ -n "$d" ]]; then
@@ -12325,7 +12325,7 @@ _warn_project_h_lines() {                # <snap> <file> <sections>
 # characters and made safe, a count of the rest, then <aside> dim.
 _warn_h_list() {                         # <words> <lines> <aside>
   local n shown="" count=0
-  while IFS= read -r n; do
+  while IFS= LC_ALL=C read -r n; do
     [[ -n "$n" ]] || continue
     count=$(( count + 1 ))
     if [[ $count -le 3 ]]; then shown="${shown:+$shown, }$(_sanitize_repo_str "${n:0:32}")"; fi
@@ -12410,7 +12410,7 @@ resolve_caps() {
   # 3. Merge: global + project (union, deduplicated)
   local seen=""
   local cap
-  while IFS= read -r cap; do
+  while IFS= LC_ALL=C read -r cap; do
     [[ -z "$cap" ]] && continue
     case ",$seen," in
       *,"$cap",*) ;;
@@ -12615,7 +12615,7 @@ _old_boxes_read() {
   _OLD_BOXES_READ=0
   out="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker ps -a --filter "name=^cleat-" \
     --filter "volume=/home/coder/.claude" --format '{{.Names}}|{{.State}}' 2>/dev/null)" || return 0
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [[ -n "$l" ]] || continue
     n="${l%%|*}"
     st="${l#*|}"
@@ -12644,7 +12644,7 @@ _old_box_exists() {
 # box says that state from now on. Not in the list: nothing changes.
 _old_boxes_set() {                       # <cname> [<state>]
   local l keep=""
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     case "$l" in
       '') continue ;;
       "$1|"*) [[ -n "${2:-}" ]] || continue; l="$1|$2" ;;
@@ -12660,7 +12660,7 @@ _OLD_RUNNING=0
 _old_boxes_running() {                   # [<cname to leave out>]
   local l
   _OLD_RUNNING=0
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     case "$l" in
       ''|*'|created'|*'|exited'|*'|dead') continue ;;
       "${1:-/}|"*) continue ;;
@@ -12983,7 +12983,7 @@ _emd_hook_reaches_box() {                # <cname> <project>
 _parse_env_file() {
   local file="$1" mode="${2:-}"
   [[ -f "$file" && -r "$file" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
     # Strip carriage return (CRLF from Windows editors)
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, silently voided the first section
@@ -13054,7 +13054,7 @@ _PENV_OF=""
 # bare name of it.
 _penv_drop_emd() {
   local e k kept=""
-  while IFS= read -r e; do
+  while IFS= LC_ALL=C read -r e; do
     k="${e%%=*}"
     case "$k" in [[:space:]]*|*[[:space:]]) _trim_ws "$k"; k="$_TRIM_T" ;; esac
     if [[ "$k" == "$_EMD_VAR" ]]; then
@@ -13120,7 +13120,7 @@ _project_env_lines() {
   # of each name over the approved list (round T2). A KEY=VALUE line is no
   # bare name, so it stays.
   kept="$(_cfg_nl_minus "$_PENV" "$(_cfg_nl_minus "$_PENV_BARE" "$_PENV_OKN")")"
-  while IFS= read -r e; do
+  while IFS= LC_ALL=C read -r e; do
     [[ -n "$e" ]] || continue
     if [[ "$e" == *=* ]]; then
       printf '%s\n' "$e"
@@ -13170,7 +13170,7 @@ _warn_project_env_view() {
   # The resolver of this launch already spoke of these host variables.
   case "$_CFG_ENV_SAID" in *"|$file|$box|"*) return 0 ;; esac
   _WARNED_PROJECT_ENV="${_WARNED_PROJECT_ENV}|$file|$box|"
-  while IFS= read -r n; do
+  while IFS= LC_ALL=C read -r n; do
     [[ -n "$n" ]] || continue
     count=$((count + 1))
     if [[ $count -le 5 ]]; then
@@ -13225,7 +13225,7 @@ resolve_env_args() {
   if cap_is_active env 2>/dev/null; then
     # Global env file
     if [[ -f "$CLEAT_GLOBAL_ENV" ]]; then
-      while IFS= read -r line; do
+      while IFS= LC_ALL=C read -r line; do
         [[ -z "$line" ]] && continue
         key="${line%%=*}"; val="${line#*=}"
         _env_set "$key" "$val"
@@ -13238,7 +13238,7 @@ resolve_env_args() {
     if [[ -n "$project" ]]; then
       _project_env_current "$project"
       _warn_project_env_view "${_PENV_OF%|*}" "${_BOX:-main}"
-      while IFS= read -r line; do
+      while IFS= LC_ALL=C read -r line; do
         [[ -z "$line" ]] && continue
         key="${line%%=*}"; val="${line#*=}"
         _env_set "$key" "$val"
@@ -13252,7 +13252,7 @@ resolve_env_args() {
       error "Env file not found: $file"
       exit 1
     fi
-    while IFS= read -r line; do
+    while IFS= LC_ALL=C read -r line; do
       [[ -z "$line" ]] && continue
       key="${line%%=*}"; val="${line#*=}"
       _env_set "$key" "$val"
@@ -13276,7 +13276,7 @@ resolve_env_args() {
 
   # 4. Build -e arguments (sorted for deterministic fingerprinting)
   if [[ ${#_ek[@]} -gt 0 ]]; then
-    while IFS= read -r key; do
+    while IFS= LC_ALL=C read -r key; do
       for ((i=0; i<${#_ek[@]}; i++)); do
         if [[ "${_ek[$i]}" == "$key" ]]; then
           _RESOLVED_ENV_ARGS+=(-e "${key}=${_ev[$i]}")
@@ -13525,7 +13525,7 @@ _settings_overlay_intact() {
   mounts="$(docker inspect "$cname" --format '{{range .Mounts}}{{.Source}}{{"\n"}}{{end}}' 2>/dev/null)" || return 0
   [[ -n "$mounts" ]] || return 0
   local hit
-  while IFS= read -r src; do
+  while IFS= LC_ALL=C read -r src; do
     [[ -z "$src" ]] && continue
     # Overlay files, the persistent per-project .claude.json and the input
     # history store are bind sources mounted onto file destinations. If one
@@ -13579,7 +13579,7 @@ _container_bind_sources_present() {
   mounts="$(docker inspect "$cname" \
     --format '{{range .Mounts}}{{.Type}}|{{.Source}}{{"\n"}}{{end}}' 2>/dev/null)" || return 0
   [[ -n "$mounts" ]] || return 0
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     [[ -z "$line" ]] && continue
     typ="${line%%|*}"
     src="${line#*|}"
@@ -13612,7 +13612,7 @@ _history_bind_in_session_dir() {
   local sess=""
   out="$(docker inspect "$cname" --format '{{range .Mounts}}{{if eq .Destination "/home/coder/.claude/history.jsonl"}}H{{.Source}}{{"\n"}}{{end}}{{if eq .Destination "/home/coder/.claude/projects/-workspace"}}S{{.Source}}{{"\n"}}{{end}}{{end}}' 2>/dev/null)" || return 1
   [[ -n "$out" ]] || return 1
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     case "$line" in
       H?*) hist="${line#H}" ;;
       S?*) sess="${line#S}" ;;
@@ -14387,7 +14387,7 @@ _box_image_memo_read() {                 # <cname>
   _BIM_COUNT=0
   if [ -L "$d" ] || [ -L "$d/image-declined" ]; then return 0; fi
   [ -f "$d/image-declined" ] || return 0
-  { IFS= read -r k; IFS= read -r c; } < "$d/image-declined" 2>/dev/null || true
+  { IFS= LC_ALL=C read -r k; IFS= LC_ALL=C read -r c; } < "$d/image-declined" 2>/dev/null || true
   case "$k" in ''|*[!0123456789]*) return 0 ;; esac
   case "$c" in ''|*[!0123456789]*) return 0 ;; esac
   [ "${#k}" -le 9 ] && [ "${#c}" -le 9 ] || return 0
@@ -14827,7 +14827,7 @@ _browser_summary_project_row() {
     yes) echo -e "  ${DIM}Browser:${RESET}    ${AMBER}${BOLD}yes${RESET} ${AMBER}(any page the box picks, from .cleat)${RESET}" ;;
     no)  echo -e "  ${DIM}Browser:${RESET}    ${BOLD}no${RESET} ${DIM}(nothing auto-opens, from .cleat)${RESET}" ;;
     list)
-      while IFS= read -r h; do
+      while IFS= LC_ALL=C read -r h; do
         [[ -n "$h" ]] || continue
         n=$(( n + 1 ))
         if [[ $n -le 2 ]]; then shown="${shown:+$shown, }$(_sanitize_repo_str "$h")"; fi
@@ -15381,7 +15381,7 @@ _HELPER_GEN=2
 _marker_gen() {
   local _l _n=0 _g=0
   [[ -f "$1" && ! -L "$1" ]] || { printf '0'; return 0; }
-  while [[ $_n -lt 2 ]] && IFS= read -r _l; do
+  while [[ $_n -lt 2 ]] && IFS= LC_ALL=C read -r _l; do
     _n=$((_n + 1))
     case "$_l" in
       gen=*)
@@ -15660,7 +15660,7 @@ _clipboard_watcher() {
 
   if command -v fswatch &>/dev/null; then
     fswatch --event Updated --event Created -0 "$clip_dir" 2>/dev/null \
-      | while IFS= read -r -d '' path; do
+      | while IFS= LC_ALL=C read -r -d '' path; do
           case "$(basename "$path")" in clipboard) _do_copy ;; esac
         done
     return
@@ -15861,7 +15861,7 @@ _bridge_origins_from_env() {
 _bridge_origins_from_config() {
   local want="${1:-ok}" e h
   [[ -r "$CLEAT_GLOBAL_CONFIG" ]] || return 0
-  while IFS= read -r e; do
+  while IFS= LC_ALL=C read -r e; do
     [ -n "$e" ] || continue
     h="$(_bridge_entry_host "$e" 2>/dev/null)" || h=""
     # Same rule as the env var: a local host is never opened, so it is bad.
@@ -15885,7 +15885,7 @@ _bridge_origin_write() {
   [ -n "$host" ] || return 1
   mkdir -p "$(dirname "$file")" 2>/dev/null || true
   if [[ -f "$file" ]]; then
-    while IFS= read -r line || [[ -n "$line" ]]; do
+    while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
       _h="$line"
       case "$_h" in *$'\r') _h="${_h%$'\r'}" ;; esac
       case "$_h" in $'\xef\xbb\xbf'*) _h="${_h#$'\xef\xbb\xbf'}" ;; esac
@@ -15922,7 +15922,7 @@ _bridge_origin_write() {
     echo "[browser]"
     [ -n "$others" ] && printf '%s' "$others"
     local ex
-    while IFS= read -r ex; do
+    while IFS= LC_ALL=C read -r ex; do
       [ -n "$ex" ] || continue
       [ "$ex" = "$host" ] && continue
       echo "origin = $ex"
@@ -15951,7 +15951,7 @@ _warn_internal_origins() {
   _WARNED_INTERNAL_ORIGINS=1
   [[ -r "$CLEAT_GLOBAL_CONFIG" ]] || return 0
   l="$(_read_section_all_from_file "$CLEAT_GLOBAL_CONFIG" browser origin 2>/dev/null)" || l=""
-  while IFS= read -r e; do
+  while IFS= LC_ALL=C read -r e; do
     case "$e" in *[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]*) ;; *) continue ;; esac
     h="$(_bridge_entry_host "$e" 2>/dev/null)" || h=""
     case "$h" in
@@ -16026,7 +16026,7 @@ _bridge_origin_allowed() {
   local host="$1" entry
   [ -n "$host" ] || return 1
   [ "${_BRIDGE_STATE:-}" != yes ] || return 0
-  while IFS= read -r entry; do
+  while IFS= LC_ALL=C read -r entry; do
     [ -n "$entry" ] || continue
     [ "$host" = "$entry" ] && return 0
   done <<EOF
@@ -16046,7 +16046,7 @@ _bridge_origin_persisted() {
   for entry in $_BROWSER_ORIGINS; do
     [ "$host" = "$entry" ] && return 0
   done
-  while IFS= read -r entry; do
+  while IFS= LC_ALL=C read -r entry; do
     [ -n "$entry" ] || continue
     [ "$host" = "$entry" ] && return 0
   done <<EOF
@@ -17866,7 +17866,7 @@ _open_argv_of() {
     # The process can end between the look and the open. The shell then says so.
     # Its errors go first, the file is opened after that.
     {
-      while IFS= read -r -d '' a; do
+      while IFS= LC_ALL=C read -r -d '' a; do
         _OPEN_ARGV+="$a "
       done < "$_OPEN_PROC/$1/cmdline"
     } 2>/dev/null || true
@@ -17894,11 +17894,11 @@ _open_pid_uid() {                        # <pid>
   local t="" line r e _x
   _OPEN_UID=""
   if [ -r "$_OPEN_PROC/$1/status" ]; then
-    { IFS= read -r -d '' t < "$_OPEN_PROC/$1/status"; } 2>/dev/null || true
+    { IFS= LC_ALL=C read -r -d '' t < "$_OPEN_PROC/$1/status"; } 2>/dev/null || true
     case "$t" in
       *$'\n'Uid:*)
         line="${t#*$'\n'Uid:}"
-        read -r r e _x <<< "${line%%$'\n'*}"
+        LC_ALL=C read -r r e _x <<< "${line%%$'\n'*}"
         _OPEN_UID="$e" ;;
     esac
   else
@@ -18288,7 +18288,7 @@ _cfg_open_ports() {                      # <box>
     wait "$pid" 2>/dev/null || rc=$?
     hp=""
     c=0
-    while IFS= read -r l || [[ -n "$l" ]]; do
+    while IFS= LC_ALL=C read -r l || [[ -n "$l" ]]; do
       case "$l" in
         http://localhost:*) hp="${l#http://localhost:}" ;;
         *"is caged. Its page runs in your browser, outside the cage.") c=1 ;;
@@ -18345,7 +18345,7 @@ _cfg_ports_let_go() {                    # <box> <pid>
   for l in "$CLEAT_RUN_DIR/$(container_name_for "$_RESOLVED_PROJECT" "$1")/forwards/.lock" "$CLEAT_RUN_DIR/.open/.lock"; do
     [[ -d "$l" && ! -L "$l" ]] || continue
     o=""
-    { IFS= read -r o < "$l/owner"; } 2>/dev/null || true
+    { IFS= LC_ALL=C read -r o < "$l/owner"; } 2>/dev/null || true
     case "$o" in "pid $$ at "*) rm -rf "$l/owner" "$l" 2>/dev/null || true ;; esac
   done
   return 0
@@ -18488,7 +18488,7 @@ _open_project_boxes() {                  # <project>
 _open_tell_project() {                   # <project>
   local b c
   _open_project_boxes "$1"
-  while read -r b c; do
+  while LC_ALL=C read -r b c; do
     [ -n "$c" ] || continue
     _open_tell_ended "$c"
   done <<< "$_OPEN_PB"
@@ -18601,13 +18601,13 @@ _open_lock_take() {                      # <path> <seconds>
       if [ ! -d "${lock%/*}" ] || [ ! -w "${lock%/*}" ]; then return 2; fi
     fi
     owner=""
-    { IFS= read -r owner < "$lock/owner"; } 2>/dev/null || true
+    { IFS= LC_ALL=C read -r owner < "$lock/owner"; } 2>/dev/null || true
     if [ -d "$lock" ] && [ ! -L "$lock" ] && _open_lock_stale "$lock" "$owner"; then
       aside="$lock.stale.$$"
       rm -rf "$aside" 2>/dev/null || true
       if mv "$lock" "$aside" 2>/dev/null; then
         captured=""
-        { IFS= read -r captured < "$aside/owner"; } 2>/dev/null || true
+        { IFS= LC_ALL=C read -r captured < "$aside/owner"; } 2>/dev/null || true
         if [ "$captured" = "$owner" ]; then
           rm -rf "$aside" 2>/dev/null || true
           continue
@@ -18661,7 +18661,7 @@ _open_unlock_one() {                     # <lock> <owner record>
   local owner=""
   [ -n "$1" ] || return 0
   if [ -d "$1" ] && [ ! -L "$1" ]; then
-    { IFS= read -r owner < "$1/owner"; } 2>/dev/null || true
+    { IFS= LC_ALL=C read -r owner < "$1/owner"; } 2>/dev/null || true
     if [ "$owner" = "$2" ]; then rm -rf "$1/owner" "$1" 2>/dev/null || true; fi
   fi
   return 0
@@ -18686,7 +18686,7 @@ _open_fwd_state() {                      # <file>
   _OPEN_F_STARTED="" _OPEN_F_OPENED=""
   if [ -L "$f" ] || [ ! -f "$f" ]; then return 0; fi
   t="$(_read_unlinked_bounded "$f" 2048)"
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     k="${line%%=*}"
     v="${line#*=}"
     case "$k" in
@@ -18767,7 +18767,7 @@ _open_discard() {                        # <dir> <state file> <nonce> <relay pid
 _open_kill_loop() {                      # <dir> <nonce>
   local lp=""
   [ -f "$1/$2.loop" ] && [ ! -L "$1/$2.loop" ] || return 0
-  { IFS= read -r lp < "$1/$2.loop"; } 2>/dev/null || true
+  { IFS= LC_ALL=C read -r lp < "$1/$2.loop"; } 2>/dev/null || true
   _open_pid_ok "$lp" || return 0
   _open_kill_if_ours "$lp" " __open-relay $2 "
 }
@@ -18785,7 +18785,7 @@ _open_sweep_stale() {                    # <forwards dir>
     # put a word on the terminal. bash opens the file before it applies a
     # 2> written after it (found in round 3).
     {
-      while IFS='=' read -r k v; do
+      while IFS='=' LC_ALL=C read -r k v; do
         if [ "$k" = nonce ]; then n="$v"; fi
       done < "$f"
     } 2>/dev/null || true
@@ -18875,7 +18875,7 @@ _open_probe() {                          # <container id> <scratch file> <port>
   local rc="" ok=1
   _OPEN_PROBE_FILE="$2"
   _open_probe_run "$1" "$2" | head -c "$((_OPEN_PROBE_MAX + 1))" > "$2.out" 2>/dev/null || true
-  IFS= read -r rc < "$2" 2>/dev/null || true
+  IFS= LC_ALL=C read -r rc < "$2" 2>/dev/null || true
   if [ "$rc" = 0 ] && [ "$(_path_size "$2.out")" -le "$_OPEN_PROBE_MAX" ] \
     && _open_bytes_only "$2.out" 'okend0123456789ABCDEF \n'; then
     if _open_listen_parse "$2.out" "${3:-}"; then ok=0; fi
@@ -18908,7 +18908,7 @@ _open_listen_parse() {                   # <answer file> <port or empty>
   local line a p n=0 ended=0 ports=""
   _OPEN_L_PORTS=""
   _OPEN_L_WANT=0
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     n=$((n + 1))
     if [ "$n" -gt $((_OPEN_PROBE_ROWS + 2)) ]; then return 1; fi
     if [ "$ended" = 1 ]; then return 1; fi
@@ -19120,7 +19120,7 @@ _open_forward() {                        # <box> <box port> <host port or empty>
   fi
   nonce="$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')" || nonce=""
   _open_hex "$nonce" 32 || _open_refuse "cleat open could not make an id for the forward."
-  read -r first last <<< "$(_open_candidates "$bport" "$hport")"
+  LC_ALL=C read -r first last <<< "$(_open_candidates "$bport" "$hport")"
   if [ -z "${DOCKER_HOST:-}" ]; then ctx="$(_docker_context_name)"; fi
   _OPEN_WAIT_FLAG="$_OPEN_FW/$nonce.stop"
   _open_spawn "$self" "$_OPEN_LOG" "$ctx" "$nonce" "$_OPEN_CNAME" "$box" "$bport" "$first" "$last" \
@@ -19130,7 +19130,7 @@ _open_forward() {                        # <box> <box port> <host port or empty>
   line=""
   while [ "$n" -lt "$max" ]; do
     if [ -f "$_OPEN_FW/$nonce.ready" ]; then
-      IFS= read -r line < "$_OPEN_FW/$nonce.ready" 2>/dev/null || line=""
+      IFS= LC_ALL=C read -r line < "$_OPEN_FW/$nonce.ready" 2>/dev/null || line=""
       [ -z "$line" ] || break
     fi
     sleep 0.1
@@ -19148,7 +19148,7 @@ _open_forward() {                        # <box> <box port> <host port or empty>
   _OPEN_WAIT_FLAG=""
   rm -f "$_OPEN_FW/$nonce.ready" 2>/dev/null || true
   w1="" w2="" w3=""
-  read -r w1 w2 w3 _ <<< "$line"
+  LC_ALL=C read -r w1 w2 w3 _ <<< "$line"
   case "$w1" in
     ok)
       hp="$w2"
@@ -19219,7 +19219,7 @@ _open_list() {                           # <box> <no browser 0|1>
   if [ -n "$fwd" ]; then
     _open_say info "Forwarded from box \"$box\":"
     fwd="$(sort -n <<< "$fwd")"
-    while read -r p f; do
+    while LC_ALL=C read -r p f; do
       [ -n "$f" ] || continue
       _open_say _open_row "http://localhost:$f → port $p"
     done <<< "$fwd"
@@ -19387,7 +19387,7 @@ _open_state_nonce() {                    # <file>
   _OPEN_SN=""
   [ -f "$1" ] && [ ! -L "$1" ] || return 0
   {
-    while IFS='=' read -r k v; do
+    while IFS='=' LC_ALL=C read -r k v; do
       if [ "$k" = nonce ]; then _OPEN_SN="$v"; fi
     done < "$1"
   } 2>/dev/null || true
@@ -19428,7 +19428,7 @@ _open_close_finish() {
   max=$((_OPEN_CLOSE_SECS * 10))
   while [ "$n" -lt "$max" ]; do
     left=0
-    while read -r nonce pid rpid hp bp box kind f; do
+    while LC_ALL=C read -r nonce pid rpid hp bp box kind f; do
       [ -n "$f" ] || continue
       if [ "$kind" = live ]; then
         _open_state_nonce "$f"
@@ -19442,7 +19442,7 @@ _open_close_finish() {
     sleep 0.1
     n=$((n + 1))
   done
-  while read -r nonce pid rpid hp bp box kind f; do
+  while LC_ALL=C read -r nonce pid rpid hp bp box kind f; do
     [ -n "$f" ] || continue
     _open_kill_if_ours "$pid" " __open-relay $nonce "
     _open_end_relay "$rpid" "$nonce"
@@ -19458,7 +19458,7 @@ _open_close_finish() {
 # the last session of a box.
 _open_close_lines() {                    # <box|session>
   local f nonce pid rpid hp bp box kind shown=0 more=0
-  while read -r nonce pid rpid hp bp box kind f; do
+  while LC_ALL=C read -r nonce pid rpid hp bp box kind f; do
     [ "$kind" = live ] || continue
     if [ "$shown" -ge 3 ]; then
       more=$((more + 1))
@@ -19685,10 +19685,10 @@ _open_list_project() {
   project="$(resolve_project "")"
   _open_tell_project "$project"
   _open_project_boxes "$project"
-  while read -r b c; do
+  while LC_ALL=C read -r b c; do
     [ -n "$c" ] || continue
     _open_live_of "$c"
-    while read -r bp hp; do
+    while LC_ALL=C read -r bp hp; do
       [ -n "$hp" ] || continue
       rows="$rows$b $bp $hp"$'\n'
     done <<< "$_OPEN_LF"
@@ -19699,7 +19699,7 @@ _open_list_project() {
   fi
   _open_say info "Forwarded from this project:"
   rows="$(sort -k1,1 -k2,2n <<< "${rows%$'\n'}")"
-  while read -r b bp hp; do
+  while LC_ALL=C read -r b bp hp; do
     _open_say _open_row "http://localhost:$hp → port $bp in box \"$b\""
   done <<< "$rows"
   return 0
@@ -19710,7 +19710,7 @@ _open_list_project() {
 _open_status_rows() {                    # <cname>
   local bp hp
   _open_live_of "$1"
-  while read -r bp hp; do
+  while LC_ALL=C read -r bp hp; do
     [ -n "$hp" ] || continue
     printf '        %b%s%b\n' "$DIM" "http://localhost:$hp → port $bp" "$RESET"
   done <<< "$_OPEN_LF"
@@ -19779,7 +19779,7 @@ _open_log() {                            # <nonce> <words>
 _open_supervisor_end() {                 # <nonce> <box port> <dir>
   local f="$3/$2.fwd" n="" k v
   if [ -f "$f" ] && [ ! -L "$f" ]; then
-    while IFS='=' read -r k v; do
+    while IFS='=' LC_ALL=C read -r k v; do
       if [ "$k" = nonce ]; then n="$v"; fi
     done < "$f" 2>/dev/null || true
     if [ "$n" = "$1" ]; then rm -f "$f" 2>/dev/null || true; fi
@@ -19844,7 +19844,7 @@ _open_control_loop() {                   # <nonce> <cname> <box> <box port> <con
     if [ -f "$b.stop" ]; then reason=stopped; break; fi
     if ! kill -0 $$ 2>/dev/null; then reason=supervisor-gone; break; fi
     if [ -f "$b.bound" ]; then
-      IFS= read -r line < "$b.bound" 2>/dev/null
+      IFS= LC_ALL=C read -r line < "$b.bound" 2>/dev/null
       [ -z "$line" ] || break
     fi
     if [ -f "$b.end" ]; then reason=relay-ended; break; fi
@@ -19853,7 +19853,7 @@ _open_control_loop() {                   # <nonce> <cname> <box> <box port> <con
     n=$((n + 1))
   done
   if [ -z "$reason" ]; then
-    read -r w1 w2 w3 w4 <<< "$line"
+    LC_ALL=C read -r w1 w2 w3 w4 <<< "$line"
     case "$w1" in
       bound)
         if _open_port_ok "$w2" 1024 && _open_pid_ok "$w4"; then
@@ -19899,14 +19899,14 @@ _open_control_loop() {                   # <nonce> <cname> <box> <box port> <con
       sleep 1 > /dev/null 2>&1
       if [ -f "$b.stop" ]; then
         word=""
-        IFS= read -r word < "$b.stop" 2>/dev/null
+        IFS= LC_ALL=C read -r word < "$b.stop" 2>/dev/null
         case "$word" in '' | *[!abcdefghijklmnopqrstuvwxyz-]*) word=stopped ;; esac
         reason="$word"
         break
       fi
       seen=""
       if [ -f "$f" ] && [ ! -L "$f" ]; then
-        while IFS='=' read -r k v; do
+        while IFS='=' LC_ALL=C read -r k v; do
           if [ "$k" = nonce ]; then seen="$v"; fi
         done < "$f" 2>/dev/null
       fi
@@ -20256,7 +20256,7 @@ _rate_ledger_take() {
     # because bash arithmetic reads it as octal, and 08 is an error rather than
     # a number. An entry from the future (a clock stepped back) is dropped, or
     # it would hold the window shut for as long as the step.
-    while IFS= read -r line; do
+    while IFS= LC_ALL=C read -r line; do
       case "$line" in ''|0*|*[!0-9]*) continue ;; esac
       [ "${#line}" -le 12 ] || continue
       [ "$line" -le "$now" ] || continue
@@ -20717,7 +20717,7 @@ _browser_origins_project() {             # <mode>
         echo -e "  open only Anthropic's sign-in hosts:"
       else
         echo -e "  This project's .cleat holds a list. Its boxes open only these:"
-        while IFS= read -r h; do
+        while IFS= LC_ALL=C read -r h; do
           [[ -n "$h" ]] && echo "    $(_sanitize_repo_str "$h")"
         done <<< "$_CFG_BOX_HOSTS"
         echo -e "  ${DIM}and Anthropic's own sign-in hosts, always:${RESET}"
@@ -20776,13 +20776,13 @@ _browser_origins_print() {
   if [[ -n "$_cfg" ]]; then
     echo ""
     echo -e "  ${DIM}added with cleat browser allow${RESET}"
-    printf '%s\n' "$_cfg" | while IFS= read -r o; do [ -n "$o" ] && echo "    $o"; done
+    printf '%s\n' "$_cfg" | while IFS= LC_ALL=C read -r o; do [ -n "$o" ] && echo "    $o"; done
   fi
   _env="$(_bridge_origins_from_env ok)"
   if [[ -n "$_env" ]]; then
     echo ""
     echo -e "  ${DIM}from CLEAT_BROWSER_ORIGINS${RESET}"
-    printf '%s\n' "$_env" | while IFS= read -r o; do [ -n "$o" ] && echo "    $o"; done
+    printf '%s\n' "$_env" | while IFS= LC_ALL=C read -r o; do [ -n "$o" ] && echo "    $o"; done
   fi
   # A dropped entry is the failure a user cannot see any other way: it reads as
   # "I allowed it and it still does not work".
@@ -20790,7 +20790,7 @@ _browser_origins_print() {
   if [[ -n "$bad" ]]; then
     echo ""
     warn "Ignored, not a host Cleat will open:"
-    printf '%s\n' "$bad" | while IFS= read -r o; do [ -n "$o" ] && echo -e "    ${DIM}${o}${RESET}"; done
+    printf '%s\n' "$bad" | while IFS= LC_ALL=C read -r o; do [ -n "$o" ] && echo -e "    ${DIM}${o}${RESET}"; done
   fi
   echo ""
   echo -e "  ${DIM}Add one with ${BOLD}cleat browser allow <host>${RESET}${DIM}. The list can never be complete:${RESET}"
@@ -21062,23 +21062,23 @@ _egress_read_file() {                    # <file> <section>
       exit 1
     fi
   fi
-  while IFS= read -r _e_line; do
+  while IFS= LC_ALL=C read -r _e_line; do
     [ -n "$_e_line" ] || continue
     _e_vals="$_e_vals$_e_line
 "
   done < <(_read_section_all_from_file "$_file" "$_section" allow)
-  while IFS= read -r _p_line; do
+  while IFS= LC_ALL=C read -r _p_line; do
     [ -n "$_p_line" ] || continue
     _p_vals="$_p_vals$_p_line
 "
   done < <(_read_section_all_from_file "$_file" "$_section" pack)
-  while IFS= read -r _d_line; do
+  while IFS= LC_ALL=C read -r _d_line; do
     [ -n "$_d_line" ] || continue
     _d_vals="$_d_vals$_d_line
 "
     _d_n=$((_d_n + 1))
   done < <(_read_section_all_from_file "$_file" "$_section" deny)
-  while IFS= read -r _m_line; do
+  while IFS= LC_ALL=C read -r _m_line; do
     [ -n "$_m_line" ] || continue
     _m_vals="${_m_vals:+$_m_vals, }$_m_line"
     _m_n=$((_m_n + 1))
@@ -21183,7 +21183,7 @@ _egress_path_is_writable_policy() {
 _egress_section_canon() {
   local _f="$1" _k _v
   for _k in mode pack deny allow; do
-    while IFS= read -r _v; do
+    while IFS= LC_ALL=C read -r _v; do
       [ -n "$_v" ] && printf '%s = %s\n' "$_k" "$_v"
     done < <(_read_section_all_from_file "$_f" egress "$_k" | LC_ALL=C sort -u)
   done
@@ -21247,7 +21247,7 @@ _write_egress_to_file() {
     return 1
   fi
   if [[ -f "$file" ]]; then
-    while IFS= read -r line || [[ -n "$line" ]]; do
+    while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
       _h="$line"
       case "$_h" in *$'\r') _h="${_h%$'\r'}" ;; esac
       case "$_h" in $'\xef\xbb\xbf'*) _h="${_h#$'\xef\xbb\xbf'}" ;; esac
@@ -21275,7 +21275,7 @@ _write_egress_to_file() {
     if [ "$mode" != inherit ]; then echo "mode = $mode"; fi
     for _k in pack deny allow; do
       case "$_k" in pack) v="$packs" ;; deny) v="$denies" ;; allow) v="$allows" ;; esac
-      while IFS= read -r line; do
+      while IFS= LC_ALL=C read -r line; do
         if [ -n "$line" ]; then echo "$_k = $line"; fi
       done < <(printf '%s\n' "$v" | LC_ALL=C sort -u)
     done
@@ -21382,7 +21382,7 @@ _egress_policy_containable() {           # <cname> <workspace>
       echo -e "  ${DIM}Its link does not lead to a real file. Point it at one outside every project.${RESET}"
       return 1
     fi
-    while IFS= read -r rsrc; do
+    while IFS= LC_ALL=C read -r rsrc; do
       case "$rd/" in
         "$rsrc"/*)
           error "An egress policy file lives inside a folder a box can write: ${f/#${HOME}/~}"
@@ -21539,7 +21539,7 @@ _egress_catalogue_records() {
   # Taken whole first: the loop leaves at a refused token. A writer behind
   # a process substitution would then still be writing.
   _raw="$(_egress_pack_catalogue)"
-  while IFS=$'\t' read -r _pack _host _cls _flags _legs _cert _why; do
+  while IFS=$'\t' LC_ALL=C read -r _pack _host _cls _flags _legs _cert _why; do
     [ -n "$_pack" ] || continue
     if [ "$_flags" != "-" ]; then
       _rest="$_flags,"
@@ -21613,7 +21613,7 @@ _egress_class_word() {                   # <class> <flags>
 _egress_pack_ids() {
   local _p _seen=" "
   _egress_catalogue_load
-  while IFS=$'\t' read -r _p _; do
+  while IFS=$'\t' LC_ALL=C read -r _p _; do
     [ -n "$_p" ] || continue
     case "$_seen" in *" $_p "*) continue ;; esac
     _seen+="$_p "
@@ -21627,7 +21627,7 @@ _egress_pack_ids() {
 _egress_pack_hosts() {                   # <pack> [all]
   local _want="$1" _all="${2:-}" _p _h _c _f
   _egress_catalogue_load
-  while IFS=$'\t' read -r _p _h _c _f _; do
+  while IFS=$'\t' LC_ALL=C read -r _p _h _c _f _; do
     [ -n "$_p" ] || continue
     [ "$_p" = "$_want" ] || continue
     if [ "$_all" != all ]; then
@@ -21643,7 +21643,7 @@ _egress_pack_hosts() {                   # <pack> [all]
 _egress_pack_summary_rows() {            # <pack>
   local _want="$1" _p _h _c _f _def="" _any=""
   _egress_catalogue_load
-  while IFS=$'\t' read -r _p _h _c _f _; do
+  while IFS=$'\t' LC_ALL=C read -r _p _h _c _f _; do
     [ -n "$_p" ] || continue
     [ "$_p" = "$_want" ] || continue
     _any+="$_c"$'\t'"$_f"$'\n'
@@ -21658,7 +21658,7 @@ _egress_pack_summary_rows() {            # <pack>
 # buys without a second decision. Weakest first: unaudited, C, B, A.
 _egress_pack_class() {                   # <pack>
   local _c _f _rank _best=0 _cls=""
-  while IFS=$'\t' read -r _c _f; do
+  while IFS=$'\t' LC_ALL=C read -r _c _f; do
     case "$(_egress_class_of "$_c")" in
       A) _rank=1 ;; B) _rank=2 ;; C) _rank=3 ;; *) _rank=4 ;;
     esac
@@ -21670,7 +21670,7 @@ _egress_pack_class() {                   # <pack>
 # The union of the flags over the same rows, in the closed-set order.
 _egress_pack_flags() {                   # <pack>
   local _c _f _all="" _t _out=""
-  while IFS=$'\t' read -r _c _f; do
+  while IFS=$'\t' LC_ALL=C read -r _c _f; do
     _all+=",$_f,"
   done < <(_egress_pack_summary_rows "$1")
   for _t in $_EGRESS_FLAG_TOKENS; do
@@ -21684,7 +21684,7 @@ _egress_pack_flags() {                   # <pack>
 _egress_host_word() {                    # <host>
   local _want="$1" _p _h _c _f
   _egress_catalogue_load
-  while IFS=$'\t' read -r _p _h _c _f _; do
+  while IFS=$'\t' LC_ALL=C read -r _p _h _c _f _; do
     [ -n "$_p" ] || continue
     if [ "$_h" = "$_want" ]; then _egress_class_word "$_c" "$_f"; return 0; fi
   done <<< "$_EGRESS_CAT"
@@ -21697,12 +21697,12 @@ _egress_host_word() {                    # <host>
 _egress_cert_siblings() {                # <host>
   local _want="$1" _p _h _c _f _l _cert _fp=""
   _egress_catalogue_load
-  while IFS=$'\t' read -r _p _h _c _f _l _cert _; do
+  while IFS=$'\t' LC_ALL=C read -r _p _h _c _f _l _cert _; do
     [ -n "$_p" ] || continue
     if [ "$_h" = "$_want" ]; then _fp="$_cert"; break; fi
   done <<< "$_EGRESS_CAT"
   case "$_fp" in ""|-) printf '%s\n' "$_want"; return 0 ;; esac
-  while IFS=$'\t' read -r _p _h _c _f _l _cert _; do
+  while IFS=$'\t' LC_ALL=C read -r _p _h _c _f _l _cert _; do
     [ "$_cert" = "$_fp" ] && printf '%s\n' "$_h"
   done <<< "$_EGRESS_CAT" | LC_ALL=C sort -u
 }
@@ -21732,7 +21732,7 @@ _egress_default_tick() {
 # is never followed, and git itself never runs on a file the box can write.
 _egress_remote_hosts() {                 # <project>
   local _line _u _h
-  while IFS= read -r _line; do
+  while IFS= LC_ALL=C read -r _line; do
     case "$_line" in [[:space:]]*) _trim_ws "$_line" lead; _line="$_TRIM_T" ;; esac
     case "$_line" in url*=*) ;; *) continue ;; esac
     _u="${_line#*=}"
@@ -21806,7 +21806,7 @@ _egress_warn_unknown_keys() {            # <file>
   local _f="$1" _line _k _seen=""
   case "$_EG_WARNED_KEY_FILES" in *"|$_f|"*) return 0 ;; esac
   _EG_WARNED_KEY_FILES="${_EG_WARNED_KEY_FILES}|$_f|"
-  while IFS= read -r _line; do
+  while IFS= LC_ALL=C read -r _line; do
     _k="${_line%%=*}"
     case "$_k" in *[[:space:]]) _trim_ws "$_k" tail; _k="$_TRIM_T" ;; esac
     case "$_k" in mode|pack|allow|deny) continue ;; esac
@@ -21842,7 +21842,7 @@ _egress_take_file() {                    # <file> <label>
   if [ "$_raw" -gt "$_n" ]; then
     warn "Ignored an empty allow line in ${_f/#${HOME}/~}"
   fi
-  while IFS= read -r _v; do
+  while IFS= LC_ALL=C read -r _v; do
     [ -n "$_v" ] || continue
     if _h="$(_egress_valid_host "$_v")"; then
       _r_hosts+="$_h"$'\n'
@@ -21855,7 +21855,7 @@ _egress_take_file() {                    # <file> <label>
   done <<EOF
 $_e_vals
 EOF
-  while IFS= read -r _p; do
+  while IFS= LC_ALL=C read -r _p; do
     [ -n "$_p" ] || continue
     if ! _egress_is_pack "$_p"; then
       _egress_unknown_pack_error "$_f" "$_p"
@@ -21868,7 +21868,7 @@ EOF
   done <<EOF
 $_p_vals
 EOF
-  while IFS= read -r _v; do
+  while IFS= LC_ALL=C read -r _v; do
     [ -n "$_v" ] || continue
     if ! _h="$(_egress_valid_host "$_v")"; then
       error "A deny entry in ${_f/#${HOME}/~} is not a host name: $(_sanitize_repo_str "$_v")"
@@ -21887,7 +21887,7 @@ EOF
 # one, so a caller that appends afterwards puts it back.
 _egress_subtract() {                     # <names> <deny>
   local _n _out=""
-  while IFS= read -r _n; do
+  while IFS= LC_ALL=C read -r _n; do
     [ -n "$_n" ] || continue
     _egress_in_list "$_n" "$2" && continue
     _out+="$_n"$'\n'
@@ -22024,7 +22024,7 @@ _egress_pin_hold() {                     # <cname> <user allows>
   _egress_pin_lines "$_EG_PIN_NAMES" > "$_tmp"
   _diff="$(_egress_pin_diff "$_pf" "$_tmp")"
   rm -f "$_tmp"
-  while IFS=$'\t' read -r _d _h _o _n; do
+  while IFS=$'\t' LC_ALL=C read -r _d _h _o _n; do
     [ -n "$_d" ] || continue
     if [ "$_d" = added ]; then
       # A host the user allows by name is theirs, not the vendor's.
@@ -22070,7 +22070,7 @@ _egress_pin_source() {                   # <cname>
 # hosts, never the shipped expansion, so nothing held is released by the copy.
 _egress_pin_seed() {                     # <box pin> <machine pin>
   local _l _args=()
-  while IFS= read -r _l; do
+  while IFS= LC_ALL=C read -r _l; do
     [ -n "$_l" ] && _args=("${_args[@]+"${_args[@]}"}" "$_l")
   done < <(_read_section_all_from_file "$2" pin host)
   _egress_write_pin "$1" "$(_read_section_from_file "$2" pin catalogue_rev)" \
@@ -22082,7 +22082,7 @@ _egress_pin_seed() {                     # <box pin> <machine pin>
 # both hold.
 _egress_pin_lines() {                    # <host names>
   local _h
-  while IFS= read -r _h; do
+  while IFS= LC_ALL=C read -r _h; do
     [ -n "$_h" ] || continue
     printf '%s %s\n' "$_h" "$(_egress_pin_class_key "$_h")"
   done <<EOF
@@ -22094,7 +22094,7 @@ EOF
 _egress_pin_write() {                    # <file> <rev>
   local _lines _l _args=()
   _lines="$(_egress_pin_lines "$_EG_PIN_NAMES")"
-  while IFS= read -r _l; do
+  while IFS= LC_ALL=C read -r _l; do
     [ -n "$_l" ] && _args=("${_args[@]+"${_args[@]}"}" "$_l")
   done <<EOF
 $_lines
@@ -22226,7 +22226,7 @@ _EGRESS_PINS_DIR="$CLEAT_CONFIG_DIR/egress-pins"
 _egress_pin_class_key() {                # <host>
   local _want="$1" _p _h _c _f
   _egress_catalogue_load
-  while IFS=$'\t' read -r _p _h _c _f _; do
+  while IFS=$'\t' LC_ALL=C read -r _p _h _c _f _; do
     [ -n "$_p" ] || continue
     if [ "$_h" = "$_want" ]; then
       case ",$_f," in
@@ -22257,7 +22257,7 @@ _egress_write_pin() {
   if ! _egress_path_is_writable_policy "$file"; then return 1; fi
   mkdir -p "$(dirname "$file")" 2>/dev/null || true
   if [ -f "$file" ]; then
-    while IFS= read -r line || [[ -n "$line" ]]; do
+    while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
       _h="$line"
       case "$_h" in *$'\r') _h="${_h%$'\r'}" ;; esac
       case "$_h" in $'\xef\xbb\xbf'*) _h="${_h#$'\xef\xbb\xbf'}" ;; esac
@@ -22279,7 +22279,7 @@ _egress_write_pin() {
     echo "digest = $digest"
     for line in "$@"; do
       if [ -n "$line" ]; then printf '%s\n' "$line"; fi
-    done | LC_ALL=C sort -u | while IFS= read -r line; do echo "host = $line"; done
+    done | LC_ALL=C sort -u | while IFS= LC_ALL=C read -r line; do echo "host = $line"; done
   } > "$tmp" || { rm -f "$tmp" 2>/dev/null || true; error "Could not write ${file/#${HOME}/~}"; return 1; }
   mv -f "$tmp" "$file" || { rm -f "$tmp" 2>/dev/null || true; error "Could not write ${file/#${HOME}/~}"; return 1; }
   chmod 0600 "$file" 2>/dev/null || true
@@ -22306,7 +22306,7 @@ _egress_pin_diff() {                     # <pin file> <shipped expansion file>
   local _pin="$1" _shipped="$2" _line _h _old _new _ro _rn
   local _pinned
   _pinned="$(_read_section_all_from_file "$_pin" pin host | LC_ALL=C sort -u)"
-  while IFS= read -r _line; do
+  while IFS= LC_ALL=C read -r _line; do
     [ -n "$_line" ] || continue
     _h="${_line%% *}"
     _new="${_line#* }"
@@ -22324,7 +22324,7 @@ _egress_pin_diff() {                     # <pin file> <shipped expansion file>
       printf 'strengthened\t%s\t%s\t%s\n' "$_h" "$_old" "$_new"
     fi
   done < <(_read_bounded "$_shipped" "$_BOX_FILE_READ_MAX" | LC_ALL=C sort -u)
-  while IFS= read -r _line; do
+  while IFS= LC_ALL=C read -r _line; do
     [ -n "$_line" ] || continue
     _h="${_line%% *}"
     if ! _read_bounded "$_shipped" "$_BOX_FILE_READ_MAX" | awk -v h="$_h" '$1 == h { f = 1 } END { exit !f }'; then
@@ -22339,7 +22339,7 @@ EOF
 _egress_host_pack() {                    # <host>
   local _want="$1" _p _h
   _egress_catalogue_load
-  while IFS=$'\t' read -r _p _h _; do
+  while IFS=$'\t' LC_ALL=C read -r _p _h _; do
     [ -n "$_p" ] || continue
     if [ "$_h" = "$_want" ]; then printf '%s' "$_p"; return 0; fi
   done <<< "$_EGRESS_CAT"
@@ -22350,7 +22350,7 @@ _egress_host_pack() {                    # <host>
 # are reported by count and an upgrade prints nothing.
 _egress_pin_summary() {                  # <pin diff lines>
   local _dir _h _old _new _p _packs="" _n _hosts _word _words="" _removed=0
-  while IFS=$'\t' read -r _dir _h _old _new; do
+  while IFS=$'\t' LC_ALL=C read -r _dir _h _old _new; do
     case "$_dir" in
       added)
         _p="$(_egress_host_pack "$_h")"
@@ -22364,7 +22364,7 @@ _egress_pin_summary() {                  # <pin diff lines>
 $1
 EOF2
   for _p in $_packs; do
-    _n="$(printf '%s\n' "$1" | awk -F'\t' '$1 == "added" { print $2 }' | while IFS= read -r _h; do
+    _n="$(printf '%s\n' "$1" | awk -F'\t' '$1 == "added" { print $2 }' | while IFS= LC_ALL=C read -r _h; do
       [ "$(_egress_host_pack "$_h")" = "$_p" ] && printf '%s\n' "$_h"; done | wc -l | tr -d ' ')"
     if [ "$_n" = 1 ]; then
       printf '1 new host in pack "%s" held. Run cleat egress review.\n' "$_p"
@@ -22376,7 +22376,7 @@ EOF2
   IFS='|'
   for _word in $_words; do
     IFS="$IFS_save"
-    _hosts="$(printf '%s\n' "$1" | awk -F'\t' '$1 == "weakened" { print $2 "\t" $4 }' | while IFS=$'\t' read -r _h _new; do
+    _hosts="$(printf '%s\n' "$1" | awk -F'\t' '$1 == "weakened" { print $2 "\t" $4 }' | while IFS=$'\t' LC_ALL=C read -r _h _new; do
       [ "$(_egress_pin_key_word "$_new")" = "$_word" ] && printf '%s\n' "$_h"; done)"
     _n="$(printf '%s\n' "$_hosts" | grep -c . || true)"
     _hosts="$(printf '%s\n' "$_hosts" | paste -sd, - | sed 's/,/, /g')"
@@ -22562,10 +22562,10 @@ _egress_engine_kind() {
   _info="$(_egress_info_probe)" || _info=""
   _ver="$(_egress_version_probe)" || _ver=""
   if [ -z "$_info" ] || [ -z "$_ver" ]; then printf unknown; return 0; fi
-  IFS='|' read -r _os _name _sv _ost _root _kern _sec <<EOF
+  IFS='|' LC_ALL=C read -r _os _name _sv _ost _root _kern _sec <<EOF
 $_info
 EOF
-  IFS='|' read -r _plat _api <<EOF
+  IFS='|' LC_ALL=C read -r _plat _api <<EOF
 $_ver
 EOF
   _ep="${DOCKER_HOST:-$(_docker_context_endpoint)}"
@@ -22907,7 +22907,7 @@ _egress_volume_manifest() {              # <gateway>
 }
 _egress_volume_manifest_ok() {           # <listing>
   local l n=0 seen=""
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [ -n "$l" ] || continue
     case "$l" in denials.log|proxy.sock) ;; *) return 1 ;; esac
     case " $seen " in *" $l "*) return 1 ;; esac
@@ -23004,7 +23004,7 @@ _egress_sweep_gateways() {               # <now> <self cname>
     --format '{{.Names}}|{{.Label "sh.cleat.gateway-for"}}|{{.State}}' 2>/dev/null)" || return 0
   [ -n "$gws" ] || return 0
   boxes="$(docker ps -a --filter label=sh.cleat.version --format '{{.Names}}|{{.State}}' 2>/dev/null)" || return 0
-  while IFS='|' read -r n st; do
+  while IFS='|' LC_ALL=C read -r n st; do
     [ -n "$n" ] || continue
     cands+="$(_egress_box_hash "$n")|$n|$st"$'\n'
   done <<EOF
@@ -23017,13 +23017,13 @@ EOF
     cands+="$(_egress_box_hash "$c")|$c|creating"$'\n'
   done
   if [ -n "$self" ]; then self_bh="$(_egress_box_hash "$self")"; fi
-  while IFS='|' read -r gw gfor gst; do
+  while IFS='|' LC_ALL=C read -r gw gfor gst; do
     [ -n "$gw" ] || continue
     case "$gfor" in ????????????) ;; *) continue ;; esac
     case "$gfor" in *[!0-9a-f]*) continue ;; esac
     if [ -n "$self_bh" ] && [ "$gfor" = "$self_bh" ]; then continue; fi
     bcn=""; bst=""; crt=""
-    while IFS='|' read -r bh c st; do
+    while IFS='|' LC_ALL=C read -r bh c st; do
       [ "$bh" = "$gfor" ] || continue
       if [ "$st" = creating ]; then crt="$c"; else bcn="$c"; bst="$st"; fi
     done <<EOF
@@ -23048,13 +23048,13 @@ $gws
 EOF
   vols="$(docker volume ls --filter label=sh.cleat.role=egress-sock --filter dangling=true \
     --format '{{.Name}}|{{.Label "sh.cleat.gateway-for"}}' 2>/dev/null)" || return 0
-  while IFS='|' read -r v gfor; do
+  while IFS='|' LC_ALL=C read -r v gfor; do
     [ -n "$v" ] || continue
     case "$gfor" in ????????????) ;; *) continue ;; esac
     case "$gfor" in *[!0-9a-f]*) continue ;; esac
     [ "$v" = "cleat-gw-$gfor-sock" ] || continue
     crt=""
-    while IFS='|' read -r bh c st; do
+    while IFS='|' LC_ALL=C read -r bh c st; do
       if [ "$bh" = "$gfor" ] && [ "$st" = creating ]; then crt="$c"; fi
     done <<EOF
 $cands
@@ -23236,7 +23236,7 @@ _egress_policy_json() {                  # <mode> <hosts>
     printf '  "hosts": [],\n'
   else
     printf '  "hosts": [\n'
-    while IFS= read -r _h; do
+    while IFS= LC_ALL=C read -r _h; do
       [ "$_n" -eq 0 ] || printf ',\n'
       printf '    "%s"' "$_h"
       _n=$((_n + 1))
@@ -23260,7 +23260,7 @@ EOF
 _egress_render_policy() {                # <cname> <mode> <hosts>
   local _dir _f _tmp _h
   case "$2" in strict|open) ;; *) return 1 ;; esac
-  while IFS= read -r _h; do
+  while IFS= LC_ALL=C read -r _h; do
     [ -n "$_h" ] || continue
     case "$_h" in *[!a-z0-9.-]*) return 1 ;; esac
   done <<EOF
@@ -23327,7 +23327,7 @@ _egress_gateway_run() {                  # <cname> <sock uid> <sock gid>
     -e "CLEAT_SOCK_UID=$_sock_uid" -e "CLEAT_SOCK_GID=$_sock_gid" \
     "$_GATEWAY_IMAGE" >/dev/null 2>"${_err:-/dev/null}" || _rc=$?
   if [ "$_rc" -ne 0 ] && [ -n "$_err" ] && [ -s "$_err" ]; then
-    while IFS= read -r _l; do
+    while IFS= LC_ALL=C read -r _l; do
       echo -e "    ${DIM}$(_sanitize_repo_str "$_l")${RESET}"
     done < <(head -n 5 "$_err")
   fi
@@ -23631,7 +23631,7 @@ _egress_box_shape() {                    # <cname>
   # 17: no mount lands on the rendered policy, by destination and by name.
   _v="$(_egress_box_field "$_c" '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}')" || {
     _egress_refuse box "cleat could not read its mounts." "check that Docker is healthy, then re-run cleat"; return 1; }
-  while IFS= read -r _d; do
+  while IFS= LC_ALL=C read -r _d; do
     case "$_d" in
       /etc/cleat-egress|/etc/cleat-egress/*)
         _egress_recreate_refuse box "$_c" "a mount reaches the gateway's policy."; return $? ;;
@@ -23648,7 +23648,7 @@ $_v
 EOF
   _v="$(_egress_box_field "$_c" '{{range .Mounts}}{{.Name}}{{"\n"}}{{end}}')" || {
     _egress_refuse box "cleat could not read its mounts." "check that Docker is healthy, then re-run cleat"; return 1; }
-  while IFS= read -r _d; do
+  while IFS= LC_ALL=C read -r _d; do
     if [ -n "$_d" ] && [ "$_d" = "$(_egress_policy_volume "$_c")" ]; then
       _egress_recreate_refuse box "$_c" "a mount reaches the gateway's policy."; return $?
     fi
@@ -23704,7 +23704,7 @@ _egress_interlocks() {                   # <mode>
 _egress_box_sock_ids() {                 # <cname>
   local _env _uid="" _gid="" _l
   _env="$(_egress_box_field "$1" '{{range .Config.Env}}{{println .}}{{end}}')" || return 1
-  while IFS= read -r _l; do
+  while IFS= LC_ALL=C read -r _l; do
     case "$_l" in
       HOST_UID=*) _uid="${_l#HOST_UID=}" ;;
       HOST_GID=*) _gid="${_l#HOST_GID=}" ;;
@@ -24012,7 +24012,7 @@ _egress_ledger_read() {                  # <cname>
   _EGL_SET=0; _EGL_MODE=""; _EGL_HOSTS=""
   _f="$(_egress_ledger_path "$1")"
   [ -f "$_f" ] && [ ! -L "$_f" ] || return 0
-  while IFS= read -r _l; do
+  while IFS= LC_ALL=C read -r _l; do
     case "$_l" in
       "mode "*) _EGL_MODE="${_l#mode }"; _EGL_SET=1 ;;
       "host "*) _EGL_HOSTS+="${_l#host }"$'\n' ;;
@@ -24032,7 +24032,7 @@ _egress_ledger_write() {                 # <cname> <mode> <hosts>
   _tmp="$_d/.resolved-digest.$$"
   {
     printf 'v1\nmode %s\ndigest %s\n' "$2" "$(_egress_policy_digest "$2" "$3")"
-    while IFS= read -r _h; do
+    while IFS= LC_ALL=C read -r _h; do
       [ -n "$_h" ] && printf 'host %s\n' "$_h"
     done <<EOF
 $3
@@ -24051,7 +24051,7 @@ _egress_widening() {                     # <cname> <mode> <hosts>
   [ "$_EGL_SET" = 1 ] || return 0
   if [ "$2" = open ] && [ "$_EGL_MODE" != open ]; then _EG_TO_OPEN=1; fi
   [ "$2" = strict ] || return 0
-  while IFS= read -r _h; do
+  while IFS= LC_ALL=C read -r _h; do
     [ -n "$_h" ] || continue
     _egress_in_list "$_h" "$_EGL_HOSTS" || _EG_ADDED+="$_h"$'\n'
   done <<EOF
@@ -24202,7 +24202,7 @@ _egress_origin_is_ssh() {                # <project>
   # Taken whole before the loop, which leaves at the url: the tr behind a
   # process substitution would then still be writing (rule 16).
   { _text="$(_read_unlinked_bounded "$1/.git/config" 65536 | LC_ALL=C tr '\200-\377' '?')"; } 2>/dev/null || _text=""
-  while IFS= read -r _line; do
+  while IFS= LC_ALL=C read -r _line; do
     case "$_line" in *$'\r') _line="${_line%$'\r'}" ;; esac
     case "$_line" in [[:space:]]*) _trim_ws "$_line" lead; _line="$_TRIM_T" ;; esac
     case "$_line" in
@@ -24286,7 +24286,7 @@ _egress_summary_pin_lines() {
   fi
   [ "$_EG_MODE" = strict ] || return 0
   [ -n "$_EG_PIN_LAUNCH_DIFF" ] || return 0
-  while IFS= read -r _l; do
+  while IFS= LC_ALL=C read -r _l; do
     [ -n "$_l" ] || continue
     case "$_l" in
       *"cleat egress review."*) echo -e "              ${AMBER}${_l}${RESET}" ;;
@@ -24495,7 +24495,7 @@ _egress_address_special() {              # <address>
 # certificate that is neither the host nor a wildcard. Nothing when none.
 _egress_audit_neighbour() {              # <host> <names>
   local _n
-  while IFS= read -r _n; do
+  while IFS= LC_ALL=C read -r _n; do
     case "$_n" in ""|"$1"|\**) continue ;; esac
     printf '%s' "$_n"
     return 0
@@ -24506,7 +24506,7 @@ EOF
 
 _egress_audit_row() {                    # <step> <leg> <host header> <fetch line>
   local _st _ver _ip _srv _len _dig _title
-  IFS='|' read -r _st _ver _ip _srv _len _dig _title <<EOF
+  IFS='|' LC_ALL=C read -r _st _ver _ip _srv _len _dig _title <<EOF
 $4
 EOF
   printf '    %-9s %-3s %-26s %-4s %-14s %s\n' "$1" "$2" "$(printf '%s' "$3" | cut -c1-26)" \
@@ -24518,10 +24518,10 @@ EOF
 # redirects are not one origin.
 _egress_audit_same_page() {              # <fetch line> <fetch line>
   local _l1 _d1 _t1 _l2 _d2 _t2
-  IFS='|' read -r _ _ _ _ _l1 _d1 _t1 <<EOF
+  IFS='|' LC_ALL=C read -r _ _ _ _ _l1 _d1 _t1 <<EOF
 $1
 EOF
-  IFS='|' read -r _ _ _ _ _l2 _d2 _t2 <<EOF
+  IFS='|' LC_ALL=C read -r _ _ _ _ _l2 _d2 _t2 <<EOF
 $2
 EOF
   if [ -n "$_l1" ] && [ "$_l1" != 0 ] && [ -n "$_d1" ] && [ "$_d1" = "$_d2" ]; then return 0; fi
@@ -24782,7 +24782,7 @@ _egress_rendered_read() {                # <cname>
   _EGR_MODE=""; _EGR_HOSTS=""
   _f="$(_egress_policy_dir "$1")/policy.json"
   [ -f "$_f" ] && [ ! -L "$_f" ] || return 0
-  while IFS= read -r _l; do
+  while IFS= LC_ALL=C read -r _l; do
     case "$_l" in
       '  "mode": "'*) _l="${_l#*: \"}"; _EGR_MODE="${_l%%\"*}" ;;
       '  "hosts": ['*) _in=1 ;;
@@ -24802,7 +24802,7 @@ _egress_narrows() {                      # <old mode> <old hosts> <new mode> <ne
   [ -n "$1" ] || return 1
   [ "$3" = strict ] || return 1
   [ "$1" = open ] && return 0
-  while IFS= read -r _h; do
+  while IFS= LC_ALL=C read -r _h; do
     [ -n "$_h" ] || continue
     _egress_in_list "$_h" "$4" || return 0
   done <<EOF
@@ -24940,7 +24940,7 @@ _egress_cmd_review() {                   # <cname> <yes>
   fi
   echo ""
   echo -e "  ${BOLD}Held since the pin${RESET}  ${DIM}catalogue rev $(_sanitize_repo_str "$rev") → ${_EGRESS_CATALOGUE_REV}${RESET}"
-  while IFS=$'\t' read -r d h o n; do
+  while IFS=$'\t' LC_ALL=C read -r d h o n; do
     case "$d" in added|weakened) ;; *) continue ;; esac
     # Read to the end: an awk that exits early breaks the catalogue's pipe,
     # and under pipefail that ends the verb.
@@ -25093,7 +25093,7 @@ _egress_apply_now() {                    # <cname or empty>
     _egress_apply_unasked_line
     return 0
   fi
-  while IFS= read -r n; do
+  while IFS= LC_ALL=C read -r n; do
     [ -n "$n" ] || continue
     if [ -z "$named" ]; then
       whose=0
@@ -25163,7 +25163,7 @@ EOF
 # _bind_source_host_form first: Docker Desktop reports some under /host_mnt.
 _egress_box_of_this_config() {           # <name> <sources>
   local _s
-  while IFS= read -r _s; do
+  while IFS= LC_ALL=C read -r _s; do
     [ -n "$_s" ] || continue
     _bind_source_host_form "$_s"
     case "$_BIND_SRC_HOST" in "$CLEAT_RUN_DIR/$1/"*) return 0 ;; esac
@@ -25186,7 +25186,7 @@ _egress_refusing_boxes_note() {
   # The running boxes, read once and bounded like each probe below. A list
   # that cannot be read marks none of them, rather than guessing.
   up="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker ps --filter "name=^cleat-" --format '{{.Names}}' 2>/dev/null)" || up=""
-  while IFS= read -r n; do
+  while IFS= LC_ALL=C read -r n; do
     [ -n "$n" ] || continue
     meta="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker inspect --format \
       '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$n" 2>/dev/null)" || continue
@@ -25568,7 +25568,7 @@ _egress_write_box_mode() {               # <cname> <mode> [<packs> <denies> <all
 # where each project is. One line each: <cname> <mode> <workspace>.
 _egress_caged_boxes() {
   local n meta role src srcs
-  while IFS= read -r n; do
+  while IFS= LC_ALL=C read -r n; do
     [ -n "$n" ] || continue
     meta="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker inspect --format \
       '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$n" 2>/dev/null)" || continue
@@ -25610,7 +25610,7 @@ _egress_off_confirm() {                  # <cname or empty>
     echo -e "    This box only. Your global policy is untouched and every other box"
     echo -e "    on this machine keeps it."
   else
-    while IFS=' ' read -r c m src; do
+    while IFS=' ' LC_ALL=C read -r c m src; do
       [ -n "$c" ] || continue
       n=$((n + 1))
       rows+="      $(_sessions_safe_str "$c")   ${m}   cleat egress off   ${DIM}$(_sessions_safe_str "${src/#${HOME}/~}")${RESET}"$'\n'
@@ -25846,7 +25846,7 @@ _egress_why_host() {                     # <host> <port> <rows> <cname>
       echo -e "    via the core pack claude, always on"
     else
       p=""
-      while IFS= read -r c; do
+      while IFS= LC_ALL=C read -r c; do
         [ -n "$c" ] || continue
         if _egress_in_list "$h" "$(_egress_pack_hosts "$c" all)"; then p="$c"; break; fi
       done <<EOF
@@ -25923,7 +25923,7 @@ _egress_why_package() {                  # <name> <rows> <also a host>
     hosts="$(_egress_pack_hosts "$p")"
     [ -n "$hosts" ] || continue
     allowed=allowed; seen=0; first=""
-    while IFS= read -r h; do
+    while IFS= LC_ALL=C read -r h; do
       [ -n "$h" ] || continue
       [ -n "$first" ] || first="$h"
       if [ "$_EG_MODE" != open ] && ! _egress_in_list "$h" "$_EG_HOSTS"; then allowed=denied; fi
@@ -26011,7 +26011,7 @@ _egress_cmd_log() {                      # <cname> <refused>
     }
     END { if (!shown) print "EMPTY"; else printf "SHOWN %d\n", shown }
   ' | {
-    while IFS= read -r line; do
+    while IFS= LC_ALL=C read -r line; do
       case "$line" in
         EMPTY)
           if [ "$refused" = 1 ]; then
@@ -26283,7 +26283,7 @@ _egress_list_without() {                 # <list> <value>
 # so a host already allowed by name is not called off.
 _egress_pack_off_note() {                # <box or empty> <pack>
   local box="$1" p="$2" h c f n=0 total=0 named="" k=0 tpl=0 rows="" cmd
-  while IFS=$'\t' read -r _ h c f _; do
+  while IFS=$'\t' LC_ALL=C read -r _ h c f _; do
     total=$((total + 1))
     if _egress_in_list "$h" "$_EG_HOSTS"; then continue; fi
     n=$((n + 1))
@@ -26385,7 +26385,7 @@ _egress_cmd_edit() {                     # <allow|deny> <box or empty> <arg>...
       else
         # A pack this file never listed: deny its hosts so the verb still does
         # what it says, whichever file brought the pack in.
-        while IFS= read -r h; do
+        while IFS= LC_ALL=C read -r h; do
           [ -n "$h" ] || continue
           denies="$(printf '%s\n%s\n' "$denies" "$h")"
           allows="$(_egress_list_without "$allows" "$h")"
@@ -26415,7 +26415,7 @@ _egress_cmd_edit() {                     # <allow|deny> <box or empty> <arg>...
   _write_egress_to_file "$file" "$mode" "$packs" "$denies" "$allows" "$canon" || return 1
   _egress_resolve "$cname"
   success "Saved to ${file/#${HOME}/~}"
-  printf '%s' "$changed" | while IFS= read -r a; do
+  printf '%s' "$changed" | while IFS= LC_ALL=C read -r a; do
     [ -n "$a" ] && echo -e "    ${DIM}${a}${RESET}"
   done
   case "$_EG_MODE" in
@@ -26464,7 +26464,7 @@ _egress_cmd_list() {                     # <box or empty>
   esac
   echo -e "  ${DIM}Set by:   $(_egress_why_text)${RESET}"
   echo ""
-  while IFS= read -r h; do
+  while IFS= LC_ALL=C read -r h; do
     [ -n "$h" ] || continue
     word="$(_egress_host_word "$h")"
     printf '    %-40s %s\n' "$h" "$word"
@@ -26490,7 +26490,7 @@ _egress_cmd_packs() {
   local p h c f word
   echo ""
   echo -e "  ${BOLD}Egress packs${RESET} ${DIM}(classes measured 2026-09-21, both protocol legs)${RESET}"
-  while IFS= read -r p; do
+  while IFS= LC_ALL=C read -r p; do
     word="$(_egress_class_word "$(_egress_pack_class "$p")" "$(_egress_pack_flags "$p")")"
     echo ""
     if [[ "$p" == claude ]]; then
@@ -26498,7 +26498,7 @@ _egress_cmd_packs() {
     else
       echo -e "  ${BOLD}${p}${RESET}  ${DIM}${word}${RESET}"
     fi
-    while IFS=$'\t' read -r _ h c f _; do
+    while IFS=$'\t' LC_ALL=C read -r _ h c f _; do
       case ",$f," in
         *,sub-tick,*) printf '    %-40s %s  %s\n' "$h" "$(_egress_class_word "$c" "$f")" "(its own tick)" ;;
         *,parameterised,*) printf '    %-40s %s  %s\n' "$h" "$(_egress_class_word "$c" "$f")" "(you type the part in braces)" ;;
@@ -26682,13 +26682,13 @@ _egress_status_render() {                # <cname>
     # Never called pinned: the pin holds the core and the packs (7.5), never
     # these. The Held row below is the one that speaks of the pin.
     local inpacks="" pk
-    while IFS= read -r pk; do
+    while IFS= LC_ALL=C read -r pk; do
       [ -n "$pk" ] || continue
       inpacks+="$(_egress_pack_hosts "$pk" all)"$'\n'
     done <<EOF
 $_EG_PACKS
 EOF
-    while IFS= read -r h; do
+    while IFS= LC_ALL=C read -r h; do
       [ -n "$h" ] || continue
       _egress_in_list "$h" "$inpacks" || typed+="$h, "
     done <<EOF
@@ -26698,7 +26698,7 @@ EOF
     echo -e "  Hosts:     ${typed}"
     echo -e "  Allowed:   ${n} hosts, port 443 only"
     shared=""
-    while IFS= read -r h; do
+    while IFS= LC_ALL=C read -r h; do
       [ -n "$h" ] || continue
       word="$(_egress_host_word "$h")"
       case "$word" in shared|"open tenancy"|unaudited) shared+="$h ($word), " ;; esac
@@ -26953,7 +26953,7 @@ _egress_status_channels() {              # <cname>
 _egress_status_held_row() {
   local _d _h _o _n _items=""
   [ -n "$_EG_PIN_DIFF" ] || return 0
-  while IFS=$'\t' read -r _d _h _o _n; do
+  while IFS=$'\t' LC_ALL=C read -r _d _h _o _n; do
     case "$_d" in
       added) _items+="$_h (new), " ;;
       weakened) _items+="$_h (now $(_egress_pin_key_word "$_n")), " ;;
@@ -26974,7 +26974,7 @@ _egress_origin_count() {
 # The lines of <text> that are not empty, counted in the shell.
 _egress_line_count() {                   # <text>
   local l n=0
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [ -n "$l" ] && n=$((n + 1))
   done <<< "$1"
   printf '%s' "$n"
@@ -27026,7 +27026,7 @@ _egress_cmd_inherit() {                  # <box> <assume_yes>
   _egress_resolve "$cname"
   _EG_NO_PERBOX=""
   m2="$_EG_MODE"; h2="$_EG_HOSTS"
-  while IFS= read -r h; do
+  while IFS= LC_ALL=C read -r h; do
     [ -n "$h" ] || continue
     _egress_in_list "$h" "$h1" || gained+="$h "
   done < <(printf '%s\n' "$h2")
@@ -27483,7 +27483,7 @@ _egress_editor_load() {                  # <box or empty>
   # to must still arrive with the evidence ticked.
   if [ -z "$box" ] && [ -z "$_EGE_PACKS$_EGE_HOSTS" ]; then
     project="$(resolve_project)" || return 1
-    while read -r p _det; do
+    while LC_ALL=C read -r p _det; do
       [ -n "$p" ] || continue
       _egress_ix_of "$p" || continue
       _egress_evidence "$p" "$project"
@@ -27606,7 +27606,7 @@ _egress_editor_cache() {
   # One pass over the catalogue. Records of a pack sit together, so the last
   # pack's index is reused and the search runs once per pack.
   recs="$(_egress_catalogue_records)" || recs=""
-  while IFS=$'\t' read -r p h c f m cert why; do
+  while IFS=$'\t' LC_ALL=C read -r p h c f m cert why; do
     [ -n "$p" ] || continue
     if [ "$p" = "$last" ]; then
       ix="$last_ix"
@@ -29937,10 +29937,10 @@ _egress_editor_packs_known() {           # <box or empty> [<command to run again
   local f p files
   files="$CLEAT_GLOBAL_CONFIG"
   if [ -n "$1" ]; then files+=$'\n'"$_EGRESS_BOXES_DIR/$(_egress_target_cname "$1")" || return 1; fi
-  while IFS= read -r f; do
+  while IFS= LC_ALL=C read -r f; do
     [ -e "$f" ] || continue
     _egress_file_state "$f"
-    while IFS= read -r p; do
+    while IFS= LC_ALL=C read -r p; do
       [ -n "$p" ] || continue
       _egress_is_pack "$p" && continue
       _egress_unknown_pack_error "$f" "$p"
@@ -30822,7 +30822,7 @@ _egress_picker_text() {                  # <box or empty>
         elif h="$(_egress_valid_host "$in")"; then
           _egress_host_add "$h"
         else
-          _egress_add_refusal "$in" | while IFS= read -r p; do echo -e "    ${RED}✖${RESET} $p"; done
+          _egress_add_refusal "$in" | while IFS= LC_ALL=C read -r p; do echo -e "    ${RED}✖${RESET} $p"; done
         fi ;;
     esac
   done
@@ -30993,7 +30993,7 @@ _egress_project_ignores() {              # <project .cleat>
   # process substitution would then still be writing (rule 16). The braces
   # keep bash 5's warning about a NUL byte the box wrote off the terminal.
   { _text="$(_read_bounded "$f" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
     case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac
     case "$line" in [[:space:]]*|*[[:space:]]) _trim_ws "$line"; line="$_TRIM_T" ;; esac
@@ -31323,7 +31323,7 @@ _hook_bridge_watcher() {
     # A spool that shrank starts over, and so does any discard in progress.
     [ "$file_size" -lt "$byte_offset" ] && _hb_skip=0
     if _win="$(_hook_bridge_window "$byte_offset" "$file_size")"; then
-      read -r _start _count <<< "$_win"
+      LC_ALL=C read -r _start _count <<< "$_win"
       # Reap finished children
       _hook_bridge_reap
 
@@ -31511,7 +31511,7 @@ _hook_spool_entry_cap() {
 _hook_read_chunk() {
   local _c
   _c="$(LC_ALL=C
-        IFS= read -r -n "$(( _HOOK_LINE_MAX + 1 ))" _l || exit 1
+        IFS= LC_ALL=C read -r -n "$(( _HOOK_LINE_MAX + 1 ))" _l || exit 1
         printf '%s:%s' "${#_l}" "$_l")" || return 1
   _HOOK_CHUNK_LEN="${_c%%:*}"
   _HOOK_CHUNK="${_c#*:}"
@@ -32122,7 +32122,7 @@ _hook_translate_event_to() {
   [ "$n" -le "$_HOOK_PATHS_MAX" ] || return 5
   cands="${cands#"$n"}"
   base="$ws"
-  while IFS= read -r item; do
+  while IFS= LC_ALL=C read -r item; do
     [ -n "$item" ] || continue
     cls="${item:0:1}"
     case "$item" in
@@ -32362,7 +32362,7 @@ _execute_host_hooks() {
     hook_entries="$(jq -c --arg ev "$event_name" '.hooks[$ev] // [] | .[]' "$settings" 2>/dev/null)" || continue
     [[ -n "$hook_entries" ]] || continue
 
-    while IFS= read -r entry; do
+    while IFS= LC_ALL=C read -r entry; do
       [[ -n "$entry" ]] || continue
 
       # Check matcher (regex against tool_name for tool events).
@@ -32392,7 +32392,7 @@ _execute_host_hooks() {
       fi
 
       # Execute each command hook in the entry
-      while IFS= read -r hook; do
+      while IFS= LC_ALL=C read -r hook; do
         [[ -n "$hook" ]] || continue
         local cmd
         cmd="$(echo "$hook" | jq -r '.command // empty' 2>/dev/null)" || continue
@@ -32737,7 +32737,7 @@ _session_open_tty() {                    # <cname> <uuid> <project> <box>
     blob="$(_read_unlinked_bounded "$m" 1024)"
     sid=""
     tty=""
-    while IFS= read -r l; do
+    while IFS= LC_ALL=C read -r l; do
       case "$l" in
         sid=*) sid="${l#sid=}" ;;
         tty=*) tty="${l#tty=}" ;;
@@ -32824,7 +32824,7 @@ _handoff_marker_read() {
   if [[ -L "$f" || ! -f "$f" ]]; then
     return 0
   fi
-  IFS= read -r line 2>/dev/null < "$f" || true
+  IFS= LC_ALL=C read -r line 2>/dev/null < "$f" || true
   line="${line:0:200}"
   if [[ "$line" == "kind=shell" ]]; then
     return 0
@@ -32921,7 +32921,7 @@ _handoff_ticket_read() {
   local f="$1" k v ver="" now
   _handoff_ticket_clear
   [[ -f "$f" && ! -L "$f" ]] || return 1
-  while IFS='=' read -r k v || [[ -n "$k" ]]; do
+  while IFS='=' LC_ALL=C read -r k v || [[ -n "$k" ]]; do
     case "$k" in
       v)     ver="$v" ;;
       state) _HT_STATE="$v" ;;
@@ -34133,7 +34133,7 @@ _maybe_report_nobind_opens() {
     warn "Did not open ${BOLD}${n}${RESET} browser URLs: the callback port each needs was busy on this host."
   fi
   echo -e "    ${DIM}Opening it would have sent the browser to whatever holds that port. Finish it by hand if you still want to:${RESET}"
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [ -n "$l" ] || continue
     url="${l#*url=}"
     [ -n "$url" ] || continue
@@ -34228,7 +34228,7 @@ _EGRESS_REPORT_TOOL_NOTE="Expected in every session. If you needed one: cleat eg
 # The words of a host of that list, or rc 1 when the whole name is none of them.
 _egress_report_tool_words() {            # <host>
   local l
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [ -n "$l" ] || continue
     if [ "${l%% *}" = "$1" ]; then printf '%s' "${l#* }"; return 0; fi
   done <<EOF
@@ -34297,7 +34297,7 @@ _maybe_report_egress_denials() {         # <cname> <mark_gen> <mark_off>
   off="$(_egress_denials_window "$gw" "$mark_gen:$mark_off" "$copy")"
   rows="$(_egress_denials_rows "$copy" "$off")"
   [ -n "$rows" ] || return 0
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [ -n "$l" ] && tools+="${l%% *} "
   done <<EOF
 $_EGRESS_REPORT_TOOL_HOSTS
@@ -34322,7 +34322,7 @@ EOF
       }
     }
     END { printf "SN %d %d\nPN %d\nON %d\nTN %d\n", sn, mixed ? 0 : 1, pn, on, tn }')"
-  while IFS=' ' read -r k a b; do
+  while IFS=' ' LC_ALL=C read -r k a b; do
     case "$k" in
       S) srows+="$a $b"$'\n' ;;
       P) prows+="$a $b"$'\n' ;;
@@ -34342,7 +34342,7 @@ EOF
     if [ "$sec_sni" = 1 ]; then w="because the handshake did not match the tunnel"; else w="by the gateway's own checks, not your policy"; fi
     if [ "$sec_n" -eq 1 ]; then error "1 connection was refused ${w}"; else error "${sec_n} connections were refused ${w}"; fi
     shown=0
-    while IFS=' ' read -r h t; do
+    while IFS=' ' LC_ALL=C read -r h t; do
       [ -n "$h" ] || continue
       printf '      %-44s %s\n' "$(_sanitize_repo_str "$h")" "$(_sanitize_repo_str "$t")"
       shown=$((shown + 1))
@@ -34365,7 +34365,7 @@ EOF
     fi
     # The shown hosts, grouped by the pack that carries each: the one lookup
     # per shown host, never per row.
-    while IFS=' ' read -r h t; do
+    while IFS=' ' LC_ALL=C read -r h t; do
       [ -n "$h" ] || continue
       h="$(_sanitize_repo_str "$h")"
       if [ "$t" = 1 ]; then
@@ -34381,14 +34381,14 @@ $prows
 EOF
     # The hosts under "and N more" count for the lines on an unlisted host too.
     # A host the policy denies by name was asked for: it never counts.
-    while IFS=' ' read -r h t; do
+    while IFS=' ' LC_ALL=C read -r h t; do
       if [ "$nopack" = 1 ] || [ -z "$h" ]; then break; fi
       if [ "$t" = 1 ]; then nopack=1; continue; fi
       if [ -z "$(_egress_host_pack "$h")" ] && ! _egress_in_list "$h" "$_EG_DENIED"; then nopack=1; fi
     done <<EOF
 $qrows
 EOF
-    while IFS=$'\t' read -r p line; do
+    while IFS=$'\t' LC_ALL=C read -r p line; do
       [ -n "$p" ] || continue
       case "$p" in
         "~"*) printf '      %-44s %s\n' "$line" "no pack      unaudited" ;;
@@ -34427,7 +34427,7 @@ EOF
     else
       info "${tool_n} $_EGRESS_REPORT_TOOL_MANY"
     fi
-    while IFS= read -r h; do
+    while IFS= LC_ALL=C read -r h; do
       [ -n "$h" ] || continue
       printf '      %-44s %s\n' "$h" "$(_egress_report_tool_words "$h")"
     done <<EOF
@@ -34461,7 +34461,7 @@ _maybe_report_blocked_opens() {
   # Under the list of the project's .cleat in force, cleat browser allow
   # changes nothing: the fix is a line of that list (round B of v1.7.1).
   if [ "${_CFG_BROWSER_STATE:-safe}" = list ] && [ "$(_browser_bridge_mode)" = auto ]; then plist=1; fi
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [ -n "$l" ] || continue
     [ "$shown" -lt 3 ] || break
     rest="${l#*"] ${_BROWSER_BLOCKED_MARK} origin="}"
@@ -34515,7 +34515,7 @@ _maybe_report_capped_opens() {
   else
     warn "Did not open ${BOLD}${n}${RESET} browser URLs from the box ${DIM}(rate cap: ${_BROWSER_RATE_PER_MIN} a minute, ${_BROWSER_RATE_PER_SESSION} a session)${RESET}"
   fi
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     [ -n "$l" ] || continue
     [ "$shown" -lt 3 ] || break
     url="${l#*"/session url="}"
@@ -34575,7 +34575,7 @@ _maybe_report_hook_drops() {
         $2 == m && $4 == c && $3 == "spool" { if ($6 ~ /^[0-9]+$/) b += $6; next }
         $2 == m && $4 == c { n++; if ($3 == "path") p++ }
         END { printf "%d %d %d", n, p, b }' 2>/dev/null)" || return 0
-  read -r n np nb <<< "$counts"
+  LC_ALL=C read -r n np nb <<< "$counts"
   case "$n" in ''|*[!0-9]*) return 0 ;; esac
   case "$np" in ''|*[!0-9]*) np=0 ;; esac
   case "$nb" in ''|*[!0-9]*) nb=0 ;; esac
@@ -36542,7 +36542,7 @@ _note_settings_home_paths() {
   local stop=$' \t"\'`;&|<>()'
   all="$(jq -r '[.statusLine.command?, .apiKeyHelper?, .awsAuthRefresh?, .awsCredentialExport?, .otelHeadersHelper?]
     | .[] | strings | split("\n") | join(" ")' <<< "$_SETTINGS_SEEN" 2>/dev/null)" || return 0
-  while IFS= read -r l; do
+  while IFS= LC_ALL=C read -r l; do
     # A command is short. The bound keeps a long text from costing its square.
     l="${l:0:4096}"
     # The home folder can stand in quotes of its own.
@@ -37642,7 +37642,7 @@ cmd_ps() {
   echo -e "  ${BOLD}Cleat containers:${RESET}"
   echo ""
   local found=false
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     if [[ -n "$line" ]]; then
       local name status project_path color meta box_label running rest _role _fmt_role=""
       name="$(echo "$line" | awk -F'\t' '{print $1}' | xargs)"
@@ -37726,7 +37726,7 @@ cmd_stop_all() {
   # Boxes only. A gateway goes inside its box's teardown, after the box stops,
   # never as a row of its own.
   local _c _role="" _boxes=""
-  while IFS= read -r _c; do
+  while IFS= LC_ALL=C read -r _c; do
     [[ -n "$_c" ]] || continue
     _role="$(_container_label "$_c" sh.cleat.role)"
     case "$_role" in ""|box) _boxes+="$_c"$'\n' ;; esac
@@ -37735,7 +37735,7 @@ cmd_stop_all() {
     info "Nothing to stop."
     return
   fi
-  printf '%s' "$_boxes" | while read -r c; do
+  printf '%s' "$_boxes" | while LC_ALL=C read -r c; do
     docker stop "$c" > /dev/null 2>&1 || true
     _egress_stop "$c"
     _egress_teardown "$c" keep || true
@@ -37964,7 +37964,7 @@ cmd_status() {
   }
   _status_box_row "main" "$_main_cname"
   local _role="" _fmt_role="" _shown_boxes=" "
-  while IFS= read -r _n; do
+  while IFS= LC_ALL=C read -r _n; do
     [[ -z "$_n" ]] && continue
     # Cheap pre-filter on the invariant hash; the mount-source check below is
     # authoritative (a sibling project could embed this hash in its dir name).
@@ -38001,7 +38001,7 @@ cmd_status() {
   # (Docker down): its row from the names on this machine alone, so its
   # forwards show (F7 of the check of round 2).
   _open_project_boxes "$project"
-  while read -r _b _n; do
+  while LC_ALL=C read -r _b _n; do
     [[ -n "$_n" && "$_b" != "main" ]] || continue
     case "$_shown_boxes" in *" $_b "*) continue ;; esac
     _open_live_of "$_n"
@@ -38130,7 +38130,7 @@ _gateway_image_candidates() {
   # No gateway image, no second call: an off machine pays one listing.
   [[ -n "$ids" ]] || return 0
   keep="$(docker image inspect "$_GATEWAY_IMAGE" --format '{{.Id}}' 2>/dev/null || true)"
-  while IFS= read -r id; do
+  while IFS= LC_ALL=C read -r id; do
     [[ -n "$id" ]] || continue
     [[ -n "$keep" && "$id" == "$keep" ]] && continue
     printf '%s\n' "$id"
@@ -38151,7 +38151,7 @@ _prebuilt_image_tags() {
 # separate tokens so the docker stub's token-bounded ` -a ` detection routes it.
 _container_image_ids() {
   local ids=() id
-  while IFS= read -r id; do
+  while IFS= LC_ALL=C read -r id; do
     [[ -n "$id" ]] && ids+=("$id")
   done < <(docker ps -a -q 2>/dev/null || true)
   [[ ${#ids[@]} -eq 0 ]] && return 0
@@ -38190,7 +38190,7 @@ _cleat_prunable_stats() {
   local referenced; referenced="$(_container_image_ids)"
   {
     local id
-    while IFS= read -r id; do
+    while IFS= LC_ALL=C read -r id; do
       [[ -n "$id" ]] || continue
       _image_referenced_by_container "$id" "$referenced" && continue
       # Unsizeable still counts: the artifact exists even if inspect hiccups.
@@ -38198,7 +38198,7 @@ _cleat_prunable_stats() {
     done < <(_dangling_cleat_images; _gateway_image_candidates)
 
     local line tag
-    while IFS= read -r line; do
+    while IFS= LC_ALL=C read -r line; do
       tag="${line%%	*}"
       [[ -n "$tag" ]] || continue
       [[ "$tag" == "${REGISTRY_BASE}:v${VERSION}" ]] && continue
@@ -38251,7 +38251,7 @@ cmd_prune() {
 
   # Superseded prebuilt version tags (everything but the current version's).
   local line tag
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     tag="${line%%	*}"
     [[ -z "$tag" ]] && continue
     [[ "$tag" == "${REGISTRY_BASE}:v${VERSION}" ]] && continue
@@ -38265,7 +38265,7 @@ cmd_prune() {
   # Dangling cleat builds (label-filtered: other projects' dangling images
   # are not ours to delete).
   local id
-  while IFS= read -r id; do
+  while IFS= LC_ALL=C read -r id; do
     [[ -z "$id" ]] && continue
     if docker rmi "$id" > /dev/null 2>&1; then
       removed=$((removed + 1))
@@ -38339,14 +38339,14 @@ _box_zombie_count() {
 # Sum of HostConfig.Memory over all RUNNING containers, in bytes.
 _running_memory_limits_sum() {
   local ids=() id sum=0 mem
-  while IFS= read -r id; do
+  while IFS= LC_ALL=C read -r id; do
     [[ -n "$id" ]] && ids+=("$id")
   done < <(docker ps -q 2>/dev/null || true)
   if [[ ${#ids[@]} -eq 0 ]]; then
     echo 0
     return
   fi
-  while IFS= read -r mem; do
+  while IFS= LC_ALL=C read -r mem; do
     [[ "$mem" =~ ^[0-9]+$ ]] || continue
     sum=$(( sum + mem ))
   done < <(docker inspect --format '{{.HostConfig.Memory}}' "${ids[@]}" 2>/dev/null || true)
@@ -38363,7 +38363,7 @@ _running_cleat_boxes() {
 # Count of running cleat boxes (0 on any failure).
 _running_cleat_box_count() {
   local n=0 name
-  while IFS= read -r name; do
+  while IFS= LC_ALL=C read -r name; do
     [[ -n "$name" ]] && n=$(( n + 1 ))
   done < <(_running_cleat_boxes)
   echo "$n"
@@ -38536,12 +38536,12 @@ _box_has_live_agent() {
   top="$(docker top "$1" 2>/dev/null)" || return 0     # unreadable → assume live (safe)
   [[ -n "$top" ]] || return 0                          # empty → assume live (safe)
   {
-    IFS=$' \t' read -r -a f || true
+    IFS=$' \t' LC_ALL=C read -r -a f || true
     for (( i = 0; i < ${#f[@]}; i++ )); do
       case "${f[$i]}" in CMD|COMMAND) col=$i ;; esac
     done
     (( col >= 0 )) || return 0                         # unknown layout → assume live (safe)
-    while IFS=$' \t' read -r -a f; do
+    while IFS=$' \t' LC_ALL=C read -r -a f; do
       (( ${#f[@]} > col )) || continue
       _is_claude_argv "${f[@]:$col}" && return 0
     done
@@ -38575,7 +38575,7 @@ _sweep_idle_boxes() {
   local self="${1:-}" grace_secs="${2:-$_IDLE_SWEEP_GRACE_SECS}"
   local now name age mem victims=() freed=0
   now="$(date +%s)"
-  while IFS= read -r name; do
+  while IFS= LC_ALL=C read -r name; do
     [[ -n "$name" ]] || continue
     [[ "$name" == "$self" ]] && continue
     # Grace gate FIRST (cheap, local, and decisive for cost): the run dir's mtime
@@ -39014,7 +39014,7 @@ _maybe_gate_on_docker_config() {
   echo ""
   echo -en "  ${BLUE}▸${RESET} Press ${BOLD}Enter${RESET} to launch anyway, or ${BOLD}Ctrl-C${RESET} to stop and fix Docker first "
   local _ack=""
-  read -r _ack || true
+  LC_ALL=C read -r _ack || true
   echo ""
   return 0
 }
@@ -39227,7 +39227,7 @@ _maybe_gate_on_disk_fill() {
     echo ""
     echo -en "  ${BLUE}▸${RESET} Press ${BOLD}Enter${RESET} to continue into the session, or ${BOLD}Ctrl-C${RESET} to stop "
     local _ack=""
-    read -r _ack || true
+    LC_ALL=C read -r _ack || true
   fi
   return 0
 }
@@ -39320,23 +39320,23 @@ cmd_nuke() {
   # rendered policies and the gateway images. Never the global egress section
   # or the global pin: they are the user's, not any box's.
   local _c _role="" _gws="" _boxes=""
-  while IFS= read -r _c; do
+  while IFS= LC_ALL=C read -r _c; do
     [[ -n "$_c" ]] || continue
     _role="$(_container_label "$_c" sh.cleat.role)"
     case "$_role" in ""|box) _boxes+="$_c"$'\n' ;; *) _gws+="$_c"$'\n' ;; esac
   done <<< "$containers"
   if [[ -n "$_gws$_boxes" ]]; then
     info "Removing containers..."
-    while IFS= read -r _c; do
+    while IFS= LC_ALL=C read -r _c; do
       [[ -n "$_c" ]] && { docker rm -f "$_c" > /dev/null 2>&1 || true; }
     done <<< "$_gws"
-    printf '%s' "$_boxes" | while read -r c; do
+    printf '%s' "$_boxes" | while LC_ALL=C read -r c; do
       _egress_teardown "$c" forget || true
       echo -e "    ${DIM}removed ${c}${RESET}"
     done
   fi
   local _v
-  while IFS= read -r _v; do
+  while IFS= LC_ALL=C read -r _v; do
     [[ -n "$_v" ]] && { docker volume rm "$_v" > /dev/null 2>&1 || true; }
   done < <(docker volume ls -q --filter label=sh.cleat.role=egress-sock 2>/dev/null || true)
   if [[ -d "$CLEAT_CONFIG_DIR/egress-rendered" ]]; then
@@ -39349,7 +39349,7 @@ cmd_nuke() {
   fi
   # The gateway images, the current pin included: the next caged launch pulls.
   local _gi
-  while IFS= read -r _gi; do
+  while IFS= LC_ALL=C read -r _gi; do
     [[ -n "$_gi" ]] && { docker rmi -f "$_gi" > /dev/null 2>&1 || true; }
   done < <(docker images -q --filter label=sh.cleat.role=gateway 2>/dev/null | sort -u || true)
 
@@ -39420,7 +39420,7 @@ cmd_nuke() {
   _did="$(_dangling_cleat_images)"
   if [[ -n "$_did" ]]; then
     info "Pruning dangling cleat images..."
-    while IFS= read -r id; do
+    while IFS= LC_ALL=C read -r id; do
       [[ -n "$id" ]] || continue
       docker rmi "$id" > /dev/null 2>&1 || true
     done <<< "$_did"
@@ -39507,7 +39507,7 @@ cmd_storage() {
   # start). Value-only fields, so the " (NN%)" reclaimable suffix stays parseable.
   local t s r
   local img_b=0 img_rb=0 con_b=0 con_rb=0 vol_b=0 vol_rb=0 cache_b=0 cache_rb=0
-  while IFS="$(printf '\t')" read -r t s r; do
+  while IFS="$(printf '\t')" LC_ALL=C read -r t s r; do
     case "$t" in
       Images)          img_b="$(_human_size_to_bytes "$s")";   img_rb="$(_human_size_to_bytes "$r")" ;;
       Containers)      con_b="$(_human_size_to_bytes "$s")";   con_rb="$(_human_size_to_bytes "$r")" ;;
@@ -39527,14 +39527,14 @@ cmd_storage() {
   # Cleat's attributable share: COUNTS (a byte sum of {{.Size}} would double-count
   # shared base layers, so we show counts plus the accurate reclaimable figure).
   local cleat_img_n=0 cleat_box_n=0 id seen=" "
-  while IFS= read -r id; do
+  while IFS= LC_ALL=C read -r id; do
     [[ -n "$id" ]] || continue
     case "$seen" in *" $id "*) continue ;; esac
     seen="$seen$id "
     cleat_img_n=$(( cleat_img_n + 1 ))
   done < <(docker images --filter label=sh.cleat.version --format '{{.ID}}' 2>/dev/null)
   local nm
-  while IFS= read -r nm; do
+  while IFS= LC_ALL=C read -r nm; do
     [[ -n "$nm" ]] && cleat_box_n=$(( cleat_box_n + 1 ))
   done < <(docker ps -a --filter label=sh.cleat.version --format '{{.Names}}' 2>/dev/null)
 
@@ -39875,7 +39875,7 @@ _box_live_session_ids() {
   # unbounded there, so a wedged daemon hung `cleat resume`.
   out="$(_run_bounded "$_RESUME_PROBE_BOUND_S" docker exec "$cname" runuser -u coder -- sh -c "$_RESUME_LIVE_PROBE" _ \
         /home/coder/.claude/sessions /proc 2>/dev/null)" || out=""
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     _sessions_is_uuid "$line" && printf '%s\n' "$line"
   done <<EOF
 $out
@@ -40106,7 +40106,7 @@ _resume_id_resolve() {
   case $rc in
     0) : ;;
     4) _ui_say error "Ambiguous: ${BOLD}${_RESUME_ID}${RESET} matches more than one session."
-       while IFS= read -r m; do
+       while IFS= LC_ALL=C read -r m; do
          [[ -z "$m" ]] || echo -e "    ${DIM}${m}${RESET}"
        done <<< "$uuid"
        return 1 ;;
@@ -40163,7 +40163,7 @@ _resume_pick_session() {
 "
   done
   [[ -n "$rows" ]] || return 0
-  while IFS="$tab" read -r mt uuid; do
+  while IFS="$tab" LC_ALL=C read -r mt uuid; do
     [[ -n "$uuid" ]] || continue
     f="$sdir/$uuid.jsonl"
     _session_has_conversation "$f" || continue
@@ -40394,7 +40394,7 @@ _sessions_trash() {
   mkdir -p "$tdir" 2>/dev/null || return 2
   _claim_dir "$dest" || return 2
   local idx=0 target moved=0
-  while IFS= read -r p; do
+  while IFS= LC_ALL=C read -r p; do
     idx=$(( idx + 1 ))
     [[ -n "$p" ]] || continue
     [[ -e "$p" ]] || continue
@@ -40770,7 +40770,7 @@ _sessions_load_rows() {
   [[ -f "$f" ]] || return 0
   now="$(date +%s 2>/dev/null || echo 0)"
   case "$now" in ''|*[!0-9]*) now=0 ;; esac
-  while IFS="$(printf '\t')" read -r mt kb id title; do
+  while IFS="$(printf '\t')" LC_ALL=C read -r mt kb id title; do
     [[ -n "$id" ]] || continue
     case "$mt" in ''|*[!0-9]*) mt=0 ;; esac
     case "$kb" in ''|*[!0-9]*) kb=0 ;; esac
@@ -41127,7 +41127,7 @@ _sessions_picker_plain() {               # <session dir> <project> <box> <rowfil
 _sessions_box_up() {
   local out line
   out="$(docker ps --filter "name=^${1}$" --format '{{.Names}}' 2>/dev/null)" || return 2
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     [[ "$line" == "$1" ]] && return 0
   done <<EOF
 $out
@@ -41972,7 +41972,7 @@ _account_lock() {
     fi
     unmade=0
     owner=""
-    IFS= read -r owner 2>/dev/null < "$lock/owner" || true
+    IFS= LC_ALL=C read -r owner 2>/dev/null < "$lock/owner" || true
     if [[ -d "$lock" && ! -L "$lock" ]] && _account_lock_is_stale "$owner"; then
       # Claim the right to clear it with a rename only one process can win,
       # then check that what was moved aside is still the record judged stale.
@@ -41982,7 +41982,7 @@ _account_lock() {
       rm -rf "$aside" 2>/dev/null || true
       if mv "$lock" "$aside" 2>/dev/null; then
         captured=""
-        IFS= read -r captured 2>/dev/null < "$aside/owner" || true
+        IFS= LC_ALL=C read -r captured 2>/dev/null < "$aside/owner" || true
         if [[ "$captured" == "$owner" ]]; then
           rm -rf "$aside" 2>/dev/null || true
           continue
@@ -42008,7 +42008,7 @@ _account_unlock() {
   [[ $_ACCOUNT_LOCK_DEPTH -eq 0 ]] || return 0
   lock="$(_account_lock_path)"
   [[ -d "$lock" && ! -L "$lock" ]] || return 0
-  IFS= read -r owner 2>/dev/null < "$lock/owner" || true
+  IFS= LC_ALL=C read -r owner 2>/dev/null < "$lock/owner" || true
   [[ -n "$_ACCOUNT_LOCK_OWNER" && "$owner" == "$_ACCOUNT_LOCK_OWNER" ]] || return 0
   rm -rf "$lock/owner" "$lock" 2>/dev/null || true
   return 0
@@ -42025,7 +42025,7 @@ _account_lock_owned() {
   [[ -n "$_ACCOUNT_LOCK_OWNER" ]] || return 1
   lock="$(_account_lock_path)"
   [[ -d "$lock" && ! -L "$lock" ]] || return 1
-  IFS= read -r owner 2>/dev/null < "$lock/owner" || true
+  IFS= LC_ALL=C read -r owner 2>/dev/null < "$lock/owner" || true
   [[ "$owner" == "$_ACCOUNT_LOCK_OWNER" ]] || return 1
   return 0
 }
@@ -42627,7 +42627,7 @@ _account_hold() {
   chmod 600 "$entry/meta" 2>/dev/null || true
   _ACCOUNT_HELD_ID="${entry##*/}"
   # The older generations go only once the newer one is safely kept.
-  while IFS= read -r d; do
+  while IFS= LC_ALL=C read -r d; do
     [[ -n "$d" ]] || continue
     rm -rf "$d" 2>/dev/null || true
   done <<< "$older"
@@ -42661,7 +42661,7 @@ _account_held_notice() {
   local cname="$1" lead="${2:-This session ended on a login for another account}"
   local stamp id acct box reason who
   local f_id="" f_acct="" f_who=""
-  while IFS="$(printf '\t')" read -r stamp id acct box reason who; do
+  while IFS="$(printf '\t')" LC_ALL=C read -r stamp id acct box reason who; do
     [[ -z "$f_id" && "$box" == "$cname" && "$reason" == "other-account" ]] || continue
     f_id="$id"
     f_acct="$acct"
@@ -43303,7 +43303,7 @@ _account_harvest_from() {
   # Bytes already proven to be another account's are not asked about again.
   _account_held_has "$cname" "$snap" other-account && return 2
   ident="$(_account_cred_identity "$snap")" || return 3
-  IFS="$(printf '\t')" read -r uuid who org <<< "$ident"
+  IFS="$(printf '\t')" LC_ALL=C read -r uuid who org <<< "$ident"
   [[ -n "$uuid" && -n "$who" ]] || return 3
   rec="$(_account_meta_get "$acct" uuid 2>/dev/null || true)"
   if [[ -n "$rec" ]]; then
@@ -43517,7 +43517,7 @@ _account_meta_clean() {
 _account_meta_get_at() {
   local f="$1/meta" kk vv
   [[ -f "$f" ]] || return 1
-  while IFS="$(printf '\t')" read -r kk vv; do
+  while IFS="$(printf '\t')" LC_ALL=C read -r kk vv; do
     [[ "$kk" == "$2" ]] || continue
     [[ -n "$vv" ]] || return 1
     printf '%s' "$vv"
@@ -43542,7 +43542,7 @@ _account_meta_set() {
   (
     umask 077
     if [[ -f "$f" ]]; then
-      while IFS="$(printf '\t')" read -r kk vv; do
+      while IFS="$(printf '\t')" LC_ALL=C read -r kk vv; do
         [[ -n "$kk" ]] || continue
         if [[ "$kk" == "$key" ]]; then
           printf '%s\t%s\n' "$key" "$val"
@@ -43953,7 +43953,7 @@ _account_rename_locked() {
   _account_dir_ok "$new" || return 1
   [[ -e "$CLEAT_ACCOUNTS_DIR/$new" ]] && return 1
   mv "$CLEAT_ACCOUNTS_DIR/$old" "$CLEAT_ACCOUNTS_DIR/$new" 2>/dev/null || return 1
-  while IFS= read -r b; do
+  while IFS= LC_ALL=C read -r b; do
     [[ -n "$b" ]] || continue
     # The key rides along, or a renamed account could no longer be removed
     # cleanly: the remove finds each box's claude.json through it.
@@ -44328,7 +44328,7 @@ _hb_env_value() {
   local proc="$1" pid="$2" name="$3" f w cnt=0 val=""
   f="$proc/$pid/environ"
   if [[ -d "$f" ]] || [[ ! -r "$f" ]]; then printf 'unreadable'; return 0; fi
-  while IFS= read -r -d '' w || [[ -n "$w" ]]; do
+  while IFS= LC_ALL=C read -r -d '' w || [[ -n "$w" ]]; do
     case "$w" in
       "$name="*) cnt=$(( cnt + 1 )); val="${w#*=}" ;;
     esac
@@ -44457,7 +44457,7 @@ _hb_scan() {
   if [[ -r "$proc/$$/cmdline" ]]; then
     selfcmd=""
     words=()
-    while IFS= read -r -d '' w || [[ -n "$w" ]]; do
+    while IFS= LC_ALL=C read -r -d '' w || [[ -n "$w" ]]; do
       words+=("$w")
     done < "$proc/$$/cmdline"
     # Normalised the same way as every other process below, or an interpreted
@@ -44476,7 +44476,7 @@ _hb_scan() {
     case " $skip " in *" $pid "*) continue ;; esac
     [[ -r "$d/cmdline" ]] || continue
     words=()
-    while IFS= read -r -d '' w || [[ -n "$w" ]]; do
+    while IFS= LC_ALL=C read -r -d '' w || [[ -n "$w" ]]; do
       words+=("$w")
     done < "$d/cmdline"
     # A binfmt interpreter in front of the real argv, see _is_binfmt_interp.
@@ -44684,7 +44684,7 @@ _hb_recheck() {
     _HBT_LIVE[$i]=1; skip="$skip $pid"; i=$(( i + 1 ))
   done
   scanout="$(_hb_scan "$home" "$proc" "$skip")"
-  while IFS=$'\t' read -r typ rest; do
+  while IFS=$'\t' LC_ALL=C read -r typ rest; do
     case "$typ" in
       orphan) changed=1 ;;
       shell)
@@ -44821,7 +44821,7 @@ _hb_terminate() {
 
   local fscan fchanged=0 ftyp frest f base pid st start blob ps
   fscan="$(_hb_scan "$home" "$proc" "")"
-  while IFS=$'\t' read -r ftyp frest; do
+  while IFS=$'\t' LC_ALL=C read -r ftyp frest; do
     case "$ftyp" in
       orphan) fchanged=1 ;;
     esac
@@ -45123,7 +45123,7 @@ _handoff_parse_probe() {
   _HO_PID=(); _HO_PS=(); _HO_STATUS=(); _HO_WAIT=(); _HO_KIND=(); _HO_EXEC=(); _HO_STORE=(); _HO_SID=(); _HO_VER=()
   _HO_ORPHANS=""; _HO_SHELLS=""
   [[ -f "$out" ]] || return 1
-  while IFS="$(printf '\t')" read -r typ rest || [[ -n "$typ" ]]; do
+  while IFS="$(printf '\t')" LC_ALL=C read -r typ rest || [[ -n "$typ" ]]; do
     [[ -z "$typ" && -z "$rest" ]] && continue
     case "$typ" in
       hb) [[ "$rest" == 1 ]] && hb=1 ;;
@@ -45163,7 +45163,7 @@ _parse_terminate() {
   _PT_ARGS=""; _PT_LOCK=""; _PT_RECHECK=""; _PT_SCAN=""; _PT_END=""
   _PT_EXITED=" "; _PT_ALIVE=" "; _PT_GONE=" "; _PT_ANY_ALIVE=0
   [[ -f "$out" ]] || return 1
-  while IFS="$(printf '\t')" read -r typ rest || [[ -n "$typ" ]]; do
+  while IFS="$(printf '\t')" LC_ALL=C read -r typ rest || [[ -n "$typ" ]]; do
     [[ -z "$typ" && -z "$rest" ]] && continue
     case "$typ" in
       hb) [[ "$rest" == 1 ]] && hb=1 ;;
@@ -46248,7 +46248,7 @@ _account_do_rename() {
 # why. It asks docker, so it never runs under the account lock.
 _account_remove_live_gate() {
   local acct="$1" b
-  while IFS= read -r b; do
+  while IFS= LC_ALL=C read -r b; do
     [[ -n "$b" ]] || continue
     if _daemon_up && container_exists "$b" && is_running "$b" && _box_has_live_agent "$b"; then
       _account_live_refusal "A box pinned to ${BOLD}${acct}${RESET} has a live Claude session."
@@ -46273,7 +46273,7 @@ _account_do_remove() {
   # from under that reopen, so refuse while any pinned box is still reopening. rm
   # has no probe, so a ready ticket with a live marker counts as pending whatever
   # its sid (5.2). Changes nothing.
-  while IFS= read -r b; do
+  while IFS= LC_ALL=C read -r b; do
     [[ -n "$b" ]] || continue
     if _handoff_tickets_pending "$b"; then
       _handoff_say R-reopening "$b"
@@ -46287,7 +46287,7 @@ _account_do_remove() {
   [[ -n "$who" ]] && echo -e "    ${DIM}$(_sessions_safe_title "$who")${RESET}"
   if [[ $live -eq 1 ]]; then
     echo -e "    ${DIM}Boxes pinned to it go back to your shared login:${RESET}"
-    while IFS= read -r b; do
+    while IFS= LC_ALL=C read -r b; do
       [[ -n "$b" ]] && echo -e "      ${DIM}${b}${RESET}"
     done <<< "$pinned"
   fi
@@ -46326,7 +46326,7 @@ _account_do_remove() {
   # shell opened with, so the unpin below would leave that box half moved. The
   # switch refuses the same move (R-shell-open), and so does this, under the lock
   # and over the boxes pinned now, before anything is harvested or moved.
-  while IFS= read -r b; do
+  while IFS= LC_ALL=C read -r b; do
     [[ -n "$b" ]] || continue
     if _handoff_shell_open "$b"; then
       _account_unlock
@@ -46341,7 +46341,7 @@ _account_do_remove() {
   # session ended by SIGHUP never ran the session-end harvest, so this is the
   # last chance. The staged files are deleted below, so what the harvest does
   # not take is held, and a login that cannot be kept stops the remove.
-  while IFS= read -r b; do
+  while IFS= LC_ALL=C read -r b; do
     [[ -n "$b" ]] || continue
     if ! _account_release_staged_locked "$b"; then
       _account_unlock
@@ -46366,7 +46366,7 @@ _account_do_remove() {
   fi
   local unpinned="" key tab
   tab="$(printf '\t')"
-  while IFS= read -r b; do
+  while IFS= LC_ALL=C read -r b; do
     [[ -n "$b" ]] || continue
     # Read BEFORE the pin file goes, because that is where the key lives. The
     # edit itself asks docker, so it waits until the lock is released.
@@ -46391,7 +46391,7 @@ _account_do_remove() {
   # no oauthAccount even a restart keeps that name and the sibling scan hands
   # it to boxes in other projects. A pin written before keys were recorded has
   # no key, and that box is fixed by its next switch.
-  while IFS="$tab" read -r b key; do
+  while IFS="$tab" LC_ALL=C read -r b key; do
     [[ -n "$b" ]] || continue
     if [[ -n "$key" ]]; then
       _account_invalidate_identity_key "$key" "$b" || true
@@ -46470,7 +46470,7 @@ _account_adopt_locked() {
     fi
   fi
   pinned="$(_account_pinned_boxes "$name")"
-  while IFS= read -r b; do
+  while IFS= LC_ALL=C read -r b; do
     [[ -n "$b" ]] || continue
     if ! _account_release_staged_locked "$b"; then
       _ACCOUNT_ADOPT_BOX="$b"
@@ -46498,7 +46498,7 @@ _account_adopt_locked() {
     fi
     return 2
   fi
-  while IFS= read -r b; do
+  while IFS= LC_ALL=C read -r b; do
     [[ -n "$b" ]] || continue
     _account_strip_staged "$b"
   done <<< "$pinned"
@@ -46690,7 +46690,7 @@ _accounts_load_rows() {
   _ACCT_D2[0]="cannot be renamed or removed"
   _ACCT_N=1
   _ACCT_STORED=0
-  while IFS= read -r name; do
+  while IFS= LC_ALL=C read -r name; do
     [[ -n "$name" ]] || continue
     who="$(_account_meta_get "$name" who 2>/dev/null || true)"
     org="$(_account_meta_get "$name" org 2>/dev/null || true)"
@@ -46756,7 +46756,7 @@ _accounts_load_trash_rows() {
   case "$now" in ''|*[!0-9]*) now=0 ;; esac
   tdir="$(_account_trash_dir)" || tdir=""
   [[ -n "$tdir" ]] || return 0
-  while IFS="$(printf '\t')" read -r stamp name; do
+  while IFS="$(printf '\t')" LC_ALL=C read -r stamp name; do
     [[ -n "$name" ]] || continue
     dir="${tdir}/${stamp}-${name}"
     who="$(_account_meta_get_at "$dir" who 2>/dev/null || true)"
@@ -47392,7 +47392,7 @@ _accounts_held_text() {
   local stamp id acct box reason who now n=0 where why
   now="${_CLEAT_NOW_S:-$(date +%s)}"
   case "$now" in ''|*[!0-9]*) now=0 ;; esac
-  while IFS="$(printf '\t')" read -r stamp id acct box reason who; do
+  while IFS="$(printf '\t')" LC_ALL=C read -r stamp id acct box reason who; do
     [[ -n "$id" ]] || continue
     if [[ $n -eq 0 ]]; then
       echo ""
@@ -47442,7 +47442,7 @@ _accounts_refresh_usage() {
   local n
   command -v curl &>/dev/null || return 0
   command -v jq &>/dev/null || return 0
-  while IFS= read -r n; do
+  while IFS= LC_ALL=C read -r n; do
     [[ -n "$n" ]] || continue
     _account_usage_fetch "$n" >/dev/null 2>&1 || true
   done < <(_account_list)
@@ -47663,7 +47663,7 @@ cmd_sessions() {
       ruuid="$(_sessions_restore_resolve "$sdir" "$id")" || _rrc=$?
       if [[ $_rrc -eq 4 ]]; then
         error "Ambiguous: ${BOLD}${id}${RESET} matches more than one trashed session."
-        printf '%s\n' "$ruuid" | while IFS= read -r m; do
+        printf '%s\n' "$ruuid" | while IFS= LC_ALL=C read -r m; do
           [[ -n "$m" ]] && echo -e "    ${DIM}${m}${RESET}"
         done
         return 1
@@ -47735,7 +47735,7 @@ cmd_sessions() {
            echo -e "    ${DIM}Use at least 8 characters so it can only mean one session.${RESET}"
            return 1 ;;
         4) error "Ambiguous: ${BOLD}${id}${RESET} matches more than one session."
-           printf '%s\n' "$resolved" | while IFS= read -r m; do
+           printf '%s\n' "$resolved" | while IFS= LC_ALL=C read -r m; do
              [[ -n "$m" ]] && echo -e "    ${DIM}${m}${RESET}"
            done
            return 1 ;;
@@ -48584,7 +48584,7 @@ _cfg_edit_end() {                        # <project> <config file>
   copy="$st/config"
   [[ -f "$copy" ]] || ( umask 077 && : > "$copy" ) 2>/dev/null || true
   # Each change in the order it was made, on the copy alone.
-  while IFS=$'\t' read -r op s nm v; do
+  while IFS=$'\t' LC_ALL=C read -r op s nm v; do
     case "$s" in
       caps|box.*.caps|resources|box.*.resources) ;;
       *) continue ;;
@@ -48655,7 +48655,7 @@ _cfg_edit_end() {                        # <project> <config file>
   fi
   # The record of a person's yes gains the rm capability of each section
   # the edit at a terminal turned it on in (J4).
-  while IFS= read -r s; do
+  while IFS= LC_ALL=C read -r s; do
     [[ -n "$s" ]] || continue
     ( umask 077 && printf '[%s]\teven-more-dangerous\n' "$s" >> "$st/person" ) 2>/dev/null || true
   done <<< "$rmsecs"
@@ -48752,7 +48752,7 @@ _config_editor_save() {
       esac
     done
     if [[ $_turned -eq 1 ]]; then
-      while IFS= read -r cap; do
+      while IFS= LC_ALL=C read -r cap; do
         [[ -n "$cap" ]] || continue
         case " ${_enew[*]+${_enew[*]}} " in *" $cap "*) continue ;; esac
         _enew+=("$cap")
@@ -48836,7 +48836,7 @@ _CFG_RMW_CAPS=""
 _config_rm_held() {                      # <project> <box> <caps>
   local c out="" rc=1
   _CFG_RMW_CAPS=""
-  while IFS= read -r c; do
+  while IFS= LC_ALL=C read -r c; do
     if [[ "$c" == even-more-dangerous ]] && ! _cfg_rm_honoured "$1" "${2:-main}"; then
       rc=0
       continue
@@ -48916,7 +48916,7 @@ _config_load() {                         # <config file> <scope> <project>
       *) _CFG_CTX+=(".cleat has changes you have not approved. cleat trust shows them.") ;;
     esac
   fi
-  while IFS= read -r cap; do
+  while IFS= LC_ALL=C read -r cap; do
     i=0
     while [[ $i -lt ${#_CFG_CAP[@]} ]]; do
       if [[ "${_CFG_CAP[$i]}" == "$cap" ]]; then _CFG_ON[$i]=1; fi
@@ -49222,7 +49222,7 @@ _config_picker_text() {
       _caps="$_CFG_RMW_CAPS"
       _rmw=1
     fi
-    while IFS= read -r cap; do
+    while IFS= LC_ALL=C read -r cap; do
       [[ -n "$cap" ]] && _active="${_active:+${_active},}${cap}"
     done <<< "$_caps"
     _pair="$(_config_load_resource "$_view" memory default "" "$_box_scope")"; mem="${_pair%%$'\t'*}"
@@ -49485,14 +49485,14 @@ cmd_config() {
     # Read current caps
     local _active_list=""
     local cap
-    while IFS= read -r cap; do
+    while IFS= LC_ALL=C read -r cap; do
       [[ -n "$cap" ]] && _active_list="${_active_list:+${_active_list},}${cap}"
     done < <(_read_caps_from_file "$CLEAT_GLOBAL_CONFIG")
     # Also read project caps if available (box-aware: .cleat.<box> else .cleat)
     local _proj_caps_file _h_wait=0
     _proj_caps_file="$(_project_caps_file "$project")"
     if [[ -f "$_proj_caps_file" ]]; then
-      while IFS= read -r cap; do
+      while IFS= LC_ALL=C read -r cap; do
         # The rm switch of the copy is in force only where the record of a
         # person's yes holds it. Else it waits (round F, F4).
         if [[ "$cap" == even-more-dangerous ]] && ! _cfg_rm_honoured "$project" "${box:-main}"; then
@@ -49634,7 +49634,7 @@ cmd_config() {
 
     # Read current caps
     local current_caps=()
-    while IFS= read -r cap; do
+    while IFS= LC_ALL=C read -r cap; do
       [[ -n "$cap" ]] && current_caps+=("$cap")
     done < <(_read_caps_from_file "${_CONFIG_RD:-$config_file}" "$_box_scope")
 
@@ -49958,7 +49958,7 @@ _trust_print_lines() {                   # <indent> <text>
   # choice: a space, by the tr of the sanitizer, never a substitution of the
   # shell (R3).
   t="$(_sanitize_repo_str "$2" tabs)"
-  while IFS= read -r line; do
+  while IFS= LC_ALL=C read -r line; do
     echo -e "$1$line"
   done <<< "$t"
 }
@@ -50099,7 +50099,7 @@ _trust_print_list() {
     for d in "$root"/*; do
       [[ -d "$d" && ! -L "$d" && -f "$d/config" && ! -L "$d/config" ]] || continue
       p=""
-      { IFS= read -r p < "$d/path"; } 2>/dev/null || true
+      { IFS= LC_ALL=C read -r p < "$d/path"; } 2>/dev/null || true
       [[ -n "$p" ]] || continue
       n=$((n + 1))
       _ui_path "$p"
@@ -50318,7 +50318,7 @@ _fork_print_list() {
   fi
   echo -e "  ${BOLD}Fork workspaces${RESET} ${DIM}in ${root/#${HOME}/~}${RESET}"
   echo
-  while IFS= read -r d; do
+  while IFS= LC_ALL=C read -r d; do
     [[ -n "$d" ]] || continue
     cname="${d##*/}"
     kb="$(_fork_size_kb "$d")"
@@ -50519,7 +50519,7 @@ cmd_fork() {
 
       local dirs d cname orphans="" count=0 kb total=0
       dirs="$(_fork_all_dirs)"
-      while IFS= read -r d; do
+      while IFS= LC_ALL=C read -r d; do
         [[ -n "$d" ]] || continue
         cname="${d##*/}"
         container_exists "$cname" && continue
@@ -50556,7 +50556,7 @@ cmd_fork() {
         # Markers only. Nothing is at risk here, so no confirmation: there is no
         # copy and no container, just a leftover flag that would misroute the
         # next box of that name.
-        while IFS= read -r _mk; do
+        while IFS= LC_ALL=C read -r _mk; do
           [[ -n "$_mk" ]] || continue
           rm -f "$_mk"
         done <<< "$stale_list"
@@ -50565,7 +50565,7 @@ cmd_fork() {
         return 0
       fi
       warn "$count fork $( [[ $count -eq 1 ]] && echo workspace || echo workspaces ) with no container, $(_fork_fmt_kb "$total") apparent:"
-      while IFS= read -r d; do
+      while IFS= LC_ALL=C read -r d; do
         [[ -n "$d" ]] || continue
         echo -e "    ${DIM}${d/#${HOME}/~}${RESET}"
       done <<< "$orphans"
@@ -50574,14 +50574,14 @@ cmd_fork() {
         if ! _ui_ask n "Delete all of them?"; then info "Kept."; return 0; fi
       fi
       local removed=0
-      while IFS= read -r d; do
+      while IFS= LC_ALL=C read -r d; do
         [[ -n "$d" ]] || continue
         if _fork_rm_tree "$d"; then
           _fork_unmark "${d##*/}"
           removed=$(( removed + 1 ))
         fi
       done <<< "$orphans"
-      while IFS= read -r _mk; do
+      while IFS= LC_ALL=C read -r _mk; do
         [[ -n "$_mk" ]] || continue
         rm -f "$_mk"
       done <<< "$stale_list"
@@ -50859,7 +50859,7 @@ _write_kits_to_file() {
 
   local preserved="" in_kits=false line _h
   if [[ -f "$file" ]]; then
-    while IFS= read -r line || [[ -n "$line" ]]; do
+    while IFS= LC_ALL=C read -r line || [[ -n "$line" ]]; do
       case "$line" in *$'\r') line="${line%$'\r'}" ;; esac
       case "$line" in $'\xef\xbb\xbf'*) line="${line#$'\xef\xbb\xbf'}" ;; esac   # UTF-8 BOM, same hygiene as the readers
       # Trimmed header match, same parity fix as _write_caps_to_file.
@@ -51478,7 +51478,7 @@ cmd_setup() {
     echo ""
     if [[ -t 1 ]]; then
       local line
-      while IFS= read -r line; do
+      while IFS= LC_ALL=C read -r line; do
         echo -e "  ${DIM}$(_sanitize_repo_str "$line")${RESET}"
       done <<< "$payload"
     else

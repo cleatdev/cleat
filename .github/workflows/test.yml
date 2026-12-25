@@ -283,6 +283,7 @@ jobs:
   # runner may finish the slow strip within the bound.
   mutation-linux:
     name: mutation (ubuntu) shard ${{ matrix.shard }}
+    # The rb_ entries of the reads by bytes need a bash from 5.0 to 5.2 here.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:

@@ -37796,6 +37796,134 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "oe_claude_waits_for_a_box_that_runs" "old box: cleat claude enters a box another terminal made meanwhile only when it runs" "$CLI" "$START_RESUME_BATS"
 
+# ── Round RB of v1.7.1: a read of text takes its line by its bytes ───────────
+# The word goes from the read of one function. The guard names the line on
+# every bash and on every host.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_present()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_cleat_section_present" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_boxes_of()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_cfg_boxes_of" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_read_section_lines()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_read_section_lines" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_read_section_all_from_file()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_read_section_all_from_file" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_read_setup_from_file()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_read_setup_from_file" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_read_caps_from_file()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_read_caps_from_file" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_parse_env_file()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_parse_env_file" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_secs_load()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_cfg_secs_load" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_door_within()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_door_within" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_penv_drop_emd()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_penv_drop_emd" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_build_setup_payload()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_word_build_setup_payload" "every read of text in bin/cleat takes its line by its bytes" "$CLI" "$REGRESSIONS"
+
+# The same break, held by what a box gets and what a reader sees. These entries
+# need a bash from 5.0 to 5.2 and a UTF-8 locale: on any other bash the break
+# changes no behaviour and each of them reads as missed.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_present()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_held_default_box" "the default box held to no host access starts without docker, ssh and git" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_present()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_held_named_box" "a named box held to no host access starts without docker, ssh and git" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_present()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_setup_approval_leaves_a_lock" "an approval of the setup alone leaves a box held to no host access held" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_penv_drop_emd()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_env_file_no_switch" "the env file of a project never turns the switch of the rm capability on" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_boxes_of()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_disable_reaches_the_copy" "a capability the user takes from a box is taken from the approved copy" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_secs_load()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_question_shows_the_section" "the question shows every setup line and the section behind the last one" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_build_setup_payload()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_question_shows_the_setup" "the question shows every setup line and the section behind the last one" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_parse_env_file()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_no_control_byte" "a start writes no control byte of an env file to the terminal" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_boxes_of()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_one_canonical_form" "a config has one canonical form, one list of boxes and one payload under every locale" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_door_within()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_door_nul" "door: a NUL is refused under a UTF-8 locale on every awk" "$CLI" "$DOOR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_read_section_lines()/,/^}$/ s/ LC_ALL=C read -r/ read -r/
+SED
+try "rb_readers_agree" "the readers of a config see the lines and the section heads the door counts" "$CLI" "$REGRESSIONS"
+
+# The guard of the reads itself: a read behind an assignment is not seen.
+cat > "$SED_TMP" << 'SED'
+/^    while (match(pre, ASSIGN)) pre = cut(pre)$/d
+SED
+try "rb_guard_sees_an_assignment" "the guard of the reads names every read without the word and nothing else" "$READ_GUARD"
+
+# Nor is one behind the word builtin.
+cat > "$SED_TMP" << 'SED'
+s/(builtin|command)\[ \\t\]/(command)[ \\t]/
+SED
+try "rb_guard_sees_builtin_read" "the guard of the reads names every read without the word and nothing else" "$READ_GUARD"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

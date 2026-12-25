@@ -798,3 +798,28 @@ _door_awk_as() {                         # <awk name or macawk> <awk args...>
     done
   done
 }
+
+# Round RB of v1.7.1: the shell's own read takes the file by its bytes. It
+# names a NUL under a UTF-8 locale as under the C locale, on an awk that loses
+# a NUL too.
+@test "door: a NUL is refused under a UTF-8 locale on every awk, whatever stands in front of it" {
+  utf8_type
+  unset LC_ALL
+  export LC_CTYPE="$UTF8_TYPE" LANG="$UTF8_TYPE"
+  local p="$TEST_TEMP/cutnul" a f cut out
+  mkdir -p "$p"
+  for cut in '\303' '\342' '\342\200' '\360\237\230'; do
+    # One NUL at the end of a line, one inside the last line.
+    printf "[caps]\ngit\n# x$cut\000\n[box.main.caps]" > "$p/n1"
+    printf "[caps]\ngit\n# x$cut\000y" > "$p/n2"
+    printf "[caps]\ngit\n# x$cut\n[box.main.caps]" > "$p/ok"
+    for a in macawk awk; do
+      for f in n1 n2; do
+        out="$(awk() { _door_awk_as "$a" "$@"; }; _door_within "$p/$f" "$(_path_size "$p/$f")" cfg; printf '%s' "$_DOOR_WHY")"
+        assert_equal "$a $cut $f $out" "$a $cut $f nul"
+      done
+      out="$(awk() { _door_awk_as "$a" "$@"; }; _door_within "$p/ok" "$(_path_size "$p/ok")" cfg && printf passes)"
+      assert_equal "$a $cut ok $out" "$a $cut ok passes"
+    done
+  done
+}

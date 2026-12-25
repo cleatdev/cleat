@@ -20776,3 +20776,370 @@ READS
   assert_failure
   assert_line "$TEST_TEMP/open.sh:1: a here-document that never ends"
 }
+
+# What the tests below share: the CLI as it stands, a project in the test's
+# home, the three host files a capability would mount and a UTF-8 locale.
+_rby_setup() {
+  utf8_type
+  source_cli
+  CLEAT_CONFIG_DIR="$TEST_TEMP/cleat-config"
+  CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
+  CLEAT_GLOBAL_ENV="$CLEAT_CONFIG_DIR/env"
+  CLEAT_TRUST_FILE="$CLEAT_CONFIG_DIR/trust"
+  unset CLEAT_TRUST_PROJECT CLEAT_TRUST_SETUP
+  export CLEAT_NO_UPDATE_CHECK=1
+  _host_clip_cmd() { echo ""; }
+  mock_docker_images "cleat"
+  P="$HOME/proj"
+  mkdir -p "$P" "$HOME/.ssh"
+  touch "$HOME/.ssh/config" "$HOME/.gitconfig"
+}
+
+# <command> under a locale of the user's: utf8, as cleat leaves it behind its
+# pin (LC_ALL unset, the character type UTF-8, the collation C), or c. Under
+# run, which keeps the locale from the test's own shell.
+_rby_in() {                              # <utf8|c> <command...>
+  if [[ "$1" == c ]]; then
+    LC_ALL=C
+    export LC_ALL
+  else
+    unset LC_ALL
+    LANG="$UTF8_TYPE" LC_CTYPE="$UTF8_TYPE" LC_COLLATE=C
+    export LANG LC_CTYPE LC_COLLATE
+  fi
+  shift
+  "$@"
+}
+
+# A person at a terminal of 30x100 types <answer> to each question.
+_rby_person() {                          # <answer> <command...>
+  local a="$1"
+  shift
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
+  _term_size() { printf '30 100'; }
+  "$@" <<< "$a"
+}
+
+# cleat <argument...> typed in the project.
+_rby_main() { cd "$P" && main "$@"; }
+
+_rby_plain() { sed $'s/\033\\[[0-9;]*m//g' <<< "$output"; }
+_rby_copy() { cat "$(_project_caps_file "$P")"; }
+
+# The files of the tests, each with a box held to nothing. One a line, <name>
+# then the text for printf, @ for the name of the box.
+_rby_files() {
+  local cut n=1
+  for cut in '\303' '\342\200' '\360\237\230'; do
+    n=$(( n + 1 ))
+    printf '%s\n' \
+      "fork$n [caps]\\ndocker\\ngit\\nssh\\n[fork]\\nexclude = tmp$cut\\n[box.@.caps]\\n" \
+      "setup$n [caps]\\ndocker\\ngit\\nssh\\n[setup]\\ntrue $cut\\n[box.@.caps]\\n" \
+      "comment$n [caps]\\ndocker\\ngit\\nssh\\n# note $cut\\n[box.@.caps]\\n" \
+      "caps$n [caps]\\ndocker\\nssh\\ngit$cut\\n[box.@.caps]\\n" \
+      "memory$n [caps]\\ndocker\\ngit\\nssh\\n[resources]\\nmemory = 3g$cut\\n[box.@.caps]\\n"
+  done
+  printf '%s\n' \
+    'mark [caps]\ndocker\ngit\nssh\n# note @\n[box.@.caps]\n' \
+    'marked \357\273\277[caps]\ndocker\ngit\nssh\n# note \303\n[box.@.caps]\n' \
+    'cutmark \357\273\n[box.@.caps]\n[caps]\ndocker\ngit\nssh\n'
+}
+
+# A start of box <box> of the project under <locale>, held to nothing of the
+# host by the record of the docker stand-in.
+_rby_held() {                            # <row> <box> <locale>
+  local cname m
+  cname="$(container_name_for "$P" "$2")"
+  : > "$DOCKER_CALLS"
+  _BOX="$2"
+  run _rby_in "$3" cmd_run "$P"
+  _BOX=""
+  echo "$1, box $2, under $3"
+  assert_success
+  run docker_run_line_for "$cname"
+  assert_output --partial "--name $cname"
+  for m in docker.sock .ssh:/ .gitconfig:/; do refute_output --partial "$m"; done
+}
+
+# Every file of _rby_files for one box: approved and started under UTF-8,
+# then approved under the C locale and started under UTF-8.
+_rby_held_all() {                        # <box>
+  local row text n=0
+  while read -r row text; do
+    printf "${text//@/$1}" > "$P/.cleat"
+    for loc in utf8 c; do
+      rm -rf "$CLEAT_CONFIG_DIR/approved"
+      run _rby_in "$loc" approve_cleat "$P"
+      assert_success
+      _rby_held "$row, approved under $loc" "$1" utf8
+    done
+    n=$(( n + 1 ))
+  done <<< "$(_rby_files)"
+  assert_equal "$n" 18
+}
+
+@test "regression v1.7.1: the default box held to no host access starts without docker, ssh and git" {
+  _rby_setup
+  _rby_held_all main
+  # Another box of the same file has all three, so a mount would be seen.
+  : > "$DOCKER_CALLS"
+  _BOX=other
+  run _rby_in utf8 cmd_run "$P"
+  run docker_run_line_for "$(container_name_for "$P" other)"
+  assert_output --partial "docker.sock"
+  assert_output --partial ".ssh:/"
+  assert_output --partial ".gitconfig:/"
+}
+
+@test "regression v1.7.1: a named box held to no host access starts without docker, ssh and git" {
+  _rby_setup
+  _rby_held_all review
+}
+
+@test "regression v1.7.1: an approval of the setup alone leaves a box held to no host access held" {
+  _rby_setup
+  local base='[caps]\ndocker\ngit\nssh\neven-more-dangerous\n[box.main.caps]\n' how cname
+  cname="$(container_name_for "$P" main)"
+  for how in switch variable; do
+    rm -rf "$CLEAT_CONFIG_DIR/approved"
+    printf "$base" > "$P/.cleat"
+    run _rby_in utf8 _rby_person y cmd_trust "$P"
+    assert_success
+    printf "$base"'[setup]\necho hi\ntrue \342\n' > "$P/.cleat"
+    : > "$DOCKER_CALLS"
+    if [[ "$how" == switch ]]; then
+      run _rby_in utf8 _rby_main start --trust-setup
+    else
+      export CLEAT_TRUST_SETUP=1
+      run _rby_in utf8 _rby_main start
+      unset CLEAT_TRUST_SETUP
+    fi
+    echo "$how"
+    assert_success
+    # The setup was approved, whole.
+    run _rby_copy
+    assert_line "[setup]"
+    assert_line "$(printf 'true \342')"
+    assert_line "[box.main.caps]"
+    run docker_run_line_for "$cname"
+    assert_output --partial "--name $cname"
+    refute_output --partial "docker.sock"
+    refute_output --partial ".ssh:/"
+    refute_output --partial ".gitconfig:/"
+    run cat "$DOCKER_CALLS"
+    assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "
+    refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
+  done
+}
+
+@test "regression v1.7.1: the env file of a project never turns the switch of the rm capability on" {
+  _rby_setup
+  local step first
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  # Two files, each answered no, at the next start and off a terminal. No
+  # approval of anything stands and env is on in the global config alone.
+  for first in 'B\342' 'A=1\342'; do
+    rm -rf "$CLEAT_CONFIG_DIR/approved"
+    printf "$first"'\nCLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1\nSEEN=yes\nC\n' > "$P/.cleat.env"
+    for step in no next pipe; do
+      : > "$DOCKER_CALLS"
+      case "$step" in
+        no) run _rby_in utf8 _rby_person n cmd_start "$P" ;;
+        next) run _rby_in utf8 _rby_person "" cmd_start "$P" ;;
+        pipe) run _rby_in utf8 cmd_start "$P" ;;
+      esac
+      echo "$first $step"
+      assert_success
+      if [[ "$step" == no ]]; then assert_output --partial "[y/N]"; fi
+      run cat "$DOCKER_CALLS"
+      # The file was read and its other line reached the box.
+      assert_output --partial "SEEN=yes"
+      assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "
+      refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
+    done
+  done
+}
+
+@test "regression v1.7.1: a capability the user takes from a box is taken from the approved copy" {
+  _rby_setup
+  local cname
+  cname="$(container_name_for "$P" review)"
+  printf '[caps]\ndocker\ngit\nssh\n[setup]\necho hi\ntrue \342\n' > "$P/.cleat"
+  run _rby_in utf8 _rby_person y cmd_trust "$P"
+  assert_success
+  run _rby_in utf8 _rby_main config --disable docker review
+  assert_success
+  assert_output --partial "disabled"
+  run _rby_copy
+  assert_line "[box.review.caps]"
+  run _rby_in utf8 _read_caps_from_file "$(_project_caps_file "$P")" review
+  assert_output "$(printf 'git\nssh')"
+  : > "$DOCKER_CALLS"
+  run _rby_in utf8 _rby_person n _rby_main start review
+  assert_success
+  run docker_run_line_for "$cname"
+  assert_output --partial ".ssh:/"
+  refute_output --partial "docker.sock"
+}
+
+@test "regression v1.7.1: the question shows every setup line and the section behind the last one" {
+  _rby_setup
+  printf '[box.main.resources]\nmemory = 7g\n[setup]\necho hi\ntrue \342\n' > "$P/.cleat"
+  run _rby_in utf8 _rby_person y cmd_trust "$P"
+  assert_success
+  run _rby_plain
+  assert_output --partial "                    echo hi"
+  assert_output --partial "                    true "
+  assert_output --partial "    Box main"
+  assert_output --partial "    Memory          7g"
+  run _rby_in utf8 _build_setup_payload "$P" main
+  assert_line "echo hi"
+  assert_line "$(printf 'true \342')"
+}
+
+@test "regression v1.7.1: a start writes no control byte of an env file to the terminal" {
+  _rby_setup
+  local esc bel
+  esc="$(printf '\033')" bel="$(printf '\007')"
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'B\033]0;owned\007 forged\342\nX=1\nC\n' > "$P/.cleat.review.env"
+  # The colours of cleat itself are off here, so an escape is the file's.
+  unset CLICOLOR_FORCE
+  export NO_COLOR=1
+  source_cli
+  CLEAT_CONFIG_DIR="$TEST_TEMP/cleat-config"
+  CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
+  run _rby_in utf8 _rby_main start review
+  assert_success
+  assert_output --partial "host variables"
+  refute_output --partial "$esc"
+  refute_output --partial "$bel"
+  refute_output --partial "owned"
+}
+
+# The canonical form of the project's .cleat, the boxes it names and the setup
+# payloads of its sections with their hashes.
+_rby_forms() {
+  local i=0
+  _cfg_snapshot "$P" || return 1
+  echo "canonical:"
+  _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP"
+  echo "boxes: $(_cfg_boxes_of "$_CFG_SNAP")"
+  _cfg_payloads "$_CFG_SNAP" "$P"
+  while [[ $i -lt ${#_CFG_PL[@]} ]]; do
+    echo "payload of ${_CFG_PL_SEC[$i]}:"
+    printf '%s\n' "${_CFG_PL[$i]}"
+    i=$(( i + 1 ))
+  done
+  echo "hashes: $_CFG_PL_H"
+  _cfg_snap_drop
+}
+
+@test "regression v1.7.1: a config has one canonical form, one list of boxes and one payload under every locale" {
+  _rby_setup
+  local row text n=0
+  while read -r row text; do
+    printf "${text//@/main}" > "$P/.cleat"
+    echo "$row"
+    run _rby_in c _rby_forms
+    assert_line "boxes: main"
+    assert_line "[box.main.caps]"
+    printf '%s\n' "$output" > "$TEST_TEMP/forms.c"
+    run _rby_in utf8 _rby_forms
+    printf '%s\n' "$output" > "$TEST_TEMP/forms.utf8"
+    run diff "$TEST_TEMP/forms.c" "$TEST_TEMP/forms.utf8"
+    assert_output ""
+    n=$(( n + 1 ))
+  done <<< "$(_rby_files)"
+  assert_equal "$n" 18
+}
+
+# What awk under the C locale, the tool of the door, sees in <file>: every
+# section head (heads), the boxes of the heads (boxes), the lines of a section
+# without blank lines and comments (sec), the entries of an env file (env) or
+# every section with its lines as they stand (all).
+_rby_awk() {                             # <file> <mode> [<section>]
+  LC_ALL=C awk -v m="$2" -v s="[${3:-}]" '
+    /^\[.*\]$/ {
+      inside = ($0 == s); any = 1
+      h = substr($0, 2, length($0) - 2)
+      if (m == "heads" || m == "all") print h
+      if (m == "boxes" && sub(/^box\./, "", h)) { sub(/\.[a-z]*$/, "", h); if (!(h in seen)) print h; seen[h] = 1 }
+      next
+    }
+    m == "all" { if (any) print; next }
+    /^#/ || /^$/ { next }
+    m == "sec" && inside { print }
+    m == "env" && (index($0, "=") > 1 || /^[A-Za-z_][A-Za-z0-9_]*$/) { print }' "$1"
+}
+
+# What one reader of bin/cleat sees in <file>.
+_rby_seen() {                            # <reader> <file>
+  local h i=0
+  case "$1" in
+    _cleat_section_present)
+      while read -r h; do if _cleat_section_present "$2" "$h"; then echo "$h"; fi; done <<< "$(_rby_awk "$2" heads)" ;;
+    _cfg_boxes_of) _cfg_boxes_of "$2" ;;
+    _read_section_lines) _read_section_lines "$2" setup ;;
+    _read_section_all_from_file) _read_section_all_from_file "$2" fork exclude ;;
+    _read_setup_from_file) _read_setup_from_file "$2" a ;;
+    _read_caps_from_file) echo "bare"; _read_caps_from_file "$2"; echo "a"; _read_caps_from_file "$2" a; echo "b"; _read_caps_from_file "$2" b ;;
+    _parse_env_file) _parse_env_file "$2" entries ;;
+    _cfg_secs_load)
+      _cfg_secs_load "$2" p
+      while [[ $i -lt ${#_CFG_SECP_H[@]} ]]; do
+        h="${_CFG_SECP_H[$i]#\[}"
+        printf '%s\n%s' "${h%\]}" "${_CFG_SECP_B[$i]}"
+        i=$(( i + 1 ))
+      done ;;
+  esac
+}
+
+# The same by awk.
+_rby_wanted() {                          # <reader> <file>
+  case "$1" in
+    _cleat_section_present) _rby_awk "$2" heads ;;
+    _cfg_boxes_of) _rby_awk "$2" boxes ;;
+    _read_section_lines) _rby_awk "$2" sec setup ;;
+    _read_section_all_from_file) _rby_awk "$2" sec fork | LC_ALL=C sed 's/^exclude = //' ;;
+    _read_setup_from_file) _rby_awk "$2" sec box.a.setup ;;
+    _read_caps_from_file) echo "bare"; _rby_awk "$2" sec caps; echo "a"; _rby_awk "$2" sec box.a.caps; echo "b"; _rby_awk "$2" sec box.b.caps ;;
+    _parse_env_file) _rby_awk "$2" env ;;
+    _cfg_secs_load) _rby_awk "$2" all ;;
+  esac
+}
+
+@test "regression v1.7.1: the readers of a config see the lines and the section heads the door counts" {
+  _rby_setup
+  local cut kind reader v c f="$TEST_TEMP/agree" row got want n=0
+  for cut in '\302' '\342' '\360' '\342\200' '\360\237' '\360\237\230'; do
+    for kind in value comment first last; do
+      v="" c=""
+      case "$kind" in value) v="$cut" ;; comment) c="# note $cut\\n" ;; esac
+      {
+        if [[ "$kind" == first ]]; then printf "$cut\\n"; fi
+        printf "[caps]\\ndocker\\ngit$v\\n$c[fork]\\nexclude = tmp\\nexclude = out$v\\n$c"
+        printf "[setup]\\necho one\\ntrue x$v\\n$c[box.a.caps]\\nssh$v\\n$c[box.a.setup]\\nK=v$v\\n$c"
+        printf "[box.b.caps]\\n$c[box.c.setup]\\nNAME\\nA=1$v\\n"
+        if [[ "$kind" == last ]]; then printf "echo last $cut"; fi
+      } > "$f"
+      # Seven heads, by the tool of the door.
+      run _rby_awk "$f" heads
+      assert_equal "$kind $cut ${#lines[@]}" "$kind $cut 7"
+      for reader in _cleat_section_present _cfg_boxes_of _read_section_lines _read_section_all_from_file \
+        _read_setup_from_file _read_caps_from_file _parse_env_file _cfg_secs_load; do
+        row="$reader, $kind, $cut"
+        run _rby_in utf8 _rby_seen "$reader" "$f"
+        got="$output"
+        run _rby_wanted "$reader" "$f"
+        want="$output"
+        assert_equal "$row: $got" "$row: $want"
+        n=$(( n + 1 ))
+      done
+    done
+  done
+  assert_equal "$n" 192
+}

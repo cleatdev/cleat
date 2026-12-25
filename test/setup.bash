@@ -389,6 +389,20 @@ ui_natural_locale() {
   printf '%s' "${pick%%$'\n'*}"
 }
 
+# The UTF-8 character type a test of the reads runs under, into UTF8_TYPE:
+# C.UTF-8 where the host has it, else the natural one. A host with neither
+# skips the test.
+utf8_type() {
+  local all pick
+  all="$(locale -a 2>/dev/null || true)"
+  UTF8_TYPE=""
+  for pick in C.UTF-8 C.utf8; do
+    if [ -z "$UTF8_TYPE" ] && grep -x "$pick" >/dev/null <<< "$all"; then UTF8_TYPE="$pick"; fi
+  done
+  [ -n "$UTF8_TYPE" ] || UTF8_TYPE="$(ui_natural_locale)"
+  [ -n "$UTF8_TYPE" ] || skip "this host has no UTF-8 locale"
+}
+
 # For a test of a screen made of the screen kit's builders that holds a row
 # to a width. The kit counts characters, which bash does in the locale it
 # runs in. A person's terminal is UTF-8, so the test runs in a UTF-8 locale
@@ -816,7 +830,7 @@ mutation_harness_tree() {
     docker/clip docker/cleat-egress-shim test.sh test/integration/lifecycle.bats test/setup.bash \
     test/fixtures/mock_bin/docker test/lib/egress_int_teardown.bash test/lib/egress_shim.bash \
     test/e2e/check.sh test/e2e/host-facts.sh test/e2e/lib/engine-desktop-mac.sh test/e2e/egress-real.sh \
-    test/e2e/egress-engine.sh test/e2e/open-owned.sh; do
+    test/e2e/egress-engine.sh test/e2e/open-owned.sh test/fixtures/read_bytes_guard.awk; do
     printf 'pristine %s\n' "$f" > "$t/$f"
   done
   awk -v reg="$1" '

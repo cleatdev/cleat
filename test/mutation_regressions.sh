@@ -117,6 +117,8 @@ DESKTOP_DRIVER="$REPO_ROOT/test/e2e/lib/engine-desktop-mac.sh"
 EGRESS_REAL="$REPO_ROOT/test/e2e/egress-real.sh"
 EGRESS_ENGINE="$REPO_ROOT/test/e2e/egress-engine.sh"
 OPEN_OWNED="$REPO_ROOT/test/e2e/open-owned.sh"
+# A source guard, whose own sight a test of regressions.bats holds.
+READ_GUARD="$REPO_ROOT/test/fixtures/read_bytes_guard.awk"
 BACKUP="/tmp/cleat-regression-mutation-backup-$$"
 INSTALLER_BACKUP="/tmp/cleat-regression-mutation-installer-backup-$$"
 ENTRYPOINT_BACKUP="/tmp/cleat-regression-mutation-entrypoint-backup-$$"
@@ -136,6 +138,7 @@ DESKTOP_DRIVER_BACKUP="/tmp/cleat-regression-mutation-desktopdriver-backup-$$"
 EGRESS_REAL_BACKUP="/tmp/cleat-regression-mutation-egressreal-backup-$$"
 EGRESS_ENGINE_BACKUP="/tmp/cleat-regression-mutation-egressengine-backup-$$"
 OPEN_OWNED_BACKUP="/tmp/cleat-regression-mutation-openowned-backup-$$"
+READ_GUARD_BACKUP="/tmp/cleat-regression-mutation-readguard-backup-$$"
 
 BOLD=$'\033[1m'
 RED=$'\033[0;31m'
@@ -145,7 +148,7 @@ DIM=$'\033[2m'
 RESET=$'\033[0m'
 
 # Mutual exclusion, taken BEFORE the backups and BEFORE the cleanup trap. Both
-# of those WRITE the nineteen tracked files this lock exists to protect, so a run
+# of those WRITE the twenty tracked files this lock exists to protect, so a run
 # that is correctly refused must not have reached them.
 _CLEAT_TEST_LOCK_ROOT="$REPO_ROOT"
 # Optional sharding for CI, the same shape test.sh uses: MUTATION_SHARD_TOTAL=N
@@ -194,6 +197,7 @@ _restore_targets() {
   [[ -f "$EGRESS_REAL_BACKUP" ]] && cp "$EGRESS_REAL_BACKUP" "$EGRESS_REAL"
   [[ -f "$EGRESS_ENGINE_BACKUP" ]] && cp "$EGRESS_ENGINE_BACKUP" "$EGRESS_ENGINE"
   [[ -f "$OPEN_OWNED_BACKUP" ]] && cp "$OPEN_OWNED_BACKUP" "$OPEN_OWNED"
+  [[ -f "$READ_GUARD_BACKUP" ]] && cp "$READ_GUARD_BACKUP" "$READ_GUARD"
   return 0
 }
 
@@ -205,7 +209,7 @@ cleanup() {
         "$OPENBRIDGE_BACKUP" "$CLIP_DAEMON_BACKUP" "$CLIP_SHIM_BACKUP" "$EGRESS_SHIM_BACKUP" "$TEST_SH_BACKUP" \
         "$INT_LIFECYCLE_BACKUP" "$SETUP_BASH_BACKUP" "$MOCK_DOCKER_BACKUP" "$EGRESS_INT_TEARDOWN_BACKUP" \
         "$EGRESS_SHIM_LIB_BACKUP" "$CHECK_SH_BACKUP" "$HOST_FACTS_BACKUP" "$DESKTOP_DRIVER_BACKUP" \
-        "$EGRESS_REAL_BACKUP" "$EGRESS_ENGINE_BACKUP" "$OPEN_OWNED_BACKUP"
+        "$EGRESS_REAL_BACKUP" "$EGRESS_ENGINE_BACKUP" "$OPEN_OWNED_BACKUP" "$READ_GUARD_BACKUP"
 }
 # A signal only exits, and the EXIT trap does the restoring, exactly once. A
 # trap that ran cleanup on INT or TERM without exiting sent bash back into the
@@ -234,11 +238,12 @@ cp "$DESKTOP_DRIVER" "$DESKTOP_DRIVER_BACKUP"
 cp "$EGRESS_REAL" "$EGRESS_REAL_BACKUP"
 cp "$EGRESS_ENGINE" "$EGRESS_ENGINE_BACKUP"
 cp "$OPEN_OWNED" "$OPEN_OWNED_BACKUP"
+cp "$READ_GUARD" "$READ_GUARD_BACKUP"
 filter="${1:-}"
 
 
 # Run a mutation: apply sed, run one regression test by filter, expect failure.
-# Target file defaults to $CLI. Pass another of the nineteen tracked targets
+# Target file defaults to $CLI. Pass another of the twenty tracked targets
 # ($INSTALLER, $SETUP_BASH, $MOCK_DOCKER, ...) to mutate a companion file. A
 # path with no backup is refused rather than mutated, because nothing could
 # restore it. Returns 0 if mutation caught, 1 if missed, 2 if skipped.
@@ -280,6 +285,8 @@ run_mutation() {
     backup="$EGRESS_ENGINE_BACKUP"
   elif [[ "$target" == "$OPEN_OWNED" ]]; then
     backup="$OPEN_OWNED_BACKUP"
+  elif [[ "$target" == "$READ_GUARD" ]]; then
+    backup="$READ_GUARD_BACKUP"
   elif [[ "$target" == "$CLI" ]]; then
     backup="$BACKUP"
   else
@@ -313,9 +320,10 @@ run_mutation() {
 
   # Verify the mutated file still parses. A `.bats` file is not valid bash
   # (`@test "x" { ... }` is bats syntax that bash rejects at the closing brace),
-  # so the check cannot apply there: bats parses those itself at run time.
+  # so the check cannot apply there: bats parses those itself at run time. An
+  # awk program is no bash either.
   case "$target" in
-    *.bats) : ;;
+    *.bats | *.awk) : ;;
     *)
       if ! bash -n "$target" 2>/dev/null; then
         echo "${YELLOW}~ $name: SKIPPED${RESET} ${DIM}(mutation caused syntax error)${RESET}"
@@ -492,7 +500,7 @@ try "v0.6.3_login_resolve" "cmd_login resolves env args"
 # v0.6.3: _parse_env_file must read last line without trailing newline
 # (use # as delimiter to avoid shell pipe in pattern)
 cat > "$SED_TMP" << 'SED'
-s#while IFS= read -r line || \[\[ -n "\$line" \]\]; do#while IFS= read -r line; do#
+s#while IFS= LC_ALL=C read -r line || \[\[ -n "\$line" \]\]; do#while IFS= LC_ALL=C read -r line; do#
 SED
 try "v0.6.3_parse_env_last" "_parse_env_file reads last line"
 
@@ -1097,7 +1105,7 @@ try "v0.13.0_project_row_docker_cap" "summary Project row is truthful under the 
 # The EOF-decline test must fail.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s#^  read -r a || return 1$#  read -r a || a=""#
+  s#^  LC_ALL=C read -r a || return 1$#  LC_ALL=C read -r a || a=""#
 }
 SED
 try "v0.13.0_ask_yn_eof_declines" "EOF / redirected stdin yields decline" "$CLI" "$TERMINAL_UX_BATS"
@@ -2142,7 +2150,7 @@ try "vnext_image_spec_base10" "an older leading-zero spec label prompts with no 
 # _read_caps_from_file only (range-scoped so _parse_env_file is untouched): the
 # no-trailing-newline regression test then sees an empty read and fails.
 cat > "$SED_TMP" << 'SED'
-/^_read_caps_from_file()/,/^}/ s#while IFS= read -r line || \[\[ -n "\$line" \]\]; do#while IFS= read -r line; do#
+/^_read_caps_from_file()/,/^}/ s#while IFS= LC_ALL=C read -r line || \[\[ -n "\$line" \]\]; do#while IFS= LC_ALL=C read -r line; do#
 SED
 try "vnext_caps_reader_no_trailing_newline" "caps reader keeps a final line" "$CLI" "$REGRESSIONS"
 
@@ -2156,7 +2164,7 @@ try "vnext_caps_reader_no_trailing_newline" "caps reader keeps a final line" "$C
 # here-string, which ends in a newline of its own, so the mutant also feeds
 # the text without one: the shape a reader of the file itself has.
 cat > "$SED_TMP" << 'SED'
-/^_read_section_from_file()/,/^}/ s#while IFS= read -r line || \[\[ -n "\$line" \]\]; do#while IFS= read -r line; do#
+/^_read_section_from_file()/,/^}/ s#while IFS= LC_ALL=C read -r line || \[\[ -n "\$line" \]\]; do#while IFS= LC_ALL=C read -r line; do#
 /^_read_section_from_file()/,/^}/ s#^  done <<< "\$_text"$#  done < <(printf '%s' "$_text")#
 SED
 try "vnext_resources_reader_no_trailing_newline" "resources. reader keeps a final line" "$CLI" "$REGRESSIONS"
@@ -26543,7 +26551,7 @@ try "vnext_refold_room_moves_last_word" "the fold of a question keeps room on it
 # Half a line with no Enter after it is no answer.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  read -r a || return 1$@  read -r a || true@
+  s@^  LC_ALL=C read -r a || return 1$@  LC_ALL=C read -r a || true@
 }
 SED
 try "vnext_ask_half_line" "EOF / redirected stdin yields decline" "$CLI" "$TERMINAL_UX_BATS"
@@ -26575,14 +26583,14 @@ try "vnext_ask_line_indent" "a typed line is two spaces, its label and one space
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask_line()/,/^}$/{
-  s@^  read -r _UI_IN || { _UI_IN=""; return 1; }$@  read -r _UI_IN || true@
+  s@^  LC_ALL=C read -r _UI_IN || { _UI_IN=""; return 1; }$@  LC_ALL=C read -r _UI_IN || true@
 }
 SED
 try "vnext_ask_line_end_of_input" "a typed line is two spaces, its label and one space" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask_line()/,/^}$/{
-  s@^  read -r _UI_IN || { _UI_IN=""; return 1; }$@  IFS= read -r _UI_IN || { _UI_IN=""; return 1; }@
+  s@^  LC_ALL=C read -r _UI_IN || { _UI_IN=""; return 1; }$@  IFS= LC_ALL=C read -r _UI_IN || { _UI_IN=""; return 1; }@
 }
 SED
 try "vnext_ask_line_trims" "a typed line is two spaces, its label and one space" "$CLI" "$UI_KIT_BATS"
@@ -27588,56 +27596,56 @@ try "vnext_sessions_count_line_one_folded" "the hint under a refused title and t
 # kit's one function. These hold that each call site takes its rc 1 for a no.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  read -r a || return 1$@  read -r a || return 0@
+  s@^  LC_ALL=C read -r a || return 1$@  LC_ALL=C read -r a || return 0@
 }
 SED
 try "vnext_ask_eof_drift_refresh" "a declined cage-on recreate over an image older than the relay asks nothing more" "$CLI" "$EGRESS_REQUIRE_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  read -r a || return 1$@  read -r a || return 0@
+  s@^  LC_ALL=C read -r a || return 1$@  LC_ALL=C read -r a || return 0@
 }
 SED
 try "vnext_ask_eof_drift" "with egress off the drift advisory is byte-identical" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  read -r a || return 1$@  read -r a || return 0@
+  s@^  LC_ALL=C read -r a || return 1$@  LC_ALL=C read -r a || return 0@
 }
 SED
 try "vnext_ask_eof_image_rebuild" "rebuild prompt: empty answer defaults to yes" "$CLI" "$IMAGE_REBUILD_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  read -r a || return 1$@  read -r a || return 0@
+  s@^  LC_ALL=C read -r a || return 1$@  LC_ALL=C read -r a || return 0@
 }
 SED
 try "vnext_ask_eof_init_recreate" "init recreate: empty answer defaults to yes" "$CLI" "$INIT_RECREATE_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  read -r a || return 1$@  read -r a || return 0@
+  s@^  LC_ALL=C read -r a || return 1$@  LC_ALL=C read -r a || return 0@
 }
 SED
 try "vnext_ask_eof_egress_recreate" "a box that predates its policy offers a recreate on a terminal" "$CLI" "$EGRESS_REQUIRE_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  read -r a || return 1$@  read -r a || return 0@
+  s@^  LC_ALL=C read -r a || return 1$@  LC_ALL=C read -r a || return 0@
 }
 SED
 try "vnext_ask_eof_claude_update" "defaults to yes and upgrades" "$CLI" "$CLAUDE_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  read -r a || return 1$@  read -r a || return 0@
+  s@^  LC_ALL=C read -r a || return 1$@  LC_ALL=C read -r a || return 0@
 }
 SED
 try "vnext_ask_eof_handoff" "Enter alone keeps the session with --now and hands it over without" "$CLI" "$HANDOFF_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  read -r a || return 1$@  read -r a || return 0@
+  s@^  LC_ALL=C read -r a || return 1$@  LC_ALL=C read -r a || return 0@
 }
 SED
 try "vnext_ask_eof_kit_enable" "kit: enable defaults to yes on empty confirm" "$CLI" "$KITS_BATS"
@@ -30073,7 +30081,7 @@ try "open_pid_owner_by_ps" "the owner of a pid is read from /proc and from ps al
 # read of the shell when the process ends under it.
 cat > "$SED_TMP" << 'SED'
 /^_open_pid_uid()/,/^}$/{
-  s#^    { IFS= read -r -d '' t < "[$]_OPEN_PROC/[$]1/status"; } 2>/dev/null || true$#    while IFS= read -r line; do case "$line" in Uid:*) t="$IFS$line"; break ;; esac; done < "$_OPEN_PROC/$1/status" 2>/dev/null || true#
+  s#^    { IFS= LC_ALL=C read -r -d '' t < "[$]_OPEN_PROC/[$]1/status"; } 2>/dev/null || true$#    while IFS= LC_ALL=C read -r line; do case "$line" in Uid:*) t="$IFS$line"; break ;; esac; done < "$_OPEN_PROC/$1/status" 2>/dev/null || true#
 }
 SED
 try "open_owner_read_whole" "the owner of a pid that ends while it is read leaves nothing" "$CLI" "$OPEN_BATS"
@@ -30692,7 +30700,7 @@ try "wd_safe_env_perl5opt" "a file a bash cleat starts reads first could lie in 
 # -Mlib= read as a module like any other -M: its folders are not judged.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{
-  /^          \[Mm\]lib=\*) IFS=, read -r -a _l <<< "\${_w#?lib=}" || true ;;$/d
+  /^          \[Mm\]lib=\*) IFS=, LC_ALL=C read -r -a _l <<< "\${_w#?lib=}" || true ;;$/d
 }
 SED
 try "wd_safe_env_mlib" "a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" "$CLI" "$REGRESSIONS"
@@ -30700,7 +30708,7 @@ try "wd_safe_env_mlib" "a folder of perl modules named by -Mlib= or by PERLLIB c
 # The folders of -Mlib= taken whole, not split at commas.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{
-  s|^          \[Mm\]lib=\*) IFS=, read |          [Mm]lib=*) IFS= read |
+  s|^          \[Mm\]lib=\*) IFS=, LC_ALL=C read |          [Mm]lib=*) IFS= LC_ALL=C read |
 }
 SED
 try "wd_safe_env_mlib_commas" "a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" "$CLI" "$REGRESSIONS"
@@ -34435,7 +34443,7 @@ try "tf1_a2_resources_per_key" "question: a dropped resources section is compare
 # the text on bash 3.2 and its square on bash 5.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_rows_count()/,/^}$/{
-  s@^  while IFS= read -r l; do n=[$](( n + 1 )); done <<< "[$]1"$@  local t="${1//[!$'\\n']/}"; n=$(( ${#t} + 1 ))@
+  s@^  while IFS= LC_ALL=C read -r l; do n=[$](( n + 1 )); done <<< "[$]1"$@  local t="${1//[!$'\\n']/}"; n=$(( ${#t} + 1 ))@
 }
 SED
 try "tf1_f5_rows_count_walk" "question: the rows of a launch are counted in one walk" "$CLI" "$TRUST_BATS"
@@ -34851,7 +34859,7 @@ try "h_w1_nul_named_over" "a config that holds a NUL byte is named so" "$CLI" "$
 cat > "$SED_TMP" << 'SED'
 /^_door_within()/,/^}$/{
   s@ && index([$]0, nul)) { bad = "nul"; exit }$@ \&\& index($0, nul) > 1) { bad = "nul"; exit }@
-  s/^    if IFS= read -r -d '' r < "[$]1"; then h=1; fi$/    :/
+  s/^    if IFS= LC_ALL=C read -r -d '' r < "[$]1"; then h=1; fi$/    :/
 }
 SED
 try "h_w1_nul_at_line_head" "a config that holds a NUL byte is named so" "$CLI" "$TRUST_BATS"
@@ -35300,7 +35308,7 @@ try "f_f2_shell_off_pair" "shell: with the rm capability off the exec turns off 
 # the awk of a Mac's lineage passes one NUL before a line end.
 cat > "$SED_TMP" << 'SED'
 /^_door_within()/,/^}$/{
-  s/^    if IFS= read -r -d '' r < "[$]1"; then h=1; fi$/    :/
+  s/^    if IFS= LC_ALL=C read -r -d '' r < "[$]1"; then h=1; fi$/    :/
 }
 SED
 try "f_f1_door_nul_read" "door: one NUL before a line end is named on every awk, with no final newline too" "$CLI" "$DOOR_BATS"

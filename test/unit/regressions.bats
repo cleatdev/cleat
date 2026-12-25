@@ -20622,3 +20622,157 @@ ROWS
     assert_success
   done
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Round RB of v1.7.1: every read of text takes its line by its bytes. Under a
+# UTF-8 character type the read builtin of bash 5.0 to 5.2 can end a line
+# elsewhere than awk under the C locale does. LC_ALL=C stands on the read
+# itself, so the shell and awk see the same lines of a file.
+# ─────────────────────────────────────────────────────────────────────────────
+
+@test "regression v1.7.1: every read of text in bin/cleat takes its line by its bytes" {
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/read_bytes_guard.awk" allowed="" n
+  # Let through by the name of its function, each with its reason. A read of
+  # one key a person types takes one character of that person's locale and
+  # reads the terminal alone.
+  allowed="_read_esc_rest"               # the bytes of a key behind an Esc
+  allowed="$allowed|_ui_field"           # one typed character of a field
+  allowed="$allowed|_ui_key"             # one key of a screen
+  run env LC_ALL=C awk -v allowed="$allowed" -f "$awkf" "$CLI"
+  assert_output ""
+  assert_success
+  # Those functions hold no other read: the four of a key and no more.
+  run bash -c 'LC_ALL=C awk -f "$1" "$2" | sed "s/^[^ ]* *//;s/if ! //"' _ "$awkf" "$CLI"
+  assert_equal "${#lines[@]}" 4
+  for n in 0 1 2 3; do
+    run printf '%s' "$(LC_ALL=C awk -f "$awkf" "$CLI" | sed -n "$((n + 1))p")"
+    assert_output --partial "IFS= read -rsn1 "
+  done
+  # It reads the file to its end: a read behind the last line of a copy is
+  # named at that line.
+  { cat "$CLI"; printf '\n%s\n' 'while IFS= read -r l; do :; done'; } > "$TEST_TEMP/tail"
+  n="$(LC_ALL=C awk 'END { print NR }' "$TEST_TEMP/tail")"
+  run env LC_ALL=C awk -v allowed="$allowed" -f "$awkf" "$TEST_TEMP/tail"
+  assert_failure
+  assert_output "$TEST_TEMP/tail:$n: while IFS= read -r l; do :; done"
+}
+
+@test "regression v1.7.1: the guard of the reads names every read without the word and nothing else" {
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/read_bytes_guard.awk" f="$TEST_TEMP/reads.sh" want
+  # A line that ends in the word BAD has to be named. No other has.
+  cat > "$f" <<'READS'
+read -r a # BAD
+  read # BAD
+while read -r a; do # BAD
+until read -r a; do # BAD
+if read -r a; then # BAD
+elif read -r a; then # BAD
+then read -r a # BAD
+else read -r a # BAD
+do read -r a # BAD
+if ! read -r a; then # BAD
+! read -r a # BAD
+true && read -r a # BAD
+true || read -r a # BAD
+printf x | read -r a # BAD
+printf x | while read -r a; do :; done # BAD
+{ read -r a; } < f # BAD
+( read -r a ) < f # BAD
+x="$(read -r a; echo "$a")" # BAD
+x=1; read -r a # BAD
+sleep 1 & read -r a # BAD
+case "$x" in y) read -r a ;; esac # BAD
+builtin read -r a # BAD
+while IFS= builtin read -r a; do # BAD
+command read -r a # BAD
+IFS= read -r a # BAD
+IFS=$'\t' read -r a b # BAD
+IFS="$(printf '\t')" read -r a b # BAD
+IFS="$tab" X=1 read -r a b # BAD
+while [ "$n" -lt 3 ] && IFS= read -r a; do # BAD
+LC_CTYPE=C read -r a # BAD
+LC_ALL=C IFS= read -r a # BAD
+LC_ALL= read -r a # BAD
+XLC_ALL=C read -r a # BAD
+LC_ALL=C.UTF-8 read -r a # BAD
+LC_ALL=C; read -r a # BAD
+LC_ALL=C sort f | read -r a # BAD
+LC_ALL=C sort f | while IFS= read -r a; do :; done # BAD
+{ IFS= LC_ALL=C read -r a; IFS= read -r b; } < f # BAD
+printf '%s\n' "it's" | while IFS= read -r a; do :; done # BAD
+read -r a <<< "LC_ALL=C read -r a" # BAD
+_read_bounded f | read -r a # BAD
+in_a_text() {
+  cat <<'EOF'
+it is a line with an apostrophe
+  while IFS= read -r l; do :; done # BAD
+  IFS= LC_ALL=C read -r l
+EOF
+  read -r behind_the_text # BAD
+}
+in_quotes() {
+  awk '
+    { print }
+  ' f | while IFS= read -r l; do # BAD
+    :
+  done
+  sh -c '
+    read -r x # BAD
+    LC_ALL=C read -r x
+  '
+  read -r behind_the_quotes # BAD
+}
+let_through() {
+  read -r a
+}
+read -r behind_the_function # BAD
+let_through_too() { IFS= read -r a; }
+IFS= read -r behind_the_line # BAD
+LC_ALL=C read -r a
+  LC_ALL=C read
+while LC_ALL=C read -r a; do
+while IFS= LC_ALL=C read -r a || [[ -n "$a" ]]; do
+IFS=$'\t' LC_ALL=C read -r a b
+IFS="$(printf '\t')" LC_ALL=C read -r a b
+IFS= LC_ALL=C builtin read -r a
+LC_ALL=C command read -r a
+if ! IFS= LC_ALL=C read -r a; then
+x="$(IFS= LC_ALL=C read -r a; echo "$a")"
+{ IFS= LC_ALL=C read -r -d '' a; } < f
+# while IFS= read -r a; do
+true # ; read -r a
+echo "read -r a"
+echo "; read -r a"
+warn "Could not; read it back"
+printf '%s' '| read -r a'
+echo read -r a
+echo "$x" read -r a
+echo $(true) read a
+_read_bounded f
+_live_record_read f
+readlink f
+read_x f
+thread f
+./read f
+x=read
+read_only=1
+grep -q read f
+for x in read write; do :; done
+grep read <<< "$x"
+echo "it goes on
+read this line of a message"
+READS
+  want="$(LC_ALL=C awk -v f="$f" '/# BAD$/ { print f ":" NR ": " $0 }' "$f")"
+  run env LC_ALL=C awk -v allowed='let_through|let_through_too' -f "$awkf" "$f"
+  assert_failure
+  assert_output "$want"
+  # The two let through are named like any other when nobody names them.
+  run env LC_ALL=C awk -f "$awkf" "$f"
+  assert_line --partial ":   read -r a"
+  assert_line --partial ": let_through_too() { IFS= read -r a; }"
+  # A here-document that never ends hides what is behind it, so it is said.
+  printf 'cat <<EOF\nread -r a\n' > "$TEST_TEMP/open.sh"
+  run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/open.sh"
+  assert_failure
+  assert_line "$TEST_TEMP/open.sh:1: a here-document that never ends"
+}

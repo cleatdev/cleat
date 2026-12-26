@@ -44,6 +44,8 @@
 # front of a parenthesis ($(read)), what follows an apostrophe in a line of a
 # here-document, the second here-document of one line and mapfile. It holds
 # no opinion on what LC_ALL is where the word stands twice.
+# Two of the shapes it does not see, by name: coproc read x and a read in
+# the text of a trap on one line.
 #
 # The other way round it names a few lines that call nothing: a line of
 # prose in a here-document that begins with the word read, a case arm of

@@ -20671,7 +20671,6 @@ then read -r a # BAD
 else read -r a # BAD
 do read -r a # BAD
 if ! read -r a; then # BAD
-! read -r a # BAD
 true && read -r a # BAD
 true || read -r a # BAD
 printf x | read -r a # BAD
@@ -20762,6 +20761,9 @@ grep read <<< "$x"
 echo "it goes on
 read this line of a message"
 READS
+  # Written here, since a line of this file that begins with a bang reads as
+  # a check in the middle of a test.
+  printf '%s\n' '! read -r a # BAD' >> "$f"
   want="$(LC_ALL=C awk -v f="$f" '/# BAD$/ { print f ":" NR ": " $0 }' "$f")"
   run env LC_ALL=C awk -v allowed='let_through|let_through_too' -f "$awkf" "$f"
   assert_failure

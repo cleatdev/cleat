@@ -1229,6 +1229,7 @@ warn() { _warn_at "  " "${1:-}"; }
 warn_row() { _warn_at "    " "${1:-}"; }
 
 _warn_at() {                             # <indent> <text>
+  _END_WARNED=1
   local t a="" r="" rep
   t=""
   # Each printf -v only on a text that is not empty: bash 3.2 leaves the
@@ -1245,7 +1246,7 @@ _warn_at() {                             # <indent> <text>
 # A sandbox-break warning: the same bytes as warn, kept by its name for the
 # `docker` cap it warns about.
 warn_sandbox() { warn "$1"; }
-error()   { echo -e "  ${RED}✖${RESET} $1"; }
+error()   { _END_WARNED=1; echo -e "  ${RED}✖${RESET} $1"; }
 
 # Repo-controlled text (cap names, .cleat lines, section names) is rendered
 # via echo -e (colors above are literal escape strings), so echo -e is
@@ -33926,6 +33927,8 @@ exec_claude() {
   # harvest right after the terminal is back, then the clean-exit reclaim and
   # its message, then the busy and held notices (their last line sat above the
   # cursor the reclaim erased, so they stay after it).
+  # From here on a warning is one of this end (_maybe_ask_for_star).
+  _END_WARNED=0
   _cleanup_session
   _session_end_settle
   # The last session of the box closes its forwards of cleat open: their
@@ -34029,6 +34032,8 @@ exec_claude() {
   _maybe_report_host_global_config_appeared "$_cfgjson_before"
   # Last: the forwards of cleat open that closed with this session.
   _open_session_end_finish
+  # Under every report, once in the life of an install.
+  _maybe_ask_for_star "$_ec_note" "$rc"
   rm -f "$_exec_err"
   # The attach gate refused (a switch of this box holds the lock, R-switching
   # already printed): fail like the pre-loop gate did, so the caller stops. Any
@@ -34383,15 +34388,18 @@ _maybe_report_egress_relay() {           # <cname>
     stopped)
       is_running "$1" || return 0
       echo ""
+      _END_WARNED=1
       _egress_status_gateway_row "$1" "$(_egress_gateway_name "$1")" stopped
       return 0 ;;
     displaced)
       echo ""
+      _END_WARNED=1
       _egress_status_gateway_row "$1" "$(_egress_gateway_name "$1")" displaced
       return 0 ;;
     missing)
       is_running "$1" || return 0
       echo ""
+      _END_WARNED=1
       _egress_status_gateway_row "$1" "$(_egress_gateway_name "$1")" missing
       return 0 ;;
     *) return 0 ;;
@@ -34792,6 +34800,16 @@ UPDATE_CHECK_FILE="$CLEAT_STATE_DIR/update_check"
 # Records the last VERSION whose on-start release highlight was shown (one line).
 # Absent or different from VERSION => the highlight shows once on the next launch.
 LAST_SEEN_VERSION_FILE="$CLEAT_STATE_DIR/last_seen_version"
+# The one line that asks for a star (_maybe_ask_for_star). The count holds one
+# digit and a newline: the clean ends of a session on a terminal so far. The
+# mark is empty. Once it stands the line was shown and nothing here is read
+# or written again.
+STAR_COUNT_FILE="$CLEAT_STATE_DIR/star_count"
+STAR_SHOWN_FILE="$CLEAT_STATE_DIR/star_shown"
+# The session whose clean end shows the line. The digits the case of the count
+# takes in _maybe_ask_for_star go from 1 to this number: whoever moves the one
+# moves the other. It can be 9 at most since the count is one digit.
+_STAR_AT=4
 UPDATE_CHECK_INTERVAL=600   # 10 minutes; a release cut minutes after a launch
                             # should surface on the next run, not up to a day
                             # later. The lookup is one `git ls-remote --tags`
@@ -34844,6 +34862,19 @@ _SWAP_ADVISORY_BYTES=2147483648               # 2 GiB
 # highlight opens the gap itself, guaranteeing exactly one blank line above the
 # "New in …" news no matter what preceded it. See _maybe_show_release_highlight.
 _ONSTART_GAP_OPEN=0
+
+# Set to 1 where this launch showed the release news or offered an update of
+# Cleat or of Claude Code, in front of the line that says so. The line that
+# asks for a star then waits for the end of a later session. An update of
+# Cleat that the user takes starts the new version as a new process with this
+# at 0, so the line can show at that end. That is accepted.
+_LAUNCH_NEWS=0
+
+# Set to 1 by every warning and error as it prints (_warn_at, error) and by
+# the one report of a session's end that writes a red row by a plain echo
+# (_maybe_report_egress_relay). exec_claude sets it back to 0 at its final
+# exit, so behind the reports it says whether this end warned.
+_END_WARNED=0
 
 # Set to 1 by the pressure check when it printed a VM warning (overload or
 # undersized) this run, so the positive "Docker tuned" line stays silent and the
@@ -35050,6 +35081,7 @@ _maybe_prompt_cli_update() {
   [[ "$newest" == "$base_new" && "$base_new" != "$base_cur" ]] || return 0
 
   echo ""
+  _LAUNCH_NEWS=1
   info "Cleat update available: ${DIM}v${VERSION}${RESET} → ${BOLD}v${cached_version}${RESET}"
   if _ui_ask y "Upgrade now? ${DIM}(re-runs as the new version)${RESET}"; then
     local _applied=1
@@ -35151,6 +35183,7 @@ _maybe_show_release_highlight() {
   # v0.16.1). We still own our OWN trailing blank below, so the bring-up that
   # follows needs none.
   [[ "${_ONSTART_GAP_OPEN:-0}" == "1" ]] || echo ""
+  _LAUNCH_NEWS=1
   info "${BOLD}New in v1.7.0${RESET}. ${CYAN}cleat open${RESET}."
   echo -e "    ${DIM}See the app a box built: ${RESET}${BOLD}cleat open 3000${RESET}${DIM} puts it in your browser.${RESET}"
   echo -e "    ${DIM}Since v1.6.0: egress control, the hosts a box may reach: ${RESET}${BOLD}cleat egress${RESET}"
@@ -35252,6 +35285,61 @@ _maybe_hold_release_news() {
   return 0
 }
 
+# The mark that the line below was shown. Rc 0 only where this call made it: an
+# exclusive create, so of two sessions that end at one instant one alone
+# prints. It makes no folder.
+_star_mark() {
+  ( umask 077; set -C; : > "$STAR_SHOWN_FILE" ) 2>/dev/null
+}
+
+# One line that asks for a star, once per install (which is once per config
+# folder): at the clean end of the fourth session on a terminal (_STAR_AT).
+# Called by exec_claude behind everything an end prints. Clean means no note
+# and a status of 0. A Ctrl-C that Claude Code itself turns into a status of
+# 0 is the same as an exit to Cleat and counts, since Cleat knows the status
+# alone.
+#
+# Off a terminal or under CI it neither counts nor writes nor prints. It asks
+# no question, reads no key and sends nothing anywhere. It waits for the next
+# clean end where this launch showed news or an offer (_LAUNCH_NEWS) and where
+# this end warned (_END_WARNED). The mark is made before the first row is
+# written: a kill between the two means the line is never shown, which is the
+# safe side of once ever. A count that cannot be written or a mark that cannot
+# be made is silence at every end, never the line at every end.
+#
+# Every step is a builtin. The subshell of the mark is the only fork. Rc 0
+# always and nothing exec_claude returns is changed.
+_maybe_ask_for_star() {                  # <note> <status>
+  [[ -z "${1:-}" && "${2:-1}" == 0 ]] || return 0
+  _is_tty || return 0
+  [[ -z "${CI:-}" ]] || return 0
+  if [[ -e "$STAR_SHOWN_FILE" || -L "$STAR_SHOWN_FILE" ]]; then return 0; fi
+  local n=""
+  # Anything but a regular file at the name of the count is left alone, before
+  # any read: a FIFO there would hold the prompt.
+  if [[ -e "$STAR_COUNT_FILE" || -L "$STAR_COUNT_FILE" ]]; then
+    [[ -f "$STAR_COUNT_FILE" && ! -L "$STAR_COUNT_FILE" ]] || return 0
+    { IFS= LC_ALL=C read -r n < "$STAR_COUNT_FILE"; } 2>/dev/null || true
+  fi
+  # The digits spelled out: a range follows the collation of the user.
+  case "$n" in 1|2|3|4) ;; *) n=0 ;; esac
+  if [[ "$n" -lt "$_STAR_AT" ]]; then
+    n=$((n + 1))
+    { echo "$n" > "$STAR_COUNT_FILE"; } 2>/dev/null || return 0
+  fi
+  [[ "$n" -ge "$_STAR_AT" ]] || return 0
+  [[ "$_LAUNCH_NEWS" == 0 ]] || return 0
+  [[ "$_END_WARNED" == 0 ]] || return 0
+  _star_mark || return 0
+  # The words are the maintainer's to change, as those of the release news.
+  {
+    echo ""
+    echo -e "    ${DIM}If Cleat is useful to you, a star helps others find it:${RESET}"
+    echo -e "    ${DIM}github.com/cleatdev/cleat${RESET}"
+  } 2>/dev/null || true
+  return 0
+}
+
 # Fetch the newest released Claude Code version for a channel from the public
 # releases endpoint (the same one the official installer reads). Stdout: a bare
 # version like `2.1.149`, or empty on any failure. Tests inject a value via
@@ -35332,6 +35420,7 @@ _maybe_prompt_claude_update() {
   [[ "$newest" == "$base_remote" ]] || return 0
 
   echo ""
+  _LAUNCH_NEWS=1
   info "New Claude Code available: ${DIM}${local_v}${RESET} → ${BOLD}${remote}${RESET} ${DIM}(${channel})${RESET}"
   local _upd=0
   if _ui_ask y "Update the image before starting? ${DIM}(downloads the new build)${RESET}"; then

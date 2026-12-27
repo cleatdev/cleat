@@ -317,6 +317,67 @@ STUB
   [[ -f "$seen" ]]  || return 1
 }
 
+# ── The line that asks for a star ────────────────────────────────────────────
+# Four sessions in a pipe never lead to it. CI is taken out of the environment
+# of the binary, or a runner would be silent by the rule of CI and not by the
+# one of the terminal.
+@test "smoke: four sessions off a terminal ask for no star and write nothing of it (strict mode)" {
+  mkdir -p "$TEST_TEMP/project"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  cd "$TEST_TEMP/project"
+  unset CI
+  local i
+  for i in 1 2 3 4; do
+    run cleat_bin_timeout 60 start </dev/null
+    assert_success
+    assert_output --partial "Session ended"
+    refute_output --partial "a star helps"
+    refute_output --partial "github.com/cleatdev/cleat"
+  done
+  run test -d "$XDG_CONFIG_HOME/cleat/state"
+  assert_success
+  run test -e "$XDG_CONFIG_HOME/cleat/state/star_count"
+  assert_failure
+  run test -e "$XDG_CONFIG_HOME/cleat/state/star_shown"
+  assert_failure
+}
+
+# TTY-gated as well, so its steps that fail run here: a count with no newline,
+# a folder that is missing, a mark that cannot be made and an output that is
+# closed. Then the line itself.
+@test "smoke: the body of the star line is strict-mode (set -euo pipefail) safe" {
+  mkdir -p "$TEST_TEMP/st"
+  printf '3' > "$TEST_TEMP/st/count"
+  : > "$TEST_TEMP/st/plain"
+  run env -u CI HOME="$HOME" CLI="$CLI" ST="$TEST_TEMP/st" PATH="$MOCK_BIN:$PATH" \
+    bash -uo pipefail -c '
+      source "$CLI"
+      _is_tty() { return 0; }
+      STAR_COUNT_FILE="$ST/gone/count"
+      STAR_SHOWN_FILE="$ST/gone/shown"
+      _maybe_ask_for_star "" 0
+      STAR_COUNT_FILE="$ST/count"
+      STAR_SHOWN_FILE="$ST/plain/shown"
+      _maybe_ask_for_star "" 0
+      STAR_SHOWN_FILE="$ST/shown1"
+      _maybe_ask_for_star "" 0 >&-
+      echo "SILENT SO FAR"
+      STAR_SHOWN_FILE="$ST/shown2"
+      _maybe_ask_for_star "" 0
+      _maybe_ask_for_star "" 0
+      echo "WENT ON"
+    '
+  assert_success
+  assert_line --index 0 "SILENT SO FAR"
+  assert_line --index 1 --partial "If Cleat is useful to you, a star helps others find it:"
+  assert_line --index 2 --partial "github.com/cleatdev/cleat"
+  assert_line --index 3 "WENT ON"
+  run cat "$TEST_TEMP/st/count"
+  assert_output "4"
+}
+
 # TTY-gated like the highlight, so a normal start smoke returns before this body.
 # Source the real binary under full strict mode, force the TTY path and a
 # two-install scan, and run the notice body: proves it's free of set -u /

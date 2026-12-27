@@ -51,6 +51,8 @@ You type `cleat` where you typed `claude`. The first run pulls the prebuilt imag
 
 **Stay updated:** Watch → Custom → Releases on this repo and upgrade any time with `cleat update`.
 
+**Help others find it:** if Cleat is useful to you, a star moves it up in GitHub's search for Claude Code tools.
+
 ---
 
 ## Why Cleat?

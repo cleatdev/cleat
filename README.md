@@ -1472,6 +1472,8 @@ A yes recreates the box with nothing to download. A no is remembered for that bo
 ~/.config/cleat/state/hook-runs.log  ← hook events handed to your hooks (hooks cap)
 ~/.config/cleat/state/stage/         ← a login on its way into a box or an account,
                                        built outside every mount (empty between writes)
+~/.config/cleat/state/star_count     ← clean session ends counted so far, up to the fourth
+~/.config/cleat/state/star_shown     ← the line that asks for a star was shown (empty, shown once)
 ```
 
 One project, one `.cleat`. Boxes scope their caps, resources, setup and fork

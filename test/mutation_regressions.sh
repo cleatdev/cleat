@@ -38316,6 +38316,153 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "mi_note_running_only" "claude names: a link that comes while a start or a resume waits is refused right before the start" "$CLI" "$START_RESUME_BATS"
 
+# ── The line that asks for a star ──────────────────────────────────────────
+# Once an install, at the clean end of the fourth session on a terminal. The
+# test of twenty ends at one instant is a race and is selected by no entry.
+STAR_BATS="$REPO_ROOT/test/unit/star.bats"
+STAR_PTY_BATS="$REPO_ROOT/test/unit/star_pty.bats"
+
+# Any status counts as a clean end.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ s/ && "${2:-1}" == 0 \]\]/ ]]/
+SED
+try "star_status_not_asked" "an end with a status other than 0 neither counts nor shows the line" "$CLI" "$STAR_BATS"
+
+# A refusal leaves the status at 0. Its note is what says it is no clean end.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ s/\[\[ -z "${1:-}" && /[[ /
+SED
+try "star_note_not_asked" "a refusal that leaves the status at 0 neither counts nor shows the line" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ { /^  _is_tty || return 0$/d; }
+SED
+try "star_terminal_not_asked" "off a terminal no end counts and no line is shown" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ { /{CI:-}/d; }
+SED
+try "star_ci_not_asked" "in a CI job on a terminal no end counts and no line is shown" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s/^_STAR_AT=4$/_STAR_AT=3/
+SED
+try "star_one_session_early" "three clean ends are counted and say nothing of a star" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ { /-e "$STAR_SHOWN_FILE"/d; }
+SED
+try "star_standing_mark_passed" "anything at the name of the mark means the line was shown" "$CLI" "$STAR_BATS"
+
+# A FIFO at the name of the count holds the read then. Its test is bounded.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ s/\[\[ -f "$STAR_COUNT_FILE" && /[[ /
+SED
+try "star_count_read_untested" "a count that is a folder or a FIFO holds no prompt and shows nothing" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ s/ 1|2|3|4) ;; \*) n=0 ;;/ 1|2|3|4) ;; *) ;;/
+SED
+try "star_any_text_counts" "a count that is not one digit from 1 to 4 starts again" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ { /echo "$n" >/d; }
+SED
+try "star_count_not_written" "three clean ends are counted and say nothing of a star" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ s/ > "$STAR_COUNT_FILE"; } 2>\/dev\/null || return 0/ > "$STAR_COUNT_FILE"; } 2>\/dev\/null || true/
+SED
+try "star_failed_write_passed" "a count that cannot be written is silence though the mark could be made" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ {
+  /^  _star_mark || return 0$/d
+  s/^  } 2>\/dev\/null || true$/  } 2>\/dev\/null || true; _star_mark || true/
+}
+SED
+try "star_mark_behind_the_print" "the mark stands before the first row is written" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_star_mark() {/,/^}$/ s/ set -C;//
+SED
+try "star_mark_not_exclusive" "of two calls for the mark one alone makes it" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ s/^  _star_mark || return 0$/  _star_mark || true/
+SED
+try "star_unmade_mark_passed" "a mark that cannot be made is silence at every end" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight() {/,/^}$/ { /^  _LAUNCH_NEWS=1$/d; }
+SED
+try "star_news_not_noted" "the line waits where this launch showed the release news" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_cli_update() {/,/^}$/ { /^  _LAUNCH_NEWS=1$/d; }
+SED
+try "star_cleat_offer_not_noted" "the line waits where this launch offered an update of Cleat" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_claude_update() {/,/^}$/ { /^  _LAUNCH_NEWS=1$/d; }
+SED
+try "star_claude_offer_not_noted" "the line waits where this launch offered an update of Claude Code" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ { /"$_LAUNCH_NEWS" == 0/d; }
+SED
+try "star_no_wait_beside_news" "the line waits where this launch showed the release news" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_warn_at() {/,/^}$/ { /^  _END_WARNED=1$/d; }
+SED
+try "star_warning_not_noted" "the line waits under a warning of this end" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^error() / s/ _END_WARNED=1;//
+SED
+try "star_error_not_noted" "the line waits under an error of this end that is no warning" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_relay() {/,/^}$/ { /^      _END_WARNED=1$/d; }
+SED
+try "star_gateway_row_not_noted" "the line waits under the red row of a gateway that is gone" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {/,/^}$/ { /^  _END_WARNED=0$/d; }
+SED
+try "star_warning_not_reset" "a warning from before this end does not let the line wait" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ { /"$_END_WARNED" == 0/d; }
+SED
+try "star_no_wait_under_a_warning" "the line waits under a warning of this end" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ { /github.com\/cleatdev\/cleat/d; }
+SED
+try "star_address_dropped" "the fourth clean end prints an empty line and two dim rows as its last text" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ s/"    ${DIM}/"  ${DIM}/
+SED
+try "star_rows_moved" "the fourth clean end prints an empty line and two dim rows as its last text" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ s/ || -L "$STAR_SHOWN_FILE" / /
+SED
+try "star_mark_link_unseen" "a link that leads nowhere at the name of the mark means the line was shown" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ s/ && ! -L "$STAR_COUNT_FILE" / /
+SED
+try "star_count_link_followed" "a count that is a link is neither read nor written" "$CLI" "$STAR_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {/,/^}$/ { /_maybe_ask_for_star "$_ec_note" "$rc"/d; }
+SED
+try "star_call_left_out" "the fourth session ends with the two rows and the fifth says nothing of a star" "$CLI" "$STAR_PTY_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

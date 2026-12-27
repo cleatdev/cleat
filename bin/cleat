@@ -3677,9 +3677,9 @@ _session_dir_no_link() {                 # <project> <box>
 
 # On Linux and WSL2 a box mounts the user's own ~/.claude. At the names below a
 # box is given real files and folders and nothing a link leads to. So a launch
-# stops while one of these names is a link, one that leads nowhere too, and says
-# what to do. The look stands before a box is removed or a recreate is offered
-# and once more right before one is made or started.
+# stops while one of these names is a link and says what to do. A link that leads
+# nowhere is one too. The look stands before a box is removed or a recreate is
+# offered and once more right before a box is made or started.
 # True when one of the names is a link. All of them stand in
 # _CLAUDE_NAMES_LINKED then, a blank between two, in the order of the look.
 # A box with a Claude folder of its own mounts no such folder: nothing is looked at.

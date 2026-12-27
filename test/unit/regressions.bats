@@ -21792,7 +21792,7 @@ echo hi
 }
 
 # On a host that shares ~/.claude with its boxes a box is given real files and
-# folders at the names Cleat covers. A launch looked at no name that was a link.
+# folders at 35 names of it. A launch refuses while one of them is a link.
 @test "regression vNEXT: a launch refuses a name of the Claude folder that is a link where the box shares that folder" {
   pin_box_linux
   mock_docker_images "cleat"

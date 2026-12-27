@@ -2563,3 +2563,218 @@ _ob_looks() { grep -cFx "docker ps --filter name=^${cname}\$ --format {{.Names}}
   refute_output --partial "This box gets the text"
   refute_output --partial "SESSION"
 }
+
+# ── A name of the Claude folder that is a link (Linux and WSL2) ─────────────
+
+# A box of the project on a Linux host.
+_cn_box() {                              # none|exited|running
+  _ob_box "${1/none/exited}" old
+  pin_box_linux
+  if [ "$1" = none ]; then
+    rm -r "$BOX_ENGINE/boxes/$cname"
+    rm -rf "${CLEAT_RUN_DIR:?}/$cname"
+  fi
+  _cn_clear
+}
+
+_cn_clear() { rm -rf "$HOME/.claude"; mkdir -p "$HOME/.claude"; }
+
+# A link of the user's, to a file or a folder of a dotfiles folder.
+_cn_link() {                             # <name> <what it leads to>
+  mkdir -p "$TEST_TEMP/dots/folder"
+  echo '{}' > "$TEST_TEMP/dots/file"
+  rm -rf "$HOME/.claude/$1"
+  ln -s "$TEST_TEMP/dots/$2" "$HOME/.claude/$1"
+}
+
+# Every name below the two folders a launch writes to and what is in each file.
+_cn_seen() {
+  find "$HOME/.claude" "$CLEAT_CONFIG_DIR" | sort
+  find "$HOME/.claude" "$CLEAT_CONFIG_DIR" -type f -exec cksum {} \; | sort
+}
+
+# The refusal, once, with no session behind it.
+_cn_refused() {                          # <name>
+  assert_failure 1
+  refute_output --partial "SESSION"
+  run _om_plain
+  assert_output --partial "  ✖ ~/.claude/$1 is a link. A box could replace it.
+    Not your link? Read what it leads to before anything else.
+    Yours? Put a real file or folder in its place, then rerun."
+  run grep -c " is a link[.]" <<< "$output"
+  assert_output "1"
+}
+
+@test "claude names: cleat run with no box refuses a name that is a link before it makes anything" {
+  local cname before
+  _cn_box none
+  _cn_link settings.json file
+  before="$(_cn_seen)"
+  run cmd_run "$TEST_TEMP/project"
+  refute_output --partial "Image ready"
+  _cn_refused settings.json
+  _ob_untouched gone
+  run _cn_seen
+  assert_output "$before"
+}
+
+@test "claude names: cleat run refuses a link that leads nowhere and keeps the stopped box" {
+  local cname before
+  _cn_box exited
+  _cn_link commands nowhere
+  before="$(_cn_seen)"
+  run cmd_run "$TEST_TEMP/project"
+  _cn_refused commands
+  _ob_untouched exited
+  run _cn_seen
+  assert_output "$before"
+}
+
+@test "claude names: start and resume refuse a name that is a link before they ask or make anything" {
+  local cname before st v
+  for st in exited none; do
+    for v in cmd_start cmd_resume; do
+      _cn_box "$st"
+      _cn_link CLAUDE.md file
+      # A changed config would be asked about: the refusal comes first.
+      _resolve_config_drift() { echo "DRIFT ASKED"; }
+      before="$(_cn_seen)"
+      run "$v" "$TEST_TEMP/project"
+      refute_output --partial "DRIFT ASKED"
+      _cn_refused CLAUDE.md
+      _ob_untouched "${st/none/gone}"
+      run _cn_seen
+      assert_output "$before"
+    done
+  done
+}
+
+@test "claude names: a start of a box older than the kits is refused too" {
+  local cname v
+  for v in cmd_start cmd_resume; do
+    _cn_box exited
+    run _container_has_kit_mounts "$cname"
+    assert_failure
+    _BOX_MOUNTS_OF=""
+    _cn_link settings.json file
+    run "$v" "$TEST_TEMP/project"
+    _cn_refused settings.json
+    _ob_untouched exited
+  done
+}
+
+@test "claude names: a link that comes while cleat run waits is refused right before the bind" {
+  local cname
+  _cn_box none
+  image_exists() { return 1; }
+  # During the pull of the image.
+  _do_pull() { _cn_link settings.json file; }
+  run cmd_run "$TEST_TEMP/project"
+  _cn_refused settings.json
+  _ob_untouched gone
+  run ls -A "$HOME/.claude"
+  assert_output "settings.json"
+}
+
+@test "claude names: a link that comes while a start or a resume waits is refused right before the start" {
+  local cname v
+  for v in cmd_start cmd_resume; do
+    _cn_box exited
+    # While a question waits that is answered no.
+    _resolve_config_drift() { _cn_link settings.json file; }
+    run "$v" "$TEST_TEMP/project"
+    refute_output --partial "A running box could replace it."
+    _cn_refused settings.json
+    _ob_untouched exited
+    run ls -A "$HOME/.claude"
+    assert_output "settings.json"
+  done
+}
+
+@test "claude names: a box that runs is left as it is where a recreate question is owed" {
+  local cname v
+  # setup() put a stand-in in the place of the question about a changed config.
+  source_cli
+  _host_clip_cmd() { echo ""; }
+  check_for_update() { true; }
+  check_drift() { true; }
+  for v in cmd_start cmd_resume cmd_claude; do
+    _cn_box running
+    _is_tty() { return 0; }
+    _container_config_hash() { printf 'v%s:old\negress=\nspec=\n' "$_CONFIG_FP_VERSION"; }
+    # With no link the question is asked.
+    run "$v" "$TEST_TEMP/project" <<< "n"
+    assert_success
+    assert_output --partial "Config changed"
+    _ob_no_removal
+    _cn_clear
+    _cn_link settings.json file
+    run "$v" "$TEST_TEMP/project" <<< "y"
+    refute_output --partial "Config changed"
+    _cn_refused settings.json
+    _ob_no_removal
+  done
+}
+
+@test "claude names: cleat egress off refuses before it writes the mode or removes the box" {
+  local cname
+  _cn_box running
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _egress_resolve() { _EG_MODE=strict; }
+  _egress_label_read() { return 1; }
+  _daemon_up() { return 0; }
+  _egress_write_box_mode() { echo "write" >> "$TEST_TEMP/did"; }
+  _cn_link settings.json file
+  run cmd_egress_off "$cname" 1
+  _cn_refused settings.json
+  run test -e "$TEST_TEMP/did"
+  assert_failure
+  _ob_no_removal
+}
+
+@test "claude names: the recreate offer of the egress gate is not made over a link" {
+  local cname rc=0
+  _cn_box running
+  _egress_on_terminal() { return 0; }
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  # It asks only in the shell of the launch, never in a subshell, so it runs
+  # here with its output in a file. With no link it asks.
+  _egress_recreate_offer "$cname" start > "$TEST_TEMP/o1.out" 2>&1 <<< "n" || true
+  run cat "$TEST_TEMP/o1.out"
+  assert_output --partial "under the policy now?"
+  _cn_link settings.json file
+  _egress_recreate_offer "$cname" start > "$TEST_TEMP/o2.out" 2>&1 <<< "y" || rc=$?
+  assert_equal "$rc" 1
+  run cat "$TEST_TEMP/o2.out"
+  refute_output --partial "under the policy now?"
+  run _om_plain
+  assert_line --index 0 "  ✖ ~/.claude/settings.json is a link. A box could replace it."
+  _ob_no_removal
+}
+
+@test "claude names: start, resume and claude name a link in amber and go on into a box that runs" {
+  local cname v
+  for v in cmd_start cmd_resume cmd_claude; do
+    _cn_box running
+    run "$v" "$TEST_TEMP/project"
+    assert_success
+    assert_output --partial "SESSION"
+    refute_output --partial " is a link."
+    refute_output --partial "Read what it leads to"
+    # The longest name: neither row is wider than 78 columns.
+    _cn_clear
+    _cn_link scheduled_tasks.json file
+    run "$v" "$TEST_TEMP/project"
+    assert_success
+    assert_output --partial "SESSION"
+    assert_output --partial "$(printf '%b' "    ${AMBER}Read what it leads to before you run claude on this machine.${RESET}")"
+    assert_output --partial "$(warn "~/.claude/scheduled_tasks.json is a link. A running box could replace it.")"
+    run _om_plain
+    assert_line "  ! ~/.claude/scheduled_tasks.json is a link. A running box could replace it."
+    assert_line "    Read what it leads to before you run claude on this machine."
+    refute_output --partial "A box could replace it."
+    run grep -c " is a link[.]" <<< "$output"
+    assert_output "1"
+    _ob_no_removal
+  done
+}

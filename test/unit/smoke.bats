@@ -4982,3 +4982,29 @@ running unread status 0
 running unread ps 0
 ROWS
 }
+
+@test "smoke: a launch refuses a name of the Claude folder that is a link under strict mode" {
+  pin_box_linux_cli
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/dots" "$HOME/.claude"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  echo '{}' > "$TEST_TEMP/dots/settings.json"
+  rm -rf "$HOME/.claude/settings.json" "$HOME/.claude/agents"
+  ln -s "$TEST_TEMP/dots/settings.json" "$HOME/.claude/settings.json"
+  ln -s "$TEST_TEMP/dots" "$HOME/.claude/agents"
+
+  cd "$TEST_TEMP/project"
+  local v
+  for v in run start resume; do
+    run cleat_bin_timeout 10 "$v"
+    assert_failure 1
+    refute_output --partial "unbound variable"
+    refute_output --partial "syntax error"
+    assert_output --partial "~/.claude/settings.json is a link. A box could replace it."
+    assert_output --partial "Links there too: agents"
+    assert_output --partial "then rerun."
+  done
+  run grep -c "^docker run " "$DOCKER_CALLS"
+  assert_output "0"
+}

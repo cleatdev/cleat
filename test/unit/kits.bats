@@ -3535,3 +3535,160 @@ ROWS
   run _maybe_note_host_global_config
   assert_output --partial "A box can write that file and Cleat cannot mask it."
 }
+
+# ── A name of the Claude folder that is a link ──────────────────────────────
+#
+# On Linux and WSL2 a box mounts the user's ~/.claude and is given something of
+# its own at 35 names of it. A launch refuses while one of them is a link.
+
+_CN_NAMES="settings.json projects history.jsonl CLAUDE.md agents commands skills plugins
+file-history paste-cache uploads backups shell-snapshots session-env daemon seed-admin sessions tasks jobs hooks
+workflows routines rules output-styles themes cowork_plugins project-settings local-settings local
+scheduled_tasks.json launch.json loop.md keybindings.json settings.local.json daemon.json"
+
+# The look alone, without the colours.
+_cn_look() {
+  local rc=0
+  _claude_names_no_link > "$TEST_TEMP/cn.out" 2>&1 || rc=$?
+  sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/cn.out"
+  return "$rc"
+}
+
+# The first <n> names as links, every other one gone.
+_cn_links() {                            # <n>
+  local n i=0
+  rm -rf "$HOME/.claude"
+  mkdir -p "$HOME/.claude"
+  for n in $_CN_NAMES; do
+    [[ $i -lt $1 ]] || break
+    ln -s "$TEST_TEMP/gone" "$HOME/.claude/$n"
+    i=$((i + 1))
+  done
+}
+
+@test "claude names: a launch refuses each name of the Claude folder that is a link, whatever it leads to" {
+  pin_box_linux
+  local n to seen=0
+  mkdir -p "$TEST_TEMP/a-folder"
+  echo mine > "$TEST_TEMP/a-file"
+  for n in $_CN_NAMES; do
+    for to in a-file a-folder nowhere; do
+      _cn_links 0
+      ln -s "$TEST_TEMP/$to" "$HOME/.claude/$n"
+      run _cn_look
+      assert_failure 1
+      assert_line --index 0 "  ✖ ~/.claude/$n is a link. A box could replace it."
+      assert_line --index 1 "    Not your link? Read what it leads to before anything else."
+      assert_line --index 2 "    Yours? Put a real file or folder in its place, then rerun."
+      assert_equal "${#lines[@]}" 3
+      seen=$((seen + 1))
+    done
+  done
+  assert_equal "$seen" 105
+}
+
+@test "claude names: real files and folders pass, with links inside a folder too" {
+  pin_box_linux
+  local n
+  _cn_links 0
+  run _cn_look
+  assert_success
+  assert_output ""
+  for n in $_CN_NAMES; do
+    case "$n" in
+      *.*) echo mine > "$HOME/.claude/$n" ;;
+      *) mkdir "$HOME/.claude/$n"; ln -s "$TEST_TEMP/gone" "$HOME/.claude/$n/linked" ;;
+    esac
+  done
+  run _cn_look
+  assert_success
+  assert_output ""
+}
+
+@test "claude names: the other linked names stand in one row that ends in a count where it is full" {
+  pin_box_linux
+  local n row names more
+  _cn_links 2
+  run _cn_look
+  assert_failure 1
+  assert_line --index 0 "  ✖ ~/.claude/settings.json is a link. A box could replace it."
+  assert_line --index 1 "    Links there too: projects"
+  _cn_links 5
+  run _cn_look
+  assert_line --index 1 "    Links there too: projects, history.jsonl, CLAUDE.md, agents"
+  _cn_links 35
+  run _cn_look
+  assert_line --index 1 "    Links there too: projects, history.jsonl, CLAUDE.md, agents and 30 more"
+  # However many there are, the row is no wider than 78 columns and each name
+  # is in it or in its count.
+  for (( n = 2; n <= 35; n++ )); do
+    _cn_links "$n"
+    run _cn_look
+    assert_failure 1
+    assert_equal "${#lines[@]}" 4
+    row="${lines[1]#    Links there too: }"
+    more=0
+    case "$row" in *" more") more="${row% more}"; more="${more##* and }"; row="${row% and *}" ;; esac
+    names="${row//[^,]/}"
+    assert_equal "$n: $(( ${#names} + 1 + more ))" "$n: $(( n - 1 ))"
+    run awk 'length($0) > 78' <<< "$(printf '%s\n' "${lines[@]}")"
+    assert_output ""
+  done
+}
+
+@test "claude names: a row takes the last name that fits and no more" {
+  pin_box_linux
+  local n row
+  # The row of these is 78 columns wide.
+  _cn_links 0
+  for n in settings.json file-history paste-cache shell-snapshots daemon hooks; do
+    ln -s "$TEST_TEMP/gone" "$HOME/.claude/$n"
+  done
+  run _cn_look
+  row="    Links there too: file-history, paste-cache, shell-snapshots, daemon, hooks"
+  assert_line --index 1 "$row"
+  ln -s "$TEST_TEMP/gone" "$HOME/.claude/loop.md"
+  run _cn_look
+  assert_line --index 1 "    Links there too: file-history, paste-cache, shell-snapshots and 3 more"
+}
+
+@test "claude names: a running spinner is cleared before the refusal" {
+  pin_box_linux
+  _spin_clear() { echo "CLEARED"; }
+  _cn_links 1
+  run _cn_look
+  assert_failure 1
+  assert_line --index 0 "CLEARED"
+  _cn_links 0
+  run _cn_look
+  assert_success
+  assert_output ""
+}
+
+@test "claude names: a host whose boxes have a Claude folder of their own refuses none" {
+  pin_host_mac
+  _BOX_CLAUDE_OWN=""
+  _cn_links 35
+  run _cn_look
+  assert_success
+  assert_output ""
+}
+
+@test "claude names: the look and the mounts of a box name the same 35 targets" {
+  pin_box_linux
+  local n t seen=0
+  mock_docker_images "cleat"
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  t="$(docker_run_line_for "$CNAME" | grep -oE ' [^ ]+:/home/coder/[.]claude/[^: ]+' | sed 's|.*:/home/coder/[.]claude/||' | sort -u)"
+  for n in $t; do
+    case "$n" in projects/*) continue ;; esac
+    _cn_links 0
+    ln -s "$TEST_TEMP/gone" "$HOME/.claude/$n"
+    run _cn_look
+    assert_failure 1
+    assert_line --index 0 "  ✖ ~/.claude/$n is a link. A box could replace it."
+    seen=$((seen + 1))
+  done
+  assert_equal "$seen" 35
+}

@@ -21790,3 +21790,20 @@ echo hi
   run grep -c "Could not read this project's settings. Run the command again." <<< "$output"
   assert_output "1"
 }
+
+# On a host that shares ~/.claude with its boxes a box is given real files and
+# folders at the names Cleat covers. A launch looked at no name that was a link.
+@test "regression vNEXT: a launch refuses a name of the Claude folder that is a link where the box shares that folder" {
+  pin_box_linux
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/dots" "$HOME/.claude"
+  echo '{}' > "$TEST_TEMP/dots/settings.json"
+  rm -f "$HOME/.claude/settings.json"
+  ln -s "$TEST_TEMP/dots/settings.json" "$HOME/.claude/settings.json"
+  run cmd_run "$TEST_TEMP/project"
+  assert_failure 1
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ✖ ~/.claude/settings.json is a link. A box could replace it."
+  run docker_run_calls
+  assert_output ""
+}

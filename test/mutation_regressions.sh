@@ -38161,6 +38161,161 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "loc_edit_read_ends_with_one" "an edit that could not read or write the approved copy leaves it byte for byte" "$CLI" "$REGRESSIONS"
 
+# ── A launch refuses a name of the Claude folder that is a link ─────────────
+
+# Each look, taken out by itself. The first of cleat run: the launch goes on to
+# the image and the run folder before the next look refuses.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  # Before a stopped box is removed/,/^  _login_store_required/s/^  _claude_names_no_link || exit 1$/  :/
+}
+SED
+try "mi_look_run_first" "claude names: cleat run with no box refuses a name that is a link before it makes anything" "$CLI" "$START_RESUME_BATS"
+
+# A link that comes during a pull meets no look before the create.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  /^  # Once more: a pull/,/^  mkdir/s/^  _claude_names_no_link || exit 1$/  :/
+}
+SED
+try "mi_look_run_bind" "claude names: a link that comes while cleat run waits is refused right before the bind" "$CLI" "$START_RESUME_BATS"
+
+# A start asks its questions before it refuses.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  /^  if _claude_names_linked/,/^  fi$/s/^    _claude_names_no_link || exit 1$/    :/
+}
+SED
+try "mi_look_start_first" "claude names: start and resume refuse a name that is a link before they ask or make anything" "$CLI" "$START_RESUME_BATS"
+
+# A start takes a link that came while a question waited.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  /^    # Once more, right before the bind/,/container_exists/s/^    _claude_names_no_link || exit 1$/    :/
+}
+SED
+try "mi_look_start_bind" "claude names: a link that comes while a start or a resume waits is refused right before the start" "$CLI" "$START_RESUME_BATS"
+
+# A resume asks its questions before it refuses.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {/,/^}$/{
+  /^  if _claude_names_linked/,/^  fi$/s/^    _claude_names_no_link || exit 1$/    :/
+}
+SED
+try "mi_look_resume_first" "claude names: start and resume refuse a name that is a link before they ask or make anything" "$CLI" "$START_RESUME_BATS"
+
+# A resume takes a link that came while a question waited.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {/,/^}$/{
+  /^    # Once more, right before the bind/,/container_exists/s/^    _claude_names_no_link || exit 1$/    :/
+}
+SED
+try "mi_look_resume_bind" "claude names: a link that comes while a start or a resume waits is refused right before the start" "$CLI" "$START_RESUME_BATS"
+
+# A recreate is offered whose create refuses.
+cat > "$SED_TMP" << 'SED'
+/^_egress_refuse_before_recreate() {/,/^}$/{
+  s/^  _claude_names_no_link || return 1$/  :/
+}
+SED
+try "mi_look_before_recreate" "claude names: a box that runs is left as it is where a recreate question is owed" "$CLI" "$START_RESUME_BATS"
+
+# So does the egress gate.
+cat > "$SED_TMP" << 'SED'
+/^_egress_recreate_offer() {/,/^}$/{
+  s/^  _claude_names_no_link || return 1$/  :/
+}
+SED
+try "mi_look_offer" "claude names: the recreate offer of the egress gate is not made over a link" "$CLI" "$START_RESUME_BATS"
+
+# cleat egress off writes the mode and removes the box first.
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_off() {/,/^}$/{
+  s/^  _claude_names_no_link || return 1$/  :/
+}
+SED
+try "mi_look_egress_off" "claude names: cleat egress off refuses before it writes the mode or removes the box" "$CLI" "$START_RESUME_BATS"
+
+# A host whose boxes have a Claude folder of their own is looked at too.
+cat > "$SED_TMP" << 'SED'
+/^_claude_names_linked() {/,/^}$/{
+  /^  if _box_claude_home_own; then return 1; fi$/d
+}
+SED
+try "mi_own_folder_host" "claude names: a host whose boxes have a Claude folder of their own refuses none" "$CLI" "$KITS_BATS"
+
+# Each group of the names, taken out of the look.
+cat > "$SED_TMP" << 'SED'
+/^_claude_names_linked() {/,/^}$/{
+  s/^  for n in settings[.]json .* plugins /  for n in /
+}
+SED
+try "mi_names_plain" "claude names: a launch refuses each name of the Claude folder that is a link, whatever it leads to" "$CLI" "$KITS_BATS"
+
+# The per-box folders.
+cat > "$SED_TMP" << 'SED'
+/^_claude_names_linked() {/,/^}$/{
+  s/^           [$]_CLAUDE_PRIVATE_DIRS /           /
+}
+SED
+try "mi_names_private" "claude names: a launch refuses each name of the Claude folder that is a link, whatever it leads to" "$CLI" "$KITS_BATS"
+
+# The folders of the instruction surfaces.
+cat > "$SED_TMP" << 'SED'
+/^_claude_names_linked() {/,/^}$/{
+  s/^           [$]_CLAUDE_INSTR_DIRS /           /
+}
+SED
+try "mi_names_instr_dirs" "claude names: a launch refuses each name of the Claude folder that is a link, whatever it leads to" "$CLI" "$KITS_BATS"
+
+# Their files.
+cat > "$SED_TMP" << 'SED'
+/^_claude_names_linked() {/,/^}$/{
+  s/^           [$]_CLAUDE_INSTR_FILES; do$/           ; do/
+}
+SED
+try "mi_names_instr_files" "claude names: a launch refuses each name of the Claude folder that is a link, whatever it leads to" "$CLI" "$KITS_BATS"
+
+# The other linked names are not said.
+cat > "$SED_TMP" << 'SED'
+/^_claude_names_no_link() {/,/^}$/{
+  s/^  if \[\[ -n "[$]rest" \]\]; then .*$/  :/
+}
+SED
+try "mi_other_names_row" "claude names: the other linked names stand in one row that ends in a count where it is full" "$CLI" "$KITS_BATS"
+
+# A start over a box that runs says nothing.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  /^  _maybe_note_linked_claude_names "[$]cname"$/d
+}
+SED
+try "mi_note_start" "claude names: start, resume and claude name a link in amber and go on into a box that runs" "$CLI" "$START_RESUME_BATS"
+
+# Nor does a resume.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {/,/^}$/{
+  /^  _maybe_note_linked_claude_names "[$]cname"$/d
+}
+SED
+try "mi_note_resume" "claude names: start, resume and claude name a link in amber and go on into a box that runs" "$CLI" "$START_RESUME_BATS"
+
+# Nor does cleat claude.
+cat > "$SED_TMP" << 'SED'
+/^cmd_claude() {/,/^}$/{
+  /^  _maybe_note_linked_claude_names "[$]cname"$/d
+}
+SED
+try "mi_note_claude" "claude names: start, resume and claude name a link in amber and go on into a box that runs" "$CLI" "$START_RESUME_BATS"
+
+# The words on a box that runs are said of one that does not.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_note_linked_claude_names() {/,/^}$/{
+  /^  is_running "[$]1" || return 0$/d
+}
+SED
+try "mi_note_running_only" "claude names: a link that comes while a start or a resume waits is refused right before the start" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

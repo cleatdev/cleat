@@ -9119,10 +9119,27 @@ _mask_note_before_recreate() {
   local before
   before="$(_path_mtime "$HOME/secret")"
   ln -s ../secret "$HOME/.claude/history.jsonl"
+  # A launch refuses the link and leaves what it leads to alone.
   run cmd_run "$TEST_TEMP/project"
-  assert_success
+  assert_failure 1
+  assert_output --partial "~/.claude/history.jsonl is a link."
+  run docker_run_calls
+  assert_output ""
   run _path_mtime "$HOME/secret"
   assert_output "$before"
+  # The user's own file at that name keeps its time of change over a create.
+  rm -f "$HOME/.claude/history.jsonl"
+  printf 'MINE\n' > "$HOME/.claude/history.jsonl"
+  touch -t 200001010000 "$HOME/.claude/history.jsonl"
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run _path_mtime "$HOME/.claude/history.jsonl"
+  assert_output "$before"
+  run cat "$HOME/.claude/history.jsonl"
+  assert_output "MINE"
+  # The step that makes the targets before a start goes through no link either.
+  rm -f "$HOME/.claude/history.jsonl"
+  ln -s ../secret "$HOME/.claude/history.jsonl"
   _container_has_kit_mounts() { return 1; }
   run _ensure_host_mount_targets "$H154_CN"
   assert_success

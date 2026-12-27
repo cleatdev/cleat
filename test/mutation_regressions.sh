@@ -37559,7 +37559,7 @@ cat > "$SED_TMP" << 'SED'
   /^  _box_claude_home_own || return 0$/d
 }
 SED
-try "ob_linked_linux" "linked file: a launch on a Linux host says nothing about it" "$CLI" "$START_RESUME_BATS"
+try "ob_linked_linux" "linked file: a Linux host names no target and a launch there refuses the link" "$CLI" "$START_RESUME_BATS"
 
 # ── A yes, a folder and an answer at the gate of an old box ─────────────────
 

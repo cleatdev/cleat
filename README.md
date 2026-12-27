@@ -915,9 +915,11 @@ project level (`.claude/agents/`, `.claude/commands/`, `.claude/skills/`)
 instead. Plugins you already have stay readable and usable in a box, but installing a
 new one from inside a box fails, because that directory is read-only. Install
 plugins on the host and every box sees them. Those read-only copies dereference
-a top-level symlink (a dotfile-repo `commands` dir shows up as real files in the
-box) but keep a symlink nested inside a skill as a link, so a skill pointing at
-`~/.ssh` cannot pull real key bytes into the box. Other projects stay invisible: `~/.claude/projects` holds a full transcript of
+a symlink right inside one of the folders (a command linked from a dotfile repo
+shows up as a real file in the box) but keep a symlink nested inside a skill as a
+link, so a skill pointing at `~/.ssh` cannot pull real key bytes into the box. On
+a Mac a `commands` folder that is itself a link shows up as real files too. On
+Linux and WSL2 a launch refuses such a link, see below. Other projects stay invisible: `~/.claude/projects` holds a full transcript of
 every project you have ever run Claude Code on, so a box gets a generated
 directory containing only its own project's sessions. Its own session stays
 writable, so `--continue` and `--resume` work normally. `file-history`,
@@ -934,11 +936,28 @@ authenticate. Fifteen more instruction surfaces at the root of `~/.claude`
 `loop.md`, `settings.local.json` and eight others) are read-only in a box too.
 Six of them show your own content, copied fresh on every create, start and
 resume. That copy is stricter: it takes directories and regular files only and
-follows no symlink at all, not even a top-level one, so a dotfile-repo symlink at
-one of those names is not seen in a box. The other nine are empty. A broken
-symlink at one of the mask paths stops box create with a
-clear fix-or-remove error (your symlink is never deleted) and a box created
-before these masks existed prints a recreate note on every start with the
+follows no symlink at all. On a Mac a dotfile-repo symlink at one of those names
+is not seen in a box. The other nine are empty.
+
+**On Linux and WSL2 a launch refuses a link at one of these names.** They are the
+35 names of `~/.claude` a box is given something of its own at: the five
+surfaces, the twelve per-box directories, the fifteen others, `settings.json`,
+`history.jsonl` and `projects`. While one of them is itself a link, a launch of
+any project stops before a box is made, started or removed:
+
+```
+  ✖ ~/.claude/settings.json is a link. A box could replace it.
+    Not your link? Read what it leads to before anything else.
+    Yours? Put a real file or folder in its place, then rerun.
+```
+
+A real folder with links inside it is not refused. A box that already runs is not
+stopped: `cleat start`, `cleat resume` and `cleat claude` go on into it and two
+amber lines name the link. A launch that owes that box a recreate question ends
+with the refusal before it asks. Your link is never deleted. On a Mac a link at
+`plugins` that leads nowhere stops a launch and one at the other names does not.
+
+A box created before these masks existed prints a recreate note on every start with the
 command for that box: `cleat rm && cleat` for the default box,
 `cleat rm <box> && cleat start <box>` for a named one.
 
@@ -966,7 +985,8 @@ With a session in the box, or off a terminal, it is named and nothing is stopped
 `cleat status` mark every such box and a launch says how many others still run.
 
 When `~/.claude/CLAUDE.md` or `~/.claude/settings.json` is a link, a box gets the text of the file
-it leads to. A launch that makes a box on a Mac names that file.
+it leads to. That holds on a Mac, where a launch that makes a box names that file. On Linux and
+WSL2 a launch refuses such a link.
 
 On Linux and WSL2 creating a box seeds inert placeholders in your `~/.claude`
 when missing: an empty `CLAUDE.md`, empty directories for every masked or per-box path,

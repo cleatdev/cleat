@@ -2547,15 +2547,19 @@ _ob_looks() { grep -cFx "docker ps --filter name=^${cname}\$ --format {{.Names}}
   assert_line "    $d/hop16"
 }
 
-@test "linked file: a launch on a Linux host says nothing about it" {
+@test "linked file: a Linux host names no target and a launch there refuses the link" {
   _ob_box exited old
   pin_box_linux
   printf '{}\n' > "$TEST_TEMP/base.json"
   rm -f "$HOME/.claude/settings.json"
   ln -s "$TEST_TEMP/base.json" "$HOME/.claude/settings.json"
+  run _note_linked_claude_files
+  assert_success
+  assert_output ""
   rm -r "$BOX_ENGINE/boxes/$cname"
   run cmd_start "$TEST_TEMP/project"
-  assert_success
-  assert_output --partial "SESSION"
-  refute_output --partial "is a link."
+  assert_failure 1
+  assert_output --partial "~/.claude/settings.json is a link. A box could replace it."
+  refute_output --partial "This box gets the text"
+  refute_output --partial "SESSION"
 }

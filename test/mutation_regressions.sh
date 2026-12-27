@@ -38463,6 +38463,18 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "star_call_left_out" "the fourth session ends with the two rows and the fifth says nothing of a star" "$CLI" "$STAR_PTY_BATS"
 
+# ── The last row of the installer ──────────────────────────────────────────
+cat > "$SED_TMP" << 'SED'
+/Code and issues: github.com/d
+SED
+try "star_install_row_dropped" "an install from a clone and an update of one end with the row that names the repository" "$INSTALLER" "$INSTALLER_BATS"
+
+# The row at every end of the installer, the failed one too.
+cat > "$SED_TMP" << 'SED'
+s/^trap _cleanup_spin EXIT$/trap '_cleanup_spin; echo "  Code and issues: github.com"' EXIT/
+SED
+try "star_install_row_on_every_end" "a failed update do not name the repository" "$INSTALLER" "$INSTALLER_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

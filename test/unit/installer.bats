@@ -453,3 +453,57 @@ _nopy_path() {                           # <dir> [with-python3]
   run readlink "$FAKE_BIN/cleat"
   assert_output "$FAKE_REPO/bin/cleat"
 }
+
+# The last three rows of $output, every escape taken out. The exit trap of the
+# installer gives the cursor back behind the last row, so its two escapes with
+# a question mark stand there too.
+_plain_tail() {
+  printf '%s\n' "$output" | LC_ALL=C sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | awk '
+    { sub(/[ \r]+$/, ""); row[NR] = $0; if ($0 != "") last = NR }
+    END { for (i = last - 2; i <= last; i++) print "[" row[i] "]" }'
+}
+
+_tail_names_the_repository() {
+  run _plain_tail
+  assert_output "[  First run builds the Docker image (~2 min), then you're in.]
+[]
+[  Code and issues: github.com/cleatdev/cleat]"
+}
+
+@test "installer: an install from a clone and an update of one end with the row that names the repository" {
+  _create_fake_install "$TEST_TEMP/real-remote" v0.5.0
+  _patch_installer "$TEST_TEMP/dot-cleat"
+  sed -i.bak "s|^REPO=.*|REPO=\"$TEST_TEMP/real-remote\"|" "$FAKE_REPO/install.sh" && rm -f "$FAKE_REPO/install.sh.bak"
+  run bash "$FAKE_REPO/install.sh"
+  assert_success
+  assert_output --partial "Downloaded to"
+  _tail_names_the_repository
+  run bash "$FAKE_REPO/install.sh"
+  assert_success
+  assert_output --partial "Updated to v0.5.0"
+  _tail_names_the_repository
+}
+
+@test "installer: --local and a failed update do not name the repository" {
+  _patch_installer "$TEST_TEMP/dot-cleat"
+  run bash "$FAKE_REPO/install.sh" --local
+  assert_success
+  assert_output --partial "Switch to official release"
+  refute_output --partial "Code and issues"
+  rm -f "$FAKE_BIN/cleat"
+  _create_fake_install "$TEST_TEMP/dot-cleat" v0.5.0
+  # A git whose checkout always fails.
+  mkdir -p "$TEST_TEMP/no-checkout"
+  cat > "$TEST_TEMP/no-checkout/git" << GITEOF
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [[ "\$arg" == "checkout" ]]; then exit 1; fi
+done
+exec "$(command -v git)" "\$@"
+GITEOF
+  chmod +x "$TEST_TEMP/no-checkout/git"
+  run env PATH="$TEST_TEMP/no-checkout:$PATH" bash "$FAKE_REPO/install.sh"
+  assert_failure
+  assert_output --partial "Failed to checkout"
+  refute_output --partial "Code and issues"
+}

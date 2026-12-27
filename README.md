@@ -954,8 +954,9 @@ any project stops before a box is made, started or removed:
 A real folder with links inside it is not refused. A box that already runs is not
 stopped: `cleat start`, `cleat resume` and `cleat claude` go on into it and two
 amber lines name the link. A launch that owes that box a recreate question ends
-with the refusal before it asks. Your link is never deleted. On a Mac a link at
-`plugins` that leads nowhere stops a launch and one at the other names does not.
+with the refusal before it asks. Your link is never deleted. On a Mac a link that
+leads nowhere stops a launch at `plugins` and at `projects`. One at the other
+names does not.
 
 A box created before these masks existed prints a recreate note on every start with the
 command for that box: `cleat rm && cleat` for the default box,

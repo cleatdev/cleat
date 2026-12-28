@@ -1721,8 +1721,8 @@ probes from your clipboard. An existing box picks it up on its next
 The channel only ever carries an **image**. The box cannot ask the host for
 clipboard text, so passwords and tokens can never travel it. The served image is
 validated on the host by magic bytes (a real PNG, JPEG, GIF or WebP, nothing
-over 10 MB) then carried in with `docker cp`, never a shared-folder write. Turn
-it off entirely with `CLEAT_NO_CLIPBOARD_IMAGE=1`.
+over 10 MB) then handed to a program inside the box, never a shared-folder write
+by the host. Turn it off entirely with `CLEAT_NO_CLIPBOARD_IMAGE=1`.
 
 ---
 

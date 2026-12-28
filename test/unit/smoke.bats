@@ -5143,3 +5143,32 @@ _cleat_bin_write_limit() {               # <blocks> <args...>
   run grep -c '^deny = b.example.com$' "$conf"
   assert_output "1"
 }
+
+@test "smoke: cleat config says so where the config cannot be written" {
+  local conf="$CLEAT_CONFIG_DIR/config" i
+  # The new value is shorter than the old one, so an edit made from the first
+  # 64 blocks of this file would fit the limit.
+  {
+    printf '[resources]\nmemory = 4096m\n[caps]\ngit\n'
+    for i in {1000..2499}; do echo "# line $i of a config larger than what may be written"; done
+    printf '[egress]\nmode = strict\ndeny = a.example.com\n'
+  } > "$conf"
+  cp "$conf" "$TEST_TEMP/before"
+  run test "$(wc -c < "$conf")" -gt 65536
+  assert_success
+  run _cleat_bin_write_limit 64 config --memory 6g < /dev/null
+  assert_failure 1
+  assert_output --partial "Could not write"
+  refute_output --partial "memory set"
+  refute_output --partial "unbound variable"
+  run cmp "$conf" "$TEST_TEMP/before"
+  assert_success
+  # The same call with no limit saves, so the limit alone was the reason.
+  run cleat_bin config --memory 6g < /dev/null
+  assert_success
+  assert_output --partial "memory set to 6g"
+  run grep -c '^memory = 6g$' "$conf"
+  assert_output "1"
+  run grep -c '^deny = a.example.com$' "$conf"
+  assert_output "1"
+}

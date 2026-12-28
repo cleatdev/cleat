@@ -5894,7 +5894,9 @@ _config_snapshot() {
   [[ -d "$CLEAT_CONFIG_DIR" ]] || mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || return 2
   tmp="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || return 2
   if [[ "$src" == "$CLEAT_GLOBAL_CONFIG" ]]; then
-    _read_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" > "$tmp"
+    # cat writes the copy, so the status asked here is the one of the write.
+    # An edit is made from this copy, so only a whole one is handed on.
+    _read_bounded "$src" "$(( _CONFIG_FILE_MAX_BYTES + 1 ))" | cat > "$tmp" || { rm -f "$tmp" 2>/dev/null; return 2; }
   elif [[ -e "$src" || -L "$src" ]]; then
     if ! [[ -f "$src" && ! -L "$src" ]]; then
       rm -f "$tmp" 2>/dev/null; return 1

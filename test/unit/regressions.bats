@@ -21825,7 +21825,7 @@ _wr_limit() {                            # <blocks> <command> [args...]
 }
 
 # The files a write leaves in <folder> under a name of its own.
-_wr_temp_files() { ls -A "$1" | grep -E 'cleat-tmp|[.]put$|[.]tmp[.]|[.]stage[.]' || true; }
+_wr_temp_files() { ls -A "$1" | grep -E 'cleat-tmp|[.]put$|[.]tmp[.]|[.]stage[.]|[.]snap[.]' || true; }
 
 @test "regression v1.7.2: a policy that cannot be written leaves the config as it was" {
   local call
@@ -21866,4 +21866,32 @@ _wr_temp_files() { ls -A "$1" | grep -E 'cleat-tmp|[.]put$|[.]tmp[.]|[.]stage[.]
   assert_success
   run cat "$pin"
   assert_output $'[note]\nkept = yes\n[pin]\ncatalogue_rev = 2\npinned_at = 2026-10-01\ndigest = v1:1'
+}
+
+@test "regression v1.7.2: a capability or a resource that cannot be written leaves the config as it was" {
+  local call
+  printf '[caps]\ngit\n[resources]\nmemory = 6g\n[egress]\nmode = strict\ndeny = a.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  # One verb for each of the two writers that read the config first.
+  for call in "--memory default" "--disable git"; do
+    # shellcheck disable=SC2086
+    run _wr_limit 0 cmd_config $call
+    assert_failure 1
+    assert_output --partial "Could not write"
+    refute_output --partial "cleared"
+    refute_output --partial "disabled"
+    run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+    assert_success
+    run _wr_temp_files "$CLEAT_CONFIG_DIR"
+    assert_output ""
+  done
+  # The same two calls with no limit write, so the limit alone was the reason.
+  run cmd_config --memory default
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output $'[caps]\ngit\n[egress]\nmode = strict\ndeny = a.example.com'
+  run cmd_config --disable git
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output $'[egress]\nmode = strict\ndeny = a.example.com'
 }

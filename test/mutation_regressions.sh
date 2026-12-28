@@ -38530,6 +38530,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wr_pin_write" "a pin that cannot be written leaves the old one"
 
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot() {/,/^}$/ s/^\(    _read_bounded .*\) | cat > "[$]tmp" || {/\1 > "$tmp" || {/
+SED
+try "wr_config_copy_write" "a capability or a resource that cannot be written leaves the config as it was"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

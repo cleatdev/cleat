@@ -38517,6 +38517,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "uprow_row_not_the_installers" "the row that names the repository is the installer's byte for byte" "$CLI" "$UPDATE_BATS"
 
+# ── A file is put in place only where the whole of it was written ───────────
+# Each entry takes the cat of one writer out, so the status its caller reads
+# is no longer the one of the write.
+cat > "$SED_TMP" << 'SED'
+/^_write_egress_to_file() {/,/^}$/ s/^  } | cat > "[$]tmp" || {/  } > "$tmp" || {/
+SED
+try "wr_egress_policy_write" "a policy that cannot be written leaves the config as it was"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

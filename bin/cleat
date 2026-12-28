@@ -21382,6 +21382,8 @@ _write_egress_to_file() {
     done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")
   fi
   tmp="$file.cleat-tmp.$$"
+  # cat writes the file, so the status asked below is the one of the write
+  # and not the one of the last loop. Only a whole file is put in place.
   {
     if [ -n "$preserved" ]; then printf '%s' "$preserved"; fi
     echo "[egress]"
@@ -21393,7 +21395,7 @@ _write_egress_to_file() {
         if [ -n "$line" ]; then echo "$_k = $line"; fi
       done < <(printf '%s\n' "$v" | LC_ALL=C sort -u)
     done
-  } > "$tmp" || { rm -f "$tmp" 2>/dev/null || true; error "Could not write ${file/#${HOME}/~}"; return 1; }
+  } | cat > "$tmp" || { rm -f "$tmp" 2>/dev/null || true; error "Could not write ${file/#${HOME}/~}"; return 1; }
   if [ "$(_egress_section_canon "$file")" != "$before" ]; then
     rm -f "$tmp" 2>/dev/null || true
     error "The policy changed in another terminal.  Nothing was written."

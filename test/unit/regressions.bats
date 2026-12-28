@@ -21807,3 +21807,44 @@ echo hi
   run docker_run_calls
   assert_output ""
 }
+
+# ── A file is put in place only where the whole of it was written ───────────
+# The writers the tests below name put a new file in place only where the
+# whole of it was written. Else the old one stays and the caller is told.
+
+# Runs a command in a child shell that may write no file longer than <blocks>.
+# The signal of that limit is ignored, so a write past it fails like any other
+# write that is refused. 99 is a limit that could not be set.
+_wr_limit() {                            # <blocks> <command> [args...]
+  (
+    trap '' XFSZ
+    ulimit -f "$1" || exit 99
+    shift
+    "$@"
+  )
+}
+
+# The files a write leaves in <folder> under a name of its own.
+_wr_temp_files() { ls -A "$1" | grep -E 'cleat-tmp|[.]put$|[.]tmp[.]|[.]stage[.]' || true; }
+
+@test "regression v1.7.2: a policy that cannot be written leaves the config as it was" {
+  local call
+  printf '[caps]\ngit\n[egress]\nmode = strict\ndeny = a.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  # Once the writer alone, once the verb a user types.
+  for call in writer verb; do
+    if [[ "$call" == writer ]]; then
+      run _wr_limit 0 _write_egress_to_file "$CLEAT_GLOBAL_CONFIG" strict "" $'a.example.com\nb.example.com' ""
+    else
+      run _wr_limit 0 cmd_egress deny b.example.com
+    fi
+    assert_failure 1
+    assert_output --partial "Could not write"
+    refute_output --partial "Saved"
+    refute_output --partial "Now off"
+    run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+    assert_success
+    run _wr_temp_files "$CLEAT_CONFIG_DIR"
+    assert_output ""
+  done
+}

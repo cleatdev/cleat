@@ -5104,3 +5104,42 @@ ROWS
   run grep -c "^docker run " "$DOCKER_CALLS"
   assert_output "0"
 }
+
+# cleat_bin in a child shell that may write no file longer than <blocks>. The
+# signal of that limit is ignored, so a write past it fails like any other
+# write that is refused. 99 is a limit that could not be set.
+_cleat_bin_write_limit() {               # <blocks> <args...>
+  (
+    trap '' XFSZ
+    ulimit -f "$1" || exit 99
+    shift
+    cleat_bin "$@"
+  )
+}
+
+@test "smoke: cleat egress deny says so where the config cannot be written" {
+  local conf="$CLEAT_CONFIG_DIR/config" i
+  {
+    for i in {1000..2499}; do echo "# line $i of a config larger than what may be written"; done
+    printf '[egress]\nmode = strict\ndeny = a.example.com\n'
+  } > "$conf"
+  cp "$conf" "$TEST_TEMP/before"
+  # 64 blocks of 1024 bytes let every here-document of the verb through (bash
+  # 3.2 keeps one in a file) and stop the config.
+  run test "$(wc -c < "$conf")" -gt 65536
+  assert_success
+  run _cleat_bin_write_limit 64 egress deny b.example.com < /dev/null
+  assert_failure 1
+  assert_output --partial "Could not write"
+  refute_output --partial "Saved"
+  refute_output --partial "Now off"
+  refute_output --partial "unbound variable"
+  run cmp "$conf" "$TEST_TEMP/before"
+  assert_success
+  # The same call with no limit saves, so the limit alone was the reason.
+  run cleat_bin egress deny b.example.com < /dev/null
+  assert_success
+  assert_output --partial "Saved"
+  run grep -c '^deny = b.example.com$' "$conf"
+  assert_output "1"
+}

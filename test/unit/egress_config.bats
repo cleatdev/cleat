@@ -920,3 +920,61 @@ allow = b.example"
   run cmp "$CONF" "$TEST_TEMP/before"
   assert_success
 }
+
+# ── A new policy is put in place only when the whole file was written ───────
+
+# Runs a command in a child shell that may write no file longer than <blocks>.
+# The signal of that limit is ignored, so a write past it fails like any other
+# write that is refused. 99 is a limit that could not be set.
+_ec_write_limit() {                      # <blocks> <command> [args...]
+  (
+    trap '' XFSZ
+    ulimit -f "$1" || exit 99
+    shift
+    "$@"
+  )
+}
+
+# The files a write leaves beside the config under a name of its own.
+_ec_temp_files() { ls -A "${CONF%/*}" | grep -F 'cleat-tmp' || true; }
+
+@test "egress config: a write that stops in the middle leaves the config as it was" {
+  local i
+  {
+    for i in {100..299}; do echo "# line $i of a config of about ten kilobytes in all"; done
+    printf '[caps]\ngit\n[egress]\nmode = strict\ndeny = a.example\n'
+  } > "$CONF"
+  cp "$CONF" "$TEST_TEMP/before"
+  # Longer than the four blocks (4096 bytes) the write may take.
+  run test "$(wc -c < "$CONF")" -gt 8192
+  assert_success
+  run _ec_write_limit 4 _write_egress_to_file "$CONF" strict "" $'a.example\nb.example' ""
+  assert_failure 1
+  assert_output --partial "Could not write"
+  run cmp "$CONF" "$TEST_TEMP/before"
+  assert_success
+  run _ec_temp_files
+  assert_output ""
+  # The same call with no limit writes, so the limit alone was the reason.
+  run _write_egress_to_file "$CONF" strict "" $'a.example\nb.example' ""
+  assert_success
+  refute_output --partial "Could not write"
+  run _read_section_all_from_file "$CONF" egress deny
+  assert_output $'a.example\nb.example'
+  run grep -c '^# line ' "$CONF"
+  assert_output "200"
+}
+
+# With an allowed host the last command of the group writes too, so this case
+# has no break of its own.
+@test "egress config: a write that fails with an allowed host leaves the config as it was" {
+  printf '[caps]\ngit\n[egress]\nmode = strict\ndeny = a.example\nallow = c.example\n' > "$CONF"
+  cp "$CONF" "$TEST_TEMP/before"
+  run _ec_write_limit 0 _write_egress_to_file "$CONF" strict "" $'a.example\nb.example' "c.example"
+  assert_failure 1
+  assert_output --partial "Could not write"
+  run cmp "$CONF" "$TEST_TEMP/before"
+  assert_success
+  run _ec_temp_files
+  assert_output ""
+}

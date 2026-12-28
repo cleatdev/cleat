@@ -38475,6 +38475,48 @@ s/^trap _cleanup_spin EXIT$/trap '_cleanup_spin; echo "  Code and issues: github
 SED
 try "star_install_row_on_every_end" "a failed update do not name the repository" "$INSTALLER" "$INSTALLER_BATS"
 
+# ── The row that names the repository behind an update ─────────────────────
+cat > "$SED_TMP" << 'SED'
+/^cmd_update() {/,/^}$/ { /^  _print_repository_row$/d; }
+SED
+try "uprow_verb_row_dropped" "a new version whose pull fails ends with the row that names the repository" "$CLI" "$UPDATE_BATS"
+
+# The row behind a failed pull alone. The stand-in for docker fails every pull
+# unasked, so a test of that end does not see it.
+cat > "$SED_TMP" << 'SED'
+/^cmd_update() {/,/^}$/ {
+  /^  _print_repository_row$/d
+  /cleat rebuild/ s/$/; _print_repository_row/
+}
+SED
+try "uprow_verb_row_failed_pull_only" "a new version whose pull passes ends with the row that names the repository" "$CLI" "$UPDATE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_update() {/,/^}$/ s/^    success "Already on the latest version.*$/&; _print_repository_row/
+SED
+try "uprow_verb_row_on_newest" "the newest version already names no repository" "$CLI" "$UPDATE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_update() {/,/^}$/ s/^    error "Failed to checkout .*$/&; _print_repository_row/
+SED
+try "uprow_verb_row_on_failed_checkout" "a checkout that fails names no repository" "$CLI" "$UPDATE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_cli_update() {/,/^}$/ s/then _print_repository_row; fi/then :; fi/
+SED
+try "uprow_offer_row_dropped" "a yes at the offer of a git install names the repository between its two lines" "$CLI" "$UPDATE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_cli_update() {/,/^}$/ s/^\( *\)if .*; then _print_repository_row; fi$/\1_print_repository_row/
+SED
+try "uprow_offer_row_on_homebrew" "a yes at the offer of a Homebrew install prints no row of the repository" "$CLI" "$UPDATE_BATS"
+
+# The words of cleat's row changed while the installer keeps its own.
+cat > "$SED_TMP" << 'SED'
+/^_print_repository_row() {/,/^}$/ s/Code and issues/Issues and code/
+SED
+try "uprow_row_not_the_installers" "the row that names the repository is the installer's byte for byte" "$CLI" "$UPDATE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -251,7 +251,8 @@ GITSTUB
   refute_output --partial "unbound variable"
   refute_output --partial "command not found"
   refute_output --partial "syntax error"
-  # Each call of git named the install folder of the test.
+  # Each call of git named the install folder of the test by its real path.
+  inst="$(cd "$inst" && pwd -P)"
   run cat "$TEST_TEMP/git_calls"
   assert_output "-C $inst fetch --tags --force --quiet
 -C $inst ls-remote --tags --refs origin

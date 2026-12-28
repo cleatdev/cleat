@@ -5992,7 +5992,7 @@ try "clipimg_lock_sweep_age" "never sweeps a fresh" "$CLI" "$CLIPIMG_BATS"
 # BOUNDED READ: remove the kill and a slow host read runs unbounded, so a late
 # delivery is attached by the next paste as a stale wrong image.
 cat > "$SED_TMP" << 'SED'
-s@    if \[ "[$]_rn" -ge 16 \]; then kill "[$]_rpid" 2>/dev/null; break; fi@    :@
+s@    if \[ "[$]_rn" -ge 16 \]; then late=1; kill "[$]_rpid" 2>/dev/null || true; break; fi@    :@
 SED
 try "clipimg_read_bounded" "a slow host read is bounded" "$CLI" "$CLIPIMG_BATS"
 
@@ -38594,6 +38594,65 @@ cat > "$SED_TMP" << 'SED'
 /^_clipimg_deliver_miss()/,/^}$/ s@ "[$]SECONDS" >/dev/null$@ "$SECONDS"@
 SED
 try "f11_miss_says_nothing" "the status of the exec picks the word in the log" "$CLI" "$CLIPIMG_BATS"
+
+# One failed delivery ends the watcher and image paste with it.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_deliver()/,/^}$/ s@ < "[$]img" >/dev/null 2>&1 || rc=[$]?$@ < "$img" >/dev/null 2>\&1@
+SED
+try "f11_failed_delivery_goes_on" "one failed delivery ended image paste for the rest of the session"
+
+# Bytes that are no picture go to the box where they cannot be emptied.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_serve()/,/^}$/ s@^    : > "[$]img" || {.*$@    : > "$img" || true@
+SED
+try "f11_not_emptied_never_sent" "bytes that are no picture and cannot be emptied are never sent" "$CLI" "$CLIPIMG_BATS"
+
+# A host that can stage nothing leaves no word in the log.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_serve()/,/^}$/ s@^  mkdir -p "[$]stage_dir" 2>/dev/null || {.*$@  mkdir -p "$stage_dir" 2>/dev/null || return 0@
+SED
+try "f11_stage_failed_says" "each refusal of the host says its cause in the log" "$CLI" "$CLIPIMG_BATS"
+
+# Each line of the serve and of the watcher that ended the watcher by itself.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_serve()/,/^}$/ s@ kill "[$]_rpid" 2>/dev/null || true; break@ kill "$_rpid" 2>/dev/null; break@
+SED
+try "f11_read_kill_guard" "each refusal of the host says its cause in the log" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_serve()/,/^}$/ s@^  : > "[$]img" || true$@  : > "$img"@
+SED
+try "f11_serve_empty_guard" "a stage folder that takes no file leaves the watcher alive" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_serve()/,/^}$/ s@^\(  size=.*\) || size=0$@\1@
+SED
+try "f11_size_guard" "a stage folder that takes no file leaves the watcher alive" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_deliver_miss()/,/^}$/ s@^  : > "[$]img" || true$@  : > "$img"@
+SED
+try "f11_miss_empty_guard" "a stage folder that takes no file leaves the watcher alive" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_watcher()/,/^}$/ s@refused this session" || true$@refused this session"@
+SED
+try "f11_no_claim_log_guard" "a log that cannot be written does not end it" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_watcher()/,/^}$/ s@/min" || true$@/min"@
+SED
+try "f11_capped_log_guard" "a log that cannot be written does not end it" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_log()/,/^}$/ s@" || true$@"@
+SED
+try "f11_log_line_guard" "a log that cannot be written does not end it" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_serve()/,/^}$/ s@^\(    : > "[$]img" || { rm -f "[$]img"\) 2>/dev/null || true;@\1;@
+SED
+try "f11_refusal_rm_guard" "bytes that are no picture and cannot be emptied are never sent" "$CLI" "$CLIPIMG_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -772,3 +772,158 @@ _ci_serve_late_read() {
   assert_success
   assert_output ""
 }
+
+# ── What the host refuses and the lines that ended the watcher ──────────────
+
+# _ci_strict FUNCTION...: a call under the options of the real binary, with what
+# it says in $TEST_TEMP/slog. Never by run, which switches errexit off for all
+# it calls. "came back" is the line behind the call.
+_ci_strict() {
+  local pid
+  ( set -euo pipefail; "$@"; echo "came back" ) > "$TEST_TEMP/slog" 2>&1 &
+  pid=$!
+  wait "$pid" || true
+}
+
+# The lines of the log on a paste that missed or came late, without the clock.
+_ci_pastes() { sed -nE 's/^\[clipimg-watcher [0-9:]{8}\] (paste (missed|slow) .*) secs=[0-9]+$/\1/p' "$TEST_TEMP/slog"; }
+
+@test "clipimg serve: each refusal of the host says its cause in the log" {
+  local cause
+  _use_capturing_docker
+  _CLIPIMG_MAX_BYTES=10
+  _host_clip_read_image() {
+    case "$cause" in
+      too-large)    _ci_png "$1" ;;
+      no-image)     return 1 ;;
+      not-an-image) printf 'words' > "$1" ;;
+      # Killed at the bound. The kill says that nobody was there.
+      read-timeout) exec sleep 10 ;;
+    esac
+  }
+  _ci_serve_kill_fails() {
+    kill() { builtin kill "$@" || return 1; [ "$1" = "-0" ]; }
+    _clipimg_serve "abox" "$TEST_TEMP/stage"
+  }
+  for cause in too-large no-image not-an-image read-timeout; do
+    rm -f "$TEST_TEMP/captured/in.png" "$TEST_TEMP/captured/in.done"
+    _ci_strict _ci_serve_kill_fails
+    run _ci_pastes
+    assert_output "paste missed why=$cause"
+    run tail -n 1 "$TEST_TEMP/slog"
+    assert_output "came back"
+    # Answered, with an empty picture.
+    run ls "$TEST_TEMP/captured"
+    assert_output "$(printf 'in.done\nin.png')"
+    run cat "$TEST_TEMP/captured/in.png"
+    assert_output ""
+  done
+  # No folder to stage in: one line and no answer.
+  rm -f "$TEST_TEMP/docker-argv"
+  : > "$TEST_TEMP/no-folder"
+  for cause in _clipimg_serve _clipimg_deliver_miss; do
+    _ci_strict "$cause" "abox" "$TEST_TEMP/no-folder"
+    run _ci_pastes
+    assert_output "paste missed why=stage-failed"
+  done
+  run test -e "$TEST_TEMP/docker-argv"
+  assert_failure
+}
+
+@test "clipimg serve: bytes that are no picture and cannot be emptied are never sent" {
+  [ "$(id -u)" -ne 0 ] || skip "root writes anywhere"
+  _use_capturing_docker
+  _host_clip_read_image() { printf 'words' > "$1"; chmod 444 "$1"; }
+  _ci_strict _clipimg_serve "abox" "$TEST_TEMP/stage"
+  run test -e "$TEST_TEMP/docker-argv"
+  assert_failure
+  run ls -A "$TEST_TEMP/stage"
+  assert_output ""
+  run _ci_pastes
+  assert_output "paste missed why=stage-failed"
+  # The folder takes no change either, so the file cannot be removed.
+  _host_clip_read_image() { printf 'words' > "$1"; chmod 444 "$1"; chmod 500 "${1%/*}"; }
+  _ci_strict _clipimg_serve "abox" "$TEST_TEMP/stage"
+  chmod 700 "$TEST_TEMP/stage"
+  run test -e "$TEST_TEMP/docker-argv"
+  assert_failure
+  run _ci_pastes
+  assert_output "paste missed why=stage-failed"
+  run tail -n 1 "$TEST_TEMP/slog"
+  assert_output "came back"
+}
+
+@test "clipimg serve: a stage folder that takes no file leaves the watcher alive" {
+  [ "$(id -u)" -ne 0 ] || skip "root writes anywhere"
+  local call
+  _use_capturing_docker
+  _host_clip_read_image() { return 1; }
+  mkdir "$TEST_TEMP/stage"
+  for call in _clipimg_serve _clipimg_deliver_miss; do
+    chmod 500 "$TEST_TEMP/stage"
+    _ci_strict "$call" "abox" "$TEST_TEMP/stage"
+    chmod 700 "$TEST_TEMP/stage"
+    run tail -n 1 "$TEST_TEMP/slog"
+    assert_output "came back"
+  done
+}
+
+# The watcher under the options of the real binary with its standard output
+# closed, so no line of its log can be written. Leaves its id in _CI_WPID.
+_ci_watch_no_log() {
+  ( set -euo pipefail; _clipimg_watcher "$1" "abox" ) >&- 2>/dev/null &
+  _CI_WPID=$!
+}
+
+# yes where the watcher still runs. Ends it.
+_ci_alive_then_end() {
+  _CI_ALIVE=no
+  if kill -0 "$_CI_WPID" 2>/dev/null; then _CI_ALIVE=yes; fi
+  _ci_end "$_CI_WPID"
+}
+
+@test "clipimg watcher: a log that cannot be written does not end it" {
+  local i now
+  _use_capturing_docker
+  _host_clip_read_image() { _ci_png "$1"; }
+
+  # The line on a claim folder that cannot be made.
+  mkdir -p "$TEST_TEMP/one/clip"
+  : > "$TEST_TEMP/one/clipclaim"
+  _ci_watch_no_log "$TEST_TEMP/one/clip"
+  : > "$TEST_TEMP/one/clip/.image-req"
+  _ci_until 40 test -e "$TEST_TEMP/captured/in.done" || true
+  _ci_alive_then_end
+  assert_equal "$_CI_ALIVE" yes
+  run ls "$TEST_TEMP/captured"
+  assert_output "$(printf 'in.done\nin.png')"
+
+  # The line on a request over the cap.
+  rm -f "$TEST_TEMP/captured/in.png" "$TEST_TEMP/captured/in.done"
+  mkdir -p "$TEST_TEMP/two/clip" "$TEST_TEMP/two/clipclaim"
+  now="$(date +%s)"
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "$now"; done > "$TEST_TEMP/two/clipclaim/.imgreq"
+  _ci_watch_no_log "$TEST_TEMP/two/clip"
+  : > "$TEST_TEMP/two/clip/.image-req"
+  _ci_until 40 test -e "$TEST_TEMP/captured/in.done" || true
+  _ci_alive_then_end
+  assert_equal "$_CI_ALIVE" yes
+  run ls "$TEST_TEMP/captured"
+  assert_output "$(printf 'in.done\nin.png')"
+
+  # The line on a delivery that failed. The docker fails once and works then.
+  rm -f "$TEST_TEMP/captured/in.png" "$TEST_TEMP/captured/in.done"
+  mkdir -p "$TEST_TEMP/three/clip"
+  mv "$TEST_TEMP/bin/docker" "$TEST_TEMP/bin/docker-works"
+  _use_docker_that "[ -e '$TEST_TEMP/failed-once' ] || { : > '$TEST_TEMP/failed-once'; exit 1; }
+exec '$TEST_TEMP/bin/docker-works' \"\$@\""
+  _ci_watch_no_log "$TEST_TEMP/three/clip"
+  : > "$TEST_TEMP/three/clip/.image-req"
+  _ci_until 40 test -e "$TEST_TEMP/failed-once" || true
+  : > "$TEST_TEMP/three/clip/.image-req"
+  _ci_until 40 test -e "$TEST_TEMP/captured/in.done" || true
+  _ci_alive_then_end
+  assert_equal "$_CI_ALIVE" yes
+  run cat "$TEST_TEMP/captured/in.png"
+  assert_output --partial "IMG"
+}

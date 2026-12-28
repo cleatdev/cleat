@@ -21920,3 +21920,43 @@ _wr_temp_files() { ls -A "$1" | grep -E 'cleat-tmp|[.]put$|[.]tmp[.]|[.]stage[.]
   run cat "$CLEAT_GLOBAL_CONFIG"
   assert_output $'[egress]\nmode = strict\ndeny = a.example.com'
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# v1.7.2: the watcher that answers a pasted image runs under errexit and handed
+# the picture over by a bare docker call. One call that failed ended it, so the
+# next ctrl+v and every one behind it stayed without an answer until the session
+# was started again.
+@test "regression v1.7.2: one failed delivery ended image paste for the rest of the session" {
+  local clip="$TEST_TEMP/fd/clip" box="$TEST_TEMP/captured" wpid i
+  mkdir -p "$clip" "$TEST_TEMP/bin" "$box"
+  # Fails once and works then, for a picture that comes by cp or by exec -i.
+  cat > "$TEST_TEMP/bin/docker" << EOF
+#!/bin/sh
+[ -e "$TEST_TEMP/failed-once" ] || { : > "$TEST_TEMP/failed-once"; exit 1; }
+case "\$1" in
+  cp) cp "\$2" "$box/\${3##*/}" ;;
+  exec) shift 7; exec /bin/sh -c "\$1" sh "$box" "\$4" ;;
+esac
+EOF
+  chmod +x "$TEST_TEMP/bin/docker"
+  PATH="$TEST_TEMP/bin:$PATH"
+  _host_clip_read_image() { printf '\x89PNG\r\n\x1a\nIMG' > "$1"; }
+  # In the background and never by run, which switches errexit off.
+  ( set -euo pipefail; _clipimg_watcher "$clip" "abox" ) >/dev/null 2>&1 &
+  wpid=$!
+  : > "$clip/.image-req"
+  i=0
+  while [ ! -e "$TEST_TEMP/failed-once" ] && [ "$i" -lt 40 ]; do sleep 0.1; i=$((i+1)); done
+  : > "$clip/.image-req"
+  i=0
+  while [ ! -e "$box/in.done" ] && [ "$i" -lt 40 ]; do sleep 0.1; i=$((i+1)); done
+  # Asked again until it is gone, since a signal can be lost.
+  i=0
+  while kill "$wpid" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+  kill -9 "$wpid" 2>/dev/null || true
+  wait "$wpid" 2>/dev/null || true
+  run ls "$box"
+  assert_output "$(printf 'in.done\nin.png')"
+  run cat "$box/in.png"
+  assert_output --partial "IMG"
+}

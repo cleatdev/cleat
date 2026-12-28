@@ -15313,16 +15313,18 @@ _clipimg_remove_shim() {
 # Answer one image request: read the host clipboard, validate, deliver. Called
 # by the watcher after it has already consumed the request marker. ALWAYS
 # delivers, positive or negative, so the shim never waits out its timeout on a
-# text paste. A negative answer is an empty in.png.
+# text paste. A negative answer is an empty in.png. The one exception is a host
+# that can stage nothing: no folder for it, or bytes that are no picture and
+# cannot be emptied. That writes one line and answers nothing.
 _clipimg_serve() {
-  local cname="$1" stage_dir="$2" began="$SECONDS"
-  mkdir -p "$stage_dir" 2>/dev/null || return 0
+  local cname="$1" stage_dir="$2" began="$SECONDS" late="" why=""
+  mkdir -p "$stage_dir" 2>/dev/null || { _clipimg_log missed stage-failed "$began"; return 0; }
   # Unique per serve. A reader killed by the bound below can leave an orphan
   # child (osascript) that writes late, and a fixed name would let it scribble
   # the NEXT serve's file. A unique name sends that stray write to a dead path.
   local img="$stage_dir/serve.$$.${RANDOM}.png"
   rm -f "$img" 2>/dev/null || true
-  : > "$img"
+  : > "$img" || true
 
   # Image-only by construction: _host_clip_read_image has no text reader. On a
   # text or empty clipboard it fails and leaves the file empty.
@@ -15339,7 +15341,7 @@ _clipimg_serve() {
   local _rpid=$! _rn=0
   while kill -0 "$_rpid" 2>/dev/null; do
     _rn=$((_rn + 1))
-    if [ "$_rn" -ge 16 ]; then kill "$_rpid" 2>/dev/null; break; fi   # ~1.6s
+    if [ "$_rn" -ge 16 ]; then late=1; kill "$_rpid" 2>/dev/null || true; break; fi   # ~1.6s
     sleep 0.1
   done
   wait "$_rpid" 2>/dev/null || true
@@ -15349,12 +15351,18 @@ _clipimg_serve() {
   # as a miss.
   local kind size
   kind="$(_image_magic_kind "$img" 2>/dev/null)"
-  size="$(wc -c < "$img" 2>/dev/null | tr -d '[:space:]')"
+  size="$(wc -c < "$img" 2>/dev/null | tr -d '[:space:]')" || size=0
   case "$size" in ''|*[!0-9]*) size=0 ;; esac
   if [ -z "$kind" ] || [ "$size" -eq 0 ] || [ "$size" -gt "$_CLIPIMG_MAX_BYTES" ]; then
-    : > "$img"
+    if [ -n "$late" ]; then why=read-timeout
+    elif [ "$size" -eq 0 ]; then why=no-image
+    elif [ "$size" -gt "$_CLIPIMG_MAX_BYTES" ]; then why=too-large
+    else why=not-an-image
+    fi
+    # Never || true here: what cannot be emptied is no picture and would be sent.
+    : > "$img" || { rm -f "$img" 2>/dev/null || true; _clipimg_log missed stage-failed "$began"; return 0; }
   fi
-  _clipimg_deliver "$cname" "$img" "" "$began"
+  _clipimg_deliver "$cname" "$img" "$why" "$began"
 }
 
 # One line in the watcher's log for a paste that missed or came late. $1 is
@@ -15401,10 +15409,10 @@ _clipimg_deliver() {
 # The miss, answered without touching the host pasteboard.
 _clipimg_deliver_miss() {
   local cname="$1" stage_dir="$2" img
-  mkdir -p "$stage_dir" 2>/dev/null || return 0
+  mkdir -p "$stage_dir" 2>/dev/null || { _clipimg_log missed stage-failed "$SECONDS"; return 0; }
   img="$stage_dir/serve.$$.${RANDOM}.png"
   rm -f "$img" 2>/dev/null || true
-  : > "$img"
+  : > "$img" || true
   # The request has its capped line already and the box can ask four times a
   # second, so the delivery's own line goes nowhere.
   _clipimg_deliver "$cname" "$img" "" "$SECONDS" >/dev/null
@@ -15450,7 +15458,7 @@ _clipimg_watcher() {
   if mkdir -p "$claim_dir" 2>/dev/null && [ -d "$claim_dir" ] && [ ! -L "$claim_dir" ]; then
     ledger="$claim_dir/.imgreq"
   else
-    echo "[clipimg-watcher $(date +%H:%M:%S)] no claim dir outside the mount, image paste refused this session"
+    echo "[clipimg-watcher $(date +%H:%M:%S)] no claim dir outside the mount, image paste refused this session" || true
   fi
   while true; do
     # Orphan guards, same as the other watchers: the run dir vanishing (rm/nuke)
@@ -15493,9 +15501,11 @@ _clipimg_watcher() {
       # the pasteboard reader and a claim is the only way to reach it, so a
       # take anywhere else would let the box cause an uncounted read.
       if [ -n "$ledger" ] && _rate_ledger_take "$ledger" "$_CLIPIMG_RATE_PER_MIN" "$_CLIPIMG_RATE_WINDOW_SECS"; then
+        # No || true on this call nor on the miss below. It would switch errexit
+        # off inside the clipboard reader too and change what a Mac reads.
         _clipimg_serve "$cname" "$stage_dir"
       else
-        [ -n "$ledger" ] && echo "[clipimg-watcher $(date +%H:%M:%S)] ${_CLIPIMG_CAPPED_MARK} limit=${_CLIPIMG_RATE_PER_MIN}/min"
+        [ -n "$ledger" ] && echo "[clipimg-watcher $(date +%H:%M:%S)] ${_CLIPIMG_CAPPED_MARK} limit=${_CLIPIMG_RATE_PER_MIN}/min" || true
         _clipimg_deliver_miss "$cname" "$stage_dir"
       fi
     fi

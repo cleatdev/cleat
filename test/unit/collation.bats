@@ -40,7 +40,8 @@ CL_NO_LOCALE=(-u LANG -u LC_ALL -u LC_COLLATE -u LC_CTYPE -u LC_MESSAGES -u LC_M
   -u LC_PAPER -u LC_NAME -u LC_ADDRESS -u LC_TELEPHONE -u LC_MEASUREMENT -u LC_IDENTIFICATION -u LANGUAGE)
 
 # _cl_bin lang|all ARGS...: the real binary with the natural locale in LANG
-# (LC_ALL unset) or in LC_ALL, from the project folder.
+# (LC_ALL unset) or in LC_ALL, from the project folder, within CL_SECS seconds
+# (10).
 _cl_bin() {
   local how="$1"
   shift
@@ -50,7 +51,7 @@ _cl_bin() {
   else
     loc=("${CL_NO_LOCALE[@]}" "LC_ALL=$NAT")
   fi
-  (cd "$TEST_TEMP/project" && _portable_timeout 10 env "${loc[@]}" \
+  (cd "$TEST_TEMP/project" && _portable_timeout "${CL_SECS:-10}" env "${loc[@]}" \
     PATH="$MOCK_BIN:$PATH" \
     HOME="$HOME" \
     XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
@@ -182,19 +183,20 @@ _cl_fn() {
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     "$CLI" --env LANG --env LC_ALL --env LC_COLLATE \
     --env-file "$TEST_TEMP/bare.env" start < /dev/null
-  # What every host tool sees: the collation pinned, LC_ALL moved.
+  # What every host tool sees: the collation pinned, LC_ALL moved and no
+  # character type.
   run grep -c . "$envlog"
   refute_output 0
   run grep -c '^LC_ALL=' "$envlog"
   assert_output 0
-  run grep -cv -e '^LC_COLLATE=C$' -e "^LANG=$NAT\$" -e "^LC_CTYPE=$NAT\$" \
+  run grep -cv -e '^LC_COLLATE=C$' \
     -e "^LC_NUMERIC=$NAT\$" -e "^LC_TIME=$NAT\$" -e "^LC_MONETARY=$NAT\$" \
-    -e "^LC_MESSAGES=$NAT\$" -e '^---$' "$envlog"
+    -e '^---$' "$envlog"
   assert_output 0
   run grep -c '^LC_COLLATE=C$' "$envlog"
   refute_output 0
-  run grep -c "^LC_CTYPE=$NAT\$" "$envlog"
-  refute_output 0
+  run grep -cE '^(LANG|LC_CTYPE|LC_MESSAGES)=' "$envlog"
+  assert_output 0
   # What the box gets: the values the user had, as before the pin.
   run grep '^docker run' "$DOCKER_CALLS"
   assert_output --partial "-e LANG=C "
@@ -208,7 +210,7 @@ _cl_fn() {
   for how in lang all; do
     run _cl_fn "$how" '_ui_width "▸ ab"; printf "%s" "$_UI_T"'
     assert_output 4
-    # bash itself still counts characters: the character type is untouched.
+    # bash itself still counts characters: the shell holds the character type.
     run _cl_fn "$how" 'x="▸ab"; printf "%s" "${#x}"'
     assert_output 3
   done
@@ -256,4 +258,48 @@ _cl_fn() {
   assert_success
   assert_output "LANG=C
 LC_ALL=$NAT"
+}
+
+@test "collation: no text tool cleat starts is told a UTF-8 type, whatever the locale of the user" {
+  local how t real bin="$TEST_TEMP/toolbin" log="$TEST_TEMP/tool-types" P
+  P="$TEST_TEMP/project"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  printf '[caps]\ngit\n[setup]\necho hi\n[box.review.caps]\ngit\n' > "$P/.cleat"
+  touch "$HOME/.gitconfig"
+  # Each tool writes its name and the character type it is told, C where it
+  # is told none, then becomes the real one.
+  mkdir -p "$bin"
+  for t in awk sed cut tr wc grep sort head tail paste basename dirname; do
+    real="$(command -v "$t")"
+    printf '#!/bin/sh\nprintf "%%s\\n" "%s ${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}" >> "%s"\nexec "%s" "$@"\n' \
+      "$t" "$log" "$real" > "$bin/$t"
+    chmod +x "$bin/$t"
+  done
+  unset CLEAT_TRUST_PROJECT
+  CL_SECS=60
+  for how in lang all; do
+    rm -rf "$CLEAT_CONFIG_DIR/approved"
+    printf '[caps]\ngit\n[setup]\necho hi\n[box.review.caps]\ngit\n' > "$P/.cleat"
+    run _cl_bin "$how" trust --yes
+    assert_success
+    : > "$log"
+    PATH="$bin:$PATH" run _cl_bin "$how" config --list
+    assert_success
+    PATH="$bin:$PATH" run _cl_bin "$how" config --disable git review
+    assert_success
+    PATH="$bin:$PATH" run _cl_bin "$how" --env ALPHA=1 start
+    assert_success
+    echo "$how"
+    for t in awk tr basename; do
+      run grep -c "^$t " "$log"
+      refute_output 0
+    done
+    # Two sorts run in the locale of the user on purpose, both of the start:
+    # the capabilities and the names of the env lines in the hash of the box.
+    run grep -vE ' (C|POSIX)$' "$log"
+    assert_output "sort $NAT
+sort $NAT"
+  done
 }

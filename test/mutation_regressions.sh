@@ -28839,7 +28839,7 @@ try "vnext_locale_box_pinned" "docker gets the pinned collation and a box the lo
 # a box made before the pin moves under a natural-language locale.
 cat > "$SED_TMP" << 'SED'
 /^compute_config_fingerprint()/,/^}$/{
-  s@[$](_cleat_locale_user; printf '%s' "[$]_ekeys"@$(printf '%s' "$_ekeys"@
+  /^      _cleat_locale_user$/d
 }
 SED
 try "cjb_fingerprint_user_collation" "the collation pin moved the config fingerprint" "$CLI" "$REGRESSIONS"
@@ -37996,6 +37996,61 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "loc_user_keychain" "credentials: the keychain is read under the locale of the user" "$CLI" "$CREDENTIALS_BATS"
+
+# The three names stay in the environment, so a program is told the type.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_locale_pin()/,/^}$/{
+  /^    export -n LANG LC_CTYPE LC_MESSAGES$/d
+}
+SED
+try "loc_env_split_gone" "an edit of the memory of a project keeps every section of the approved copy" "$CLI" "$REGRESSIONS"
+
+# Each of the three left in it by itself.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_locale_pin()/,/^}$/{
+  s/^    export -n LANG LC_CTYPE LC_MESSAGES$/    export -n LC_CTYPE LC_MESSAGES/
+}
+SED
+try "loc_env_lang_left" "docker gets the pinned collation and a box the locale the user had" "$CLI" "$COLLATION_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_locale_pin()/,/^}$/{
+  s/^    export -n LANG LC_CTYPE LC_MESSAGES$/    export -n LANG LC_MESSAGES/
+}
+SED
+try "loc_env_ctype_left" "docker gets the pinned collation and a box the locale the user had" "$CLI" "$COLLATION_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_locale_pin()/,/^}$/{
+  s/^    export -n LANG LC_CTYPE LC_MESSAGES$/    export -n LANG LC_CTYPE/
+}
+SED
+try "loc_env_messages_left" "docker gets the pinned collation and a box the locale the user had" "$CLI" "$COLLATION_BATS"
+
+# The tr behind the sort of the env keys is told the type of the user.
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s/^      printf '%s.n' "[$]_ekeys_s" | LC_ALL=C tr /      printf '%s\\n' "$_ekeys_s" | tr /
+}
+SED
+try "loc_env_keys_hash_tr" "the hash of the env keys of a box is the one stored before and holds every key" "$CLI" "$REGRESSIONS"
+
+# A sort of the env keys that fails gives a list of none.
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s/^\(      _ekeys_s=.* sort 2>\/dev\/null)"\) || .*$/\1/
+}
+SED
+try "loc_env_sort_unasked" "the hash of the env keys of a box is the one stored before and holds every key" "$CLI" "$REGRESSIONS"
+
+# The same tr behind the capabilities. Their names are ASCII, so what the
+# tool is told shows it.
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s/\(_fp_caps.* | sort | \)LC_ALL=C tr /\1tr /
+}
+SED
+try "loc_caps_hash_tr" "no text tool cleat starts is told a UTF-8 type, whatever the locale of the user" "$CLI" "$COLLATION_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

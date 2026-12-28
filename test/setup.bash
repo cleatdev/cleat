@@ -1221,6 +1221,20 @@ standin_farm() {
   printf '%s' "$_farm"
 }
 
+# mac_tools_setup: the folder MAC_BIN with awk, cut, sed and tr as those of a
+# Mac (test/fixtures/mac_tools says what they do). A PATH that begins with it
+# gives cleat the text tools of a Mac. The links are made here, for a checkout
+# that keeps none.
+mac_tools_setup() {
+  local _n
+  MAC_BIN="$TEST_TEMP.standin/mac"
+  mkdir -p "$MAC_BIN"
+  for _n in awk cut sed tr; do
+    ln -sf "$TEST_DIR/fixtures/mac_tools/tool" "$MAC_BIN/$_n"
+  done
+  ln -sf "$TEST_DIR/fixtures/mac_tools/reader.pl" "$MAC_BIN/reader.pl"
+}
+
 # stat_of_host HOST: from here on the stat a sourced function calls answers as
 # that of HOST. The hosts and the log stand in test/fixtures/stat_of_host.
 stat_of_host() {                         # <busybox|chimera|gnu|gnu-old|mac>

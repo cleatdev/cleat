@@ -10061,8 +10061,10 @@ EOF
   chmod +x "$TEST_TEMP/bsdsed/sed"
   printf '[browser-watcher 12:00:00] %s origin=evil.example url=https://evil.example/\342\200\224x\n' "$_BROWSER_BLOCKED_MARK" > "$log"
   sed 's/^set -euo pipefail$/:/' "$CLI" > "$TEST_TEMP/cli_stripped"
+  # The locale of the user goes back behind the source, so that the stand-in is
+  # told a UTF-8 type: every sed of the report has its own LC_ALL=C.
   run env LC_ALL= LC_CTYPE= LANG=en_US.UTF-8 bash -c \
-    'source "$1"; PATH="$3:$PATH"; set -euo pipefail; _maybe_report_blocked_opens "$2" 0; echo REPORT-DONE' \
+    'source "$1"; _cleat_locale_user; PATH="$3:$PATH"; set -euo pipefail; _maybe_report_blocked_opens "$2" 0; echo REPORT-DONE' \
     _ "$TEST_TEMP/cli_stripped" "$log" "$TEST_TEMP/bsdsed"
   assert_success
   assert_output --partial "$(printf 'https://evil.example/\342\200\224x')"
@@ -20799,8 +20801,9 @@ _rby_setup() {
 }
 
 # <command> under a locale of the user's: utf8, as cleat leaves it behind its
-# pin (LC_ALL unset, the character type UTF-8, the collation C), or c. Under
-# run, which keeps the locale from the test's own shell.
+# pin (LC_ALL unset, the character type UTF-8, the collation C), or c. The pin
+# runs behind it, as at every start: the shell keeps the type and the tools
+# are not told. Under run, which keeps the locale from the test's own shell.
 _rby_in() {                              # <utf8|c> <command...>
   if [[ "$1" == c ]]; then
     LC_ALL=C
@@ -20810,6 +20813,7 @@ _rby_in() {                              # <utf8|c> <command...>
     LANG="$UTF8_TYPE" LC_CTYPE="$UTF8_TYPE" LC_COLLATE=C
     export LANG LC_CTYPE LC_COLLATE
   fi
+  _cleat_locale_pin
   shift
   "$@"
 }
@@ -20965,26 +20969,32 @@ _rby_held_all() {                        # <box>
   done
 }
 
-@test "regression v1.7.1: a capability the user takes from a box is taken from the approved copy" {
-  _rby_setup
+# The user takes docker from box review of a project with docker, git and ssh.
+# With <helper> in front, which starts each step of cleat its own way.
+_rby_takes_docker() {                    # [<helper>]
   local cname
   cname="$(container_name_for "$P" review)"
   printf '[caps]\ndocker\ngit\nssh\n[setup]\necho hi\ntrue \342\n' > "$P/.cleat"
-  run _rby_in utf8 _rby_person y cmd_trust "$P"
+  run _rby_in utf8 "$@" _rby_person y cmd_trust "$P"
   assert_success
-  run _rby_in utf8 _rby_main config --disable docker review
+  run _rby_in utf8 "$@" _rby_main config --disable docker review
   assert_success
   assert_output --partial "disabled"
   run _rby_copy
   assert_line "[box.review.caps]"
-  run _rby_in utf8 _read_caps_from_file "$(_project_caps_file "$P")" review
+  run _rby_in utf8 "$@" _read_caps_from_file "$(_project_caps_file "$P")" review
   assert_output "$(printf 'git\nssh')"
   : > "$DOCKER_CALLS"
-  run _rby_in utf8 _rby_person n _rby_main start review
+  run _rby_in utf8 "$@" _rby_person n _rby_main start review
   assert_success
   run docker_run_line_for "$cname"
   assert_output --partial ".ssh:/"
   refute_output --partial "docker.sock"
+}
+
+@test "regression v1.7.1: a capability the user takes from a box is taken from the approved copy" {
+  _rby_setup
+  _rby_takes_docker
 }
 
 @test "regression v1.7.1: the question shows every setup line and the section behind the last one" {
@@ -21145,4 +21155,315 @@ _rby_wanted() {                          # <reader> <file>
     done
   done
   assert_equal "$n" 192
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Round RM of v1.7.1: every program cleat starts reads bytes. The shell keeps
+# the character type of the user as a variable of its own and hands it to the
+# programs of the user alone. The text tools of a Mac end at a byte that is no
+# UTF-8 under a UTF-8 type (test/fixtures/mac_tools), so the tests below run
+# with them. An approved copy, a question and a hash are what they are with
+# every other tool.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# <command> with the text tools of a Mac at the head of its PATH. Under run,
+# which keeps the PATH of the test's own shell.
+_rby_mac() {                             # <command...>
+  mac_tools_setup
+  PATH="$MAC_BIN:$PATH"
+  "$@"
+}
+
+# The docker run line of box <box> of the project.
+_rby_run_line() { docker_run_line_for "$(container_name_for "$P" "$1")"; }
+
+@test "regression v1.7.1: a box loses the capability the user takes from it where the text tools are those of a Mac" {
+  _rby_setup
+  _rby_takes_docker _rby_mac
+}
+
+@test "regression v1.7.1: an edit of the memory of a project keeps every section of the approved copy" {
+  _rby_setup
+  local sw=CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS
+  printf '[caps]\ndocker\neven-more-dangerous\ngit\nssh\n[resources]\ncpus = 1\n[setup]\necho hi\ntrue \342\n[box.review.caps]\ngit\n[box.review.resources]\nmemory = 1g\n' \
+    > "$P/.cleat"
+  run _rby_in utf8 _rby_mac _rby_person y cmd_trust "$P"
+  assert_success
+  # The yes to the switch is stored: the default box carries it at 1, the box
+  # held to git at 0.
+  run _rby_in utf8 _rby_mac _rby_main start
+  assert_success
+  run cat "$DOCKER_CALLS"
+  assert_output --partial " -e $sw=1 "
+  : > "$DOCKER_CALLS"
+  run _rby_in utf8 _rby_mac _rby_main start review
+  assert_success
+  run cat "$DOCKER_CALLS"
+  assert_output --partial " -e $sw=0 "
+  refute_output --partial "$sw=1"
+  _rby_copy > "$TEST_TEMP/before"
+  run _rby_in utf8 _rby_mac _rby_main config --project --memory 4g
+  assert_success
+  _rby_copy > "$TEST_TEMP/after"
+  run diff "$TEST_TEMP/before" "$TEST_TEMP/after"
+  assert_equal "${#lines[@]}" 2
+  assert_line --index 1 "> memory = 4g"
+  run sed -n '/^\[resources\]$/,/^\[setup\]$/p' "$TEST_TEMP/after"
+  assert_line "cpus = 1"
+  assert_line "memory = 4g"
+  : > "$DOCKER_CALLS"
+  run _rby_in utf8 _rby_mac _rby_main start review
+  assert_success
+  run _rby_run_line review
+  assert_output --partial ".gitconfig:/"
+  refute_output --partial "docker.sock"
+  refute_output --partial ".ssh:/"
+  assert_output --partial "--memory 1g"
+  run cat "$DOCKER_CALLS"
+  assert_output --partial " -e $sw=0 "
+  refute_output --partial "$sw=1"
+}
+
+# A row of the trust file every release before v1.7.0 wrote for <box>: the
+# hash of the capabilities the .cleat of the project gives it.
+_rby_old_row() {                         # <box>
+  _project_caps_view "$P/.cleat" "$1"
+  printf '%s\t%s\t%s\t\n' "$P" "$1" "$(_trust_decision_hash "$_PCAPS" "")"
+}
+
+# A project whose default box and whose box review, held to git, have such a
+# row. Behind them the file gains two sections of a box a.
+_rby_old_store() {
+  printf '[caps]\ndocker\ngit\nssh\n[box.review.caps]\ngit\n' > "$P/.cleat"
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  { _rby_old_row main; _rby_old_row review; } > "$CLEAT_TRUST_FILE"
+  printf '[box.a.fork]\nexclude = \342\n[box.a.caps]\n' >> "$P/.cleat"
+}
+
+@test "regression v1.7.1: the first start behind an old trust file keeps the section of a box whose own row was approved" {
+  _rby_setup
+  _rby_old_store
+  run _rby_in utf8 _rby_mac _rby_main start
+  assert_success
+  printf '[caps]\ndocker\ngit\nssh\n[box.a.caps]\n[box.a.fork]\nexclude = \342\n[box.review.caps]\ngit\n' > "$TEST_TEMP/want"
+  _rby_copy > "$TEST_TEMP/copy"
+  run diff "$TEST_TEMP/want" "$TEST_TEMP/copy"
+  assert_output ""
+  assert_success
+  run test -e "$CLEAT_TRUST_FILE"
+  assert_failure
+  run test -f "$CLEAT_TRUST_FILE.migrated"
+  assert_success
+  printf '[caps]\ndocker\ngit\nssh\n' > "$P/.cleat"
+  : > "$DOCKER_CALLS"
+  run _rby_in utf8 _rby_mac _rby_main start review
+  assert_success
+  run _rby_run_line review
+  assert_output --partial ".gitconfig:/"
+  refute_output --partial "docker.sock"
+  refute_output --partial ".ssh:/"
+}
+
+# The sed of the stand-ins ends at a line whatever its expression matches,
+# which is more than was measured on a Mac.
+@test "regression v1.7.1: the question of an approval names the fork excludes that go" {
+  _rby_setup
+  printf '[caps]\ngit\n[resources]\nmemory = 2g\n[fork]\nexclude = a\342\nexclude = z-secrets\n' > "$P/.cleat"
+  run _rby_in utf8 _rby_mac _rby_person y cmd_trust "$P"
+  assert_success
+  printf '[caps]\ngit\n[resources]\nmemory = 3g\n' > "$P/.cleat"
+  run _rby_in utf8 _rby_mac _rby_person n cmd_start "$P"
+  assert_success
+  run _rby_plain
+  assert_line --regexp '^ *Memory .*3g'
+  assert_line --regexp '^ *Excludes gone .*z-secrets'
+}
+
+# The real binary, whose strict mode ends it where a tool fails unasked.
+@test "regression v1.7.1: cleat trust --yes ends with 0 for a setup line of any bytes" {
+  utf8_type
+  mac_tools_setup
+  local p="$HOME/proj" t
+  mkdir -p "$p"
+  printf '[setup]\necho hi\ntrue \342\n' > "$p/.cleat"
+  cd "$p"
+  run _portable_timeout 60 env -u CLEAT_TRUST_PROJECT -u CLICOLOR_FORCE LC_ALL="$UTF8_TYPE" \
+    PATH="$MAC_BIN:$MOCK_BIN:$PATH" "$CLI" trust --yes < /dev/null
+  assert_success
+  assert_output --partial "Trusted"
+  assert_output --partial "Approved setup: 2 commands"
+  for t in awk cut sed tr; do refute_output --partial "$t: "; done
+}
+
+# The hash of a box with the capabilities <caps> and the env keys <key...>.
+_rby_fp() {                              # <caps, comma separated> <key...>
+  local k
+  ACTIVE_CAPS=()
+  for k in ${1//,/ }; do ACTIVE_CAPS+=("$k"); done
+  shift
+  _RESOLVED_ENV_ARGS=()
+  for k in "$@"; do _RESOLVED_ENV_ARGS+=(-e "$k=x"); done
+  compute_config_fingerprint "$P" 2>/dev/null
+}
+
+@test "regression v1.7.1: the hash of the env keys of a box is the one stored before and holds every key" {
+  _rby_setup
+  local bad one how real
+  bad="$(printf 'A\342')"
+  # The two literals are of sha256, which a host may have under another name.
+  if ! command -v sha256sum > /dev/null 2>&1; then
+    sha256sum() { shasum -a 256 "$@"; }
+  fi
+  run _rby_in utf8 _rby_mac _rby_fp ssh,git BETA ALPHA
+  assert_output 9efa4af693019d5f
+  run _rby_in utf8 _rby_mac _rby_fp "" ALPHA
+  assert_output 1f111f56c8d0ba88
+  run _rby_in utf8 _rby_mac _rby_fp "" "$bad"
+  assert_output --regexp '^[0-9a-f]{16}$'
+  one="$output"
+  run _rby_in utf8 _rby_mac _rby_fp "" "$bad" ZED
+  assert_output --regexp '^[0-9a-f]{16}$'
+  refute_output "$one"
+  # A sort that fails at such a byte under any collation but C, says so in a
+  # log and prints nothing.
+  real="$(command -v sort)"
+  mkdir -p "$TEST_TEMP/sortbin"
+  cat > "$TEST_TEMP/sortbin/sort" << EOF
+#!/bin/sh
+cat > "$TEST_TEMP/sort.in"
+case "\${LC_ALL:-\${LC_COLLATE:-\${LANG:-}}}" in
+  "" | C | POSIX) ;;
+  *)
+    if [ -n "\$(LC_ALL=C tr -d '\\000-\\177' < "$TEST_TEMP/sort.in")" ]; then
+      echo failed >> "$TEST_TEMP/sort.log"
+      exit 2
+    fi ;;
+esac
+exec "$real" "\$@" < "$TEST_TEMP/sort.in"
+EOF
+  chmod +x "$TEST_TEMP/sortbin/sort"
+  # A start of a user whose collation is that of his locale.
+  _rby_fp_sort() { user_locale_start "$1"; shift; PATH="$TEST_TEMP/sortbin:$PATH"; _rby_fp "" "$@"; }
+  for how in LANG LC_ALL; do
+    : > "$TEST_TEMP/sort.log"
+    run _rby_fp_sort "$how" "$bad"
+    assert_output --regexp '^[0-9a-f]{16}$'
+    one="$output"
+    run _rby_fp_sort "$how" "$bad" ZED
+    assert_output --regexp '^[0-9a-f]{16}$'
+    refute_output "$one"
+    run cat "$TEST_TEMP/sort.log"
+    assert_output "failed
+failed"
+  done
+}
+
+@test "regression v1.7.1: the locale of the user is handed on by the functions that are named here and by no other" {
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/locale_handed_on.awk" allowed="" f n
+  # Each with its reason. A new one is a decision: a program that gets a UTF-8
+  # type here reads characters and not bytes.
+  allowed="_cleat_locale_pin"                      # the pin itself
+  allowed="$allowed|_cleat_safe_path"              # its second net folds a name as the user's shell does
+  # The screen kit counts columns in a UTF-8 locale, by a local of the shell.
+  allowed="$allowed|_ui_rows_of|_ui_refold|_ui_counts|_ui_width|_ui_fit|_ui_cut|_ui_pad|_ui_fold|_ui_label|_ui_row|_ui_value"
+  allowed="$allowed|_cfg_fits|_cfg_row|_cfg_frame_payload|_cfg_cmd_rows"   # the frame of an approval counts the same way
+  allowed="$allowed|_derive_project_session_key"   # the key an old release made in the user's locale
+  allowed="$allowed|compute_config_fingerprint"    # its sorts run in the user's collation, so a stored hash holds
+  allowed="$allowed|_reexec_cli|_open_spawn"       # cleat started by cleat pins for itself
+  allowed="$allowed|_hb_probe|_hb_terminate"       # they run in a box and export C
+  # The programs of the user's own.
+  allowed="$allowed|_clipboard_watcher"            # his clipboard command
+  allowed="$allowed|_host_clip_read_image"         # osascript, whose script holds letters outside ASCII
+  allowed="$allowed|_open_browser|_browser_watcher"   # his browser
+  allowed="$allowed|_execute_host_hooks"           # his hooks
+  allowed="$allowed|_macos_keychain_credentials"   # his keychain tool
+  run env LC_ALL=C awk -v allowed="$allowed" -f "$awkf" "$CLI"
+  assert_output ""
+  assert_success
+  # Each function of the list still holds such a line.
+  run env LC_ALL=C awk -v functions=1 -f "$awkf" "$CLI"
+  assert_failure
+  for f in ${allowed//|/ }; do assert_line "$f"; done
+  assert_equal "${#lines[@]}" 29
+  # One more function is named at its line.
+  { cat "$CLI"; printf '\none_more() {\n  ( _cleat_locale_user; awk 1 "$1" )\n}\n'; } > "$TEST_TEMP/more"
+  n="$(LC_ALL=C awk 'END { print NR - 1 }' "$TEST_TEMP/more")"
+  run env LC_ALL=C awk -v allowed="$allowed" -f "$awkf" "$TEST_TEMP/more"
+  assert_failure
+  assert_output "$TEST_TEMP/more:$n:   ( _cleat_locale_user; awk 1 \"\$1\" )"
+}
+
+@test "regression v1.7.1: the guard of the handed on locale names every line that hands it on and nothing else" {
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/locale_handed_on.awk" f="$TEST_TEMP/hands.sh" want
+  # A line that ends in the word BAD has to be named. No other has.
+  cat > "$f" <<'HANDS'
+_cleat_locale_user # BAD
+( _cleat_locale_user; pbcopy ) # BAD
+x="$(_cleat_locale_user; tool)" # BAD
+if _cleat_locale_user; then :; fi # BAD
+export LANG # BAD
+export LC_CTYPE LC_TIME # BAD
+export LC_TIME LC_MESSAGES # BAD
+export -n LC_ALL # BAD
+x=1; export "LC_ALL=$x" # BAD
+export LC_ALL=C # BAD
+declare -x LANG # BAD
+typeset -gx LC_CTYPE # BAD
+local -x LC_ALL=C # BAD
+LC_ALL="$1" tr a b # BAD
+LC_ALL=en_US.UTF-8 tr a b # BAD
+LC_ALL=C.UTF-8 tr a b # BAD
+LC_ALL="C" tr a b # BAD
+LC_CTYPE= tr a b # BAD
+LANG='' # BAD
+LC_MESSAGES+=x # BAD
+: "${LC_ALL:=x}" # BAD
+LC_ALL=C sort | LC_CTYPE="$x" tr a b # BAD
+env LC_ALL="$x" tr a b # BAD
+then local LC_ALL="$_UI_LOCALE"; fi # BAD
+$(LC_ALL="$_loc" sed p) # BAD
+let_through() {
+  _cleat_locale_user
+}
+let_through_too() { export LANG; }
+behind() { LANG=x; } # BAD
+_cleat_locale_user() {
+  export "$_v"
+}
+# _cleat_locale_user in a comment
+  # export LANG, LC_ALL="$x"
+_cleat_locale_user_name=1
+my_cleat_locale_user
+_cleat_locale_pin
+LC_ALL=C tr a b
+( LC_ALL=C; n=1 )
+IFS= LC_ALL=C read -r a
+local LC_ALL=C
+local LC_ALL
+unset LC_ALL LANG
+export LC_COLLATE
+export LC_NUMERIC LC_TIME
+LC_COLLATE="$x"
+_CLEAT_USER_LANG="${LANG-}"
+_UI_LOCALE="$1"
+LC_ALL_OLD="$x"
+export LC_ALL_OLD XLANG
+case "${LC_ALL-}" in "" | C) ;; esac
+lang="${LANG:-}${LC_ALL:-}${LC_CTYPE:-}"
+export PATH; echo LANG
+reexport LANG
+HANDS
+  want="$(LC_ALL=C awk -v f="$f" '/# BAD$/ { print f ":" NR ": " $0 }' "$f")"
+  run env LC_ALL=C awk -v allowed='let_through|let_through_too' -f "$awkf" "$f"
+  assert_failure
+  assert_output "$want"
+  # The two let through are named like any other when nobody names them.
+  run env LC_ALL=C awk -f "$awkf" "$f"
+  assert_line --partial ":   _cleat_locale_user"
+  assert_line --partial ": let_through_too() { export LANG; }"
+  run env LC_ALL=C awk -v functions=1 -f "$awkf" "$f"
+  assert_output "(no function)
+let_through
+let_through_too
+behind"
 }

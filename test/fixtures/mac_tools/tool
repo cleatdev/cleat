@@ -1,0 +1,60 @@
+#!/bin/sh
+# awk, cut, sed and tr as those of a Mac read a text (macOS 27.0.1, awk version
+# 20200816). They decode characters by the character type they are told. Under
+# a UTF-8 type they end at the first byte that is no part of whole UTF-8.
+# Under any other type they read bytes. Measured there on a file of six lines
+# with such a byte in the fourth:
+#
+#   awk '{print}'               all 6 lines, status 0
+#   awk with a regex pattern    the lines in front of the bad one, no END,
+#                               awk: towc: multibyte conversion failure on: '...'
+#                               and status 2
+#   cut -c1-200                 what stands in front of the byte,
+#                               cut: <file>: Illegal byte sequence, status 74
+#   tr -d '\r'                  what stands in front of the byte,
+#                               tr: Illegal byte sequence, status 1
+#   sed with a regex            the lines in front of the bad one,
+#                               sed: RE error: illegal byte sequence, status 1
+#   sed -n p, sort -u, grep, head -c    whole, status 0
+#
+# mac_tools_setup of test/setup.bash links this script under the four names
+# into a folder, with reader.pl beside them. A test puts that folder at the
+# head of a PATH. The type is LC_ALL where it is not empty, else LC_CTYPE, else
+# LANG. Where it names no UTF-8 the next tool of the name on the PATH runs in
+# place of this script. Else reader.pl runs that tool on the text in front of
+# the first bad byte and ends as the tool of the Mac does. For a text that is
+# whole UTF-8 it gives what the tool gives, bytes and status.
+#
+# What it does not copy or what is not known of a Mac:
+# - awk stops at the bad record even where its regex would not have met it.
+#   A program counts as one with a regex where it holds a regex between
+#   slashes, a tilde, sub, gsub or match, or where its field mark is longer
+#   than one character. Every other program passes, though nobody measured
+#   one but the bare print. A record is a line.
+# - sed stops at the bad line whatever its regex matches. The Mac was measured
+#   with a regex that did not match that line. A $ in an address is the last
+#   line in front of the bad one. A script of line numbers, p, d and q passes.
+# - a getline inside awk is not looked at. sed -i, sed -f, wc -m, cut by fields
+#   or by bytes and every other tool run as the tools of the host do.
+# - a count of characters is that of the tool behind this script.
+set -f
+name=${0##*/}
+here=${0%/*}
+real=""
+oldifs=$IFS
+IFS=:
+for p in $PATH; do
+  if [ -n "$p" ] && [ -f "$p/$name" ] && [ -x "$p/$name" ] && ! [ "$p/$name" -ef "$0" ]; then
+    real="$p/$name"
+    break
+  fi
+done
+IFS=$oldifs
+if [ -z "$real" ]; then
+  printf '%s: no tool of this name after the stand-in\n' "$name" >&2
+  exit 127
+fi
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+  *[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) exec perl "$here/reader.pl" "$name" "$real" "$@" ;;
+esac
+exec "$real" "$@"

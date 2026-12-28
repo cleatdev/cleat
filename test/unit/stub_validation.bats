@@ -997,3 +997,96 @@ NOSTUB
   run run_docker_stub ps -a --filter label=x --format '{{.Names}}'
   assert_output "cleat-here"
 }
+
+# ── The text tools of a Mac ─────────────────────────────────────────────────
+
+# One row: <command...> over the file $f with the stand-ins at the head of the
+# PATH, under the type <type> (- for none). Its lines, its status and the
+# first words it says on stderr, in one line.
+_mt_row() {                              # <type> <command...>
+  local type="$1" rc=0
+  shift
+  (
+    unset LC_ALL LC_CTYPE LANG
+    if [ "$type" != - ]; then export LC_ALL="$type"; fi
+    PATH="$MAC_BIN:$PATH"
+    "$@" < "$f"
+  ) > "$TEST_TEMP/mt.out" 2> "$TEST_TEMP/mt.err" || rc=$?
+  printf '%s lines, status %s: %s\n' "$(grep -c '' "$TEST_TEMP/mt.out")" "$rc" "$(cat "$TEST_TEMP/mt.err")"
+}
+
+@test "stub: the text tools of a Mac end at a byte that is no UTF-8 under a UTF-8 type and are the real ones under C" {
+  utf8_type
+  mac_tools_setup
+  local f="$TEST_TEMP/six" type row n
+  local two='BEGIN{s="[setup]"} /^\[.*\]$/{skip=($0==s)} !skip{print}' head='s/^\[\(.*\)\]$/<\1>/'
+  printf '[caps]\ndocker\n[setup]\ntrue \342\n[box.r.caps]\ngit\n' > "$f"
+  # The six lines as the Mac of the measurement gave them, by a file it names.
+  run _mt_row "$UTF8_TYPE" awk "$two" "$f"
+  assert_output "2 lines, status 2: awk: towc: multibyte conversion failure on: '...'"
+  run cat "$TEST_TEMP/mt.out"
+  assert_output "[caps]
+docker"
+  run _mt_row "$UTF8_TYPE" cut -c1-200 "$f"
+  assert_output "4 lines, status 74: cut: $f: Illegal byte sequence"
+  run _mt_row "$UTF8_TYPE" tr -d '\r'
+  assert_output "4 lines, status 1: tr: Illegal byte sequence"
+  run _mt_row "$UTF8_TYPE" sed "$head" "$f"
+  assert_output "3 lines, status 1: sed: RE error: illegal byte sequence"
+  run _mt_row "$UTF8_TYPE" awk '{print}' "$f"
+  assert_output "6 lines, status 0: "
+  run _mt_row "$UTF8_TYPE" sed -n p "$f"
+  assert_output "6 lines, status 0: "
+  # The same from standard input. No END runs behind the bad line.
+  run _mt_row "$UTF8_TYPE" awk "$two END{print \"end\"}"
+  assert_output "2 lines, status 2: awk: towc: multibyte conversion failure on: '...'"
+  run _mt_row "$UTF8_TYPE" cut -c1-200
+  assert_output "4 lines, status 74: cut: stdin: Illegal byte sequence"
+  run _mt_row "$UTF8_TYPE" sed "$head"
+  assert_output "3 lines, status 1: sed: RE error: illegal byte sequence"
+  # Under C and with no locale variable each reads to the end. The first
+  # program leaves out the section it is asked to leave out.
+  for type in C -; do
+    echo "type $type"
+    run _mt_row "$type" awk "$two" "$f"
+    assert_output "4 lines, status 0: "
+    run _mt_row "$type" cut -c1-200 "$f"
+    assert_output "6 lines, status 0: "
+    run _mt_row "$type" tr -d '\r'
+    assert_output "6 lines, status 0: "
+    run _mt_row "$type" sed "$head" "$f"
+    assert_output "6 lines, status 0: "
+    run _mt_row "$type" awk '{print}' "$f"
+    assert_output "6 lines, status 0: "
+    run _mt_row "$type" sed -n p "$f"
+    assert_output "6 lines, status 0: "
+  done
+  # A text of whole UTF-8 comes out as the real tool gives it.
+  printf '[caps]\ndocker\n[setup]\ntrue \342\226\270 \303\251\n[box.r.caps]\ngit\n' > "$f"
+  _mt_same() {                           # <command...>
+    local got
+    got="$(_mt_row "$UTF8_TYPE" "$@")"
+    cp "$TEST_TEMP/mt.out" "$TEST_TEMP/mt.mac"
+    echo "$got"
+    LC_ALL="$UTF8_TYPE" "$@" < "$f" > "$TEST_TEMP/mt.real" || return 1
+    cmp "$TEST_TEMP/mt.mac" "$TEST_TEMP/mt.real"
+  }
+  n=0
+  for type in file stdin; do
+    for row in "awk $two" "cut -c1-200" "tr -d \\r" "sed $head" "awk {print}" "sed -n p"; do
+      echo "$type: $row"
+      case "$type $row" in
+        "file tr "*) continue ;;
+        "file sed -n p") run _mt_same sed -n p "$f" ;;
+        "stdin sed -n p") run _mt_same sed -n p ;;
+        file*) run _mt_same "${row%% *}" "${row#* }" "$f" ;;
+        "stdin tr "*) run _mt_same tr -d '\r' ;;
+        stdin*) run _mt_same "${row%% *}" "${row#* }" ;;
+      esac
+      assert_success
+      assert_output --partial " lines, status 0: "
+      n=$((n + 1))
+    done
+  done
+  assert_equal "$n" 11
+}

@@ -26,10 +26,15 @@ set -euo pipefail
 # pinned to C before anything else runs, here, for the executed binary and a
 # sourced CLI alike. A LC_ALL that names a locale would override it: its
 # value goes to LANG and to every other category of POSIX and LC_ALL is
-# unset, which is what it meant for every category but the collation. The
-# character type is not touched, so a count of characters stays what it
-# was. LC_COLLATE=C is exported, so the tools cleat starts read ranges and
-# sort the same way. The values the user had are kept unexported in
+# unset, which is what it meant for every category but the collation.
+# LC_COLLATE=C is exported, so the tools cleat starts read ranges and sort
+# the same way. The shell keeps the character type of the user: a count and a
+# cut of characters stay what they were and the screens draw the same. LANG,
+# LC_CTYPE and LC_MESSAGES are variables of the shell alone, which reads them
+# whether they are exported or not. A program sees what is exported, so every
+# program cleat starts reads bytes: the text tools of a Mac end at a byte that
+# is no UTF-8 under a UTF-8 type. A program of the user's own gets his locale
+# back by _cleat_locale_user. The values the user had are kept unexported in
 # _CLEAT_USER_<name> (_CLEAT_USERSET_<name> is x when it was set): a box
 # gets those (_cleat_user_value), never the pinned ones. Silenced: bash 5
 # warns when a locale the host lacks is assigned.
@@ -71,10 +76,14 @@ _cleat_locale_pin() {
     esac
     LC_COLLATE=C
     export LC_COLLATE
+    export -n LANG LC_CTYPE LC_MESSAGES
   } 2>/dev/null
 }
-# Puts back the locale the user had, in the shell that calls it: a subshell
-# that must run a tool as the user ran it, or an exec of cleat itself.
+# Puts back the locale the user had, in the shell that calls it: for a tool
+# that must run as the user ran it, for a program of the user's own (his
+# hook, his browser, his clipboard command) and for cleat itself. A subshell
+# calls it, or _cleat_locale_pin stands right behind the program. A source
+# guard names each function that calls it.
 _cleat_locale_user() {
   local _v _s _k
   {
@@ -13389,7 +13398,7 @@ compute_config_fingerprint() {
   if [[ -n "$_FP_OLD_RM_NAME" ]]; then _fp_caps+=(unsafe-rm); fi
   fingerprint_input+="caps:"
   if [[ ${#_fp_caps[@]} -gt 0 ]]; then
-    fingerprint_input+="$(_cleat_locale_user; printf '%s\n' "${_fp_caps[@]}" | sort | tr '\n' ',')"
+    fingerprint_input+="$(_cleat_locale_user; printf '%s\n' "${_fp_caps[@]}" | sort | LC_ALL=C tr '\n' ',')"
   fi
   fingerprint_input+=$'\n'
 
@@ -13399,7 +13408,9 @@ compute_config_fingerprint() {
   # refactor, a new env source) would silently change the hash and fire a false
   # "caps or env keys differ" drift notice on an otherwise-unchanged setup.
   # Both sorts run in the user's collation, as every release before the pin
-  # did, so the hash of a box made then does not move under a locale.
+  # did, so the hash of a box made then does not move under a locale. Where the
+  # sort of the names fails under that collation the same sort under C stands
+  # in, whole. The tr reads bytes.
   fingerprint_input+="env-keys:"
   if [[ ${#_RESOLVED_ENV_ARGS[@]} -gt 0 ]]; then
     local _ekeys=""
@@ -13407,7 +13418,11 @@ compute_config_fingerprint() {
       [[ "$arg" == -e ]] && continue
       _ekeys+="${arg%%=*}"$'\n'
     done
-    fingerprint_input+="$(_cleat_locale_user; printf '%s' "$_ekeys" | sort | tr '\n' ',')"
+    fingerprint_input+="$(
+      _cleat_locale_user
+      _ekeys_s="$(printf '%s' "$_ekeys" | sort 2>/dev/null)" || _ekeys_s="$(printf '%s' "$_ekeys" | LC_ALL=C sort)"
+      printf '%s\n' "$_ekeys_s" | LC_ALL=C tr '\n' ','
+    )"
   fi
   fingerprint_input+=$'\n'
 

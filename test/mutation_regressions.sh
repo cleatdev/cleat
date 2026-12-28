@@ -38525,6 +38525,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wr_egress_policy_write" "a policy that cannot be written leaves the config as it was"
 
+cat > "$SED_TMP" << 'SED'
+/^_egress_write_pin() {/,/^}$/ s/^  } | cat > "[$]tmp" || {/  } > "$tmp" || {/
+SED
+try "wr_pin_write" "a pin that cannot be written leaves the old one"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

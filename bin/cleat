@@ -22387,6 +22387,8 @@ _egress_write_pin() {
     done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")
   fi
   tmp="$file.cleat-tmp.$$"
+  # cat writes the file, as in the writer of the policy: a pin with no host
+  # line ends the group with nothing to write.
   {
     if [ -n "$preserved" ]; then printf '%s' "$preserved"; fi
     echo "[pin]"
@@ -22396,7 +22398,7 @@ _egress_write_pin() {
     for line in "$@"; do
       if [ -n "$line" ]; then printf '%s\n' "$line"; fi
     done | LC_ALL=C sort -u | while IFS= LC_ALL=C read -r line; do echo "host = $line"; done
-  } > "$tmp" || { rm -f "$tmp" 2>/dev/null || true; error "Could not write ${file/#${HOME}/~}"; return 1; }
+  } | cat > "$tmp" || { rm -f "$tmp" 2>/dev/null || true; error "Could not write ${file/#${HOME}/~}"; return 1; }
   mv -f "$tmp" "$file" || { rm -f "$tmp" 2>/dev/null || true; error "Could not write ${file/#${HOME}/~}"; return 1; }
   chmod 0600 "$file" 2>/dev/null || true
   return 0

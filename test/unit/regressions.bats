@@ -21848,3 +21848,22 @@ _wr_temp_files() { ls -A "$1" | grep -E 'cleat-tmp|[.]put$|[.]tmp[.]|[.]stage[.]
     assert_output ""
   done
 }
+
+@test "regression v1.7.2: a pin that cannot be written leaves the old one" {
+  local pin="$CLEAT_CONFIG_DIR/egress-pins/global"
+  mkdir -p "${pin%/*}"
+  printf '[note]\nkept = yes\n[pin]\ncatalogue_rev = 1\npinned_at = 2026-09-21\ndigest = v1:0\nhost = a.example B\n' > "$pin"
+  cp "$pin" "$TEST_TEMP/before"
+  run _wr_limit 0 _egress_write_pin "$pin" 2 2026-10-01 v1:1
+  assert_failure 1
+  assert_output --partial "Could not write"
+  run cmp "$pin" "$TEST_TEMP/before"
+  assert_success
+  run _wr_temp_files "${pin%/*}"
+  assert_output ""
+  # The same call with no limit writes, so the limit alone was the reason.
+  run _egress_write_pin "$pin" 2 2026-10-01 v1:1
+  assert_success
+  run cat "$pin"
+  assert_output $'[note]\nkept = yes\n[pin]\ncatalogue_rev = 2\npinned_at = 2026-10-01\ndigest = v1:1'
+}

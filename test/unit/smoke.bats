@@ -333,7 +333,7 @@ STUB
     run cleat_bin_timeout 60 start </dev/null
     assert_success
     assert_output --partial "Session ended"
-    refute_output --partial "a star helps"
+    refute_output --partial "A star helps"
     refute_output --partial "github.com/cleatdev/cleat"
   done
   run test -d "$XDG_CONFIG_HOME/cleat/state"
@@ -371,7 +371,7 @@ STUB
     '
   assert_success
   assert_line --index 0 "SILENT SO FAR"
-  assert_line --index 1 --partial "If Cleat helps you, a star helps others find it: github.com/cleatdev/cleat"
+  assert_line --index 1 --partial "Enjoying Cleat? A star helps others find it: github.com/cleatdev/cleat"
   assert_line --index 2 "WENT ON"
   run cat "$TEST_TEMP/st/count"
   assert_output "4"

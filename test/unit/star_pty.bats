@@ -40,7 +40,7 @@ teardown() { _common_teardown; }
     END { for (i = at; i <= last; i++) print "[" row[i] "]" }' "$TEST_TEMP/frame"
   assert_line --index 0 --partial "Session ended"
   assert_line --index 1 "[]"
-  assert_line --index 2 "[    If Cleat helps you, a star helps others find it: github.com/cleatdev/cleat]"
+  assert_line --index 2 "[    Enjoying Cleat? A star helps others find it: github.com/cleatdev/cleat]"
   run printf '%s' "${#lines[@]}"
   assert_output "3"
   run test -f "$state/star_shown"
@@ -54,6 +54,6 @@ teardown() { _common_teardown; }
   assert_output "exit 0, terminal sane"
   run pty_frame end
   assert_output --partial "Session ended"
-  refute_output --partial "a star helps"
+  refute_output --partial "A star helps"
   refute_output --partial "github.com/cleatdev/cleat"
 }

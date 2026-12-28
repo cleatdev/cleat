@@ -26,7 +26,7 @@ setup() {
 }
 teardown() { _common_teardown; }
 
-ROW1="If Cleat helps you, a star helps others find it: github.com/cleatdev/cleat"
+ROW1="Enjoying Cleat? A star helps others find it: github.com/cleatdev/cleat"
 
 # One session of the stub's Claude Code from its launch to its end.
 end_session() { exec_claude "test-ctr" --dangerously-skip-permissions; }
@@ -38,7 +38,7 @@ count_is() {                             # <text>
 }
 
 refute_line_shown() {
-  refute_output --partial "a star helps"
+  refute_output --partial "A star helps"
   refute_output --partial "github.com/cleatdev/cleat"
 }
 
@@ -668,7 +668,7 @@ SH
         _maybe_ask_for_star "" 0 > "$d/out.$i" 2>&1 &
       done
       wait
-      cat "$d"/out.* | grep -c "a star helps"
+      cat "$d"/out.* | grep -c "A star helps"
     done'
   assert_success
   assert_output "1

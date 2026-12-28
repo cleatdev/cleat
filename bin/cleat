@@ -35092,6 +35092,7 @@ _maybe_prompt_cli_update() {
     fi
     if (( _applied == 0 )); then
       success "Updated to v${cached_version}"
+      if [[ "$_channel" == "git" ]]; then _print_repository_row; fi
       info "Restarting with the new version…"
       _reexec_cli
     else
@@ -51734,6 +51735,14 @@ cmd_version() {
   echo -e "  ${BOLD}cleat${RESET} ${DIM}v${VERSION}${RESET}"
 }
 
+# The row that names the repository, behind an update cleat made on a git
+# install. install.sh ends every install and every update with the same row, as
+# the last line of its file. A test of update.bats holds the two equal, so a
+# change of one is a change of both. A Homebrew install gets no row from here.
+_print_repository_row() {
+  echo -e "  ${DIM}Code and issues: github.com/cleatdev/cleat${RESET}"
+}
+
 cmd_update() {
   # A Homebrew keg has no .git, so without this the generic branch below would
   # tell a brew user to re-install with the curl script. That advice destroys
@@ -51803,6 +51812,7 @@ cmd_update() {
     echo -e "    ${BOLD}cleat rebuild${RESET}"
   fi
   echo ""
+  _print_repository_row
 }
 
 # ── Help ────────────────────────────────────────────────────────────────────

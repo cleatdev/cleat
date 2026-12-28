@@ -395,6 +395,174 @@ BREWSTUB
   refute_output --partial "GIT_APPLY"
 }
 
+# ── The row that names the repository ───────────────────────────────────────
+# The last text of a verb that installed a version from git, as it is of the
+# installer. The tests of the offer at a start stand with the offer.
+
+_refute_repository_row() {
+  refute_output --partial "Code and issues"
+  refute_output --partial "github.com/cleatdev"
+}
+
+# A git install with v99.0.0 at its remote.
+_git_verb_setup() {
+  mkdir -p "$TEST_TEMP/.git"
+  REPO_DIR="$TEST_TEMP"
+  UPDATE_CHECK_FILE="$TEST_TEMP/.update_check"
+  CLAUDE_CHECK_FILE="$TEST_TEMP/.claude_check"
+  export GIT_LS_REMOTE_OUTPUT="abc123	refs/tags/v99.0.0"
+}
+
+# The verb with its output in a file, where the empty lines of the end stay.
+_verb_to_file() { cmd_update > "$TEST_TEMP/verb.out" 2>&1; }
+
+# The last two lines of that file with an x behind them, so an empty line more
+# or a missing newline at the end is seen.
+_verb_last_two() { tail -n 2 "$TEST_TEMP/verb.out"; printf 'x'; }
+
+# The row as install.sh prints it: its own line, run with its own colours.
+_installer_row() {
+  (
+    eval "$(grep '^DIM=' "$PROJECT_ROOT/install.sh")"
+    eval "$(grep '^RESET=' "$PROJECT_ROOT/install.sh")"
+    eval "$(grep '^echo .*Code and issues' "$PROJECT_ROOT/install.sh")"
+  )
+  printf 'x'
+}
+_cli_row() { _print_repository_row; printf 'x'; }
+
+@test "update: the row that names the repository is the installer's byte for byte" {
+  run grep -c 'Code and issues' "$PROJECT_ROOT/install.sh"
+  assert_output "1"
+  run _installer_row
+  assert_output $'  \033[2mCode and issues: github.com/cleatdev/cleat\033[0m\nx'
+  local want="$output"
+  run _cli_row
+  assert_output "$want"
+}
+
+@test "update: a new version whose pull fails ends with the row that names the repository" {
+  _git_verb_setup
+  # The pull fails, which is what the stand-in for docker does unasked.
+  run _verb_to_file
+  assert_success
+  run cat "$TEST_TEMP/verb.out"
+  assert_output --partial "Updated to v99.0.0."
+  assert_output --partial "cleat rebuild"
+  run _verb_last_two
+  assert_output $'\n  \033[2mCode and issues: github.com/cleatdev/cleat\033[0m\nx'
+}
+
+@test "update: a new version whose pull passes ends with the row that names the repository" {
+  _git_verb_setup
+  export DOCKER_PULL_EXIT_CODE=0
+  run _verb_to_file
+  assert_success
+  run cat "$TEST_TEMP/verb.out"
+  assert_output --partial "Updated to v99.0.0."
+  assert_output --partial "pulled v99.0.0"
+  run _verb_last_two
+  assert_output $'\n  \033[2mCode and issues: github.com/cleatdev/cleat\033[0m\nx'
+}
+
+@test "update: the row that names the repository is plain text where cleat writes no escape" {
+  # A pipe with nothing that forces the colours: cleat decides that itself.
+  unset CLICOLOR_FORCE
+  source_cli > "$TEST_TEMP/source.out"
+  _git_verb_setup
+  run _verb_to_file
+  assert_success
+  run _verb_last_two
+  assert_output $'\n  Code and issues: github.com/cleatdev/cleat\nx'
+}
+
+@test "update: the newest version already names no repository" {
+  _git_verb_setup
+  export GIT_LS_REMOTE_OUTPUT="abc123	refs/tags/v${VERSION}"
+  run cmd_update
+  assert_success
+  _refute_repository_row
+  run _plain_upd "$output"
+  assert_output "  ▸ Checking for updates...
+  ✔ Already on the latest version (v${VERSION})."
+}
+
+@test "update: a remote with no tag names no repository" {
+  _git_verb_setup
+  export GIT_LS_REMOTE_OUTPUT=""
+  run cmd_update
+  assert_failure 1
+  _refute_repository_row
+  run _plain_upd "$output"
+  assert_output "  ▸ Checking for updates...
+  ✖ Could not determine remote version. No tags found."
+}
+
+@test "update: a fetch that fails names no repository" {
+  _git_verb_setup
+  export GIT_FETCH_FAIL=1
+  run cmd_update
+  assert_failure 1
+  _refute_repository_row
+  run _plain_upd "$output"
+  assert_output "  ▸ Checking for updates...
+  ✖ Failed to fetch updates. Check your internet connection."
+}
+
+@test "update: a checkout that fails names no repository" {
+  _git_verb_setup
+  export GIT_CHECKOUT_FAIL=1
+  run cmd_update
+  assert_failure 1
+  _refute_repository_row
+  run _plain_upd "$output"
+  assert_output "  ▸ Checking for updates...
+  ▸ Updating v${VERSION} -> v99.0.0...
+  ✖ Failed to checkout v99.0.0."
+}
+
+@test "update: a folder that is no git install prints no row of the repository" {
+  _git_verb_setup
+  mkdir -p "$TEST_TEMP/plain"
+  REPO_DIR="$TEST_TEMP/plain"
+  run cmd_update
+  assert_failure 1
+  _refute_repository_row
+  run _plain_upd "$output"
+  assert_output "  ▸ Checking for updates...
+  ✖ Cannot auto-update: not a git installation.
+    Re-install with: curl -fsSL https://raw.githubusercontent.com/cleatdev/cleat/main/install.sh | bash"
+}
+
+@test "update: a Homebrew install handed to brew gets no row that names the repository" {
+  _git_verb_setup
+  _is_brew_managed() { return 0; }
+  cat > "$TEST_TEMP/bin/brew" << 'BREWSTUB'
+#!/usr/bin/env bash
+echo "BREW $*"
+BREWSTUB
+  chmod +x "$TEST_TEMP/bin/brew"
+  # The real exec of brew, in the subshell of run.
+  run cmd_update
+  assert_success
+  _refute_repository_row
+  run _plain_upd "$output"
+  assert_output "  ▸ Homebrew owns this install. Running: brew upgrade cleatdev/tap/cleat
+BREW upgrade cleatdev/tap/cleat"
+}
+
+@test "update: a Homebrew install whose brew is not there gets no row that names the repository" {
+  _git_verb_setup
+  _is_brew_managed() { return 0; }
+  _brew_present() { return 1; }
+  run cmd_update
+  assert_failure 1
+  _refute_repository_row
+  run _plain_upd "$output"
+  assert_output "  ✖ Installed via Homebrew: cleat update does not manage this install.
+    Update with: brew upgrade cleatdev/tap/cleat"
+}
+
 # ── cleat install / uninstall against a Homebrew install ────────────────────
 # Every test here stubs ln, rm and sudo. Not politeness: if a guard is reverted
 # (which is exactly what the mutation harness does) an unstubbed test would run
@@ -1067,6 +1235,87 @@ BREWSTUB
   assert_success
   assert_output --partial "GIT_APPLY"
   refute_output --partial "BREW_APPLY"
+}
+
+# A git install at the offer, the other kind of install beside
+# _keg_prompt_setup.
+_git_prompt_setup() {
+  _keg_prompt_setup
+  mkdir -p "$TEST_TEMP/.git"
+  _is_brew_managed() { return 1; }
+  _repo_is_clean() { return 0; }
+}
+
+@test "update: a yes at the offer of a git install names the repository between its two lines" {
+  _git_prompt_setup
+  run _maybe_prompt_cli_update <<< "y"
+  assert_success
+  # The row as the installer prints it, dim.
+  assert_line $'  \033[2mCode and issues: github.com/cleatdev/cleat\033[0m'
+  # The first line stands behind the question on its row, since nobody echoed
+  # the key. So the three are compared as one block.
+  run _plain_upd "$output"
+  assert_output --partial "✔ Updated to v99.0.0
+  Code and issues: github.com/cleatdev/cleat
+  ▸ Restarting with the new version…
+REEXEC"
+}
+
+@test "update: a yes at the offer of a Homebrew install prints no row of the repository" {
+  # Cleat leaves the row to the formula of the tap.
+  _keg_prompt_setup
+  run _maybe_prompt_cli_update <<< "y"
+  assert_success
+  _refute_repository_row
+  run _plain_upd "$output"
+  assert_output --partial "BREW_APPLY
+  ✔ Updated to v99.0.0
+  ▸ Restarting with the new version…
+REEXEC"
+}
+
+@test "update: a no at the offer names no repository on either kind of install" {
+  _git_prompt_setup
+  run _maybe_prompt_cli_update <<< "n"
+  assert_success
+  assert_output --partial "Cleat update available"
+  _refute_repository_row
+  rm -f "$UPDATE_CHECK_FILE"
+  _keg_prompt_setup
+  run _maybe_prompt_cli_update <<< "n"
+  assert_success
+  assert_output --partial "Cleat update available"
+  _refute_repository_row
+}
+
+@test "update: a failed update of the offer names no repository on either kind of install" {
+  _git_prompt_setup
+  _apply_cli_update() { echo "GIT_APPLY"; return 1; }
+  run _maybe_prompt_cli_update <<< "y"
+  assert_success
+  assert_output --partial "GIT_APPLY"
+  assert_output --partial "Update failed."
+  _refute_repository_row
+  _keg_prompt_setup
+  _apply_brew_update() { echo "BREW_APPLY"; return 1; }
+  run _maybe_prompt_cli_update <<< "y"
+  assert_success
+  assert_output --partial "BREW_APPLY"
+  assert_output --partial "Update failed."
+  _refute_repository_row
+}
+
+@test "update: a start with nothing to offer prints nothing on either kind of install" {
+  _git_prompt_setup
+  export GIT_LS_REMOTE_OUTPUT="abc123	refs/tags/v${VERSION}"
+  run _maybe_prompt_cli_update <<< "y"
+  assert_success
+  assert_output ""
+  _keg_prompt_setup
+  export GIT_LS_REMOTE_OUTPUT="abc123	refs/tags/v${VERSION}"
+  run _maybe_prompt_cli_update <<< "y"
+  assert_success
+  assert_output ""
 }
 
 # ── _apply_brew_update ──────────────────────────────────────────────────────

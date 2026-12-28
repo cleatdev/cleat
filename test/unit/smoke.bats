@@ -222,6 +222,42 @@ BREWSTUB
   refute_output --partial "syntax error"
 }
 
+# ── cleat update on a git install ───────────────────────────────────────────
+
+@test "smoke: cleat update on a git install ends with the row that names the repository" {
+  # A copy in an install folder of the test, never the binary of the checkout:
+  # its install folder is the checkout, where a fetch and a checkout would act.
+  # The stand-in for git is in no folder under the one the test stands in,
+  # since cleat drops such an entry of PATH.
+  local inst="$TEST_TEMP/inst" stub="$TEST_TEMP/gitstub"
+  mkdir -p "$inst/bin" "$inst/.git" "$stub" "$TEST_TEMP/proj"
+  cp "$CLI" "$inst/bin/cleat"
+  cat > "$stub/git" << GITSTUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$TEST_TEMP/git_calls"
+case "\$*" in
+  *ls-remote*) printf 'abc123\trefs/tags/v99.0.0\n' ;;
+esac
+exit 0
+GITSTUB
+  chmod +x "$stub/git"
+  export PATH="$stub:$PATH"
+  cd "$TEST_TEMP/proj"
+  run cleat_bin_at "$inst/bin/cleat" update
+  cd "$BATS_TEST_DIRNAME"
+  assert_success
+  assert_output --partial "Updated to v99.0.0."
+  assert_line --index $((${#lines[@]} - 1)) $'  \033[2mCode and issues: github.com/cleatdev/cleat\033[0m'
+  refute_output --partial "unbound variable"
+  refute_output --partial "command not found"
+  refute_output --partial "syntax error"
+  # Each call of git named the install folder of the test.
+  run cat "$TEST_TEMP/git_calls"
+  assert_output "-C $inst fetch --tags --force --quiet
+-C $inst ls-remote --tags --refs origin
+-C $inst checkout v99.0.0 --quiet"
+}
+
 # Builds the keg shape above and echoes the path of its bin symlink.
 _make_fake_keg() {
   local root="${1:-$TEST_TEMP/hb}" keg

@@ -1042,6 +1042,30 @@ EOF
   [ "$took" -le 9 ] || { echo "a hook bounded at 2s ran for ${took}s"; return 1; }
 }
 
+@test "_execute_host_hooks: a hook gets the locale of the user in a run directory and without one" {
+  command -v jq >/dev/null 2>&1 || skip "the bridge needs jq on the host"
+  utf8_type
+  local how arm ws d
+  ws="$TEST_TEMP/project"
+  ws="$(mkdir -p "$ws" && cd -P "$ws" && pwd -P)"
+  for how in LANG LC_ALL; do
+    for arm in folder plain; do
+      d="$TEST_TEMP/$how.$arm"
+      locale_teller "$d/hook" "$d/told"
+      printf '{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"%s"}]}]}}\n' "$d/hook" > "$d/settings"
+      _HOOK_RUN_DIR=""
+      _HOOK_RUN_WS=""
+      if [ "$arm" = folder ]; then _HOOK_RUN_DIR="$ws"; _HOOK_RUN_WS="$ws"; fi
+      run eval 'user_locale_start "$how"; _execute_host_hooks "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\"}" "$d/settings"'
+      assert_success
+      echo "$how, $arm"
+      run cat "$d/told"
+      assert_output "$how=$UTF8_TYPE
+---"
+    done
+  done
+}
+
 # ── Hook bridge: process safety ───────────────────────────────────────────
 
 @test "_hook_bridge_reap: cleans up finished children" {

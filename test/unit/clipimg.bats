@@ -511,6 +511,23 @@ _imgreq_once() {
   while [ ! -e "$TEST_TEMP/captured/in.done" ] && [ "$i" -lt 40 ]; do sleep 0.1; i=$((i+1)); done
 }
 
+@test "clipimg read: osascript gets the locale of the user for the picture and for the TIFF behind it" {
+  utf8_type
+  local how
+  _is_macos() { return 0; }
+  for how in LANG LC_ALL; do
+    # It leaves the picture empty, so the read asks for the TIFF too.
+    locale_teller "$TEST_TEMP/$how/bin/osascript" "$TEST_TEMP/$how/told" "exit 0"
+    run eval 'PATH="$TEST_TEMP/$how/bin:$PATH"; user_locale_start "$how"; _host_clip_read_image "$TEST_TEMP/$how/picture"'
+    assert_failure
+    run cat "$TEST_TEMP/$how/told"
+    assert_output "$how=$UTF8_TYPE
+---
+$how=$UTF8_TYPE
+---"
+  done
+}
+
 @test "image request: the thirteenth request in a minute is refused" {
   _use_capturing_docker
   _host_clip_read_image() { echo read >> "$TEST_TEMP/reads"; printf '\x89PNG\r\n\x1a\nIMG' > "$1"; return 0; }

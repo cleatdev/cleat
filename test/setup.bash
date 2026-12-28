@@ -403,6 +403,47 @@ utf8_type() {
   [ -n "$UTF8_TYPE" ] || skip "this host has no UTF-8 locale"
 }
 
+# A start of cleat by a user who has one locale variable, <LANG|LC_ALL>, at the
+# type utf8_type found: every variable of _CLEAT_LOCALE_VARS leaves the
+# environment, that one is exported and the pin at the top of bin/cleat runs.
+# For a test that sourced the CLI, in the shell that calls it.
+user_locale_start() {                    # <LANG|LC_ALL>
+  local _v
+  for _v in $_CLEAT_LOCALE_VARS; do unset "$_v"; done
+  export "$1=$UTF8_TYPE"
+  _cleat_locale_pin
+}
+
+# A stand-in of a program that writes down what it is told of the locale: at
+# each start it appends to <log> the lines of its environment that name one
+# of those eight variables, sorted, then a line ---. Behind that it does
+# <rest>, lines of sh. The names stand here, since the program has no CLI.
+locale_teller() {                        # <program> <log> [<rest>]
+  local _tool
+  _tool="$1"
+  mkdir -p "${_tool%/*}"
+  cat > "$_tool" << EOF
+#!/bin/sh
+{ env | LC_ALL=C grep -E '^(LC_ALL|LANG|LC_COLLATE|LC_CTYPE|LC_NUMERIC|LC_TIME|LC_MONETARY|LC_MESSAGES)=' \\
+  | LC_ALL=C sort; echo ---; } >> "$2"
+${3:-}
+EOF
+  chmod +x "$_tool"
+}
+
+# Waits up to 10 seconds until <log> holds <n> starts of such a stand-in.
+locale_told() {                          # <log> <n>
+  local _i=0
+  while [ "$_i" -lt 100 ]; do
+    if [ "$(LC_ALL=C grep -cxe --- "$1" 2>/dev/null)" -ge "$2" ] 2>/dev/null; then return 0; fi
+    sleep 0.1
+    _i=$((_i + 1))
+  done
+  echo "no $2 starts in $1:" >&2
+  cat "$1" >&2 || true
+  return 1
+}
+
 # For a test of a screen made of the screen kit's builders that holds a row
 # to a width. The kit counts characters, which bash does in the locale it
 # runs in. A person's terminal is UTF-8, so the test runs in a UTF-8 locale

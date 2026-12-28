@@ -5162,12 +5162,13 @@ _ensure_daemon() {
 # Prints the blob on stdout, nothing on failure. `security` may pop a one-time
 # Keychain access dialog the first time. Once the user clicks "Always Allow"
 # it's silent; a denied/headless read (errSecInteractionNotAllowed over SSH)
-# simply fails and we fall through. Overridable in tests.
+# simply fails and we fall through. It gets the locale the user had, as when
+# he runs it himself. Overridable in tests.
 _macos_keychain_credentials() {
   command -v security &>/dev/null || return 1
   local svc blob
   for svc in "Claude Code-credentials" "Claude Code"; do
-    blob="$(security find-generic-password -s "$svc" -w 2>/dev/null)" || continue
+    blob="$(_cleat_locale_user; security find-generic-password -s "$svc" -w 2>/dev/null)" || continue
     [[ -n "$blob" ]] && { printf '%s' "$blob"; return 0; }
   done
   return 1
@@ -14971,8 +14972,9 @@ _host_clip_read_image() {
   if _is_macos; then
     # «class PNGf» is what a screenshot or a Preview copy publishes. Passing the
     # path through argv rather than interpolating it into the script keeps a
-    # path with quotes or spaces from becoming AppleScript source.
-    osascript - "$out" <<'AS' >/dev/null 2>&1
+    # path with quotes or spaces from becoming AppleScript source. osascript
+    # gets the locale of the user: the script holds letters outside ASCII.
+    (_cleat_locale_user; osascript - "$out") <<'AS' >/dev/null 2>&1
 on run argv
   set f to open for access (POSIX file (item 1 of argv)) with write permission
   try
@@ -14992,7 +14994,7 @@ AS
     # Chromium and Electron apps (Figma, Chrome) publish TIFF and no PNGf.
     # /usr/bin/sips is stock, so this stays dependency-free.
     tiff="${out}.tiff"
-    osascript - "$tiff" <<'AS' >/dev/null 2>&1
+    (_cleat_locale_user; osascript - "$tiff") <<'AS' >/dev/null 2>&1
 on run argv
   set f to open for access (POSIX file (item 1 of argv)) with write permission
   try
@@ -15636,7 +15638,9 @@ _clipboard_watcher() {
     # where errexit is no longer suppressed by the `|| true` below, and a
     # compound clip command whose first element fails (a user `ls ... ; cat`)
     # would abort before delivering. The claim already sits outside the mount,
-    # so the temp beside it is not box-reachable.
+    # so the temp beside it is not box-reachable. The clipboard command is the
+    # user's own and gets his locale. For the same reason the locale goes back
+    # in this shell and is pinned again right behind the eval.
     local _sz
     _sz="$(wc -c < "$claim" 2>/dev/null | tr -d '[:space:]')"
     case "$_sz" in ''|*[!0-9]*) _sz=0 ;; esac
@@ -15647,7 +15651,9 @@ _clipboard_watcher() {
         rm -f "$claim.capped" 2>/dev/null || true
       fi
     fi
+    _cleat_locale_user
     eval "$clip_cmd" < "$claim" 2>/dev/null || true
+    _cleat_locale_pin
     rm -f "$claim" 2>/dev/null || true
   }
 
@@ -18967,12 +18973,12 @@ _open_at_terminal() { [[ -t 0 ]] && [[ -t 1 ]]; }
 
 # Open <url> in the browser with the opener the browser bridge uses (I-3),
 # started apart from this command and never waited for (K6). rc 1 when this
-# machine has no opener.
+# machine has no opener. The opener is the user's own and gets his locale.
 _open_browser() {                        # <url>
   local opener
   opener="$(_host_open_cmd)"
   [ -n "$opener" ] || return 1
-  ( "$opener" "$1" < /dev/null > /dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- & )
+  ( _cleat_locale_user; "$opener" "$1" < /dev/null > /dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- & )
   return 0
 }
 
@@ -18990,6 +18996,8 @@ _open_spawn() {                          # <self> <log> <context> <supervisor ar
   (
     cd / || exit 1
     if [ -n "$ctx" ]; then export DOCKER_CONTEXT="$ctx"; fi
+    # The supervisor is cleat: it pins from the locale the user had.
+    _cleat_locale_user
     exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
     exec "$BASH" "$self" __open-relay "$@"
   ) < /dev/null >> "$log" 2>&1 &
@@ -20605,7 +20613,8 @@ _browser_watcher() {
           if _browser_rate_take "$_bw_ledger" "$_bw_opens"; then
             _bw_opens=$(( _bw_opens + 1 ))
             echo "[browser-watcher $(date +%H:%M:%S)] opening URL on host (mode=$_BRIDGE_MODE auth=$_is_auth dest=$_dest_ok) url=$_clean_url" >> "$_bw_log"
-            $open_cmd "$_clean_url" >/dev/null 2>&1 || true
+            # The opener is the user's own and gets his locale.
+            ( _cleat_locale_user; $open_cmd "$_clean_url" ) >/dev/null 2>&1 || true
           else
             # The marker is what the report at session end reads. The line
             # carries the whole URL, since it is the only copy left.
@@ -32407,17 +32416,18 @@ _execute_host_hooks() {
         # timeout(1) and used to run every hook unbounded.
         local _hto
         _hto="$(_hook_timeout_for "$event_name")"
+        # The hook is the user's own and gets his locale in both arms.
         if [[ -n "$_HOOK_RUN_DIR" ]]; then
           # From /: the bound and the bash start there. The bash enters the
           # hook's directory, checks it again with the same builtins and runs
           # the command by eval, with no arguments and no helper of cleat
           # left. The event stays on its stdin.
           _bounded_argv "$_hto"
-          echo "$event_json" | (cd / && exec ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} \
+          echo "$event_json" | (_cleat_locale_user; cd / && exec ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} \
             bash -c "$(_hook_runner_src)" bash "$_HOOK_RUN_DIR" "$_HOOK_RUN_WS" "$cmd") \
             >/dev/null 2>&1 || true
         else
-          echo "$event_json" | _run_bounded "$_hto" bash -c "$cmd" >/dev/null 2>&1 || true
+          echo "$event_json" | (_cleat_locale_user; _run_bounded "$_hto" bash -c "$cmd") >/dev/null 2>&1 || true
         fi
       done < <(echo "$entry" | jq -c '.hooks // [] | .[] | select(.type == "command")' 2>/dev/null)
     done <<< "$hook_entries"

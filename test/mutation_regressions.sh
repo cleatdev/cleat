@@ -10733,8 +10733,8 @@ try "vnext_bounded_socat_site" "the socat wait stays bounded on a host with no t
 
 cat > "$SED_TMP" << 'SED'
 /^_execute_host_hooks()/,/^}$/{
-  s@^          echo "[$]event_json" | _run_bounded "[$]_hto" bash -c "[$]cmd"@          echo "$event_json" | bash -c "$cmd"@
-  s@(cd / && exec [$]{_BOUNDED_ARGV[^ ]* \\$@(cd / \&\& exec \\@
+  s@^          echo "[$]event_json" | (_cleat_locale_user; _run_bounded "[$]_hto" bash -c "[$]cmd")@          echo "$event_json" | (_cleat_locale_user; bash -c "$cmd")@
+  s@(_cleat_locale_user; cd / && exec [$]{_BOUNDED_ARGV[^ ]* \\$@(_cleat_locale_user; cd / \&\& exec \\@
 }
 SED
 try "vnext_bounded_hook_site" "the per-event bound holds on a host with no timeout" "$CLI" "$HOOKS_BATS"
@@ -10743,8 +10743,8 @@ try "vnext_bounded_hook_site" "the per-event bound holds on a host with no timeo
 # arm: the hook back to bare holds it past its bound on any host.
 cat > "$SED_TMP" << 'SED'
 /^_execute_host_hooks()/,/^}$/{
-  s@^          echo "[$]event_json" | _run_bounded "[$]_hto" bash -c "[$]cmd"@          echo "$event_json" | bash -c "$cmd"@
-  s@(cd / && exec [$]{_BOUNDED_ARGV[^ ]* \\$@(cd / \&\& exec \\@
+  s@^          echo "[$]event_json" | (_cleat_locale_user; _run_bounded "[$]_hto" bash -c "[$]cmd")@          echo "$event_json" | (_cleat_locale_user; bash -c "$cmd")@
+  s@(_cleat_locale_user; cd / && exec [$]{_BOUNDED_ARGV[^ ]* \\$@(_cleat_locale_user; cd / \&\& exec \\@
 }
 SED
 try "vnext_bounded_hook_default_arm" "hook bridge wraps execution in a timeout" "$CLI" "$REGRESSIONS"
@@ -10753,7 +10753,7 @@ try "vnext_bounded_hook_default_arm" "hook bridge wraps execution in a timeout" 
 # else. The hook must still run, bare, with nothing to bound it.
 cat > "$SED_TMP" << 'SED'
 /^_execute_host_hooks()/,/^}$/{
-  s@^          echo "[$]event_json" | _run_bounded "[$]_hto" bash -c "[$]cmd"@          command -v timeout >/dev/null 2>\&1 \&\& echo "$event_json" | timeout "$_hto" bash -c "$cmd"@
+  s@^          echo "[$]event_json" | (_cleat_locale_user; _run_bounded "[$]_hto" bash -c "[$]cmd")@          command -v timeout >/dev/null 2>\&1 \&\& echo "$event_json" | (_cleat_locale_user; timeout "$_hto" bash -c "$cmd")@
   s@^          _bounded_argv "[$]_hto"$@          _BOUNDED_ARGV=(); command -v timeout >/dev/null 2>\&1 \&\& _BOUNDED_ARGV=(timeout "$_hto")@
 }
 SED
@@ -29903,7 +29903,7 @@ try "open_no_browser_off_tty" "the browser opens at a terminal without being wai
 # K6: the opener is never waited for.
 cat > "$SED_TMP" << 'SED'
 /^_open_browser()/,/^}$/{
-  s/^  ( "[$]opener" "[$]1" < \/dev\/null > \/dev\/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- & )$/  "$opener" "$1" < \/dev\/null > \/dev\/null 2>\&1 3>\&- 4>\&- 5>\&- 6>\&- 7>\&- 8>\&- 9>\&-/
+  s/^  ( _cleat_locale_user; "[$]opener" "[$]1" < \/dev\/null > \/dev\/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- & )$/  "$opener" "$1" < \/dev\/null > \/dev\/null 2>\&1 3>\&- 4>\&- 5>\&- 6>\&- 7>\&- 8>\&- 9>\&-/
 }
 SED
 try "open_opener_detached" "the browser opens at a terminal without being waited for" "$CLI" "$OPEN_BATS"
@@ -30788,7 +30788,7 @@ try "wd_hook_lookup_outside" "the hook child ran cleat's own tools in the hook's
 
 cat > "$SED_TMP" << 'SED'
 /^_execute_host_hooks()/,/^}$/{
-  s|(cd / && exec \${_BOUNDED_ARGV|(cd "$_HOOK_RUN_DIR" \&\& exec ${_BOUNDED_ARGV|
+  s|(_cleat_locale_user; cd / && exec \${_BOUNDED_ARGV|(_cleat_locale_user; cd "$_HOOK_RUN_DIR" \&\& exec ${_BOUNDED_ARGV|
 }
 SED
 try "wd_hook_bound_from_root" "the bound of a hook started in the hook's directory" "$CLI" "$REGRESSIONS"
@@ -37923,6 +37923,79 @@ cat > "$SED_TMP" << 'SED'
 s/(builtin|command)\[ \\t\]/(command)[ \\t]/
 SED
 try "rb_guard_sees_builtin_read" "the guard of the reads names every read without the word and nothing else" "$READ_GUARD"
+
+# ── Round RM of v1.7.1: every program cleat starts reads bytes ───────────────
+# A program of the user's own is not handed the locale the user had.
+cat > "$SED_TMP" << 'SED'
+/^  _do_copy() {/,/^  }$/{
+  /^    _cleat_locale_user$/d
+}
+SED
+try "loc_user_clipboard" "the clipboard command gets the locale of the user and the watcher pins its own again" "$CLI" "$CLIPBOARD_BRIDGE_BATS"
+
+# The watcher goes on under the locale of the user behind the command.
+cat > "$SED_TMP" << 'SED'
+/^  _do_copy() {/,/^  }$/{
+  /^    _cleat_locale_pin$/d
+}
+SED
+try "loc_pin_behind_clipboard" "the clipboard command gets the locale of the user and the watcher pins its own again" "$CLI" "$CLIPBOARD_BRIDGE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_host_clip_read_image()/,/^}$/{
+  s/(_cleat_locale_user; osascript - "[$]out")/(osascript - "$out")/
+}
+SED
+try "loc_user_picture_png" "osascript gets the locale of the user for the picture and for the TIFF behind it" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_host_clip_read_image()/,/^}$/{
+  s/(_cleat_locale_user; osascript - "[$]tiff")/(osascript - "$tiff")/
+}
+SED
+try "loc_user_picture_tiff" "osascript gets the locale of the user for the picture and for the TIFF behind it" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_browser()/,/^}$/{
+  s/( _cleat_locale_user; "[$]opener"/( "$opener"/
+}
+SED
+try "loc_user_open_browser" "open: the browser is started under the locale of the user" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_spawn()/,/^}$/{
+  /^    _cleat_locale_user$/d
+}
+SED
+try "loc_user_supervisor" "open: the supervisor is started under the locale of the user" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_browser_watcher()/,/^}$/{
+  s/( _cleat_locale_user; [$]open_cmd /( $open_cmd /
+}
+SED
+try "loc_user_watcher_opener" "browser watcher: the opener gets the locale of the user" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_execute_host_hooks()/,/^}$/{
+  s/(_cleat_locale_user; cd /(cd /
+}
+SED
+try "loc_user_hook_in_its_folder" "a hook gets the locale of the user in a run directory and without one" "$CLI" "$HOOKS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_execute_host_hooks()/,/^}$/{
+  s/(_cleat_locale_user; _run_bounded /(_run_bounded /
+}
+SED
+try "loc_user_hook_plain" "a hook gets the locale of the user in a run directory and without one" "$CLI" "$HOOKS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_macos_keychain_credentials()/,/^}$/{
+  s/(_cleat_locale_user; security /(security /
+}
+SED
+try "loc_user_keychain" "credentials: the keychain is read under the locale of the user" "$CLI" "$CREDENTIALS_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -1225,6 +1225,37 @@ _open_refused_as() {
   assert_line --partial "    Open the link above in your browser."
 }
 
+@test "open: the browser is started under the locale of the user" {
+  utf8_type
+  local how
+  for how in LANG LC_ALL; do
+    locale_teller "$TEST_TEMP/$how/opener" "$TEST_TEMP/$how/told"
+    _host_open_cmd() { echo "$TEST_TEMP/$how/opener"; }
+    run eval 'user_locale_start "$how"; _open_browser http://localhost:1/'
+    assert_success
+    run locale_told "$TEST_TEMP/$how/told" 1
+    assert_success
+    run cat "$TEST_TEMP/$how/told"
+    assert_output "$how=$UTF8_TYPE
+---"
+  done
+}
+
+@test "open: the supervisor is started under the locale of the user" {
+  utf8_type
+  local how
+  for how in LANG LC_ALL; do
+    locale_teller "$TEST_TEMP/$how/sup" "$TEST_TEMP/$how/told"
+    run eval 'user_locale_start "$how"; _open_spawn "$TEST_TEMP/$how/sup" "$TEST_TEMP/$how/log" ""'
+    assert_success
+    run locale_told "$TEST_TEMP/$how/told" 1
+    assert_success
+    run cat "$TEST_TEMP/$how/told"
+    assert_output "$how=$UTF8_TYPE
+---"
+  done
+}
+
 @test "open: a second open of a live forward reuses it and an explicit other host port is refused (L-6, A1-39)" {
   _open_box
   _open_box_port

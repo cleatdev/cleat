@@ -100,6 +100,25 @@ EOF
 
 # ── _seed_macos_credentials ──────────────────────────────────────────────────
 
+@test "credentials: the keychain is read under the locale of the user" {
+  utf8_type
+  local how
+  for how in LANG LC_ALL; do
+    # Nothing under the first service, a made-up text under the second.
+    locale_teller "$TEST_TEMP/$how/bin/security" "$TEST_TEMP/$how/told" \
+      'case "$*" in *"Claude Code-credentials"*) exit 44 ;; esac
+printf "a made-up text"'
+    run eval 'PATH="$TEST_TEMP/$how/bin:$PATH"; user_locale_start "$how"; _macos_keychain_credentials'
+    assert_success
+    assert_output "a made-up text"
+    run cat "$TEST_TEMP/$how/told"
+    assert_output "$how=$UTF8_TYPE
+---
+$how=$UTF8_TYPE
+---"
+  done
+}
+
 @test "seed: writes the keychain blob into ~/.claude/.credentials.json on macOS" {
   _is_macos() { return 0; }
   _macos_keychain_credentials() { printf '%s' "$BLOB"; }

@@ -149,6 +149,59 @@ EOF
   [ ! -f "$clip_dir/clipboard" ] || { echo "payload not consumed on delivery"; return 1; }
 }
 
+@test "_clipboard_watcher: the clipboard command gets the locale of the user and the watcher pins its own again" {
+  utf8_type
+  local how d n wpid i real
+  real="$(command -v wc)"
+  for how in LANG LC_ALL; do
+    d="$TEST_TEMP/$how"
+    mkdir -p "$d/clip"
+    # The host's clipboard command and a wc of the watcher's own, which reads
+    # the size of each copy in front of the command.
+    locale_teller "$d/copy" "$d/copy.told" "exec cat >> '$d/copied'"
+    locale_teller "$d/bin/wc" "$d/wc.told" "exec '$real' \"\$@\""
+    (
+      PATH="$d/bin:$PATH"
+      user_locale_start "$how"
+      _clipboard_watcher "$d/clip" "'$d/copy'"
+    ) > /dev/null 2>&1 &
+    wpid=$!
+    : > "$d/want"
+    for n in 1 2; do
+      printf 'copy %s of \342\226\270 and \342\n' "$n" > "$d/payload"
+      cat "$d/payload" >> "$d/want"
+      # A watch that was not up yet saw nothing of the move. The payload then
+      # still lies there after three seconds and is moved there once more.
+      cp "$d/payload" "$d/again"
+      mv "$d/again" "$d/clip/clipboard"
+      i=0
+      while [ "$i" -lt 100 ] && ! cmp -s "$d/want" "$d/copied"; do
+        if [ "$i" = 30 ] && [ -f "$d/clip/clipboard" ]; then
+          cp "$d/payload" "$d/again"
+          mv "$d/again" "$d/clip/clipboard"
+        fi
+        sleep 0.1
+        i=$((i + 1))
+      done
+    done
+    stop_watcher "$wpid" "$d/clip"
+    echo "$how"
+    run cat "$d/copy.told"
+    assert_output "$how=$UTF8_TYPE
+---
+$how=$UTF8_TYPE
+---"
+    run cmp "$d/want" "$d/copied"
+    assert_success
+    # The second start of wc stands behind the first eval.
+    run awk '/^---$/ { n++; next } n == 1' "$d/wc.told"
+    assert_line "LC_COLLATE=C"
+    refute_line --partial "LC_ALL="
+    run grep -cxe --- "$d/wc.told"
+    assert_output 2
+  done
+}
+
 @test "_clipboard_watcher claims live outside the .clipboard.* cleanup namespace" {
   # Every session's exit sweep runs rm -f on .clipboard.* in the SHARED clip
   # dir, so a claim named inside that namespace can be deleted by a sibling

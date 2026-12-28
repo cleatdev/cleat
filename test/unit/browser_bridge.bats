@@ -1149,6 +1149,29 @@ _bw_run_once() {
   [ ! -e "$dir/.opens" ] || { echo "the minute ledger landed inside the box's clip dir"; return 1; }
 }
 
+@test "browser watcher: the opener gets the locale of the user" {
+  utf8_type
+  local how d wpid
+  for how in LANG LC_ALL; do
+    d="$TEST_TEMP/$how"
+    mkdir -p "$d/run/clip"
+    locale_teller "$d/opener" "$d/told"
+    ( user_locale_start "$how"; _browser_watcher "$d/run/clip" "$d/opener" "" always 0 ) > /dev/null 2>&1 &
+    wpid=$!
+    # Whole when the watcher sees it: it is moved there.
+    printf 'https://x.example/locale
+' > "$d/url"
+    mv "$d/url" "$d/run/clip/.browser-open"
+    run locale_told "$d/told" 1
+    kill "$wpid" 2>/dev/null || true
+    wait "$wpid" 2>/dev/null || true
+    assert_success
+    run cat "$d/told"
+    assert_output "$how=$UTF8_TYPE
+---"
+  done
+}
+
 @test "rate cap: the watcher counts its own opens toward the session cap" {
   # The helper refusing at thirty proves nothing unless the watcher hands it a
   # count that grows. Lowered here in the sourced shell, and the minute cap

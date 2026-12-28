@@ -1180,8 +1180,9 @@ EOF
 
   # The hook execution line must pipe to /dev/null and end with `|| true`
   # so the bridge loop doesn't break on a single failing hook.
-  # `declare -f` normalizes `>/dev/null` to `> /dev/null`, so match both.
-  echo "$body" | grep -qE 'bash -c "\$cmd" >[[:space:]]*/dev/null 2>&1 \|\| true' || {
+  # `declare -f` normalizes `>/dev/null` to `> /dev/null`, so match both. A
+  # subshell round the command puts a blank and a parenthesis behind it.
+  echo "$body" | grep -qE 'bash -c "\$cmd"( \))? >[[:space:]]*/dev/null 2>&1 \|\| true' || {
     echo "REGRESSION: hook bridge must redirect stdout and swallow errors"
     return 1
   }

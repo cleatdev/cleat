@@ -21467,3 +21467,234 @@ let_through
 let_through_too
 behind"
 }
+
+# A tool that fails for any other reason: it hands no part of a text on as
+# the whole. An edit and the upgrade leave the store as it was, a list of names
+# that cannot be made approves none of them.
+
+# The store of _rby_setup where the real binary looks for it too.
+_rby_binary_setup() {
+  _rby_setup
+  export XDG_CONFIG_HOME="$HOME/.config"
+  CLEAT_CONFIG_DIR="$XDG_CONFIG_HOME/cleat"
+  CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
+  CLEAT_GLOBAL_ENV="$CLEAT_CONFIG_DIR/env"
+  CLEAT_TRUST_FILE="$CLEAT_CONFIG_DIR/trust"
+}
+
+# The real binary with its strict mode, off a terminal, from the project folder.
+# <folder> stands at the head of its PATH, - is none.
+_rby_binary() {                          # <folder|-> <argument...>
+  local first=""
+  if [ "$1" != - ]; then first="$1:"; fi
+  shift
+  cd "$P"
+  _portable_timeout 60 env PATH="$first$MOCK_BIN:$PATH" "$CLI" "$@" < /dev/null
+}
+
+# An awk that fails at one start, in the folder AWK_BIN: the <n>th of a program
+# that holds <text> (or is <text>, where that begins with =), for the section
+# <sec> alone where one is given. There it prints the first line of what
+# the real awk prints and ends with 2. Every other start is the real awk.
+# It looks at the text of the program and at CLEAT_AWK_S and at no other word
+# of the call. AWK_FAILED gets a line where it failed.
+_rby_awk_fails() {                       # <n> <text> [<sec>]
+  local real
+  real="$(command -v awk)"
+  AWK_BIN="$TEST_TEMP.standin/awk"
+  AWK_FAILED="$TEST_TEMP/awk.failed"
+  mkdir -p "$AWK_BIN"
+  : > "$AWK_FAILED"
+  : > "$TEST_TEMP/awk.starts"
+  printf '%s\n' "$2" > "$TEST_TEMP/awk.text"
+  cat > "$AWK_BIN/awk" << EOF
+#!/bin/sh
+prog="" value=0
+for a in "\$@"; do
+  if [ "\$value" = 1 ]; then value=0; continue; fi
+  case "\$a" in
+    -F | -v) value=1 ;;
+    -*) ;;
+    *) prog="\$a"; break ;;
+  esac
+done
+IFS= read -r text < "$TEST_TEMP/awk.text"
+hit=0
+case "\$text" in
+  =*) if [ "=\$prog" = "\$text" ]; then hit=1; fi ;;
+  *) case "\$prog" in *"\$text"*) hit=1 ;; esac ;;
+esac
+if [ -n "${3:-}" ] && [ "\${CLEAT_AWK_S:-}" != "[${3:-}]" ]; then hit=0; fi
+if [ "\$hit" = 1 ]; then
+  echo x >> "$TEST_TEMP/awk.starts"
+  if [ "\$(grep -c x "$TEST_TEMP/awk.starts")" = "$1" ]; then
+    echo failed >> "$AWK_FAILED"
+    "$real" "\$@" > "$TEST_TEMP/awk.out"
+    sed -n 1p "$TEST_TEMP/awk.out"
+    exit 2
+  fi
+fi
+exec "$real" "\$@"
+EOF
+  chmod +x "$AWK_BIN/awk"
+}
+
+# <argument...> of cleat over an approved copy, with the awk that fails: the
+# edit says that the copy was not reached and the copy is the same bytes.
+_rby_edit_missed() {                     # <argument...>
+  local copy
+  rm -rf "$CLEAT_CONFIG_DIR/approved"
+  printf '[caps]\ndocker\ngit\nssh\n[resources]\ncpus = 1\nmemory = 2g\n[setup]\necho hi\n[box.review.caps]\ngit\n' > "$P/.cleat"
+  run _rby_binary - trust --yes
+  assert_success
+  copy="$(_project_caps_file "$P")"
+  cp "$copy" "$TEST_TEMP/before"
+  run _rby_binary "$AWK_BIN" "$@"
+  echo "$*"
+  assert_failure 1
+  assert_output --partial "The change is in .cleat, not in the approved copy. Review it: cleat trust"
+  refute_output --partial "set to"
+  refute_output --partial "disabled"
+  refute_output --partial "enabled"
+  run cat "$AWK_FAILED"
+  assert_output "failed"
+  run cmp "$TEST_TEMP/before" "$copy"
+  assert_success
+  run find "$CLEAT_CONFIG_DIR/approved" -name '.stage.*'
+  assert_output ""
+}
+
+# The real binary: its pipefail and its errexit decide here.
+@test "regression v1.7.1: an edit that could not read or write the approved copy leaves it byte for byte" {
+  _rby_binary_setup
+  _rby_awk_fails 1 '!skip { print }' resources
+  _rby_edit_missed config --project --memory 4g
+  _rby_awk_fails 1 'exit (found ? 0 : 1)' resources
+  _rby_edit_missed config --project --memory 4g
+  _rby_awk_fails 1 'exit (found ? 0 : 1)' box.review.caps
+  _rby_edit_missed config --disable git review
+  # A box with no section of its own starts from the bare list.
+  _rby_awk_fails 1 'exit (found ? 0 : 1)' caps
+  _rby_edit_missed config --disable docker other
+  # With working tools the same edit goes through.
+  run _rby_binary - config --project --memory 4g
+  assert_success
+  run _rby_copy
+  assert_line "memory = 4g"
+  assert_line "[box.review.caps]"
+}
+
+# The real binary.
+@test "regression v1.7.1: a project the upgrade could not carry whole has no approved copy and starts with nothing of it" {
+  _rby_binary_setup
+  local box m
+  _rby_old_store
+  _rby_awk_fails 1 '!skip { print }' box.a.caps
+  for box in main a review; do
+    : > "$DOCKER_CALLS"
+    if [ "$box" = main ]; then
+      run _rby_binary "$AWK_BIN" start
+      assert_success
+      run cat "$AWK_FAILED"
+      assert_output "failed"
+      run _cfg_has_copy "$P"
+      assert_failure
+      run find "$CLEAT_CONFIG_DIR/approved" -name '.stage.*'
+      assert_output ""
+      run test -f "$CLEAT_TRUST_FILE.migrated"
+      assert_success
+    else
+      run _rby_binary - start "$box"
+      assert_success
+    fi
+    echo "box $box"
+    run _rby_run_line "$box"
+    assert_output --partial "--name "
+    for m in docker.sock .ssh:/ .gitconfig:/; do refute_output --partial "$m"; done
+  done
+}
+
+# <code> in a bash of its own that sources the CLI and then has the strict mode
+# of the binary. $P, $AWK_BIN and what <word...> say are its arguments.
+_rby_strict() {                          # <code> <word...>
+  local code="$1"
+  shift
+  sed 's/^set -euo pipefail$/:/' "$CLI" > "$TEST_TEMP/cli-strict"
+  _portable_timeout 60 "$BASH" -c 'source "$1"; shift; code="$1"; shift; set -euo pipefail; eval "$code"' \
+    _ "$TEST_TEMP/cli-strict" "$code" "$@"
+}
+
+# The functions in a bash of their own under the strict mode.
+@test "regression v1.7.1: no canonical form is printed where the list of boxes could not be made" {
+  _rby_setup
+  local p="$TEST_TEMP/p" s="$TEST_TEMP/s"
+  printf '[caps]\ngit\n[box.review.caps]\n' > "$p"
+  printf '[setup]\necho hi\n[box.review.setup]\n' > "$s"
+  # One file, then two, of which the first alone fails.
+  run _rby_strict '_cfg_boxes_of() { return 2; }; _cfg_canon "$1" "$1" || echo "status $?"' "$p"
+  assert_success
+  assert_output "status 1"
+  run _rby_strict 'bad="$1"; _cfg_boxes_of() { [[ "$1" != "$bad" ]] || return 2; echo review; }
+    _cfg_canon "$1" "$2" || echo "status $?"' "$p" "$s"
+  assert_success
+  assert_output "status 1"
+  # With both lists made it prints the form.
+  run _rby_strict '_cfg_canon "$1" "$2" || echo "status $?"' "$p" "$s"
+  assert_success
+  assert_output "[caps]
+git
+[setup]
+echo hi
+[box.review.caps]
+[box.review.setup]"
+}
+
+# The functions in a bash of their own under the strict mode, called as a
+# launch calls them.
+@test "regression v1.7.1: a list of env names that cannot be made passes no value of the host" {
+  _rby_setup
+  local row code
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'A=1\nHOSTNAME_OF_TEST\n' > "$P/.cleat.env"
+  export HOSTNAME_OF_TEST=a-made-up-value
+  code='CLEAT_CONFIG_DIR="$1"; CLEAT_GLOBAL_CONFIG="$1/config"; PATH="$3:$PATH"
+    _project_env_view "$2" main
+    while IFS= LC_ALL=C read -r l; do echo "line $l"; done < <(_project_env_lines)
+    echo "the end"'
+  for row in names 1 2 3 none; do
+    case "$row" in
+      names) _rby_awk_fails 1 'index($0, "=") == 0' ;;
+      none) _rby_awk_fails 0 'FILENAME == ARGV[1]' ;;
+      *) _rby_awk_fails "$row" 'FILENAME == ARGV[1]' ;;
+    esac
+    run _rby_strict "$code" "$CLEAT_CONFIG_DIR" "$P/.cleat.env" "$AWK_BIN"
+    echo "$row"
+    assert_success
+    assert_line "the end"
+    refute_output --partial "a-made-up-value"
+    if [ "$row" = none ]; then
+      assert_line "line A=1"
+      refute_output --partial "Could not read"
+    else
+      refute_line "line A=1"
+      assert_output --partial "Could not read"
+      assert_output --partial ".cleat.env"
+      assert_output --partial ": its variables are skipped this run"
+      run cat "$AWK_FAILED"
+      assert_output "failed"
+    fi
+  done
+}
+
+# The real binary: its pipefail tells a failed tool in the middle of a pipe.
+@test "regression v1.7.1: an edit whose filter could not run leaves the approved copy byte for byte" {
+  _rby_binary_setup
+  _rby_awk_fails 1 'ENVIRON["CLEAT_AWK_K"]'
+  _rby_edit_missed config --project --memory 4g
+  _rby_awk_fails 1 'FILENAME == ARGV[1]'
+  _rby_edit_missed config --project --disable docker
+  # Two of them run before the edit begins.
+  _rby_awk_fails 3 '=NF'
+  _rby_edit_missed config --enable gh review
+}

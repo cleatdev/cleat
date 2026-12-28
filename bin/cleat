@@ -9642,16 +9642,18 @@ _cfg_body() {                            # <file> <box or empty> <kind>
 # upgrade carries no kind of class H: no release ever applied one). When
 # it is not given it is <p> where <s> is <p>, else none. The rm capability
 # of <h> stands in the caps section of the same name of <p>: where <p> has
-# no such section it is dropped, which applies less, never more.
+# no such section it is dropped, which applies less, never more. rc 1 and no
+# line where the list of boxes could not be made.
 _cfg_canon() {                           # <p file> <s file> [<only>] [<h file>|-]
   local p="$1" s="$2" only="${3-__all__}" h="${4-}" b k f sec boxes dp ds dh ip is ih n hb
   if [[ -z "$h" ]]; then
     if [[ "$s" == "$p" ]]; then h="$p"; else h=-; fi
   fi
   if [[ "$s" == "$p" && ( "$h" == "$p" || "$h" == - ) ]]; then
-    boxes="$(_cfg_boxes_of "$p")"
+    boxes="$(_cfg_boxes_of "$p")" || return 1
   else
-    boxes="$( { _cfg_boxes_of "$p"; printf '\n'; _cfg_boxes_of "$s"; printf '\n'; if [[ "$h" != - ]]; then _cfg_boxes_of "$h"; fi; } | awk 'NF' | LC_ALL=C sort -u)"
+    # Every one of the lists has to be made, not the last alone.
+    boxes="$( { _cfg_boxes_of "$p" && printf '\n' && _cfg_boxes_of "$s" && printf '\n' && { [[ "$h" == - ]] || _cfg_boxes_of "$h"; }; } | awk 'NF' | LC_ALL=C sort -u)" || return 1
   fi
   # Each file is cut into its sections once. A body is read from its
   # section alone: a read of the whole file for every box and kind cost a
@@ -9896,9 +9898,10 @@ _cfg_secs() {                            # <file>
 
 # <file> with section <sec> replaced by <body>, a list of lines, or taken out
 # when <body> is __drop__. The caller puts the order back with _cfg_canon.
+# rc 1 with <file> as it was where the text could not be read whole.
 _cfg_sec_put() {                         # <file> <sec> <body|__drop__>
   local t
-  t="$(CLEAT_AWK_S="[$2]" awk 'BEGIN { s = ENVIRON["CLEAT_AWK_S"] } /^\[.*\]$/ { skip = ($0 == s) } !skip { print }' "$1" 2>/dev/null)"
+  t="$(CLEAT_AWK_S="[$2]" awk 'BEGIN { s = ENVIRON["CLEAT_AWK_S"] } /^\[.*\]$/ { skip = ($0 == s) } !skip { print }' "$1" 2>/dev/null)" || return 1
   {
     if [[ -n "$t" ]]; then printf '%s\n' "$t"; fi
     if [[ "$3" != __drop__ ]]; then
@@ -10480,7 +10483,9 @@ _cfg_migrate_one() {                     # <project>
   if [[ -n "$empty" ]]; then
     while IFS= LC_ALL=C read -r s; do
       [[ -n "$s" ]] || continue
-      _cfg_sec_put "$st/config" "$s" "" 2>/dev/null || true
+      # Carried whole or not at all: the project is then asked about as one
+      # first seen.
+      _cfg_sec_put "$st/config" "$s" "" 2>/dev/null || { rm -rf "$st"; _cfg_snap_drop; return 0; }
     done <<< "$empty"
     ( umask 077 && _cfg_canon "$st/config" "$st/config" > "$st/config.c" && mv -f "$st/config.c" "$st/config" ) 2>/dev/null || { rm -rf "$st"; _cfg_snap_drop; return 0; }
   fi
@@ -13075,6 +13080,12 @@ _penv_drop_emd() {
   done <<< "$_PENV"
   _PENV="${kept%$'\n'}"
 }
+# A list of the names of env file <file> could not be made. None of them is
+# known to be approved, so the file is left out whole, with a line that says so.
+_penv_unmade() {                         # <file>
+  _PENV=""; _PENV_BARE=""; _PENV_APPROVED=0
+  warn "Could not read ${BOLD}$(basename "$1")${RESET}: its variables are skipped this run" >&2
+}
 _project_env_view() {
   local file="$1" box="$2" snap n rc=0
   _PENV=""; _PENV_BARE=""; _PENV_LINK=0; _PENV_OVER=0; _PENV_NUL=0; _PENV_EMD=0; _PENV_APPROVED=0
@@ -13104,10 +13115,10 @@ _project_env_view() {
   # approved copy turns it on, with a person's yes (fix 1 of round H).
   case "$_PENV" in *"$_EMD_VAR"*) _penv_drop_emd ;; esac
   [[ -n "$_PENV" ]] || return 0
-  _PENV_BARE="$(printf '%s\n' "$_PENV" | awk 'NF && index($0, "=") == 0' | LC_ALL=C sort -u)"
+  _PENV_BARE="$(printf '%s\n' "$_PENV" | awk 'NF && index($0, "=") == 0' | LC_ALL=C sort -u)" || { _penv_unmade "$file"; return 0; }
   # Approved when no bare name is missing from the approved ones (one pass).
   _PENV_APPROVED=1
-  n="$(_cfg_nl_minus "$_PENV_BARE" "$_PENV_OKN")"
+  n="$(_cfg_nl_minus "$_PENV_BARE" "$_PENV_OKN")" || { _penv_unmade "$file"; return 0; }
   [[ -z "$n" ]] || _PENV_APPROVED=0
 }
 
@@ -13129,7 +13140,8 @@ _project_env_lines() {
   # The bare names nobody approved taken out in two passes, never a match
   # of each name over the approved list (round T2). A KEY=VALUE line is no
   # bare name, so it stays.
-  kept="$(_cfg_nl_minus "$_PENV" "$(_cfg_nl_minus "$_PENV_BARE" "$_PENV_OKN")")"
+  kept="$(_cfg_nl_minus "$_PENV_BARE" "$_PENV_OKN")" || { _penv_unmade "${_PENV_OF%|*}"; return 0; }
+  kept="$(_cfg_nl_minus "$_PENV" "$kept")" || { _penv_unmade "${_PENV_OF%|*}"; return 0; }
   while IFS= LC_ALL=C read -r e; do
     [[ -n "$e" ]] || continue
     if [[ "$e" == *=* ]]; then
@@ -48575,7 +48587,7 @@ _config_base_set() {                     # <file> <box> <caps,> <memory> <cpus>
 # holds it, the copy waits for a person (round H).
 _CFG_EDIT_H_WAIT=0
 _cfg_edit_end() {                        # <project> <config file>
-  local project="$1" dir st copy op s nm v b cur new base person=0 rmsecs=""
+  local project="$1" dir st copy op s nm v b cur new base person=0 bad=0 rmsecs=""
   _CFG_EDIT_H_WAIT=0
   # The rm capability is approved only by a person at a terminal: an edit
   # at one is that yes, off one the name waits in the file (round H).
@@ -48608,7 +48620,9 @@ _cfg_edit_end() {                        # <project> <config file>
   fi
   copy="$st/config"
   [[ -f "$copy" ]] || ( umask 077 && : > "$copy" ) 2>/dev/null || true
-  # Each change in the order it was made, on the copy alone.
+  # Each change in the order it was made, on the copy alone. A tool that fails
+  # on the way sets bad and the copy in the store stays what it was. A read
+  # that ends with 1 is no failure: the copy has no such section.
   while IFS=$'\t' LC_ALL=C read -r op s nm v; do
     case "$s" in
       caps|box.*.caps|resources|box.*.resources) ;;
@@ -48617,10 +48631,10 @@ _cfg_edit_end() {                        # <project> <config file>
     if [[ "$op" == res ]]; then
       case "$s" in *resources) ;; *) continue ;; esac
       case "$nm" in memory|cpus) ;; *) continue ;; esac
-      cur="$(_cfg_sec "$copy" "$s")" || cur=""
-      cur="$(printf '%s\n' "$cur" | CLEAT_AWK_K="$nm" awk -F' = ' 'NF && $1 != ENVIRON["CLEAT_AWK_K"]')"
+      cur="$(_cfg_sec "$copy" "$s")" || { [[ $? -eq 1 ]] || bad=1; cur=""; }
+      cur="$(printf '%s\n' "$cur" | CLEAT_AWK_K="$nm" awk -F' = ' 'NF && $1 != ENVIRON["CLEAT_AWK_K"]')" || bad=1
       if [[ -n "$v" ]]; then cur="${cur:+$cur$'\n'}$nm = $v"; fi
-      if [[ -n "$cur" ]]; then _cfg_sec_put "$copy" "$s" "$cur"; else _cfg_sec_put "$copy" "$s" __drop__; fi
+      if [[ -n "$cur" ]]; then _cfg_sec_put "$copy" "$s" "$cur" || bad=1; else _cfg_sec_put "$copy" "$s" __drop__ || bad=1; fi
       continue
     fi
     case "$s" in *caps) ;; *) continue ;; esac
@@ -48628,20 +48642,21 @@ _cfg_edit_end() {                        # <project> <config file>
     case "$s" in box.*) b="${s#box.}"; b="${b%.*}" ;; esac
     # A box with no section of its own in the copy starts from what it
     # inherits there.
-    if ! cur="$(_cfg_sec "$copy" "$s")"; then
+    cur="$(_cfg_sec "$copy" "$s")" || {
+      [[ $? -eq 1 ]] || bad=1
       cur=""
-      if [[ -n "$b" ]]; then cur="$(_cfg_sec "$copy" caps)" || cur=""; fi
-    fi
+      if [[ -n "$b" ]]; then cur="$(_cfg_sec "$copy" caps)" || { [[ $? -eq 1 ]] || bad=1; cur=""; }; fi
+    }
     case "$op" in
       add)
         if [[ "$nm" == even-more-dangerous ]]; then
           if [[ $person -eq 0 ]]; then _CFG_EDIT_H_WAIT=1; continue; fi
           rmsecs+="$s"$'\n'
         fi
-        new="$(printf '%s\n%s\n' "$cur" "$nm" | awk 'NF' | LC_ALL=C sort -u)" ;;
-      del) new="$(_cfg_nl_minus "$cur" "$nm")" ;;
+        new="$(printf '%s\n%s\n' "$cur" "$nm" | awk 'NF' | LC_ALL=C sort -u)" || bad=1 ;;
+      del) new="$(_cfg_nl_minus "$cur" "$nm")" || bad=1 ;;
       put)
-        new="$(printf '%s\n' "${nm//,/$'\n'}" | awk 'NF' | LC_ALL=C sort -u)"
+        new="$(printf '%s\n' "${nm//,/$'\n'}" | awk 'NF' | LC_ALL=C sort -u)" || bad=1
         case $'\n'"$new"$'\n' in
           *$'\n'even-more-dangerous$'\n'*)
             if [[ $person -eq 1 ]]; then
@@ -48651,29 +48666,29 @@ _cfg_edit_end() {                        # <project> <config file>
               # Off a terminal the copy keeps what it had of it.
               case $'\n'"$cur"$'\n' in
                 *$'\n'even-more-dangerous$'\n'*) ;;
-                *) new="$(_cfg_nl_minus "$new" even-more-dangerous)" ;;
+                *) new="$(_cfg_nl_minus "$new" even-more-dangerous)" || bad=1 ;;
               esac
             fi ;;
         esac ;;
       *) continue ;;
     esac
     if [[ -z "$b" ]]; then
-      if [[ -n "$new" ]]; then _cfg_sec_put "$copy" "$s" "$new"; else _cfg_sec_put "$copy" "$s" __drop__; fi
+      if [[ -n "$new" ]]; then _cfg_sec_put "$copy" "$s" "$new" || bad=1; else _cfg_sec_put "$copy" "$s" __drop__ || bad=1; fi
       continue
     fi
     # A box whose list is what it inherits inherits again, as the writer of
     # the file has it. An empty list stays: it is a lockdown.
-    base="$(_cfg_sec "$copy" caps)" || base=""
-    base="$(printf '%s\n' "$base" | awk 'NF' | LC_ALL=C sort -u)"
-    new="$(printf '%s\n' "$new" | awk 'NF' | LC_ALL=C sort -u)"
+    base="$(_cfg_sec "$copy" caps)" || { [[ $? -eq 1 ]] || bad=1; base=""; }
+    base="$(printf '%s\n' "$base" | awk 'NF' | LC_ALL=C sort -u)" || bad=1
+    new="$(printf '%s\n' "$new" | awk 'NF' | LC_ALL=C sort -u)" || bad=1
     if [[ -n "$new" && "$new" == "$base" ]]; then
-      _cfg_sec_put "$copy" "$s" __drop__
+      _cfg_sec_put "$copy" "$s" __drop__ || bad=1
     else
-      _cfg_sec_put "$copy" "$s" "$new"
+      _cfg_sec_put "$copy" "$s" "$new" || bad=1
     fi
   done < "$dir/notes"
   rm -rf "$dir" 2>/dev/null || true
-  if ! ( umask 077 && _cfg_canon "$copy" "$copy" > "$copy.c" && mv -f "$copy.c" "$copy" ) 2>/dev/null; then
+  if [[ $bad -ne 0 ]] || ! ( umask 077 && _cfg_canon "$copy" "$copy" > "$copy.c" && mv -f "$copy.c" "$copy" ) 2>/dev/null; then
     rm -rf "$st" 2>/dev/null || true
     _cfg_edit_missed
     return 1

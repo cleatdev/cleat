@@ -13075,7 +13075,7 @@ try "v154_caps_unknown_warning_bounded" "warning names at most three names" "$CL
 # A bare name resolves whether or not the decision approved it.
 cat > "$SED_TMP" << 'SED'
 /^_project_env_lines()/,/^}$/{
-  s@^  kept="[$](_cfg_nl_minus "[$]_PENV" "[$](_cfg_nl_minus "[$]_PENV_BARE" "[$]_PENV_OKN")")"$@  kept="$_PENV"@
+  s@^  kept="[$](_cfg_nl_minus "[$]_PENV" "[$]kept")" || .*$@  kept="$_PENV"@
 }
 SED
 try "v154_env_bare_names_gated" "a project env file cannot copy a host variable into an untrusted box"
@@ -35326,7 +35326,7 @@ try "f_f10_engine_host_names" "origin gate: the names an engine gives the host a
 # a test of its own since round F.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_edit_end()/,/^}$/{
-  s@^                [*]) new="[$](_cfg_nl_minus "[$]new" even-more-dangerous)" ;;$@                *) : ;;@
+  s@^                [*]) new="[$](_cfg_nl_minus "[$]new" even-more-dangerous)" || bad=1 ;;$@                *) : ;;@
 }
 SED
 try "f_f5_edit_end_waits" "edit end: a whole list with even-more-dangerous off a terminal leaves it out of the copy" "$CLI" "$CONFIG_BATS"
@@ -38051,6 +38051,93 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "loc_caps_hash_tr" "no text tool cleat starts is told a UTF-8 type, whatever the locale of the user" "$CLI" "$COLLATION_BATS"
+
+# A tool that fails hands on what it printed: the status of each is taken off
+# in its turn. First the awk of the one writer of a section.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sec_put()/,/^}$/{
+  s/^\(  t=.*\) || return 1$/\1/
+}
+SED
+try "loc_put_status" "an edit that could not read or write the approved copy leaves it byte for byte" "$CLI" "$REGRESSIONS"
+
+# An edit goes on behind a section it could not write.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  /_cfg_sec_put /s/ || bad=1//g
+}
+SED
+try "loc_edit_put_asked" "an edit that could not read or write the approved copy leaves it byte for byte" "$CLI" "$REGRESSIONS"
+
+# A read that failed counts as a section the copy does not have.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s/\[\[ [$]? -eq 1 \]\] || bad=1/:/g
+}
+SED
+try "loc_edit_read_asked" "an edit that could not read or write the approved copy leaves it byte for byte" "$CLI" "$REGRESSIONS"
+
+# What was marked is not looked at before the copy is stored.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s/^  if \[\[ [$]bad -ne 0 \]\] || ! (/  if ! (/
+}
+SED
+try "loc_edit_given_up" "an edit that could not read or write the approved copy leaves it byte for byte" "$CLI" "$REGRESSIONS"
+
+# A list of an edit that could not be made is taken as it came.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s/)" || bad=1/)"/g
+}
+SED
+try "loc_edit_filter_asked" "an edit whose filter could not run leaves the approved copy byte for byte" "$CLI" "$REGRESSIONS"
+
+# The upgrade stores what is left behind a section it could not write.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate_one()/,/^}$/{
+  /^      _cfg_sec_put /s/ || {.*$/ || true/
+}
+SED
+try "loc_upgrade_stage_dropped" "a project the upgrade could not carry whole has no approved copy and starts with nothing of it" "$CLI" "$REGRESSIONS"
+
+# The canonical form is printed with the boxes that were found.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_canon()/,/^}$/{
+  s/^\(    boxes="[$](_cfg_boxes_of "[$]p")"\) || return 1$/\1/
+}
+SED
+try "loc_canon_boxes_one" "no canonical form is printed where the list of boxes could not be made" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_canon()/,/^}$/{
+  s/^\(    boxes="[$]( {.* sort -u)"\) || return 1$/\1/
+}
+SED
+try "loc_canon_boxes_joined" "no canonical form is printed where the list of boxes could not be made" "$CLI" "$REGRESSIONS"
+
+# A failed list of the bare names of an env file is taken as it came, then
+# the one of those nobody approved, then the lines that are left.
+cat > "$SED_TMP" << 'SED'
+/^_project_env_view()/,/^}$/{
+  s/^\(  _PENV_BARE="[$](.*)"\) || {.*$/\1/
+}
+SED
+try "loc_env_names_unmade" "a list of env names that cannot be made passes no value of the host" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_project_env_view()/,/^}$/{
+  s/^\(  n="[$](.*)"\) || {.*$/\1/
+}
+SED
+try "loc_env_compare_unmade" "a list of env names that cannot be made passes no value of the host" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_project_env_lines()/,/^}$/{
+  s/^\(  kept="[$](.*)"\) || {.*$/\1/
+}
+SED
+try "loc_env_lines_unmade" "a list of env names that cannot be made passes no value of the host" "$CLI" "$REGRESSIONS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

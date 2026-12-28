@@ -64,6 +64,8 @@ STEPS (one argument each, run in order)
   raw:KEYS       send the bytes in one write, with no holding back
                  press: and key: send nothing until the program asks for a
                  key (see WHEN A KEY IS SENT below). raw: does not wait.
+  file:PATH      read until the file PATH holds something. For a step that has
+                 to come behind what a helper of the test wrote down.
   pause:MS       read for MS milliseconds. Only for a test whose subject is
                  the gap itself (an escape sequence split across reads).
   resize:RxC     resize the window (TIOCSWINSZ, then SIGWINCH)
@@ -1322,6 +1324,9 @@ class Walk:
                     self.look("press:" + name, n)
             elif verb == "key" and arg:
                 sess.send_keys(key_tokens(arg))
+            elif verb == "file" and arg:
+                sess.wait_until(lambda: os.path.isfile(arg) and os.path.getsize(arg) > 0,
+                                "file %s with something in it" % arg)
             elif verb == "raw" and arg:
                 sess.send_raw(key_tokens(arg))
             elif verb == "pause" and arg.isdigit():
@@ -1340,7 +1345,7 @@ class Walk:
                 raise Usage("unknown step %r" % step)
 
 
-STEP_RE = re.compile(r"(frame|asks|hangup|exit)$|(wait|gone|at|snap|press|key|raw):.|pause:\d+$|resize:\d+x\d+$", re.S)
+STEP_RE = re.compile(r"(frame|asks|hangup|exit)$|(wait|gone|at|snap|press|key|raw|file):.|pause:\d+$|resize:\d+x\d+$", re.S)
 
 
 def cmd_run(argv):

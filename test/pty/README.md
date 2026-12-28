@@ -87,6 +87,7 @@ A walk is a list of steps, one argument each. None of them sleeps a fixed time. 
 | `press:KEYS` | Sends the keys one at a time and waits for a frame after each |
 | `key:KEYS` | Sends the keys and waits for nothing |
 | `raw:KEYS` | Sends the bytes in one write with no holding back |
+| `file:PATH` | Reads until the file PATH holds something, with the deadline of every other waiting step |
 | `pause:MS` | Reads for that many milliseconds. Only for a test whose subject is the gap itself |
 | `resize:RxC` | Resizes the window: `TIOCSWINSZ`, then `SIGWINCH`, as a terminal does. No screen of cleat catches the signal: it reads the window before its next frame |
 | `hangup` | Closes the terminal under the program, as closing its window does |

@@ -1006,11 +1006,12 @@ print(int(out[-1] - key[-1]))' "$PTY_TAPE"
 @test "screens: Ctrl-C while the drain before a key read waits ends the screen with 130 as the drain ends, with a sane terminal" {
   # The stand-in waits half a second where perl waits for the terminal to
   # read the frame. The Ctrl-C comes a sixth of a second into that wait,
-  # before any key read began.
+  # before any key read began. The walk waits for the log of the stand-in
+  # first: how long a python takes to start is a matter of the machine.
   pty_drain_cli "sleep 0.5"
   PTY_CLI="$PTY_DEMO"
   export CLEAT_DEMO_CLI="$PTY_DRAIN_CLI"
-  run pty_walk 24x80 -- "wait:Cleat trust" "pause:160" "raw:<CTRL-C>" exit
+  run pty_walk 24x80 -- "wait:Cleat trust" "file:$TEST_TEMP/drain.log" "pause:160" "raw:<CTRL-C>" exit
   assert_success
   run pty_verdict
   assert_output "exit 130, terminal sane"
@@ -1030,7 +1031,7 @@ print(int(out[-1] - key[-1]))' "$PTY_TAPE"
   # A tool that does not die of the Ctrl-C: the screen still ends with 130,
   # as soon as the tool ends and with no key.
   pty_drain_cli "ignore-int" "sleep 0.5"
-  run pty_walk 24x80 -- "wait:Cleat trust" "pause:160" "raw:<CTRL-C>" exit
+  run pty_walk 24x80 -- "wait:Cleat trust" "file:$TEST_TEMP/drain.log" "pause:160" "raw:<CTRL-C>" exit
   assert_success
   run pty_verdict
   assert_output "exit 130, terminal sane"

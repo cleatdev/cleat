@@ -2254,8 +2254,8 @@ _open_inspects_at_least() { [ "$(grep -c "inspect.*$OPEN_CID" "$DOCKER_CALLS")" 
 }
 
 # What a process of the test holds, read from /proc where it exists and
-# from lsof and ps elsewhere (a Mac): its working directory, the targets of
-# its descriptors, one a line. Then its environment, one variable a line.
+# from lsof elsewhere (a Mac): its working directory, the targets of its
+# descriptors, one a line.
 _open_cwd_of() {
   if [ -d "/proc/$1" ]; then readlink "/proc/$1/cwd"; return 0; fi
   lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'
@@ -2268,20 +2268,27 @@ _open_fds_of() {
   fi
   lsof -p "$1" -Fn 2>/dev/null | sed -n 's/^n//p'
 }
-_open_env_of() {
-  if [ -r "/proc/$1/environ" ]; then tr '\000' '\n' < "/proc/$1/environ"; return 0; fi
-  ps eww -o command= -p "$1" 2>/dev/null | tr ' ' '\n'
-}
-_open_pwd_of_env() {
-  local env
-  env="$(_open_env_of "$1")"
-  sed -n '/^PWD=/p' <<< "$env"
+# The supervisor's own environment at its start, on every host, in
+# $OPEN_SUP_ENV: its pid, PWD and DOCKER_CONTEXT (none where it is unset). A Mac
+# hides the environment of a system binary from ps and the supervisor runs
+# under /bin/bash there, so nothing outside can read it. The program the
+# spawn starts is a script that writes the three down and then becomes the
+# CLI under the same pid with the same words. Call it behind _open_box_port.
+_open_note_env() {
+  export OPEN_SUP_ENV="$TEST_TEMP/sup.env" OPEN_SUP_CLI="$CLI"
+  rm -f "$OPEN_SUP_ENV"
+  cat > "$TEST_TEMP/sup-start" << 'SH'
+printf 'pid=%s\nPWD=%s\nDOCKER_CONTEXT=%s\n' "$$" "$PWD" "${DOCKER_CONTEXT-none}" > "$OPEN_SUP_ENV"
+exec "$BASH" "$OPEN_SUP_CLI" "$@"
+SH
+  _OPEN_SELF="$TEST_TEMP/sup-start"
 }
 
 @test "open: the supervisor runs from / and holds no descriptor 3 to 9 of the command (L12, K15, A1-31)" {
   local pid
   _open_box
   _open_box_port
+  _open_note_env
   # PWD in the environment, as a login shell has it, so a child sees it.
   export PWD
   run pwd -P
@@ -2304,29 +2311,33 @@ _open_pwd_of_env() {
   # to / at its start whatever folder it got, so only the environment shows
   # the spawn's own move: the supervisor was started with PWD=/ and no PWD
   # that names the project.
-  # Only the PWD lines, so a failure prints nothing else of the environment.
-  run _open_pwd_of_env "$OPEN_SUP"
-  assert_output "PWD=/"
+  run cat "$OPEN_SUP_ENV"
+  assert_line "pid=$OPEN_SUP"
+  assert_line "PWD=/"
 }
 
 @test "open: with no DOCKER_HOST the supervisor keeps the docker context in use when it started (L12, A1-30)" {
   _open_box
   _open_box_port
+  _open_note_env
   _docker_context_name() { echo "ctx-of-the-test"; }
   unset DOCKER_CONTEXT
   DOCKER_HOST="" run cmd_open --no-browser "$OPEN_BP"
   assert_success
   _open_fwd_port "$OPEN_BP"
-  run _open_env_of "$OPEN_SUP"
+  run cat "$OPEN_SUP_ENV"
+  assert_line "pid=$OPEN_SUP"
   assert_line "DOCKER_CONTEXT=ctx-of-the-test"
   run cmd_open --close "$OPEN_BP"
   assert_success
+  rm -f "$OPEN_SUP_ENV"
   # With DOCKER_HOST set the context is not touched: DOCKER_HOST wins.
   run cmd_open --no-browser "$OPEN_BP"
   assert_success
   _open_fwd_port "$OPEN_BP"
-  run _open_env_of "$OPEN_SUP"
-  refute_line --partial "DOCKER_CONTEXT="
+  run cat "$OPEN_SUP_ENV"
+  assert_line "pid=$OPEN_SUP"
+  assert_line "DOCKER_CONTEXT=none"
 }
 
 @test "open: a forward writes nothing under a directory mounted into the box and no byte of its traffic (F-1, F-2)" {
@@ -3409,7 +3420,10 @@ _open_loop_checks() {
   assert_line --index "$i" "    ${d}○ dev${r} ${d}unknown (Docker isn't running)${r}"
   assert_line --index $((i + 1)) "        ${d}http://localhost:8000 → port 8000${r}"
   refute_output --partial "○ idle"
-  # With Docker up and the box listed, its row is the one Docker gave.
+  # With Docker up and the box listed, its row is the one Docker gave. The
+  # installs of the machine the test runs on are no part of that: with two of
+  # them cleat status ends in lines that name cleatdev.
+  _find_cleat_installs() { :; }
   mock_docker_ps "$dev"
   mock_docker_inspect_field "$dev" '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.State.Running}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}' "|dev|true|$(resolve_project "")"
   run cmd_status

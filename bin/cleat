@@ -35334,8 +35334,7 @@ _maybe_ask_for_star() {                  # <note> <status>
   # The words are the maintainer's to change, as those of the release news.
   {
     echo ""
-    echo -e "    ${DIM}If Cleat is useful to you, a star helps others find it:${RESET}"
-    echo -e "    ${DIM}github.com/cleatdev/cleat${RESET}"
+    echo -e "    ${DIM}If Cleat helps you, a star helps others find it: github.com/cleatdev/cleat${RESET}"
   } 2>/dev/null || true
   return 0
 }

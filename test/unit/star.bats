@@ -26,8 +26,7 @@ setup() {
 }
 teardown() { _common_teardown; }
 
-ROW1="If Cleat is useful to you, a star helps others find it:"
-ROW2="github.com/cleatdev/cleat"
+ROW1="If Cleat helps you, a star helps others find it: github.com/cleatdev/cleat"
 
 # One session of the stub's Claude Code from its launch to its end.
 end_session() { exec_claude "test-ctr" --dangerously-skip-permissions; }
@@ -84,15 +83,15 @@ star_child() {                           # <bound> <code>
   done
 }
 
-@test "star: the fourth clean end prints an empty line and two dim rows as its last text" {
+@test "star: the fourth clean end prints an empty line and one dim row as its last text" {
   local i
   for i in 1 2 3; do run end_session; done
   ( end_session ) > "$TEST_TEMP/out" 2>&1
-  tail -n 4 "$TEST_TEMP/out" > "$TEST_TEMP/tail"
+  tail -n 3 "$TEST_TEMP/out" > "$TEST_TEMP/tail"
   run sed -n 1p "$TEST_TEMP/tail"
   assert_output --partial "Session ended"
   sed 1d "$TEST_TEMP/tail" > "$TEST_TEMP/rows"
-  printf '\n    \033[2m%s\033[0m\n    \033[2m%s\033[0m\n' "$ROW1" "$ROW2" > "$TEST_TEMP/want"
+  printf '\n    \033[2m%s\033[0m\n' "$ROW1" > "$TEST_TEMP/want"
   run diff "$TEST_TEMP/want" "$TEST_TEMP/rows"
   assert_success
   assert_output ""
@@ -100,15 +99,15 @@ star_child() {                           # <bound> <code>
   assert_mark
 }
 
-@test "star: with the colours off the rows are plain text of at most 78 columns" {
+@test "star: with the colours off the row is plain text of at most 78 columns" {
   unset CLICOLOR_FORCE
   source_cli
   _is_tty() { return 0; }
   _host_clip_cmd() { echo ""; }
   printf '3\n' > "$STAR_COUNT_FILE"
   ( end_session ) > "$TEST_TEMP/out" 2>&1
-  tail -n 3 "$TEST_TEMP/out" > "$TEST_TEMP/rows"
-  printf '\n    %s\n    %s\n' "$ROW1" "$ROW2" > "$TEST_TEMP/want"
+  tail -n 2 "$TEST_TEMP/out" > "$TEST_TEMP/rows"
+  printf '\n    %s\n' "$ROW1" > "$TEST_TEMP/want"
   run diff "$TEST_TEMP/want" "$TEST_TEMP/rows"
   assert_success
   assert_output ""
@@ -707,8 +706,9 @@ strict_child() {                         # <code>
   strict_child 'for i in 1 2 3 4 5; do _maybe_ask_for_star "" 0; done'
   assert_line --partial "$ROW1"
   assert_line "WENT ON"
+  # The empty line, the row and the last word of the child.
   run grep -c "" <<< "$output"
-  assert_output "4"
+  assert_output "3"
   # A count with no newline behind its digit counts.
   STAR_COUNT_FILE="$TEST_TEMP/a_count"
   STAR_SHOWN_FILE="$TEST_TEMP/a_shown"

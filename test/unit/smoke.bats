@@ -371,9 +371,8 @@ STUB
     '
   assert_success
   assert_line --index 0 "SILENT SO FAR"
-  assert_line --index 1 --partial "If Cleat is useful to you, a star helps others find it:"
-  assert_line --index 2 --partial "github.com/cleatdev/cleat"
-  assert_line --index 3 "WENT ON"
+  assert_line --index 1 --partial "If Cleat helps you, a star helps others find it: github.com/cleatdev/cleat"
+  assert_line --index 2 "WENT ON"
   run cat "$TEST_TEMP/st/count"
   assert_output "4"
 }

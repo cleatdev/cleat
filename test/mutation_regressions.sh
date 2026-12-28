@@ -38439,14 +38439,14 @@ SED
 try "star_no_wait_under_a_warning" "the line waits under a warning of this end" "$CLI" "$STAR_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_maybe_ask_for_star() {/,/^}$/ { /github.com\/cleatdev\/cleat/d; }
+/^_maybe_ask_for_star() {/,/^}$/ s/ github\.com\/cleatdev\/cleat//
 SED
-try "star_address_dropped" "the fourth clean end prints an empty line and two dim rows as its last text" "$CLI" "$STAR_BATS"
+try "star_address_dropped" "the fourth clean end prints an empty line and one dim row as its last text" "$CLI" "$STAR_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_maybe_ask_for_star() {/,/^}$/ s/"    ${DIM}/"  ${DIM}/
 SED
-try "star_rows_moved" "the fourth clean end prints an empty line and two dim rows as its last text" "$CLI" "$STAR_BATS"
+try "star_rows_moved" "the fourth clean end prints an empty line and one dim row as its last text" "$CLI" "$STAR_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_maybe_ask_for_star() {/,/^}$/ s/ || -L "$STAR_SHOWN_FILE" / /
@@ -38461,7 +38461,7 @@ try "star_count_link_followed" "a count that is a link is neither read nor writt
 cat > "$SED_TMP" << 'SED'
 /^exec_claude() {/,/^}$/ { /_maybe_ask_for_star "$_ec_note" "$rc"/d; }
 SED
-try "star_call_left_out" "the fourth session ends with the two rows and the fifth says nothing of a star" "$CLI" "$STAR_PTY_BATS"
+try "star_call_left_out" "the fourth session ends with the one row and the fifth says nothing of a star" "$CLI" "$STAR_PTY_BATS"
 
 # ── The last row of the installer ──────────────────────────────────────────
 cat > "$SED_TMP" << 'SED'

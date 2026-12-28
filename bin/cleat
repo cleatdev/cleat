@@ -51116,6 +51116,8 @@ _write_kits_to_file() {
   # Explicit ifs, never `[[ ]] && echo`: a false test as the block's last
   # list would make this function return 1 and kill the strict-mode caller
   # (found live: the text picker died silently on "done" with default models).
+  # cat writes the file, so the status asked below is the one of the write
+  # and not the one of the last if. Only a whole file is put in place.
   {
     if [[ -n "$preserved" ]]; then
       printf '%s' "$preserved"
@@ -51129,7 +51131,7 @@ _write_kits_to_file() {
         echo "scout_model = $scout"
       fi
     fi
-  } > "$file.cleat-tmp.$$" && mv -f "$file.cleat-tmp.$$" "$file" || {
+  } | cat > "$file.cleat-tmp.$$" && mv -f "$file.cleat-tmp.$$" "$file" || {
     rm -f "$file.cleat-tmp.$$" 2>/dev/null || true
     error "Could not write ${file/#${HOME}/~}"
     return 1

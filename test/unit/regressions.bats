@@ -21895,3 +21895,28 @@ _wr_temp_files() { ls -A "$1" | grep -E 'cleat-tmp|[.]put$|[.]tmp[.]|[.]stage[.]
   run cat "$CLEAT_GLOBAL_CONFIG"
   assert_output $'[egress]\nmode = strict\ndeny = a.example.com'
 }
+
+@test "regression v1.7.2: the models of a kit that cannot be written leave the config as it was" {
+  local worker
+  printf '[egress]\nmode = strict\ndeny = a.example.com\n[kits]\nworker_model = haiku\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  # Once with a worker of its own, once with both models at the default.
+  for worker in opus "$_KIT_DEFAULT_MODEL"; do
+    run _wr_limit 0 _write_kits_to_file "$CLEAT_GLOBAL_CONFIG" "$worker" "$_KIT_DEFAULT_MODEL"
+    assert_failure 1
+    assert_output --partial "Could not write"
+    run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+    assert_success
+    run _wr_temp_files "$CLEAT_CONFIG_DIR"
+    assert_output ""
+  done
+  # The same two calls with no limit write, so the limit alone was the reason.
+  run _write_kits_to_file "$CLEAT_GLOBAL_CONFIG" opus "$_KIT_DEFAULT_MODEL"
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output $'[egress]\nmode = strict\ndeny = a.example.com\n[kits]\nworker_model = opus'
+  run _write_kits_to_file "$CLEAT_GLOBAL_CONFIG" "$_KIT_DEFAULT_MODEL" "$_KIT_DEFAULT_MODEL"
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output $'[egress]\nmode = strict\ndeny = a.example.com'
+}

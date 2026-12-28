@@ -3757,7 +3757,7 @@ try "kits_collision_by_name" "user agent with the SAME NAME" "$CLI" "$KITS_BATS"
 # trailing test that is false when both models are default, reproducing the
 # original silent-death return code.
 cat > "$SED_TMP" << 'SED'
-/^_write_kits_to_file()/,/^}$/ s|  \} > "\$file.cleat-tmp.\$\$" && mv -f "\$file.cleat-tmp.\$\$" "\$file" |  } > "$file"; [[ "$worker" != "$_KIT_DEFAULT_MODEL" ]] |
+/^_write_kits_to_file()/,/^}$/ s@^  } | cat > "[$]file[.]cleat-tmp[.][$][$]" && mv -f "[$]file[.]cleat-tmp[.][$][$]" "[$]file" @  } > "$file"; [[ "$worker" != "$_KIT_DEFAULT_MODEL" ]] @
 SED
 try "kits_writer_strict_return" "DEFAULT models survives" "$CLI" "$SMOKE_BATS"
 
@@ -38534,6 +38534,11 @@ cat > "$SED_TMP" << 'SED'
 /^_config_snapshot() {/,/^}$/ s/^\(    _read_bounded .*\) | cat > "[$]tmp" || {/\1 > "$tmp" || {/
 SED
 try "wr_config_copy_write" "a capability or a resource that cannot be written leaves the config as it was"
+
+cat > "$SED_TMP" << 'SED'
+/^_write_kits_to_file() {/,/^}$/ s/^  } | cat > "[$]file[.]cleat-tmp/  } > "$file.cleat-tmp/
+SED
+try "wr_kit_models_write" "the models of a kit that cannot be written leave the config as it was"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -5172,3 +5172,31 @@ _cleat_bin_write_limit() {               # <blocks> <args...>
   run grep -c '^deny = a.example.com$' "$conf"
   assert_output "1"
 }
+
+@test "smoke: cleat kit says so where the config cannot be written" {
+  local conf="$CLEAT_CONFIG_DIR/config" i
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  {
+    printf '[resources]\nmemory = 4096m\n[caps]\ngit\n'
+    for i in {1000..2499}; do echo "# line $i of a config larger than what may be written"; done
+    printf '[egress]\nmode = strict\ndeny = a.example.com\n'
+  } > "$conf"
+  cp "$conf" "$TEST_TEMP/before"
+  run test "$(wc -c < "$conf")" -gt 65536
+  assert_success
+  # Nothing but the word done, so both models stay at their defaults.
+  run _cleat_bin_write_limit 64 kit <<< "done"
+  assert_failure 1
+  assert_output --partial "Could not write"
+  refute_output --partial "Models saved"
+  refute_output --partial "unbound variable"
+  run cmp "$conf" "$TEST_TEMP/before"
+  assert_success
+  # The same call with no limit saves, so the limit alone was the reason.
+  run cleat_bin kit <<< "done"
+  assert_success
+  assert_output --partial "Models saved"
+  run cmp "$conf" "$TEST_TEMP/before"
+  assert_success
+}

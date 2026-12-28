@@ -7554,7 +7554,7 @@ REG
 @test "regression vNEXT: the image request channel had no rate cap" {
   local clip="$TEST_TEMP/rc/clip" i now
   mkdir -p "$clip" "$TEST_TEMP/rc/clipclaim" "$TEST_TEMP/bin" "$TEST_TEMP/captured"
-  printf '#!/bin/sh\n[ "$1" = cp ] && cp "$2" "%s/${3##*/}"\nexit 0\n' "$TEST_TEMP/captured" \
+  printf '#!/bin/sh\nshift 7\nexec /bin/sh -c "$1" sh "%s" "$4"\n' "$TEST_TEMP/captured" \
     > "$TEST_TEMP/bin/docker"
   chmod +x "$TEST_TEMP/bin/docker"
   PATH="$TEST_TEMP/bin:$PATH"

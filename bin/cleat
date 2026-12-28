@@ -15177,6 +15177,21 @@ _CLIPIMG_RATE_WINDOW_SECS=60
 # The token a refused request's watcher-log line carries, read back at session
 # end by _maybe_report_capped_images.
 _CLIPIMG_CAPPED_MARK="IMAGE-RATE-CAPPED"
+# The bound on one delivery. A box can hold an exec for good. The shim leaves
+# 2.5 s behind the claim, so a later answer reaches nobody.
+_CLIPIMG_PUT_SECS=3
+# Run INSIDE the box by _clipimg_deliver: $1 is the folder, $2 the bytes to come
+# on its input. A sender that was cut off ends the input just as a whole picture
+# does and the count alone tells the two apart. 4: the count does not fit,
+# nothing is left behind and nothing is answered. 3: the box could not keep the
+# picture, in.done stands alone and the shim reads that as a miss. POSIX sh: the
+# image's /bin/sh is dash.
+_CLIPIMG_PUT_SH='PATH=/usr/bin:/bin; umask 022; t="$1/.in.$$"
+if cat > "$t"; then
+  [ "$(wc -c < "$t")" -eq "$2" ] || { rm -f "$t"; exit 4; }
+  mv -f "$t" "$1/in.png" && : > "$1/in.done" && exit 0
+fi
+rm -f "$t" "$1/in.png"; : > "$1/in.done"; exit 3'
 
 # Write the shim to $1. Kept in one place so the tests can execute it directly.
 _clipimg_emit() {
@@ -15300,7 +15315,7 @@ _clipimg_remove_shim() {
 # delivers, positive or negative, so the shim never waits out its timeout on a
 # text paste. A negative answer is an empty in.png.
 _clipimg_serve() {
-  local cname="$1" stage_dir="$2"
+  local cname="$1" stage_dir="$2" began="$SECONDS"
   mkdir -p "$stage_dir" 2>/dev/null || return 0
   # Unique per serve. A reader killed by the bound below can leave an orphan
   # child (osascript) that writes late, and a fixed name would let it scribble
@@ -15339,27 +15354,48 @@ _clipimg_serve() {
   if [ -z "$kind" ] || [ "$size" -eq 0 ] || [ "$size" -gt "$_CLIPIMG_MAX_BYTES" ]; then
     : > "$img"
   fi
-  _clipimg_deliver "$cname" "$stage_dir" "$img"
+  _clipimg_deliver "$cname" "$img" "" "$began"
 }
 
-# Deliver one answer to the box, positive or negative: $3 (an empty file is a
-# miss) as in.png, then in.done. The one delivery both the serve and the rate
-# cap's refusal use, so a refused request answers exactly like an empty
-# clipboard and the shim never waits out its timeout.
-_clipimg_deliver() {
-  local cname="$1" stage_dir="$2" img="$3"
-  chmod 0644 "$img" 2>/dev/null || true
+# One line in the watcher's log for a paste that missed or came late. $1 is
+# missed or slow, $2 the cause as one fixed word, $3 the value of SECONDS the
+# time is counted from. A log that cannot be written never ends the watcher.
+_clipimg_log() {
+  echo "[clipimg-watcher $(date +%H:%M:%S)] paste $1 why=$2 secs=$((SECONDS - $3))" || true
+}
 
-  # Deliver in.png first and let it finish, THEN in.done. docker cp is
-  # synchronous, so once in.done exists in.png is already whole. The shim waits
-  # on in.done, so it can never read a half-copied image. docker cp resolves
-  # inside the container rootfs, so a symlink the box planted at either path can
-  # only redirect the file elsewhere inside the box.
-  docker cp "$img" "$cname:$_CLIPIMG_BOX_DIR/in.png" >/dev/null 2>&1
-  local done="$stage_dir/done.$$"
-  : > "$done"; chmod 0644 "$done" 2>/dev/null || true
-  docker cp "$done" "$cname:$_CLIPIMG_BOX_DIR/in.done" >/dev/null 2>&1
-  rm -f "$img" "$done" 2>/dev/null || true
+# Deliver one answer to the box, positive or negative. $1 is the name of the
+# box, $2 the staged picture (an empty file is a miss), $3 the word for the log
+# where the host already knows why it sends an empty picture (else empty), $4
+# the value of SECONDS at the start of the serve. One exec hands the picture in.
+# The program it runs makes in.done behind a whole in.png, so the shim can never
+# read half a picture. The one delivery both the serve and the rate cap's
+# refusal use, so a refused request answers exactly like an empty clipboard and
+# the shim never waits out its timeout. Always returns 0: a delivery that fails
+# is a line in the log and never the end of the watcher.
+_clipimg_deliver() {
+  local cname="$1" img="$2" why="$3" began="$4" how=missed rc=0
+
+  # The program runs in the box as the box's own user, so a link the box planted
+  # can only move the picture to a place that user can write already. The host
+  # reads back the status alone. It picks a word for the log and decides nothing
+  # else.
+  _run_bounded "$_CLIPIMG_PUT_SECS" docker exec -i -u coder "$cname" /bin/sh -c "$_CLIPIMG_PUT_SH" sh \
+    "$_CLIPIMG_BOX_DIR" "$(_path_size "$img")" < "$img" >/dev/null 2>&1 || rc=$?
+  rm -f "$img" 2>/dev/null || true
+  case "$rc" in
+    0)
+      # Whole, but the shim may have left by now. The host cannot see that, so
+      # the line says slow and never missed. SECONDS counts whole seconds, so a
+      # limit of 3 would pass over some that came too late.
+      if [ -z "$why" ] && [ "$((SECONDS - began))" -ge 2 ]; then how=slow; why=slow; fi
+      ;;
+    3) why=box-refused ;;
+    124 | 142) why=exec-timeout ;;
+    *) why=exec-failed ;;
+  esac
+  if [ -n "$why" ]; then _clipimg_log "$how" "$why" "$began"; fi
+  return 0
 }
 
 # The miss, answered without touching the host pasteboard.
@@ -15369,7 +15405,9 @@ _clipimg_deliver_miss() {
   img="$stage_dir/serve.$$.${RANDOM}.png"
   rm -f "$img" 2>/dev/null || true
   : > "$img"
-  _clipimg_deliver "$cname" "$stage_dir" "$img"
+  # The request has its capped line already and the box can ask four times a
+  # second, so the delivery's own line goes nowhere.
+  _clipimg_deliver "$cname" "$img" "" "$SECONDS" >/dev/null
 }
 
 # Claim one image request. rc 0 when this watcher took it. The request sits in
@@ -33521,8 +33559,9 @@ exec_claude() {
       _BROWSER_WATCHER_PID=""
     fi
     # Kill image-paste watcher. Plain kill suffices: its foreground command is
-    # `sleep 0.25`, not a blocking inotifywait, so the TERM lands between ticks
-    # and there is no blocked child to reap.
+    # `sleep 0.25` or a delivery, which can stand there for up to
+    # _CLIPIMG_PUT_SECS. The TERM is taken when that ends. The teardown does not
+    # wait for it, since the watcher was disowned.
     if [ -n "${_CLIPIMG_WATCHER_PID:-}" ]; then
       kill "$_CLIPIMG_WATCHER_PID" 2>/dev/null || true
       wait "$_CLIPIMG_WATCHER_PID" 2>/dev/null || true

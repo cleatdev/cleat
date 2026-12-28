@@ -5951,10 +5951,10 @@ s@  if \[ -z "[$]kind" \] || \[ "[$]size" -eq 0 \] || \[ "[$]size" -gt "[$]_CLIP
 SED
 try "clipimg_serve_validates" "a non-image payload is refused as a miss" "$CLI" "$CLIPIMG_BATS"
 
-# SERVE DONE SIGNAL: skip the in.done delivery and the shim never learns the
-# answer arrived, so it waits out its full timeout on every paste.
+# SERVE DONE SIGNAL: leave out the in.done behind the picture and the shim never
+# learns the answer arrived, so it waits out its full timeout on every paste.
 cat > "$SED_TMP" << 'SED'
-s@  docker cp "[$]done" "[$]cname:[$]_CLIPIMG_BOX_DIR/in.done" >/dev/null 2>&1@  :@
+/^_CLIPIMG_PUT_SH=/,/exit 3'$/ s@ && : > "[$]1/in[.]done" && exit 0@ \&\& exit 0@
 SED
 try "clipimg_serve_done_signal" "delivered as in.png then in.done" "$CLI" "$CLIPIMG_BATS"
 
@@ -38539,6 +38539,61 @@ cat > "$SED_TMP" << 'SED'
 /^_write_kits_to_file() {/,/^}$/ s/^  } | cat > "[$]file[.]cleat-tmp/  } > "$file.cleat-tmp/
 SED
 try "wr_kit_models_write" "the models of a kit that cannot be written leave the config as it was"
+
+# ── One exec hands a pasted image to the box ──────────────────────────────
+
+# The program takes a picture whose sender was cut off for a whole one.
+cat > "$SED_TMP" << 'SED'
+/^_CLIPIMG_PUT_SH=/,/exit 3'$/ s@^  \[ "[$](wc -c .*exit 4; }$@  :@
+SED
+try "f11_put_counts" "a picture whose sender was cut off is never answered" "$CLI" "$CLIPIMG_BATS"
+
+# The done mark stands before the picture is there.
+cat > "$SED_TMP" << 'SED'
+/^_CLIPIMG_PUT_SH=/,/exit 3'$/ s@^if cat > "[$]t"; then$@: > "$1/in.done"; if cat > "$t"; then@
+SED
+try "f11_put_done_behind" "the done mark comes behind a whole picture" "$CLI" "$CLIPIMG_BATS"
+
+# The picture of an earlier paste answers for one the box could not keep.
+cat > "$SED_TMP" << 'SED'
+/^_CLIPIMG_PUT_SH=/,/exit 3'$/ s@^rm -f "[$]t" "[$]1/in[.]png";@rm -f "$t";@
+SED
+try "f11_put_old_picture_goes" "a picture the box could not keep is answered as a miss" "$CLI" "$CLIPIMG_BATS"
+
+# A box holds the delivery for as long as it likes.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_deliver()/,/^}$/ s@^  _run_bounded "[$]_CLIPIMG_PUT_SECS" docker @  docker @
+SED
+try "f11_put_bounded" "a box that holds the delivery is left after its bound" "$CLI" "$CLIPIMG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_CLIPIMG_PUT_SECS=3$@_CLIPIMG_PUT_SECS=300@
+SED
+try "f11_put_secs" "a box that holds the delivery is left after its bound" "$CLI" "$CLIPIMG_BATS"
+
+# The program writes as root in the box.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_deliver()/,/^}$/ s@ docker exec -i -u coder @ docker exec -i -u root @
+SED
+try "f11_put_user" "delivered as in.png then in.done" "$CLI" "$CLIPIMG_BATS"
+
+# A delivery that failed says nothing.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_deliver()/,/^}$/ s@why=exec-failed@why=""@
+SED
+try "f11_put_log_word" "a delivery that fails is logged and the watcher goes on" "$CLI" "$CLIPIMG_BATS"
+
+# A picture that came after the shim had left has no line in half of the cases.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_deliver()/,/^}$/ s@ -ge 2 \]@ -ge 3 ]@
+SED
+try "f11_put_slow_from_two" "the status of the exec picks the word in the log" "$CLI" "$CLIPIMG_BATS"
+
+# A box that asks over the cap writes a second line for each request.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_deliver_miss()/,/^}$/ s@ "[$]SECONDS" >/dev/null$@ "$SECONDS"@
+SED
+try "f11_miss_says_nothing" "the status of the exec picks the word in the log" "$CLI" "$CLIPIMG_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

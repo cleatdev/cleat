@@ -191,11 +191,17 @@ _use_capturing_docker() {
   mkdir -p "$TEST_TEMP/bin" "$TEST_TEMP/captured"
   cat > "$TEST_TEMP/bin/docker" << EOF
 #!/bin/sh
+echo "\$@" >> "$TEST_TEMP/docker-argv"
 if [ "\$1" = "cp" ]; then
   dest="\$3"; name="\${dest##*/}"
   cp "\$2" "$TEST_TEMP/captured/\$name" 2>/dev/null
 fi
-echo "\$@" >> "$TEST_TEMP/docker-argv"
+# The exec that takes a picture in: exec -i -u coder BOX /bin/sh -c TEXT sh DIR
+# BYTES. The real text runs, on the folder of the test in place of the box's.
+if [ "\$1 \$2" = "exec -i" ]; then
+  shift 7
+  exec /bin/sh -c "\$1" sh "$TEST_TEMP/captured" "\$4"
+fi
 exit 0
 EOF
   chmod +x "$TEST_TEMP/bin/docker"
@@ -210,12 +216,14 @@ EOF
   run bash -c "printf '%s' \"\$(cat '$TEST_TEMP/captured/in.png')\""
   assert_output --partial "IHDRpix"
   [ -e "$TEST_TEMP/captured/in.done" ] || { echo "no in.done delivered"; return 1; }
-  # in.png must be copied before in.done, or the shim could read a half image.
-  run cat "$TEST_TEMP/docker-argv"
-  local png_line done_line
-  png_line="$(grep -n 'in.png' "$TEST_TEMP/docker-argv" | head -1 | cut -d: -f1)"
-  done_line="$(grep -n 'in.done' "$TEST_TEMP/docker-argv" | head -1 | cut -d: -f1)"
-  [ "$png_line" -lt "$done_line" ] || { echo "in.done was copied before in.png"; return 1; }
+  # One call of the engine, as the box's own user, with the folder of the box
+  # and the 19 bytes that were sent. No copy.
+  run grep -cE '^(exec|cp) ' "$TEST_TEMP/docker-argv"
+  assert_output "1"
+  run grep -c '^exec -i -u coder abox /bin/sh -c ' "$TEST_TEMP/docker-argv"
+  assert_output "1"
+  run tail -n 1 "$TEST_TEMP/docker-argv"
+  assert_output --regexp ' sh /home/coder/[.]cleat-clipimg 19$'
 }
 
 @test "clipimg serve: no image still answers, with an EMPTY in.png" {
@@ -584,6 +592,183 @@ $how=$UTF8_TYPE
   printf '[clipimg-watcher 12:00:00] IMAGE-RATE-CAPPED limit=12/min\n' > "$TEST_TEMP/wlog"
   local off; off="$(wc -c < "$TEST_TEMP/wlog" | tr -d '[:space:]')"
   run _maybe_report_capped_images "$TEST_TEMP/wlog" "$off"
+  assert_success
+  assert_output ""
+}
+
+# ── The delivery by one exec ────────────────────────────────────────────────
+#
+# The program Cleat runs in the box runs here for real, by /bin/sh, on a folder
+# of the test.
+_put() { /bin/sh -c "$_CLIPIMG_PUT_SH" sh "$TEST_TEMP/box" "$1"; }
+
+# The same in a box whose disk is full: a file can be made and holds nothing.
+_put_disk_full() {
+  (
+    trap '' XFSZ
+    ulimit -f 0 || exit 99
+    _put "$1"
+  )
+}
+
+# A docker that does what the lines in $1 say.
+_use_docker_that() {
+  mkdir -p "$TEST_TEMP/bin"
+  printf '#!/bin/sh\n%s\n' "$1" > "$TEST_TEMP/bin/docker"
+  chmod +x "$TEST_TEMP/bin/docker"
+  export PATH="$TEST_TEMP/bin:$PATH"
+}
+
+# Wait for a command to say yes, for $1 tenths of a second at the most.
+_ci_until() {
+  local n="$1"
+  shift
+  while ! "$@"; do
+    n=$((n - 1))
+    [ "$n" -gt 0 ] || return 1
+    sleep 0.1
+  done
+}
+
+# End a process of this test by its id. Asks again, since a signal can be lost.
+_ci_gone() { kill "$1" 2>/dev/null || return 0; return 1; }
+_ci_end() {
+  _ci_until 50 _ci_gone "$1" || kill -9 "$1" 2>/dev/null || true
+  wait "$1" 2>/dev/null || true
+}
+
+_ci_png() { printf '\x89PNG\r\n\x1a\nIMG' > "$1"; }
+
+# Bytes of a picture on their way lie in the box.
+_put_bytes_there() {
+  local f
+  for f in "$TEST_TEMP/box/.in."* "$TEST_TEMP/box/in.png"; do
+    if [ -s "$f" ]; then return 0; fi
+  done
+  return 1
+}
+
+@test "clipimg put: a picture whose sender was cut off is never answered" {
+  mkdir "$TEST_TEMP/box"
+  printf 'only a part' > "$TEST_TEMP/sent"
+  run _put 100 < "$TEST_TEMP/sent"
+  assert_failure 4
+  run ls -A "$TEST_TEMP/box"
+  assert_output ""
+}
+
+@test "clipimg put: the done mark comes behind a whole picture" {
+  local pid rc=0 looked=no early
+  mkdir "$TEST_TEMP/box"
+  {
+    printf 'first half '
+    _ci_until 100 test -e "$TEST_TEMP/go" || true
+    printf 'second half'
+  } | ( umask 077; _put 22 ) &
+  pid=$!
+  # A look before the first bytes lie there proves nothing: the program may not
+  # have started.
+  if _ci_until 50 _put_bytes_there; then looked=yes; fi
+  early="$(ls "$TEST_TEMP/box")"
+  : > "$TEST_TEMP/go"
+  wait "$pid" || rc=$?
+  assert_equal "$looked" yes
+  # Neither in.png nor in.done stood there while half of it was still to come.
+  assert_equal "$early" ""
+  assert_equal "$rc" 0
+  run cat "$TEST_TEMP/box/in.png"
+  assert_output "first half second half"
+  run ls -A "$TEST_TEMP/box"
+  assert_output "$(printf 'in.done\nin.png')"
+  # The mode is the program's own and not that of the umask it was started under.
+  run find "$TEST_TEMP/box/in.png" -perm 644
+  assert_output "$TEST_TEMP/box/in.png"
+}
+
+@test "clipimg put: a picture the box could not keep is answered as a miss" {
+  mkdir "$TEST_TEMP/box"
+  printf 'an older paste' > "$TEST_TEMP/box/in.png"
+  printf 'a picture' > "$TEST_TEMP/sent"
+  run _put_disk_full 9 < "$TEST_TEMP/sent"
+  assert_failure 3
+  run ls -A "$TEST_TEMP/box"
+  assert_output "in.done"
+}
+
+@test "clipimg watcher: a delivery that fails is logged and the watcher goes on" {
+  local wpid n
+  _use_docker_that 'exit 1'
+  _host_clip_read_image() { _ci_png "$1"; }
+  : > "$TEST_TEMP/wlog"
+  _ci_failed_lines() { [ "$(grep -c 'why=' "$TEST_TEMP/wlog")" -ge "$1" ]; }
+  ( set -euo pipefail; _clipimg_watcher "$CLIPDIR" "abox" ) > "$TEST_TEMP/wlog" 2>&1 &
+  wpid=$!
+  for n in 1 2; do
+    : > "$CLIPDIR/.image-req"
+    _ci_until 40 _ci_failed_lines "$n" || true
+  done
+  _ci_end "$wpid"
+  run grep -cE '^\[clipimg-watcher [0-9]{2}:[0-9]{2}:[0-9]{2}\] paste missed why=exec-failed secs=[0-9]+$' "$TEST_TEMP/wlog"
+  assert_output "2"
+  run grep -cE 'paste (missed|slow)' "$TEST_TEMP/wlog"
+  assert_output "2"
+}
+
+@test "clipimg serve: a box that holds the delivery is left after its bound" {
+  local began="$SECONDS" took
+  _use_docker_that 'exec sleep 20'
+  _host_clip_read_image() { _ci_png "$1"; }
+  run _clipimg_serve "abox" "$TEST_TEMP/stage"
+  took=$((SECONDS - began))
+  assert_success
+  assert_output --partial "paste missed why=exec-timeout"
+  run test "$took" -lt 10
+  assert_success
+}
+
+# _ci_deliver STATUS WORD AGO: one delivery whose exec ends with STATUS, WORD
+# from the host, the serve begun AGO seconds before. The clock stands still.
+_ci_deliver() {
+  _use_docker_that "exit $1"
+  _ci_png "$TEST_TEMP/staged"
+  unset SECONDS
+  SECONDS=100
+  _clipimg_deliver "abox" "$TEST_TEMP/staged" "$2" "$((100 - $3))"
+}
+
+# A serve whose read of the clipboard takes two seconds of the clock or more.
+_ci_serve_late_read() {
+  _use_docker_that 'exit 0'
+  _host_clip_read_image() { _ci_png "$1"; exec sleep 0.5; }
+  unset SECONDS
+  SECONDS=100
+  sleep() { SECONDS=$((SECONDS + 2)); command sleep "$@"; }
+  _clipimg_serve "abox" "$TEST_TEMP/stage"
+}
+
+@test "clipimg deliver: the status of the exec picks the word in the log" {
+  local head='^\[clipimg-watcher [0-9]{2}:[0-9]{2}:[0-9]{2}\] paste' row host
+  for row in "3 box-refused" "4 exec-failed" "124 exec-timeout" "142 exec-timeout" "1 exec-failed"; do
+    for host in "" no-image; do
+      run _ci_deliver "${row%% *}" "$host" 1
+      assert_success
+      assert_output --regexp "$head missed why=${row#* } secs=1\$"
+    done
+  done
+  run _ci_deliver 0 too-large 2
+  assert_output --regexp "$head missed why=too-large secs=2\$"
+  # Whole and on its way for two seconds: it may have come too late.
+  run _ci_deliver 0 "" 2
+  assert_output --regexp "$head slow why=slow secs=2\$"
+  run _ci_deliver 0 "" 1
+  assert_success
+  assert_output ""
+  # The time counts from the start of the serve and not from the exec.
+  run _ci_serve_late_read
+  assert_output --regexp "$head slow why=slow secs=[0-9]+\$"
+  # A request over the cap has its own line and gets no second one.
+  _use_docker_that 'exit 1'
+  run _clipimg_deliver_miss "abox" "$TEST_TEMP/stage"
   assert_success
   assert_output ""
 }

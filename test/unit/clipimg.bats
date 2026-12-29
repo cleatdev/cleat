@@ -700,8 +700,7 @@ _put_bytes_there() {
   cat "$TEST_TEMP/box/in.done" > /dev/null &
   rpid=$!
   wait "$pid" || rc=$?
-  kill "$rpid" 2>/dev/null || true
-  wait "$rpid" 2>/dev/null || true
+  _ci_end "$rpid"
   assert_equal "$there" yes
   assert_equal "$rc" 0
   run cat "$TEST_TEMP/box/in.png"
@@ -949,4 +948,28 @@ exec '$TEST_TEMP/bin/docker-works' \"\$@\""
   assert_equal "$_CI_ALIVE" yes
   run cat "$TEST_TEMP/captured/in.png"
   assert_output --partial "IMG"
+}
+
+@test "clipimg watcher: each line of its log is written in a shell of its own" {
+  # The bash of a Mac keeps the bytes of a write that failed, so a guard behind
+  # the write is not enough there. No closed log shows that on Linux. So the
+  # level of the shell that writes each line is held: one below its caller.
+  local want=$((BASH_SUBSHELL + 2))
+  echo() { builtin echo "$BASH_SUBSHELL" >> "$TEST_TEMP/levels"; builtin echo "$@"; }
+  # Each watcher ends behind its one line: at the answer or at its first sleep.
+  _clipimg_deliver_miss() { exit 0; }
+  sleep() { exit 0; }
+  _rate_ledger_take() { return 1; }
+  mkdir -p "$TEST_TEMP/a/clip" "$TEST_TEMP/b/clip"
+  # No claim folder can be made: the line of a session that is refused.
+  : > "$TEST_TEMP/a/clipclaim"
+  : > "$TEST_TEMP/a/clip/.image-req"
+  ( _clipimg_watcher "$TEST_TEMP/a/clip" abox ) > /dev/null
+  # A request over the cap: the capped line.
+  : > "$TEST_TEMP/b/clip/.image-req"
+  ( _clipimg_watcher "$TEST_TEMP/b/clip" abox ) > /dev/null
+  # The line of a paste that missed.
+  ( _clipimg_log missed exec-failed "$SECONDS" ) > /dev/null
+  run cat "$TEST_TEMP/levels"
+  assert_output "$(printf '%s\n' "$want" "$want" "$want")"
 }

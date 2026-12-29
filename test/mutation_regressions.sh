@@ -38655,6 +38655,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f11_log_line_guard" "a log that cannot be written does not end it" "$CLI" "$CLIPIMG_BATS"
 
+# A log line is written by the watcher's own shell, behind a guard alone.
+cat > "$SED_TMP" << 'SED'
+/^_clipimg_watcher()/,/^}$/ s@( echo \(".*"\) ) 2>/dev/null || true$@echo \1 || true@
+/^_clipimg_log()/,/^}$/ s@( echo \(".*"\) ) 2>/dev/null || true$@echo \1 || true@
+SED
+try "f11_log_line_own_shell" "each line of its log is written in a shell of its own" "$CLI" "$CLIPIMG_BATS"
+
 cat > "$SED_TMP" << 'SED'
 /^_clipimg_serve()/,/^}$/ s@^\(    : > "[$]img" || { rm -f "[$]img"\) 2>/dev/null || true;@\1;@
 SED

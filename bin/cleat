@@ -15369,8 +15369,8 @@ _clipimg_serve() {
 # missed or slow, $2 the cause as one fixed word, $3 the value of SECONDS the
 # time is counted from. A log that cannot be written never ends the watcher.
 # Each line of that log is written in a shell of its own: the bash 3.2 of a Mac
-# keeps the bytes of a write that failed and fails again where it next writes,
-# which no guard on the first write catches.
+# keeps the bytes of a write that failed and puts them in front of what it next
+# writes, which no guard on the first write takes back.
 _clipimg_log() {
   ( echo "[clipimg-watcher $(date +%H:%M:%S)] paste $1 why=$2 secs=$((SECONDS - $3))" ) 2>/dev/null || true
 }

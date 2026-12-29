@@ -21495,10 +21495,11 @@ _rby_binary() {                          # <folder|-> <argument...>
 # An awk that fails at one start, in the folder AWK_BIN: the <n>th of a program
 # that holds <text> (or is <text>, where that begins with =), for the section
 # <sec> alone where one is given. There it prints the first line of what
-# the real awk prints and ends with 2. Every other start is the real awk.
+# the real awk prints and ends with <status>, 2 where none is given. Every
+# other start is the real awk.
 # It looks at the text of the program and at CLEAT_AWK_S and at no other word
 # of the call. AWK_FAILED gets a line where it failed.
-_rby_awk_fails() {                       # <n> <text> [<sec>]
+_rby_awk_fails() {                       # <n> <text> [<sec>] [<status>]
   local real
   real="$(command -v awk)"
   AWK_BIN="$TEST_TEMP.standin/awk"
@@ -21531,7 +21532,7 @@ if [ "\$hit" = 1 ]; then
     echo failed >> "$AWK_FAILED"
     "$real" "\$@" > "$TEST_TEMP/awk.out"
     sed -n 1p "$TEST_TEMP/awk.out"
-    exit 2
+    exit ${4:-2}
   fi
 fi
 exec "$real" "\$@"
@@ -21593,15 +21594,23 @@ _rby_edit_missed() {                     # <argument...>
 # The real binary: its pipefail and its errexit decide here.
 @test "regression v1.7.1: an edit that could not read or write the approved copy leaves it byte for byte" {
   _rby_binary_setup
+  local how
   _rby_awk_fails 1 '!skip { print }' resources
   _rby_edit_missed config --project --memory 4g
-  _rby_awk_fails 1 'exit (found ? 0 : 1)' resources
-  _rby_edit_missed config --project --memory 4g
-  _rby_awk_fails 1 'exit (found ? 0 : 1)' box.review.caps
-  _rby_edit_missed config --disable git review
-  # A box with no section of its own starts from the bare list.
-  _rby_awk_fails 1 'exit (found ? 0 : 1)' caps
-  _rby_edit_missed config --disable docker other
+  # A read that ends with 1 failed as one that ends with 2 did.
+  for how in 2 1; do
+    echo "status $how"
+    _rby_awk_fails 1 'exit (found ? 0 : ' resources "$how"
+    _rby_edit_missed config --project --memory 4g
+    _rby_awk_fails 1 'exit (found ? 0 : ' box.review.caps "$how"
+    _rby_edit_missed config --disable git review
+    # A box with no section of its own starts from the bare list, read at the
+    # first look and once more behind the edit.
+    _rby_awk_fails 1 'exit (found ? 0 : ' caps "$how"
+    _rby_edit_missed config --disable docker other
+    _rby_awk_fails 2 'exit (found ? 0 : ' caps "$how"
+    _rby_edit_missed config --disable docker other
+  done
   # With working tools the same edit goes through.
   run _rby_binary - config --project --memory 4g
   assert_success

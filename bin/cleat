@@ -9837,15 +9837,16 @@ _cfg_split() {                           # <file>
   printf '%s' "$d"
 }
 
-# The lines of section <sec> of a canonical copy <file>. rc 1 when the copy
-# does not hold it.
+# The lines of section <sec> of a canonical copy <file>. rc 3 when the copy
+# does not hold it, a status no tool that fails is known to end with. Any
+# other is a read that failed.
 _cfg_sec() {                             # <file> <sec>
-  [[ -f "$1" ]] || return 1
+  [[ -f "$1" ]] || return 3
   CLEAT_AWK_S="[$2]" awk '
     BEGIN { s = ENVIRON["CLEAT_AWK_S"]; found = 0 }
     /^\[.*\]$/ { inside = ($0 == s); if (inside) found = 1; next }
     inside { print }
-    END { exit (found ? 0 : 1) }' "$1" 2>/dev/null
+    END { exit (found ? 0 : 3) }' "$1" 2>/dev/null
 }
 
 # The sections of the canonical file <file> into memory for _cfg_sec_of,
@@ -48628,7 +48629,7 @@ _cfg_edit_end() {                        # <project> <config file>
   [[ -f "$copy" ]] || ( umask 077 && : > "$copy" ) 2>/dev/null || true
   # Each change in the order it was made, on the copy alone. A tool that fails
   # on the way sets bad and the copy in the store stays what it was. A read
-  # that ends with 1 is no failure: the copy has no such section.
+  # that ends with 3 is no failure: the copy has no such section.
   while IFS=$'\t' LC_ALL=C read -r op s nm v; do
     case "$s" in
       caps|box.*.caps|resources|box.*.resources) ;;
@@ -48637,7 +48638,7 @@ _cfg_edit_end() {                        # <project> <config file>
     if [[ "$op" == res ]]; then
       case "$s" in *resources) ;; *) continue ;; esac
       case "$nm" in memory|cpus) ;; *) continue ;; esac
-      cur="$(_cfg_sec "$copy" "$s")" || { [[ $? -eq 1 ]] || bad=1; cur=""; }
+      cur="$(_cfg_sec "$copy" "$s")" || { [[ $? -eq 3 ]] || bad=1; cur=""; }
       cur="$(printf '%s\n' "$cur" | CLEAT_AWK_K="$nm" awk -F' = ' 'NF && $1 != ENVIRON["CLEAT_AWK_K"]')" || bad=1
       if [[ -n "$v" ]]; then cur="${cur:+$cur$'\n'}$nm = $v"; fi
       if [[ -n "$cur" ]]; then _cfg_sec_put "$copy" "$s" "$cur" || bad=1; else _cfg_sec_put "$copy" "$s" __drop__ || bad=1; fi
@@ -48649,9 +48650,9 @@ _cfg_edit_end() {                        # <project> <config file>
     # A box with no section of its own in the copy starts from what it
     # inherits there.
     cur="$(_cfg_sec "$copy" "$s")" || {
-      [[ $? -eq 1 ]] || bad=1
+      [[ $? -eq 3 ]] || bad=1
       cur=""
-      if [[ -n "$b" ]]; then cur="$(_cfg_sec "$copy" caps)" || { [[ $? -eq 1 ]] || bad=1; cur=""; }; fi
+      if [[ -n "$b" ]]; then cur="$(_cfg_sec "$copy" caps)" || { [[ $? -eq 3 ]] || bad=1; cur=""; }; fi
     }
     case "$op" in
       add)
@@ -48684,7 +48685,7 @@ _cfg_edit_end() {                        # <project> <config file>
     fi
     # A box whose list is what it inherits inherits again, as the writer of
     # the file has it. An empty list stays: it is a lockdown.
-    base="$(_cfg_sec "$copy" caps)" || { [[ $? -eq 1 ]] || bad=1; base=""; }
+    base="$(_cfg_sec "$copy" caps)" || { [[ $? -eq 3 ]] || bad=1; base=""; }
     base="$(printf '%s\n' "$base" | awk 'NF' | LC_ALL=C sort -u)" || bad=1
     new="$(printf '%s\n' "$new" | awk 'NF' | LC_ALL=C sort -u)" || bad=1
     if [[ -n "$new" && "$new" == "$base" ]]; then

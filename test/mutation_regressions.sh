@@ -38072,7 +38072,7 @@ try "loc_edit_put_asked" "an edit that could not read or write the approved copy
 # A read that failed counts as a section the copy does not have.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_edit_end()/,/^}$/{
-  s/\[\[ [$]? -eq 1 \]\] || bad=1/:/g
+  s/\[\[ [$]? -eq 3 \]\] || bad=1/:/g
 }
 SED
 try "loc_edit_read_asked" "an edit that could not read or write the approved copy leaves it byte for byte" "$CLI" "$REGRESSIONS"
@@ -38146,6 +38146,14 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "loc_boxes_read_unasked" "a list of boxes that could not be read stores no copy in an edit and in the upgrade" "$CLI" "$REGRESSIONS"
+
+# A read that ended with 1 counts as a section the copy does not have.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s/\[\[ [$]? -eq 3 \]\] || bad=1/[[ $? -ne 2 ]] || bad=1/g
+}
+SED
+try "loc_edit_read_ends_with_one" "an edit that could not read or write the approved copy leaves it byte for byte" "$CLI" "$REGRESSIONS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

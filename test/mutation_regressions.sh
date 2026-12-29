@@ -38139,6 +38139,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "loc_env_lines_unmade" "a list of env names that cannot be made passes no value of the host" "$CLI" "$REGRESSIONS"
 
+# The list of boxes is read with no look at the status of the read.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_boxes_of()/,/^}$/{
+  s/^    { _text="[$](_run_bounded .*$/    { _text="$(_read_bounded "$1" "$_BOX_FILE_READ_MAX")"; } 2>\/dev\/null/
+}
+SED
+try "loc_boxes_read_unasked" "a list of boxes that could not be read stores no copy in an edit and in the upgrade" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

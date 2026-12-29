@@ -21539,7 +21539,33 @@ EOF
   chmod +x "$AWK_BIN/awk"
 }
 
-# <argument...> of cleat over an approved copy, with the awk that fails: the
+# A head whose first start over the config of a stage fails or takes longer than
+# the bound of a read, in the folder AWK_BIN. Every other start is the real
+# head. AWK_FAILED gets a line where it failed.
+_rby_head_fails() {                      # <fails|slow>
+  local real
+  real="$(command -v head)"
+  AWK_BIN="$TEST_TEMP.standin/head"
+  AWK_FAILED="$TEST_TEMP/head.failed"
+  mkdir -p "$AWK_BIN"
+  : > "$AWK_FAILED"
+  cat > "$AWK_BIN/head" << EOF
+#!/bin/sh
+for a in "\$@"; do f="\$a"; done
+case "\$f" in
+  */.stage.*/config)
+    if [ ! -s "$AWK_FAILED" ]; then
+      echo failed >> "$AWK_FAILED"
+      if [ "$1" = slow ]; then exec sleep 20; fi
+      exit 1
+    fi ;;
+esac
+exec "$real" "\$@"
+EOF
+  chmod +x "$AWK_BIN/head"
+}
+
+# <argument...> of cleat over an approved copy, with the tool that fails: the
 # edit says that the copy was not reached and the copy is the same bytes.
 _rby_edit_missed() {                     # <argument...>
   local copy
@@ -21584,12 +21610,12 @@ _rby_edit_missed() {                     # <argument...>
   assert_line "[box.review.caps]"
 }
 
-# The real binary.
-@test "regression v1.7.1: a project the upgrade could not carry whole has no approved copy and starts with nothing of it" {
-  _rby_binary_setup
+# The first start behind the old trust file with the tool that fails, then a
+# start of each named box with working tools: no copy and nothing of it.
+_rby_upgrade_missed() {
   local box m
+  rm -f "$CLEAT_TRUST_FILE.migrated"
   _rby_old_store
-  _rby_awk_fails 1 '!skip { print }' box.a.caps
   for box in main a review; do
     : > "$DOCKER_CALLS"
     if [ "$box" = main ]; then
@@ -21612,6 +21638,13 @@ _rby_edit_missed() {                     # <argument...>
     assert_output --partial "--name "
     for m in docker.sock .ssh:/ .gitconfig:/; do refute_output --partial "$m"; done
   done
+}
+
+# The real binary.
+@test "regression v1.7.1: a project the upgrade could not carry whole has no approved copy and starts with nothing of it" {
+  _rby_binary_setup
+  _rby_awk_fails 1 '!skip { print }' box.a.caps
+  _rby_upgrade_missed
 }
 
 # <code> in a bash of its own that sources the CLI and then has the strict mode
@@ -21697,4 +21730,21 @@ echo hi
   # Two of them run before the edit begins.
   _rby_awk_fails 3 '=NF'
   _rby_edit_missed config --enable gh review
+}
+
+# The real binary, with the read behind the list of boxes itself.
+@test "regression v1.7.1: a list of boxes that could not be read stores no copy in an edit and in the upgrade" {
+  _rby_binary_setup
+  local how
+  # The upgrade first: it stores no copy, so the next one runs as well.
+  for how in fails slow; do
+    echo "upgrade, $how"
+    _rby_head_fails "$how"
+    _rby_upgrade_missed
+  done
+  for how in fails slow; do
+    echo "edit, $how"
+    _rby_head_fails "$how"
+    _rby_edit_missed config --project --memory 4g
+  done
 }

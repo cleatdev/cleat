@@ -38554,6 +38554,12 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f11_put_done_behind" "the done mark comes behind a whole picture" "$CLI" "$CLIPIMG_BATS"
 
+# The done mark is made before the picture has its name.
+cat > "$SED_TMP" << 'SED'
+/^_CLIPIMG_PUT_SH=/,/exit 3'$/ s@^  mv -f "[$]t" "[$]1/in[.]png" && : > "[$]1/in[.]done" && exit 0$@  : > "$1/in.done" \&\& mv -f "$t" "$1/in.png" \&\& exit 0@
+SED
+try "f11_put_picture_first" "the picture is in place before the done mark is made" "$CLI" "$CLIPIMG_BATS"
+
 # The picture of an earlier paste answers for one the box could not keep.
 cat > "$SED_TMP" << 'SED'
 /^_CLIPIMG_PUT_SH=/,/exit 3'$/ s@^rm -f "[$]t" "[$]1/in[.]png";@rm -f "$t";@

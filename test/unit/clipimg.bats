@@ -685,6 +685,29 @@ _put_bytes_there() {
   assert_output "$TEST_TEMP/box/in.png"
 }
 
+@test "clipimg put: the picture is in place before the done mark is made" {
+  local pid rpid rc=0 there=no
+  mkdir "$TEST_TEMP/box"
+  # A FIFO where the mark goes: the program stands there until somebody reads
+  # it. By then the picture has to lie under its name, else the shim of a box
+  # could see the mark and find no picture behind it.
+  mkfifo "$TEST_TEMP/box/in.done"
+  printf 'a whole picture' | _put 15 &
+  pid=$!
+  if _ci_until 50 test -s "$TEST_TEMP/box/in.png"; then there=yes; fi
+  # One reader lets the program go on, whatever order it took. It is ended by
+  # its id where the program never came to the mark.
+  cat "$TEST_TEMP/box/in.done" > /dev/null &
+  rpid=$!
+  wait "$pid" || rc=$?
+  kill "$rpid" 2>/dev/null || true
+  wait "$rpid" 2>/dev/null || true
+  assert_equal "$there" yes
+  assert_equal "$rc" 0
+  run cat "$TEST_TEMP/box/in.png"
+  assert_output "a whole picture"
+}
+
 @test "clipimg put: a picture the box could not keep is answered as a miss" {
   mkdir "$TEST_TEMP/box"
   printf 'an older paste' > "$TEST_TEMP/box/in.png"

@@ -15178,7 +15178,7 @@ _CLIPIMG_RATE_WINDOW_SECS=60
 # end by _maybe_report_capped_images.
 _CLIPIMG_CAPPED_MARK="IMAGE-RATE-CAPPED"
 # The bound on one delivery. A box can hold an exec for good. The shim leaves
-# 2.5 s behind the claim, so a later answer reaches nobody.
+# 2.5 s behind the claim, so a later answer is lost to the paste that asked.
 _CLIPIMG_PUT_SECS=3
 # Run INSIDE the box by _clipimg_deliver: $1 is the folder, $2 the bytes to come
 # on its input. A sender that was cut off ends the input just as a whole picture

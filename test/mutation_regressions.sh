@@ -38104,14 +38104,14 @@ try "loc_upgrade_stage_dropped" "a project the upgrade could not carry whole has
 # The canonical form is printed with the boxes that were found.
 cat > "$SED_TMP" << 'SED'
 /^_cfg_canon()/,/^}$/{
-  s/^\(    boxes="[$](_cfg_boxes_of "[$]p")"\) || return 1$/\1/
+  s/^\(    boxes="[$](_cfg_boxes_of "[$]p")"\) || { _cfg_canon_unread; return 1; }$/\1/
 }
 SED
 try "loc_canon_boxes_one" "no canonical form is printed where the list of boxes could not be made" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
 /^_cfg_canon()/,/^}$/{
-  s/^\(    boxes="[$]( {.* sort -u)"\) || return 1$/\1/
+  s/^\(    boxes="[$]( {.* sort -u)"\) || { _cfg_canon_unread; return 1; }$/\1/
 }
 SED
 try "loc_canon_boxes_joined" "no canonical form is printed where the list of boxes could not be made" "$CLI" "$REGRESSIONS"
@@ -38146,6 +38146,12 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "loc_boxes_read_unasked" "a list of boxes that could not be read stores no copy in an edit and in the upgrade" "$CLI" "$REGRESSIONS"
+
+# The list of boxes that could not be read ends the verb with no word.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_canon()/,/^}$/ s@ || { _cfg_canon_unread; return 1; }$@ || return 1@
+SED
+try "loc_boxes_unread_said" "a list of boxes that could not be read is said in one line"
 
 # A read that ended with 1 counts as a section the copy does not have.
 cat > "$SED_TMP" << 'SED'

@@ -9385,7 +9385,7 @@ _cfg_say_refused() {                     # <project>
 # [box.<name>.<kind>] of a kind the copy holds, under a name
 # _validate_box_name takes. Any other box header is dropped. rc 1 where the
 # file could not be read whole within the bound of _read_bounded, which gives
-# no status of its own: a list cut short would drop a box from a copy.
+# no status of its own.
 _cfg_boxes_of() {                        # <file>
   local line name b k _text out=""
   [[ -f "$1" ]] || return 0
@@ -9635,6 +9635,13 @@ _cfg_body() {                            # <file> <box or empty> <kind>
   return 0
 }
 
+# Said on standard error where the list of boxes of a file could not be read.
+# Most callers end right behind that under strict mode and would say nothing.
+# A writer of the store throws it away and says its own words.
+_cfg_canon_unread() {
+  error "Could not read this project's settings. Run the command again." >&2
+}
+
 # The canonical copy (B-3), printed: what the readers make of <p> for the
 # kinds of class P (caps, resources, fork), of <s> for setup (class S) and
 # of <h> for the kinds only a person approves (class H, round H): the rm
@@ -9656,10 +9663,10 @@ _cfg_canon() {                           # <p file> <s file> [<only>] [<h file>|
     if [[ "$s" == "$p" ]]; then h="$p"; else h=-; fi
   fi
   if [[ "$s" == "$p" && ( "$h" == "$p" || "$h" == - ) ]]; then
-    boxes="$(_cfg_boxes_of "$p")" || return 1
+    boxes="$(_cfg_boxes_of "$p")" || { _cfg_canon_unread; return 1; }
   else
     # Every one of the lists has to be made, not the last alone.
-    boxes="$( { _cfg_boxes_of "$p" && printf '\n' && _cfg_boxes_of "$s" && printf '\n' && { [[ "$h" == - ]] || _cfg_boxes_of "$h"; }; } | awk 'NF' | LC_ALL=C sort -u)" || return 1
+    boxes="$( { _cfg_boxes_of "$p" && printf '\n' && _cfg_boxes_of "$s" && printf '\n' && { [[ "$h" == - ]] || _cfg_boxes_of "$h"; }; } | awk 'NF' | LC_ALL=C sort -u)" || { _cfg_canon_unread; return 1; }
   fi
   # Each file is cut into its sections once. A body is read from its
   # section alone: a read of the whole file for every box and kind cost a

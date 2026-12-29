@@ -21672,12 +21672,13 @@ _rby_strict() {                          # <code> <word...>
   local p="$TEST_TEMP/p" s="$TEST_TEMP/s"
   printf '[caps]\ngit\n[box.review.caps]\n' > "$p"
   printf '[setup]\necho hi\n[box.review.setup]\n' > "$s"
-  # One file, then two, of which the first alone fails.
-  run _rby_strict '_cfg_boxes_of() { return 2; }; _cfg_canon "$1" "$1" || echo "status $?"' "$p"
+  # One file, then two, of which the first alone fails. The line it says on
+  # standard error has a test of its own: here nothing of a form is printed.
+  run _rby_strict '_cfg_boxes_of() { return 2; }; _cfg_canon "$1" "$1" 2>/dev/null || echo "status $?"' "$p"
   assert_success
   assert_output "status 1"
   run _rby_strict 'bad="$1"; _cfg_boxes_of() { [[ "$1" != "$bad" ]] || return 2; echo review; }
-    _cfg_canon "$1" "$2" || echo "status $?"' "$p" "$s"
+    _cfg_canon "$1" "$2" 2>/dev/null || echo "status $?"' "$p" "$s"
   assert_success
   assert_output "status 1"
   # With both lists made it prints the form.
@@ -21756,4 +21757,19 @@ echo hi
     _rby_head_fails "$how"
     _rby_edit_missed config --project --memory 4g
   done
+}
+
+@test "regression v1.7.1: a list of boxes that could not be read is said in one line" {
+  _rby_binary_setup
+  printf '[caps]\ndocker\ngit\nssh\n[box.review.caps]\ngit\n' > "$P/.cleat"
+  run _rby_binary - trust --yes
+  assert_success
+  # From here on every read by head fails.
+  mkdir -p "$TEST_TEMP.standin/nohead"
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_TEMP.standin/nohead/head"
+  chmod +x "$TEST_TEMP.standin/nohead/head"
+  run _rby_binary "$TEST_TEMP.standin/nohead" trust --show
+  assert_failure 1
+  run grep -c "Could not read this project's settings. Run the command again." <<< "$output"
+  assert_output "1"
 }

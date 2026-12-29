@@ -38641,17 +38641,17 @@ SED
 try "f11_miss_empty_guard" "a stage folder that takes no file leaves the watcher alive" "$CLI" "$CLIPIMG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_clipimg_watcher()/,/^}$/ s@refused this session" || true$@refused this session"@
+/^_clipimg_watcher()/,/^}$/ s@( echo \(".*refused this session"\) ) 2>/dev/null || true$@echo \1@
 SED
 try "f11_no_claim_log_guard" "a log that cannot be written does not end it" "$CLI" "$CLIPIMG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_clipimg_watcher()/,/^}$/ s@/min" || true$@/min"@
+/^_clipimg_watcher()/,/^}$/ s@( echo \(".*/min"\) ) 2>/dev/null || true$@echo \1@
 SED
 try "f11_capped_log_guard" "a log that cannot be written does not end it" "$CLI" "$CLIPIMG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_clipimg_log()/,/^}$/ s@" || true$@"@
+/^_clipimg_log()/,/^}$/ s@( echo \(".*"\) ) 2>/dev/null || true$@echo \1@
 SED
 try "f11_log_line_guard" "a log that cannot be written does not end it" "$CLI" "$CLIPIMG_BATS"
 

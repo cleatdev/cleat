@@ -15368,8 +15368,11 @@ _clipimg_serve() {
 # One line in the watcher's log for a paste that missed or came late. $1 is
 # missed or slow, $2 the cause as one fixed word, $3 the value of SECONDS the
 # time is counted from. A log that cannot be written never ends the watcher.
+# Each line of that log is written in a shell of its own: the bash 3.2 of a Mac
+# keeps the bytes of a write that failed and fails again where it next writes,
+# which no guard on the first write catches.
 _clipimg_log() {
-  echo "[clipimg-watcher $(date +%H:%M:%S)] paste $1 why=$2 secs=$((SECONDS - $3))" || true
+  ( echo "[clipimg-watcher $(date +%H:%M:%S)] paste $1 why=$2 secs=$((SECONDS - $3))" ) 2>/dev/null || true
 }
 
 # Deliver one answer to the box, positive or negative. $1 is the name of the
@@ -15458,7 +15461,7 @@ _clipimg_watcher() {
   if mkdir -p "$claim_dir" 2>/dev/null && [ -d "$claim_dir" ] && [ ! -L "$claim_dir" ]; then
     ledger="$claim_dir/.imgreq"
   else
-    echo "[clipimg-watcher $(date +%H:%M:%S)] no claim dir outside the mount, image paste refused this session" || true
+    ( echo "[clipimg-watcher $(date +%H:%M:%S)] no claim dir outside the mount, image paste refused this session" ) 2>/dev/null || true
   fi
   while true; do
     # Orphan guards, same as the other watchers: the run dir vanishing (rm/nuke)
@@ -15505,7 +15508,7 @@ _clipimg_watcher() {
         # off inside the clipboard reader too and change what a Mac reads.
         _clipimg_serve "$cname" "$stage_dir"
       else
-        [ -n "$ledger" ] && echo "[clipimg-watcher $(date +%H:%M:%S)] ${_CLIPIMG_CAPPED_MARK} limit=${_CLIPIMG_RATE_PER_MIN}/min" || true
+        [ -n "$ledger" ] && ( echo "[clipimg-watcher $(date +%H:%M:%S)] ${_CLIPIMG_CAPPED_MARK} limit=${_CLIPIMG_RATE_PER_MIN}/min" ) 2>/dev/null || true
         _clipimg_deliver_miss "$cname" "$stage_dir"
       fi
     fi

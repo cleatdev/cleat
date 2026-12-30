@@ -38378,7 +38378,7 @@ try "star_failed_write_passed" "a count that cannot be written is silence though
 cat > "$SED_TMP" << 'SED'
 /^_maybe_ask_for_star() {/,/^}$/ {
   /^  _star_mark || return 0$/d
-  s/^  } 2>\/dev\/null || true$/  } 2>\/dev\/null || true; _star_mark || true/
+  s/^  ) 2>\/dev\/null || true$/  ) 2>\/dev\/null || true; _star_mark || true/
 }
 SED
 try "star_mark_behind_the_print" "the mark stands before the first row is written" "$CLI" "$STAR_BATS"
@@ -38457,6 +38457,15 @@ cat > "$SED_TMP" << 'SED'
 /^_maybe_ask_for_star() {/,/^}$/ s/ && ! -L "$STAR_COUNT_FILE" / /
 SED
 try "star_count_link_followed" "a count that is a link is neither read nor written" "$CLI" "$STAR_BATS"
+
+# The rows are written by the caller's own shell, behind the guards alone.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_ask_for_star() {/,/^}$/ {
+  s/^  ($/  {/
+  s/^  ) 2>\/dev\/null || true$/  } 2>\/dev\/null || true/
+}
+SED
+try "star_row_own_shell" "the row is written in a shell of its own" "$CLI" "$STAR_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^exec_claude() {/,/^}$/ { /_maybe_ask_for_star "$_ec_note" "$rc"/d; }

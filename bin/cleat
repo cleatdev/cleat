@@ -35390,11 +35390,14 @@ _maybe_ask_for_star() {                  # <note> <status>
   [[ "$_LAUNCH_NEWS" == 0 ]] || return 0
   [[ "$_END_WARNED" == 0 ]] || return 0
   _star_mark || return 0
-  # The words are the maintainer's to change, as those of the release news.
-  {
+  # The words are the maintainer's to change, as those of the release news. The
+  # rows are written in a shell of their own: the bash of a Mac keeps the bytes
+  # of a write that failed and writes them with the next output that is turned
+  # elsewhere.
+  (
     echo ""
     echo -e "    ${DIM}Enjoying Cleat? A star helps others find it: github.com/cleatdev/cleat${RESET}"
-  } 2>/dev/null || true
+  ) 2>/dev/null || true
   return 0
 }
 

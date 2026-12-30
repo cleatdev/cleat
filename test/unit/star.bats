@@ -738,3 +738,17 @@ strict_child() {                         # <code>
   assert_output "WENT ON"
   assert_mark
 }
+
+@test "star: the row is written in a shell of its own" {
+  # The bash of a Mac keeps the bytes of a write that failed, so a guard behind
+  # the rows is not enough there. No closed output shows that on Linux. So the
+  # level of the shell that writes each line is held: one below its caller. The
+  # count stands at 4 already, so its own write adds no line here.
+  local want=$((BASH_SUBSHELL + 1))
+  printf '4\n' > "$STAR_COUNT_FILE"
+  echo() { builtin echo "$BASH_SUBSHELL" >> "$TEST_TEMP/levels"; builtin echo "$@"; }
+  _maybe_ask_for_star "" 0 > /dev/null
+  unset -f echo
+  run cat "$TEST_TEMP/levels"
+  assert_output "$(printf '%s\n' "$want" "$want")"
+}
